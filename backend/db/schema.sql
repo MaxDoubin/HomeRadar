@@ -16,7 +16,11 @@ CREATE TABLE IF NOT EXISTS devices (
     trust_score     INTEGER DEFAULT 50,
     is_authorized   INTEGER DEFAULT 0,  -- 0 = pending, 1 = authorized, 2 = blocked
     first_seen      TEXT NOT NULL,
-    last_seen       TEXT NOT NULL
+    last_seen       TEXT NOT NULL,
+    -- Group A: scores
+    custom_name     TEXT,               -- household-set name (A4)
+    trust_factors   TEXT,               -- JSON [{label, points}] behind trust_score (A1)
+    trust_computed_at TEXT              -- when trust_score/trust_factors were computed (A1)
 );
 
 CREATE TABLE IF NOT EXISTS events (

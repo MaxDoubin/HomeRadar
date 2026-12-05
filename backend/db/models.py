@@ -16,6 +16,10 @@ _DEVICE_COLUMNS = {
     "services": "TEXT",
     "discovery_sources": "TEXT",
     "fingerprint": "TEXT",
+    # Group A: scores
+    "custom_name": "TEXT",
+    "trust_factors": "TEXT",
+    "trust_computed_at": "TEXT",
 }
 
 _TRAFFIC_COLUMNS = {
@@ -154,6 +158,23 @@ def _device_dict(row) -> dict:
             device[field] = json.loads(device.get(field) or json.dumps(default))
         except (TypeError, json.JSONDecodeError):
             device[field] = default
+    return _enrich_device(device)
+
+
+def _enrich_device(device: dict) -> dict:
+    """Add the computed Group A fields every device payload carries."""
+    from backend.insights.naming import device_name_fields
+
+    try:
+        factors = json.loads(device.get("trust_factors") or "[]")
+    except (TypeError, json.JSONDecodeError):
+        factors = []
+    device["trust"] = {
+        "score": device.get("trust_score"),
+        "factors": factors,
+        "computed_at": device.get("trust_computed_at"),
+    }
+    device.update(device_name_fields(device))
     return device
 
 
