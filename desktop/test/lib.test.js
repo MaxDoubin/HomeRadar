@@ -18,6 +18,10 @@ test("navigation allows only the exact backend origin", () => {
   assert.equal(classify("http://127.0.0.1:50001/"), "deny");
   assert.equal(classify("http://127.0.0.1:5000.evil.example/"), "deny");
   assert.equal(classify("http://127.0.0.1@evil.example:5000/"), "deny");
+  assert.equal(classify("http://user@127.0.0.1:5000/"), "deny");
+  assert.equal(classify("http://u:p@127.0.0.1:5000/"), "deny");
+  assert.equal(classify("HTTP://127.0.0.1:5000/x"), "allow");
+  assert.equal(classify("http://127.0.0.1:5000/", { port: null }), "deny");
   assert.equal(classify("https://127.0.0.1:5000/"), "deny");
   assert.equal(classify("http://localhost:5000/"), "deny");
   assert.equal(classify("not a url"), "deny");
@@ -36,11 +40,21 @@ test("page actions are only honoured when allowed", () => {
   assert.equal(classify("homeradar-action://format-disk", { allowActions: true }), "deny");
 });
 
+test("error.html action links are recognised by the navigation filter", () => {
+  const html = fs.readFileSync(files[1], "utf8");
+  const hrefs = [...html.matchAll(/href="(homeradar-action:[^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs.sort(), ["homeradar-action://open-log", "homeradar-action://retry"]);
+  for (const href of hrefs) {
+    assert.equal(typeof classify(href, { allowActions: true }), "object", href);
+  }
+});
+
 test("external links are limited to the repository", () => {
   const ok = [
     "https://github.com/MaxDoubin/HomeRadar",
     "https://github.com/MaxDoubin/HomeRadar/",
     "https://github.com/MaxDoubin/HomeRadar/issues/1",
+    "HTTPS://GITHUB.COM/MaxDoubin/HomeRadar",
   ];
   const bad = [
     "https://github.com/MaxDoubin/HomeRadar-evil",
@@ -49,6 +63,9 @@ test("external links are limited to the repository", () => {
     "https://github.com.evil.example/MaxDoubin/HomeRadar",
     "https://evil@github.com/MaxDoubin/HomeRadar",
     "https://github.com:444/MaxDoubin/HomeRadar",
+    "https://user:pw@github.com/MaxDoubin/HomeRadar",
+    "https://github.com./MaxDoubin/HomeRadar",
+    "https://github.com/MaxDoubin/HomeRadar/../../evil/x",
     "file:///MaxDoubin/HomeRadar",
     "garbage",
   ];
@@ -67,7 +84,7 @@ test("backend env is allow-listed", () => {
   );
   assert.deepEqual(
     Object.keys(env).sort(),
-    ["HOMERADAR_API_PORT", "HOMERADAR_TOKEN", "LC_ALL", "PATH", "SystemRoot", "TEMP"].sort(),
+    ["HOMERADAR_API_PORT", "HOMERADAR_TOKEN", "HTTPS_PROXY", "LC_ALL", "PATH", "SystemRoot", "TEMP"].sort(),
   );
 });
 

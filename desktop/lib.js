@@ -14,13 +14,18 @@ const MAX_LOG_BYTES = 1024 * 1024;
 
 // Variables the backend may inherit. Compared case-insensitively because
 // Windows environment names are case-insensitive. HOMERADAR_* is handled
-// separately so stray proxy/SMTP/PYTHONPATH values from a shell never leak in.
+// separately so stray SMTP/PYTHONPATH/cloud-credential values from a shell never
+// leak in. Proxy settings are kept deliberately: dropping them would silently
+// break outbound updates for users behind a proxy.
 const ENV_ALLOW_LIST = [
   "PATH", "PATHEXT", "HOME", "USERPROFILE", "USER", "USERNAME", "LOGNAME", "USERDOMAIN",
   "TEMP", "TMP", "TMPDIR", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
   "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
   "COMPUTERNAME", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+  "HOMEDRIVE", "HOMEPATH",
   "LANG", "LANGUAGE", "TZ", "SHELL", "XDG_RUNTIME_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR",
+  // Blocklist/KEV updates must still work behind a corporate or home proxy.
+  "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
 ];
 
 function buildBackendEnv(parentEnv, overrides = {}) {
@@ -54,7 +59,14 @@ function sameFile(url, filePath) {
 
 function isBackendOrigin(url, port) {
   const parsed = typeof url === "string" ? parseUrl(url) : url;
-  return Boolean(port) && parsed !== null && parsed.origin === `http://${LOOPBACK_HOST}:${port}`;
+  return (
+    Boolean(port) &&
+    parsed !== null &&
+    parsed.origin === `http://${LOOPBACK_HOST}:${port}` &&
+    // URL#origin ignores credentials; refuse http://user:pw@127.0.0.1:port/ anyway.
+    parsed.username === "" &&
+    parsed.password === ""
+  );
 }
 
 // Decide what to do with an in-window navigation or redirect.
