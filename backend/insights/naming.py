@@ -60,7 +60,7 @@ def _s(value) -> str:
 
 
 def uses_private_address(device: dict) -> bool:
-    if _s(device.get("vendor")) == PRIVATE_VENDOR:
+    if _s(device.get("vendor")) == PRIVATE_VENDOR or device.get("mac_randomized"):
         return True
     mac = re.sub(r"[^0-9a-fA-F]", "", _s(device.get("mac")))
     if len(mac) == 12:
@@ -137,6 +137,9 @@ def compute_display_name(device: dict) -> str:
     custom = clean_custom_name(device.get("custom_name"))
     if custom:
         return custom
+    friendly = clean_hostname(device.get("friendly_name"))
+    if friendly:
+        return friendly
     host = clean_hostname(device.get("hostname"))
     if host:
         return host

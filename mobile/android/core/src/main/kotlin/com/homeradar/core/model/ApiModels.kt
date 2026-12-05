@@ -2,141 +2,220 @@ package com.homeradar.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * Shared [Json] instance for all decoding in this module.
  *
- * [ignoreUnknownKeys] is REQUIRED (not optional): several backend response shapes
- * carry fields the app doesn't model yet (e.g. `Device.fingerprint`,
- * `Dashboard.traffic`/`inventory`). Without this flag, decoding any real
- * response would throw. See ApiModelsDecodingTest for a regression guard
- * proving this setting is actually load-bearing.
+ * - [ignoreUnknownKeys] is REQUIRED: backend rows carry fields the app doesn't model
+ *   (e.g. `Device.fingerprint`, `Dashboard.traffic`).
+ * - [coerceInputValues] turns an explicit JSON `null` (or an unknown enum) into the
+ *   field's default, so a NULL column never breaks a whole frame (MOB-10).
+ *
+ * Every field other overhaul groups add is optional with a default (see mobile/CONTRACT.md)
+ * so the app works against old and new appliances.
  */
 val HomeRadarJson: Json = Json {
     ignoreUnknownKeys = true
+    coerceInputValues = true
 }
 
-/**
- * GET /status
- */
+/** GET /status */
 @Serializable
 data class Status(
-    val device_count: Int,
-    val open_alert_count: Int,
-    val security_score: Int,
-    val dns_enabled: Boolean,
-    val blocklist_domains: Int,
+    val device_count: Int = 0,
+    val open_alert_count: Int = 0,
+    /** Null until the appliance reports one; never a made-up 0. */
+    val security_score: Int? = null,
+    val dns_enabled: Boolean = false,
+    val blocklist_domains: Int = 0,
+    val grade: JsonElement? = null,
+    val threats_blocked: Int? = null,
+    val trackers_blocked: Int? = null,
+)
+
+/** Optional per-device trust payload (group A); factors are free-form. */
+@Serializable
+data class DeviceTrust(
+    val score: Int? = null,
+    val factors: List<JsonElement> = emptyList(),
 )
 
 /**
- * A device row as returned by GET /devices, GET /devices/{id}, and embedded in
- * GET /dashboard and the websocket snapshot push.
- *
- * Deliberately omits `fingerprint`: present in the real JSON, unused by any
- * screen this pass. Safe to omit given [HomeRadarJson]'s ignoreUnknownKeys=true.
+ * A device row (GET /devices, embedded in /dashboard and the websocket snapshot).
+ * Everything but [id] has a default so one odd row never breaks a frame.
  */
 @Serializable
 data class Device(
     val id: Int,
-    val mac: String,
+    val mac: String = "",
     val ip: String? = null,
     val hostname: String? = null,
+    val display_name: String? = null,
     val vendor: String? = null,
     val model: String? = null,
-    val device_type: String,
+    val device_type: String = "unknown",
     val fingerprint_confidence: Double = 0.0,
     val open_ports: List<Int> = emptyList(),
     val services: List<String> = emptyList(),
     val discovery_sources: List<String> = emptyList(),
-    val trust_score: Int,
-    val is_authorized: Int,
-    val first_seen: String,
-    val last_seen: String,
+    val trust_score: Int = 50,
+    val is_authorized: Int = 0,
+    val first_seen: String = "",
+    val last_seen: String = "",
+    val trust: DeviceTrust? = null,
 )
 
 /**
- * An alert row as returned by every GET/list/dashboard/websocket path. On these
- * paths the backend does `dict(row)` straight from sqlite with no Pydantic
- * model, so `is_resolved` arrives as a raw JSON int (0/1), NOT a boolean.
- *
- * Do NOT reuse this class for the `PATCH /alerts/{id}` response -- that one
- * endpoint has a real Pydantic model and returns `is_resolved` as an actual
- * JSON boolean. Use [AlertResolveResult] for that response instead.
+ * An alert row. On list/dashboard/websocket paths `is_resolved` is a raw 0/1 int; the
+ * `PATCH /alerts/{id}` response is different, see [AlertResolveResult].
  */
 @Serializable
 data class Alert(
     val id: Int,
     val device_id: Int? = null,
-    val severity: String,
-    val title: String,
+    val severity: String = "info",
+    val title: String = "",
     val description: String? = null,
-    val is_resolved: Int,
-    val created_at: String,
+    val is_resolved: Int = 0,
+    val created_at: String = "",
+    val explanation: String? = null,
+    val recommended_action: String? = null,
 )
 
-/**
- * The response body of `PATCH /alerts/{id}`, which -- unlike every other alert
- * response in this API -- goes through a real Pydantic model and therefore
- * serializes `is_resolved` as a genuine JSON boolean, not an int.
- */
+/** `PATCH /alerts/{id}` returns a real JSON boolean. */
 @Serializable
 data class AlertResolveResult(
     val id: Int,
     val is_resolved: Boolean,
 )
 
-/**
- * GET /dashboard. Omits `traffic`/`inventory`: present in the real JSON,
- * unused this pass, safe to omit given ignoreUnknownKeys=true.
- */
+/** GET /dashboard. Omits `traffic`/`inventory`. Lists decode row by row. */
 @Serializable
 data class Dashboard(
-    val status: Status,
-    val devices: List<Device>,
-    val alerts: List<Alert>,
+    val status: Status = Status(),
+    @Serializable(with = DeviceListSerializer::class)
+    val devices: List<Device> = emptyList(),
+    @Serializable(with = AlertListSerializer::class)
+    val alerts: List<Alert> = emptyList(),
 )
 
-/**
- * The smaller status shape embedded in the websocket snapshot push. This is
- * NOT the same shape as the REST [Status] above -- it omits
- * `dns_enabled`/`blocklist_domains` -- so it gets its own class rather than
- * being conflated with [Status].
- */
+/** The status shape inside the websocket snapshot (no dns_enabled/blocklist_domains). */
 @Serializable
 data class SnapshotStatus(
-    val device_count: Int,
-    val open_alert_count: Int,
-    val security_score: Int,
+    val device_count: Int = 0,
+    val open_alert_count: Int = 0,
+    val security_score: Int? = null,
+    val grade: JsonElement? = null,
+    val threats_blocked: Int? = null,
+    val trackers_blocked: Int? = null,
 )
 
-/**
- * A full-state push frame sent over the dashboard websocket.
- */
+/** A full-state push frame sent over the dashboard websocket. */
 @Serializable
 data class SnapshotMessage(
-    val type: String,
-    val status: SnapshotStatus,
-    val devices: List<Device>,
-    val alerts: List<Alert>,
+    val type: String = "snapshot",
+    val status: SnapshotStatus = SnapshotStatus(),
+    @Serializable(with = DeviceListSerializer::class)
+    val devices: List<Device> = emptyList(),
+    @Serializable(with = AlertListSerializer::class)
+    val alerts: List<Alert> = emptyList(),
 )
 
-/**
- * GET /settings
- */
+/** GET /settings */
 @Serializable
 data class Settings(
-    val household_name: String,
-    val digest_email: String,
-    val dns_upstream: String,
-    val notifications_enabled: Boolean,
-    val dns_enabled: Boolean,
-    val setup_complete: Boolean,
+    val household_name: String = "",
+    val digest_email: String = "",
+    val dns_upstream: String = "",
+    val notifications_enabled: Boolean = true,
+    val dns_enabled: Boolean = false,
+    val setup_complete: Boolean = false,
 )
 
-/**
- * POST /pair/claim response.
- */
+/** POST /pair/claim response. */
 @Serializable
 data class PairClaimResult(
     val token: String,
 )
+
+@Serializable
+data class DiskHealth(
+    val free_bytes: Long = 0,
+    val total_bytes: Long = 0,
+    val free_percent: Double = 0.0,
+)
+
+@Serializable
+data class DnsHealth(
+    val enabled: Boolean = false,
+    val listen: String? = null,
+    val upstream: String? = null,
+    val listening: Boolean? = null,
+)
+
+/** GET /health (real shape, see backend/maintenance.py health_report). */
+@Serializable
+data class Health(
+    val status: String = "unknown",
+    val database: String? = null,
+    val disk: DiskHealth = DiskHealth(),
+    val dns: DnsHealth = DnsHealth(),
+    val last_device_seen: String? = null,
+    val last_blocklist_update: String? = null,
+    val backup_count: Int = 0,
+    val warnings: List<String> = emptyList(),
+) {
+    val healthy: Boolean get() = status == "healthy" && warnings.isEmpty()
+}
+
+/** GET /devices/{id}/policy and the PUT body. */
+@Serializable
+data class DevicePolicy(
+    val device_id: Int? = null,
+    val internet_enabled: Boolean = true,
+    val block_start: String? = null,
+    val block_end: String? = null,
+    val blocked_domains: List<String> = emptyList(),
+    val allowed_domains: List<String> = emptyList(),
+)
+
+/** A server-provided household grade, if the appliance sends one. */
+data class ServerGrade(val letter: String, val reasons: List<String>)
+
+/** Accepts `"A-"` or `{letter|grade, reasons|breakdown|factors}`; null when unusable. */
+fun parseServerGrade(element: JsonElement?): ServerGrade? = when (element) {
+    is JsonPrimitive -> element.contentOrNull?.takeIf { it.isNotBlank() && element.isString }
+        ?.let { ServerGrade(it.trim(), emptyList()) }
+    is JsonObject -> {
+        val letter = listOf("letter", "grade").firstNotNullOfOrNull { key ->
+            (element[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+        val reasonsEl = listOf("reasons", "breakdown", "factors").firstNotNullOfOrNull { element[it] as? JsonArray }
+        letter?.let { ServerGrade(it.trim(), reasonsEl?.mapNotNull { r -> describeFactor(r)?.label }.orEmpty()) }
+    }
+    else -> null
+}
+
+/** One rendered trust factor: text plus an optional signed impact. */
+data class FactorLine(val label: String, val impact: Int?)
+
+/** Best-effort rendering of a free-form factor (string, or object with label/name/reason/text/description). */
+fun describeFactor(element: JsonElement): FactorLine? = when (element) {
+    is JsonObject -> {
+        val label = listOf("label", "name", "reason", "text", "description").firstNotNullOfOrNull { key ->
+            (element[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+        val impact = listOf("delta", "points", "impact").firstNotNullOfOrNull { key ->
+            (element[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toInt() }
+        }
+        label?.let { FactorLine(it, impact) }
+    }
+    is JsonPrimitive -> element.contentOrNull?.takeIf { it.isNotBlank() }?.let { FactorLine(it, null) }
+    else -> null
+}

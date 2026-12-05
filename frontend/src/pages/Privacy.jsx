@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
+import { YourData } from "../components/YourData";
 import { plural } from "../insights";
 
 const PERIODS = [{ hours: 24, label: "Last 24 hours" }, { hours: 168, label: "Last 7 days" }];
@@ -64,6 +65,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
           </article>
         </div>}
     </>}
+    <YourData />
     <p className="footnote">Home Radar compares each website lookup against a hand-checked list of well-known advertising, analytics, and device-telemetry domains. The check happens on this computer; nothing is sent anywhere. {onNavigate && <button className="text-button" onClick={() => onNavigate("Traffic")}>See all website lookups</button>}</p>
   </section>;
 }

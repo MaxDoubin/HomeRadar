@@ -268,23 +268,154 @@ final class APIModelsDecodingTests: XCTestCase {
         XCTAssertEqual(result.token, "opaque-string")
     }
 
-    // MARK: - Health (loosely modeled)
+    // MARK: - Health (real /health shape)
 
-    func testHealthDecodesLeniently() throws {
+    func testHealthDecodesRealShape() throws {
         let json = """
-        {"status": "ok", "uptime_seconds": 12345.6, "version": "1.2.3", "some_other_field": {"nested": true}}
+        {
+          "status": "degraded",
+          "database": "ok",
+          "disk": {"free_bytes": 1000, "total_bytes": 4000, "free_percent": 25.0},
+          "dns": {"enabled": true, "listen": "0.0.0.0:53", "upstream": "1.1.1.1", "listening": false},
+          "last_device_seen": "2026-07-28T12:34:56.789012+00:00",
+          "last_blocklist_update": null,
+          "backup_count": 2,
+          "warnings": ["less than 500 MB disk space remains"],
+          "some_other_field": {"nested": true}
+        }
         """.data(using: .utf8)!
         let health = try decoder.decode(Health.self, from: json)
-        XCTAssertEqual(health.status, "ok")
-        XCTAssertEqual(health.uptimeSeconds ?? 0, 12345.6, accuracy: 0.01)
-        XCTAssertEqual(health.version, "1.2.3")
+        XCTAssertEqual(health.status, "degraded")
+        XCTAssertEqual(health.disk?.freePercent ?? 0, 25.0, accuracy: 0.01)
+        XCTAssertEqual(health.dns?.listening, false)
+        XCTAssertNil(health.lastBlocklistUpdate)
+        XCTAssertEqual(health.backupCount, 2)
+        XCTAssertEqual(health.warnings, ["less than 500 MB disk space remains"])
     }
 
     func testHealthDecodesEvenWhenAllModeledFieldsAreMissing() throws {
         let json = #"{"totally_unrelated": 1}"#.data(using: .utf8)!
         let health = try decoder.decode(Health.self, from: json)
         XCTAssertNil(health.status)
-        XCTAssertNil(health.uptimeSeconds)
-        XCTAssertNil(health.version)
+        XCTAssertNil(health.disk)
+        XCTAssertTrue(health.warnings.isEmpty)
+    }
+
+    func testHealthSummaryFlagsWarnings() {
+        let bad = HealthSummary(Health(status: "degraded", warnings: ["x"]))
+        XCTAssertFalse(bad.isOK)
+        XCTAssertEqual(bad.warnings, ["x"])
+        let good = HealthSummary(Health(status: "healthy", disk: DiskHealth(freePercent: 63.4)))
+        XCTAssertTrue(good.isOK)
+        XCTAssertTrue(good.detailLines.contains("Disk space: 63% free"))
+    }
+
+    // MARK: - Lenient decoding (MOB-10)
+
+    func testDeviceWithOnlyIdDecodesWithDefaults() throws {
+        let device = try decoder.decode(Device.self, from: #"{"id": 9}"#.data(using: .utf8)!)
+        XCTAssertEqual(device.deviceType, "unknown")
+        XCTAssertEqual(device.trustScore, 50)
+        XCTAssertEqual(device.isAuthorized, 0)
+        XCTAssertEqual(device.firstSeen, "")
+        XCTAssertEqual(device.lastSeen, "")
+        XCTAssertEqual(device.friendlyName, "Unknown device")
+    }
+
+    func testBlankHostnameCountsAsNilAndDisplayNameWins() throws {
+        let json = #"{"id": 1, "hostname": "  ", "display_name": "Kitchen Echo", "vendor": "Amazon"}"#.data(using: .utf8)!
+        let device = try decoder.decode(Device.self, from: json)
+        XCTAssertNil(device.hostname)
+        XCTAssertEqual(device.friendlyName, "Kitchen Echo")
+        let noName = try decoder.decode(Device.self, from: #"{"id": 2, "hostname": "", "vendor": "Amazon"}"#.data(using: .utf8)!)
+        XCTAssertEqual(noName.friendlyName, "Amazon")
+        let typed = try decoder.decode(Device.self, from: #"{"id": 3, "device_type": "smart_tv"}"#.data(using: .utf8)!)
+        XCTAssertEqual(typed.friendlyName, "Smart TV (unnamed)")
+    }
+
+    func testDeviceTrustFactorsAcceptStringsObjectsAndMaps() throws {
+        let list = #"{"id": 1, "trust": {"score": 70, "factors": ["Known vendor", {"label": "Open port", "delta": -10}, {"reason": "Clean", "points": 5}]}}"#
+        let device = try decoder.decode(Device.self, from: list.data(using: .utf8)!)
+        XCTAssertEqual(device.effectiveTrustScore, 70)
+        XCTAssertEqual(device.trust?.factors.map { $0.label }, ["Known vendor", "Open port", "Clean"])
+        XCTAssertEqual(device.trust?.factors[1].points, -10)
+
+        let map = #"{"score": 55, "reasons": ["a: +1"], "factors": {"unresolved alerts": -8, "household authorized": 15}}"#
+        let trust = try decoder.decode(TrustInfo.self, from: map.data(using: .utf8)!)
+        XCTAssertEqual(trust.factors.map { $0.label }, ["household authorized", "unresolved alerts"])
+    }
+
+    func testSnapshotDropsGarbageRowsButKeepsGoodOnes() throws {
+        let json = """
+        {
+          "type": "snapshot",
+          "status": {"device_count": 2, "open_alert_count": 1, "security_score": 80},
+          "devices": [{"id": 1, "hostname": "ok"}, "garbage", {"hostname": "no id"}, 42, {"id": 2}],
+          "alerts": [{"id": 5, "severity": "warning", "title": "T"}, null, {"title": "no id"}]
+        }
+        """.data(using: .utf8)!
+        let snapshot = try decoder.decode(SnapshotMessage.self, from: json)
+        XCTAssertEqual(snapshot.devices.map { $0.id }, [1, 2])
+        XCTAssertEqual(snapshot.alerts.map { $0.id }, [5])
+    }
+
+    func testOldPayloadHasNoOptionalExtrasAndNullScoreIsNil() throws {
+        let json = """
+        {"type": "snapshot", "status": {"device_count": 0, "open_alert_count": 0, "security_score": null}, "devices": [], "alerts": []}
+        """.data(using: .utf8)!
+        let snapshot = try decoder.decode(SnapshotMessage.self, from: json)
+        XCTAssertNil(snapshot.status.securityScore)
+        XCTAssertNil(snapshot.extras.grade)
+        XCTAssertNil(snapshot.extras.threatsBlocked)
+    }
+
+    func testNewPayloadDecodesGradeAndCounters() throws {
+        let json = """
+        {
+          "type": "snapshot",
+          "status": {"device_count": 1, "open_alert_count": 0, "security_score": 91, "threats_blocked": 4},
+          "grade": {"letter": "A-", "reasons": [{"label": "Clean", "delta": 5}]},
+          "trackers_blocked": 12,
+          "devices": [],
+          "alerts": [{"id": 1, "severity": "critical", "title": "T", "explanation": "Because", "recommended_action": "Do this"}]
+        }
+        """.data(using: .utf8)!
+        let snapshot = try decoder.decode(SnapshotMessage.self, from: json)
+        XCTAssertEqual(snapshot.extras.grade?.letter, "A-")
+        XCTAssertEqual(snapshot.extras.grade?.reasons, ["Clean: +5"])
+        XCTAssertEqual(snapshot.extras.threatsBlocked, 4)
+        XCTAssertEqual(snapshot.extras.trackersBlocked, 12)
+        XCTAssertEqual(snapshot.alerts.first?.explanation, "Because")
+        XCTAssertEqual(snapshot.alerts.first?.recommendedAction, "Do this")
+    }
+
+    func testGradeAsBareString() throws {
+        let json = #"{"status": {"device_count": 0, "open_alert_count": 0, "security_score": 50}, "grade": "C+"}"#
+        let dashboard = try decoder.decode(Dashboard.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(dashboard.extras.grade?.letter, "C+")
+    }
+
+    func testDashboardDropsGarbageRows() throws {
+        let json = #"{"status": {"device_count": 1, "open_alert_count": 0, "security_score": 70}, "devices": [1, {"id": 3}], "alerts": []}"#
+        let dashboard = try decoder.decode(Dashboard.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(dashboard.devices.map { $0.id }, [3])
+    }
+
+    func testAlertDefaultsAndBoolIsResolved() throws {
+        let alert = try decoder.decode(Alert.self, from: #"{"id": 4, "is_resolved": true}"#.data(using: .utf8)!)
+        XCTAssertEqual(alert.severity, "info")
+        XCTAssertEqual(alert.isResolved, 1)
+    }
+
+    func testDevicePolicyRoundTripKeepsAllFields() throws {
+        let json = #"{"device_id": 1, "internet_enabled": false, "block_start": "21:00", "block_end": "07:00", "blocked_domains": ["a.com"], "allowed_domains": []}"#
+        var policy = try decoder.decode(DevicePolicy.self, from: json.data(using: .utf8)!)
+        XCTAssertFalse(policy.internetEnabled)
+        policy.internetEnabled = true
+        let data = try JSONEncoder().encode(policy)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["internet_enabled"] as? Bool, true)
+        XCTAssertEqual(object["block_start"] as? String, "21:00")
+        XCTAssertEqual(object["blocked_domains"] as? [String], ["a.com"])
     }
 }

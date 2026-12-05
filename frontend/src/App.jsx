@@ -6,6 +6,8 @@ import { useDashboardSocket } from "./hooks/useDashboardSocket";
 import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { LanguagePicker } from "./components/LanguagePicker";
+import { useLanguage } from "./lib/i18n";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
@@ -14,6 +16,8 @@ import { Devices } from "./pages/Devices";
 import LiveView, { SCENARIOS } from "./pages/LiveView";
 import { Overview } from "./pages/Overview";
 import { Privacy } from "./pages/Privacy";
+import { Protection } from "./pages/Protection";
+import { InternetHealth } from "./pages/InternetHealth";
 import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
 import { Settings } from "./pages/settings/Settings";
@@ -30,6 +34,7 @@ export default function App() {
 }
 
 function AppShell() {
+  useLanguage(); // re-render the whole dashboard when the interface language changes
   const toast = useToast();
   const [page, setPage] = useState("Overview");
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
@@ -176,7 +181,7 @@ function AppShell() {
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>Home Radar</strong></div>
       <nav aria-label="Primary">{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> open</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
-      <div className="appliance-status"><ThemeToggle /><span><i className={connected ? "online" : ""} />{connected ? "Connected" : "Reconnecting…"}</span><small>{blocklistCount ? `Blocking ${blocklistCount.toLocaleString()} known bad domains` : "Loading blocklists…"}</small></div>
+      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? "Connected" : "Reconnecting…"}</span><small>{blocklistCount ? `Blocking ${blocklistCount.toLocaleString()} known bad domains` : "Loading blocklists…"}</small></div>
     </aside>
     <main id="main-content" ref={mainRef} tabIndex={-1}><header className="topbar">
       <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>Home Radar</span>
@@ -193,11 +198,13 @@ function AppShell() {
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
+        {page === "Protection" && <Protection />}
+        {page === "Health" && <InternetHealth />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>
-    <DeviceDrawer device={selected} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
+    <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}

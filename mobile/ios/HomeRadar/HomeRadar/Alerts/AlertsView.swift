@@ -2,13 +2,24 @@ import Foundation
 import SwiftUI
 
 struct AlertsView: View {
-    @StateObject var viewModel: AlertsViewModel
+    @ObservedObject var viewModel: AlertsViewModel
+
+    /// The alert whose device the person is being asked to confirm blocking.
+    @State private var alertToBlock: Alert?
 
     var body: some View {
         NavigationStack {
             List {
                 if let errorMessage = viewModel.errorMessage {
                     Text(errorMessage).foregroundStyle(.red)
+                }
+                if let statusMessage = viewModel.statusMessage {
+                    Text(statusMessage).foregroundStyle(.green)
+                }
+                if let showing = viewModel.showingLabel {
+                    Text(showing)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 ForEach(viewModel.alerts) { alert in
                     alertRow(alert)
@@ -20,7 +31,41 @@ struct AlertsView: View {
                     emptyState
                 }
             }
+            .confirmationDialog(
+                blockDialogTitle,
+                isPresented: Binding(
+                    get: { alertToBlock != nil },
+                    set: { isShowing in
+                        if !isShowing { alertToBlock = nil }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Block device", role: .destructive) {
+                    if let alert = alertToBlock {
+                        Task {
+                            await viewModel.setAuthorization(
+                                for: alert,
+                                state: DeviceAuthorizationState.blocked.rawValue
+                            )
+                        }
+                    }
+                    alertToBlock = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    alertToBlock = nil
+                }
+            } message: {
+                Text("Home Radar will cut off this device's internet access. You can unblock it later from the Devices tab.")
+            }
         }
+    }
+
+    private var blockDialogTitle: String {
+        if let alert = alertToBlock {
+            return "Block \(viewModel.deviceName(for: alert) ?? "this device")?"
+        }
+        return "Block this device?"
     }
 
     private var emptyState: some View {
@@ -34,49 +79,66 @@ struct AlertsView: View {
     }
 
     private func alertRow(_ alert: Alert) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                severityBadge(alert.severity)
-                Text(alert.title).font(.headline)
+        let item = viewModel.presentation(for: alert)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                SeverityChip(severity: item.severity)
+                Text(item.title).font(.headline)
             }
 
-            if let description = alert.description, !description.isEmpty {
-                Text(description)
+            if item.deviceName != nil || item.timeLabel != nil {
+                Text([item.deviceName, item.timeLabel].compactMap { $0 }.joined(separator: " \u{00B7} "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            HStack {
-                Spacer()
-                if viewModel.resolvingAlertIDs.contains(alert.id) {
+            if item.simulated {
+                Text("Simulated alert (demo)")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+            }
+
+            Text(item.meaning)
+                .font(.subheadline)
+
+            Text("What to do: \(item.action)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            if let details = item.details {
+                Text(details)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 16) {
+                if viewModel.busyAlertIDs.contains(alert.id) {
                     ProgressView()
                 } else {
                     Button("Resolve") {
                         Task { await viewModel.resolve(alertID: alert.id) }
                     }
-                    .buttonStyle(.borderless)
+                    if item.canTrust {
+                        Button("Trust") {
+                            Task {
+                                await viewModel.setAuthorization(
+                                    for: alert,
+                                    state: DeviceAuthorizationState.authorized.rawValue
+                                )
+                            }
+                        }
+                    }
+                    if item.canBlock {
+                        Button("Block", role: .destructive) {
+                            alertToBlock = alert
+                        }
+                    }
                 }
+                Spacer()
             }
+            .buttonStyle(.borderless)
         }
         .padding(.vertical, 4)
-    }
-
-    private func severityBadge(_ severity: String) -> some View {
-        Text(severity.capitalized)
-            .font(.caption2.bold())
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(severityColor(severity).opacity(0.15))
-            .foregroundStyle(severityColor(severity))
-            .clipShape(Capsule())
-    }
-
-    private func severityColor(_ severity: String) -> Color {
-        switch severity.lowercased() {
-        case "critical", "high": return .red
-        case "medium": return .orange
-        case "low": return .yellow
-        default: return .gray
-        }
+        .accessibilityElement(children: .contain)
     }
 }

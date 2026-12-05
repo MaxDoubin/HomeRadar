@@ -164,6 +164,14 @@ CREATE TABLE IF NOT EXISTS habit_flagged_hours (
     bucket_start    TEXT NOT NULL,
     PRIMARY KEY (device_id, bucket_start)
 );
+-- Group C: family
+CREATE TABLE IF NOT EXISTS device_quarantine (
+    device_id       INTEGER PRIMARY KEY REFERENCES devices(id),
+    quarantined     INTEGER NOT NULL DEFAULT 1,
+    quarantined_at  TEXT,
+    guest_pass_until TEXT
+);
+-- End Group C: family
 
 CREATE INDEX IF NOT EXISTS idx_events_device ON events(device_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_device ON alerts(device_id);

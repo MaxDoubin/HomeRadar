@@ -143,7 +143,8 @@ def test_discovery_scan_scores_new_devices(monkeypatch, patched_db, db_path):
                 "services": [], "discovery_sources": ["arp"], "device_type": "router", "confidence": 0.5,
                 "fingerprint": {"evidence": [], "scores": {}}}
 
-    monkeypatch.setattr(scan_runner, "arp_scan", lambda subnet=None: [
+    monkeypatch.setattr(scan_runner, "_lan_networks", lambda: [])
+    monkeypatch.setattr(scan_runner, "arp_scan", lambda subnet=None, **kw: [
         {"ip": f"192.168.1.{i}", "mac": f"AA:BB:CC:DD:EE:{i:02X}"} for i in range(2, 6)])
     monkeypatch.setattr(scan_runner, "neighbor_scan", lambda: [])
     monkeypatch.setattr(scan_runner, "mdns_discover", lambda: {})

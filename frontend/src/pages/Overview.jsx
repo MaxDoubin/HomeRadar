@@ -10,6 +10,7 @@ import { BedtimeCard } from "../components/BedtimeCard";
 import { DeviceRow } from "../components/DeviceRow";
 import { GradeMark } from "../components/GradeMark";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
+import { ProtectionBanner } from "../components/ProtectionBanner";
 
 export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry }) {
   const { status = {}, devices = [], traffic = {} } = data;
@@ -26,6 +27,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const openAlerts = status.open_alert_count ?? alerts.length;
   const headline = overviewHeadline({ alerts, devices, score, openAlerts: status.open_alert_count });
   return <div className="overview" data-testid="overview">
+    <ProtectionBanner onNavigate={onNavigate} />
     <section className="overview-hero">
       <h1 className={`headline ${headline.tone}`}>{headline.text}</h1>
       <p className="lead">Home Radar is watching {plural(deviceCount, "device")} and checking every website they try to reach.</p>

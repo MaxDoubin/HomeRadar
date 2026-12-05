@@ -12,105 +12,221 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.homeradar.app.DashboardUiState
 import com.homeradar.app.DashboardViewModel
+import com.homeradar.app.LoadPhase
+import com.homeradar.core.insights.Tone
+import com.homeradar.core.insights.gradeVerdict
+import com.homeradar.core.insights.lastUpdatedLabel
+import com.homeradar.core.insights.letterGrade
+import com.homeradar.core.insights.localGradeReasons
+import com.homeradar.core.insights.overviewHeadline
+import com.homeradar.core.model.Health
+import kotlinx.coroutines.delay
 
-/**
- * Read-only summary tab: security score, device count, open alert count, and
- * whether the dashboard websocket is currently connected. Entirely driven by
- * [DashboardViewModel.uiState] -- makes no REST calls of its own.
- */
+private val Green = Color(0xFF39E6A2)
+private val Amber = Color(0xFFF5B84B)
+private val Red = Color(0xFFFF6B69)
+
+/** Summary tab: household grade, headline, counters, appliance health. Scrollable on small phones. */
 @Composable
 fun OverviewScreen(viewModel: DashboardViewModel) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
 
-    Column(modifier = Modifier
-        .fillMaxSize()
-        .padding(16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
         Text("Overview", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
 
-        AssistChip(
-            onClick = {},
-            label = { Text(if (uiState.socketConnected) "Live" else "Reconnecting…") },
-        )
-        Spacer(Modifier.height(16.dp))
-
-        ScoreRing(score = uiState.securityScore)
-        Spacer(Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            StatCard(
-                label = "Devices",
-                value = uiState.deviceCount.toString(),
-                modifier = Modifier.weight(1f)
-            )
-            StatCard(
-                label = "Open alerts",
-                value = uiState.openAlertCount.toString(),
-                modifier = Modifier.weight(1f)
-            )
+        when (ui.phase) {
+            LoadPhase.CONNECTING -> ConnectingCard()
+            LoadPhase.UNREACHABLE -> UnreachableCard(ui, onRetry = viewModel::retry)
+            LoadPhase.READY -> ReadyContent(ui, now)
         }
     }
 }
 
 @Composable
-fun ScoreRing(score: Int) {
-    val animatedProgress by animateFloatAsState(targetValue = score / 100f, label = "score_ring")
-    val scoreColor = when {
-        score >= 85 -> Color(0xFF39E6A2) // Green
-        score >= 65 -> Color(0xFFF5B84B) // Amber
-        else -> Color(0xFFFF6B69) // Red
+private fun ConnectingCard() {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text("Connecting…", style = MaterialTheme.typography.titleMedium)
+                Text("Reaching your Home Radar appliance.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
+}
+
+@Composable
+private fun UnreachableCard(ui: DashboardUiState, onRetry: () -> Unit) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Can't reach your appliance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(4.dp))
+            Text(ui.unreachableReason ?: "Check that this phone is on the same Wi-Fi.")
+            ui.applianceAddress?.let {
+                Spacer(Modifier.height(4.dp))
+                Text("Saved address: $it", style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}
+
+@Composable
+private fun ReadyContent(ui: DashboardUiState, now: Long) {
+    // Plain status text, not a chip: it isn't interactive, so it shouldn't look tappable.
+    val liveText = if (ui.socketConnected) "Live" else "Reconnecting…"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics { contentDescription = "Connection status: $liveText" },
+    ) {
+        Icon(
+            if (ui.socketConnected) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+            contentDescription = null,
+            tint = if (ui.socketConnected) Green else Amber,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(liveText, style = MaterialTheme.typography.labelMedium)
+        lastUpdatedLabel(ui.lastUpdatedMillis, now)?.let {
+            Spacer(Modifier.width(12.dp))
+            Text(it, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    val grade = ui.serverGrade?.letter ?: letterGrade(ui.securityScore)
+    val headline = overviewHeadline(ui.alerts, ui.devices, ui.securityScore, ui.openAlertCount)
+    val reasons = ui.serverGrade?.reasons?.takeIf { it.isNotEmpty() } ?: localGradeReasons(ui.alerts, ui.devices)
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.size(80.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { 1f },
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeWidth = 6.dp
-                )
-                CircularProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxSize(),
-                    color = scoreColor,
-                    strokeWidth = 6.dp
-                )
-                Text(
-                    text = score.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = scoreColor
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text("Household security", style = MaterialTheme.typography.bodyMedium)
-                val statusText = when {
-                    score >= 85 -> "Looking strong"
-                    score >= 65 -> "Needs attention"
-                    else -> "Action recommended"
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ui.securityScore != null) {
+                    ScoreRing(score = ui.securityScore, grade = grade)
+                    Spacer(Modifier.width(16.dp))
                 }
-                Text(statusText, style = MaterialTheme.typography.titleMedium, color = scoreColor)
+                Column {
+                    if (grade != null) {
+                        Text(gradeVerdict(grade), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        headline.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when (headline.tone) {
+                            Tone.GOOD -> MaterialTheme.colorScheme.onSurface
+                            Tone.WARN -> Amber
+                            Tone.DANGER -> Red
+                        },
+                    )
+                }
             }
+            if (reasons.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        StatCard("Devices", ui.deviceCount.toString(), Modifier.weight(1f))
+        StatCard("Open alerts", ui.openAlertCount.toString(), Modifier.weight(1f))
+    }
+    if (ui.threatsBlocked != null || ui.trackersBlocked != null) {
+        Spacer(Modifier.height(16.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ui.threatsBlocked?.let { StatCard("Threats blocked", it.toString(), Modifier.weight(1f)) }
+            ui.trackersBlocked?.let { StatCard("Trackers blocked", it.toString(), Modifier.weight(1f)) }
+        }
+    }
+    ui.health?.let {
+        Spacer(Modifier.height(16.dp))
+        HealthCard(it)
+    }
+}
+
+private data class ScoreStyle(val color: Color, val label: String, val icon: ImageVector)
+
+private fun styleFor(score: Int): ScoreStyle = when {
+    score >= 85 -> ScoreStyle(Green, "Looking strong", Icons.Filled.CheckCircle)
+    score >= 65 -> ScoreStyle(Amber, "Needs attention", Icons.Filled.Warning)
+    else -> ScoreStyle(Red, "Action recommended", Icons.Filled.Error)
+}
+
+/** Score ring with a colour AND a text/icon cue, announced as one element to screen readers. */
+@Composable
+fun ScoreRing(score: Int, grade: String?) {
+    val animatedProgress by animateFloatAsState(targetValue = score.coerceIn(0, 100) / 100f, label = "score_ring")
+    val style = remember(score) { styleFor(score) }
+    val description = "Household security score $score out of 100" +
+        (grade?.let { ", grade $it" } ?: "") + ". ${style.label}."
+
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(80.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { 1f },
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                strokeWidth = 6.dp,
+            )
+            CircularProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxSize(),
+                color = style.color,
+                strokeWidth = 6.dp,
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(grade ?: score.toString(), style = MaterialTheme.typography.headlineSmall, color = style.color)
+                Text(score.toString(), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Icon(style.icon, contentDescription = null, tint = style.color)
+            Text(style.label, style = MaterialTheme.typography.labelMedium, color = style.color)
         }
     }
 }
@@ -121,6 +237,30 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
         Column(modifier = Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(value, style = MaterialTheme.typography.headlineMedium)
+        }
+    }
+}
+
+@Composable
+private fun HealthCard(health: Health) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Appliance health", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            val statusText = if (health.healthy) "Healthy" else "Needs attention"
+            Text(statusText, color = if (health.healthy) Green else Amber, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text("Disk: ${health.disk.free_percent.toInt()}% free", style = MaterialTheme.typography.bodyMedium)
+            val dns = when {
+                !health.dns.enabled -> "off"
+                health.dns.listening == false -> "enabled but not running"
+                else -> "on"
+            }
+            Text("DNS filtering: $dns", style = MaterialTheme.typography.bodyMedium)
+            Text("Backups: ${health.backup_count}", style = MaterialTheme.typography.bodyMedium)
+            health.warnings.forEach {
+                Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = Amber)
+            }
         }
     }
 }

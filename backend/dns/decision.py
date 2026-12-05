@@ -32,7 +32,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from backend.dns import categories
-from backend.dns.policy import _domain_matches, in_window, schedule_window
+from backend.dns.policy import _domain_matches, active_span, pause_active
 
 logger = logging.getLogger("homeradar.dns.decision")
 
@@ -93,6 +93,7 @@ class QueryContext:
     settings: dict[str, str] = field(default_factory=dict)
     block_sources: list[BlockSource] = field(default_factory=list)
     conn: Any = None
+    quarantine: Any = None  # Group C: family; a blocking decision from backend.quarantine
 
 
 @dataclass(frozen=True)
@@ -152,8 +153,12 @@ def decide(ctx: QueryContext) -> Decision:
     if ctx.device and ctx.device.get("is_authorized") == 2:
         return Decision(BLOCK, categories.POLICY, REASON_QUARANTINE, "device status")
 
-    # 2. paused internet: nothing may override this
-    if policy and not policy.get("internet_enabled", True):
+    # 1b. new device waiting for approval (Group C: family)
+    if ctx.quarantine is not None and ctx.quarantine.blocked and ctx.quarantine.block_category == categories.QUARANTINE:
+        return Decision(BLOCK, categories.QUARANTINE, ctx.quarantine.reason, "quarantine")
+
+    # 2. paused internet (hard switch or timed pause): nothing may override this
+    if policy and (not policy.get("internet_enabled", True) or pause_active(policy, ctx.now)):
         return Decision(BLOCK, categories.POLICY, REASON_PAUSED, "device policy")
 
     override = _device_allow(ctx) or _household_allow(ctx)
@@ -166,14 +171,13 @@ def decide(ctx: QueryContext) -> Decision:
                 BLOCK, categories.POLICY, "custom device domain rule", "device policy",
                 _matched_entry(ctx.domain, blocked_domains),
             )
-        window = schedule_window(policy)
-        if window and ctx.now is not None:
-            start, end = window
-            if in_window(start, end, ctx.now.time().replace(tzinfo=None)):
-                return Decision(
-                    BLOCK, categories.POLICY,
-                    f"scheduled pause {start.isoformat()}-{end.isoformat()}", "device schedule",
-                )
+        span = active_span(policy, ctx.now) if ctx.now is not None else None  # weekly-aware (Group C)
+        if span:
+            start, end = span[2]
+            return Decision(
+                BLOCK, categories.POLICY,
+                f"scheduled pause {start.isoformat()}-{end.isoformat()}", "device schedule",
+            )
 
     # 7. bypass canaries and public encrypted-DNS resolvers (B4)
     if override is None:

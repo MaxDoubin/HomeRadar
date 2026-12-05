@@ -1,0 +1,48 @@
+/* Internet health page and router checkup */
+.health-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.health-row:first-child { border-top: 0; }
+.health-row strong { display: block; font-weight: 600; }
+.health-row .coverage-pill { min-width: 88px; text-align: center; }
+.health-upstreams { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.health-upstreams ul { margin: 6px 0 0; padding-left: 18px; }
+.health-page .panel > header .segmented { flex: none; }
+
+.health-chart { margin: 0; }
+.health-chart svg { display: block; width: 100%; height: 190px; }
+.health-chart .bar { fill: var(--accent); opacity: 0.75; }
+.health-chart .bar.warn { fill: var(--warn); opacity: 1; }
+.health-chart .bar.bad { fill: var(--danger); opacity: 1; }
+.health-chart .chart-divider { stroke: var(--line); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
+.health-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.health-chart .line.dns { stroke: var(--accent); }
+.health-chart .line.web { stroke: var(--warn); stroke-dasharray: 5 3; }
+.chart-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.chart-legend .swatch { display: inline-block; width: 18px; height: 0; margin-right: 4px; vertical-align: middle; border-top: 3px solid var(--accent); }
+.chart-legend .swatch.bar { height: 10px; border: 0; background: var(--accent); opacity: 0.75; border-radius: 2px; }
+.chart-legend .swatch.web { border-top: 3px dashed var(--warn); }
+.chart-summary { margin-top: 12px; font-size: 15px; color: var(--text-2); }
+
+.outage-list li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.outage-list li:first-child { border-top: 0; }
+.outage-list strong { display: block; font-weight: 600; }
+.outage-list .coverage-pill { min-width: 96px; text-align: center; }
+
+.router-checkup > header { align-items: center; flex-wrap: wrap; }
+.checkup-summary { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 6px; font-weight: 600; }
+.checkup-summary small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.finding { padding: 16px 0; border-top: 1px solid var(--line); }
+.finding h3 { margin: 6px 0 4px; font-size: 16px; }
+.finding p { margin-bottom: 6px; }
+.finding-fix { padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+.finding details { font-size: 14px; color: var(--muted); }
+.finding details ul { margin: 6px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .health-chart svg { height: 150px; }
+  .health-page .panel > header { flex-wrap: wrap; }
+  .health-page .panel > header .segmented { width: 100%; }
+  .health-row, .outage-list li { flex-direction: column; gap: 6px; }
+  .health-row .coverage-pill, .outage-list .coverage-pill { min-width: 0; text-align: left; }
+  .router-checkup > header .primary { width: 100%; }
+}

@@ -6,8 +6,10 @@ export const NAV = [
   { id: "Live", label: "Live view", icon: "live" },
   { id: "Devices", label: "Devices", icon: "devices" },
   { id: "Alerts", label: "Alerts", icon: "alerts" },
+  { id: "Protection", label: "Protection", icon: "shield", more: true },
   { id: "Privacy", label: "Privacy", icon: "privacy", more: true },
   { id: "Traffic", label: "Traffic", icon: "traffic", more: true },
+  { id: "Health", label: "Internet health", icon: "internet", more: true },
   { id: "Settings", label: "Settings", icon: "settings", more: true },
 ];
 

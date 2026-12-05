@@ -33,10 +33,16 @@ targets:
         # be a real-world problem.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Opt-in background alert polling (BackgroundMonitor). The identifier
+        # must match BackgroundMonitor.taskIdentifier.
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - org.homeradar.app.alertRefresh
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.homeradar.app
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
   HomeRadarTests:

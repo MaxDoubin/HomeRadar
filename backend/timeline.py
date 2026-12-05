@@ -224,10 +224,13 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
         sql += " AND e.device_id = ?"
         params.append(device_id)
     if person_id is not None:
+        meta_match = "json_extract(CASE WHEN json_valid(e.meta) THEN e.meta END, '$.person_id') = ?"
         if has_person:
-            sql += " AND d.person_id = ?"
+            # Person-level events (e.g. a pause) carry the person in meta, not a device.
+            sql += f" AND (d.person_id = ? OR {meta_match})"
+            params.append(person_id)
         else:
-            sql += " AND json_extract(CASE WHEN json_valid(e.meta) THEN e.meta END, '$.person_id') = ?"
+            sql += f" AND {meta_match}"
         params.append(person_id)
     sql += ks + rs
     params += kp + rp

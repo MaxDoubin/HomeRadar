@@ -1,14 +1,91 @@
 """Build and optionally send a plain-text weekly household security digest."""
 from __future__ import annotations
 
+import logging
 import smtplib
+import socket
+import ssl
 from email.message import EmailMessage
 
 from backend import config
+from backend.alerts import smtp_settings
+from backend.alerts.smtp_settings import SmtpSettings
 from backend.db import models
 from backend.insights import device_display_name
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
+
+logger = logging.getLogger("homeradar.digest")
+
+
+class EmailSendError(RuntimeError):
+    """A send failure whose message is already safe to show to the user."""
+
+
+def friendly_error(exc: BaseException, cfg: SmtpSettings) -> str:
+    """Map any send failure to friendly text with no credentials, server
+    banners, tracebacks, or hostnames beyond what the user typed."""
+    where = f"{cfg.host}:{cfg.port}"
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return "Login was rejected"
+    if isinstance(exc, ssl.SSLError):
+        return "TLS handshake failed"
+    if isinstance(exc, socket.gaierror):
+        return f"Couldn't find mail server {cfg.host}"
+    if isinstance(exc, (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused)):
+        return "The mail server rejected the sender or recipient address"
+    if isinstance(exc, smtplib.SMTPNotSupportedError):
+        return "The mail server doesn't support the requested login or TLS option"
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return f"The mail server at {where} closed the connection unexpectedly"
+    if isinstance(exc, TimeoutError):
+        return f"Timed out connecting to {where}"
+    if isinstance(exc, OSError):
+        return f"Couldn't connect to {where}"
+    if isinstance(exc, smtplib.SMTPException):
+        return "The mail server returned an error"
+    return "Couldn't send the email"
+
+
+def deliver(cfg: SmtpSettings, message: EmailMessage) -> None:
+    """Send ``message`` using ``cfg``; raises EmailSendError with safe text."""
+    try:
+        client: smtplib.SMTP
+        if cfg.tls_mode == "ssl":
+            client = smtplib.SMTP_SSL(cfg.host, cfg.port, timeout=20, context=https_context())
+        else:
+            client = smtplib.SMTP(cfg.host, cfg.port, timeout=20)
+        with client as smtp:
+            if cfg.tls_mode == "starttls":
+                smtp.starttls(context=https_context())
+            if cfg.username:
+                smtp.login(cfg.username, cfg.password)
+            smtp.send_message(message)
+    except Exception as exc:
+        text = cfg.redact(friendly_error(exc, cfg))
+        # Only the exception class and friendly text are logged: str(exc) can
+        # carry server replies that echo credentials.
+        logger.warning("Email send failed (%s): %s", type(exc).__name__, text)
+        raise EmailSendError(text) from None
+
+
+def _weekly_summary_section(conn) -> list[str]:
+    """C3 weekly summary text, or [] when backend.timeline is unavailable."""
+    try:
+        import importlib
+
+        timeline = importlib.import_module("backend.timeline")
+
+        text = timeline.render_weekly_summary_text(timeline.weekly_summary(conn))
+    except ImportError:
+        return []
+    except Exception:
+        logger.warning("Weekly summary unavailable for digest")
+        return []
+    text = (text or "").strip()
+    if not text:
+        return []
+    return ["", "This week at a glance", "---------------------", text]
 
 
 def build_digest(conn) -> tuple[str, str]:
@@ -51,6 +128,7 @@ def build_digest(conn) -> tuple[str, str]:
     )
     if not alerts:
         lines.append("- None")
+    lines.extend(_weekly_summary_section(conn))
     lines.extend(
         [
             "",
@@ -68,21 +146,20 @@ def build_digest(conn) -> tuple[str, str]:
     return subject, "\n".join(lines)
 
 
-def send_digest(conn, recipient: str | None = None) -> dict:
-    recipient = recipient or config.SMTP_TO
-    if not config.SMTP_HOST or not config.SMTP_FROM or not recipient:
-        raise RuntimeError("SMTP host, sender, and recipient must be configured")
-    subject, body = build_digest(conn)
+def build_message(cfg: SmtpSettings, recipient: str, subject: str, body: str) -> EmailMessage:
     message = EmailMessage()
     message["Subject"] = subject
-    message["From"] = config.SMTP_FROM
+    message["From"] = cfg.from_addr
     message["To"] = recipient
     message.set_content(body)
+    return message
 
-    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=20) as smtp:
-        if config.SMTP_USE_TLS:
-            smtp.starttls(context=https_context())
-        if config.SMTP_USERNAME:
-            smtp.login(config.SMTP_USERNAME, config.SMTP_PASSWORD)
-        smtp.send_message(message)
+
+def send_digest(conn, recipient: str | None = None) -> dict:
+    cfg = smtp_settings.load(conn)
+    recipient = recipient or cfg.to
+    if not cfg.host or not cfg.from_addr or not recipient:
+        raise RuntimeError("SMTP host, sender, and recipient must be configured")
+    subject, body = build_digest(conn)
+    deliver(cfg, build_message(cfg, recipient, subject, body))
     return {"sent": True, "recipient": recipient, "subject": subject}

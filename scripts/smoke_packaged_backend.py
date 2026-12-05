@@ -45,6 +45,45 @@ def wait_for_health(port: int, process: subprocess.Popen[str], timeout: float) -
     raise TimeoutError(f"Backend did not become healthy within {timeout}s: {last_error}")
 
 
+def fetch(port: int, path: str, timeout: float = 10.0) -> tuple[int, str]:
+    url = f"http://127.0.0.1:{port}{path}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.status, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode("utf-8", "replace")
+
+
+def check_endpoints(port: int, executable: Path, env: dict[str, str]) -> None:
+    """Beyond /health: dashboard HTML, an API route, and a vendor lookup."""
+    status, body = fetch(port, "/api/status")
+    if status != 200:
+        # The dashboard proxies /api/* to the same routes; fall back to the bare path.
+        status, body = fetch(port, "/status")
+    if status != 200 or "device_count" not in body:
+        raise RuntimeError(f"GET /status returned {status}: {body[:200]}")
+    print("API /status OK")
+
+    frontend_expected = (executable.parent / "frontend" / "dist").is_dir()
+    status, body = fetch(port, "/")
+    if status == 200 and 'id="root"' in body and "Home Radar" in body:
+        print("Dashboard HTML OK")
+    elif frontend_expected:
+        raise RuntimeError(f"GET / did not return the dashboard HTML (status {status}): {body[:200]}")
+    else:
+        print("Warning: no frontend/dist next to the executable; dashboard check skipped", file=sys.stderr)
+
+    # 00:03:93 is registered to Apple; the 30-entry fallback table lacks it,
+    # so this fails if the vendored IEEE list was not bundled.
+    result = subprocess.run(
+        [str(executable), "--lookup-oui", "00:03:93:11:22:33"],
+        capture_output=True, text=True, env=env, timeout=60, check=False,
+    )
+    if "apple" not in result.stdout.lower():
+        raise RuntimeError(f"OUI lookup failed: stdout={result.stdout!r} stderr={result.stderr[-300:]!r}")
+    print("OUI lookup OK")
+
+
 def terminate(process: subprocess.Popen[str]) -> None:
     """Stop the complete frozen-process tree on every supported platform."""
     if process.poll() is not None:
@@ -129,6 +168,7 @@ def main() -> int:
         try:
             wait_for_health(port, process, args.timeout)
             print(f"Packaged backend is healthy on 127.0.0.1:{port}")
+            check_endpoints(port, executable, environment)
         finally:
             terminate(process)
     finally:

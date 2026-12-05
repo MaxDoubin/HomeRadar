@@ -1,0 +1,280 @@
+"""Family profiles: people, device assignment, pauses, weekly bedtimes, summary."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from backend import family
+from backend.activity import record_event
+from backend.api.deps import require_token
+from backend.db import get_conn, models
+from backend.dns.policy import is_valid_clock
+
+router = APIRouter()
+
+Role = Literal["kid", "teen", "adult", "guest"]
+Duration = Literal["15m", "1h", "tomorrow", "until_resumed"]
+_CLOCK = r"^\d{2}:\d{2}(:\d{2})?$"
+
+
+def _name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Name can't be empty.")
+    return value
+
+
+class PersonCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    emoji: str | None = Field(default=None, max_length=16)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    role: Role = "kid"
+
+    _strip = field_validator("name")(_name)
+
+
+class PersonUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    emoji: str | None = Field(default=None, max_length=16)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    role: Role | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        return _name(value) if value is not None else None
+
+
+class DeviceIds(BaseModel):
+    device_ids: list[int] = Field(max_length=200)
+
+
+class PauseRequest(BaseModel):
+    duration: Duration
+
+
+class ScheduleUpdate(BaseModel):
+    """Bedtimes per night type. A null pair clears that night type.
+
+    school = Sun, Mon, Tue, Wed, Thu nights; weekend = Fri, Sat nights
+    (a night is named for the evening its window starts).
+    """
+
+    school_start: str | None = Field(default=None, pattern=_CLOCK)
+    school_end: str | None = Field(default=None, pattern=_CLOCK)
+    weekend_start: str | None = Field(default=None, pattern=_CLOCK)
+    weekend_end: str | None = Field(default=None, pattern=_CLOCK)
+
+    @model_validator(mode="after")
+    def _pairs(self):
+        for prefix in ("school", "weekend"):
+            start, end = getattr(self, f"{prefix}_start"), getattr(self, f"{prefix}_end")
+            if (start is None) != (end is None):
+                raise ValueError(f"Set both {prefix}_start and {prefix}_end, or neither.")
+            for value in (start, end):
+                if value is not None and not is_valid_clock(value):
+                    raise ValueError("Use a 24-hour time like 21:00.")
+        return self
+
+
+def _person_or_404(conn, person_id: int):
+    row = family.get_person(conn, person_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Person not found")
+    return row
+
+
+def _check_devices(conn, device_ids: list[int]) -> None:
+    for device_id in set(device_ids):
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail=f"Device {device_id} not found")
+
+
+def _person_response(conn, person_id: int) -> dict:
+    return family.person_dict(conn, family.get_person(conn, person_id))
+
+
+@router.get("/people")
+def list_people():
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM people ORDER BY id").fetchall()
+        return [family.person_dict(conn, row) for row in rows]
+
+
+@router.post("/people", status_code=201, dependencies=[Depends(require_token)])
+def create_person(body: PersonCreate):
+    with get_conn() as conn:
+        if family.name_taken(conn, body.name):
+            raise HTTPException(status_code=409, detail="Someone with that name already exists")
+        now = family._now_iso()
+        cur = conn.execute(
+            """INSERT INTO people (name, emoji, color, role, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (body.name, body.emoji, body.color, body.role, now, now),
+        )
+        person_id = int(cur.lastrowid or 0)
+        record_event(
+            conn, "person_created", f"Added {body.name} ({body.role})", meta={"person_id": person_id}
+        )
+        return _person_response(conn, person_id)
+
+
+@router.get("/people/{person_id}")
+def get_person(person_id: int):
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        return _person_response(conn, person_id)
+
+
+@router.patch("/people/{person_id}", dependencies=[Depends(require_token)])
+def update_person(person_id: int, body: PersonUpdate):
+    values = body.model_dump(exclude_unset=True)
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        if values.get("name") is None:
+            values.pop("name", None)
+        if values.get("role") is None:
+            values.pop("role", None)
+        if "name" in values and family.name_taken(conn, values["name"], person_id):
+            raise HTTPException(status_code=409, detail="Someone with that name already exists")
+        if values:
+            assignments = ", ".join(f"{key} = ?" for key in values)
+            conn.execute(
+                f"UPDATE people SET {assignments}, updated_at = ? WHERE id = ?",  # nosec B608
+                (*values.values(), family._now_iso(), person_id),
+            )
+        return _person_response(conn, person_id)
+
+
+@router.delete("/people/{person_id}", dependencies=[Depends(require_token)])
+def delete_person(person_id: int):
+    with get_conn() as conn:
+        person = _person_or_404(conn, person_id)
+        unassigned = [
+            r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))
+        ]
+        family.delete_person(conn, person_id)
+        record_event(
+            conn, "person_deleted", f"Removed {person['name']}", meta={"person_id": person_id}
+        )
+    return {"deleted": True, "unassigned_device_ids": unassigned}
+
+
+@router.put("/people/{person_id}/devices", dependencies=[Depends(require_token)])
+def set_person_devices(person_id: int, body: DeviceIds):
+    """Replace the person's device set (devices move from any other person)."""
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        _check_devices(conn, body.device_ids)
+        family.assign_devices(conn, person_id, body.device_ids, replace=True)
+        return _person_response(conn, person_id)
+
+
+@router.post("/people/{person_id}/devices", dependencies=[Depends(require_token)])
+def add_person_devices(person_id: int, body: DeviceIds):
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        _check_devices(conn, body.device_ids)
+        family.assign_devices(conn, person_id, body.device_ids)
+        return _person_response(conn, person_id)
+
+
+@router.delete("/people/{person_id}/devices/{device_id}", dependencies=[Depends(require_token)])
+def remove_person_device(person_id: int, device_id: int):
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        owned = conn.execute(
+            "SELECT 1 FROM devices WHERE id = ? AND person_id = ?", (device_id, person_id)
+        ).fetchone()
+        if owned is None:
+            raise HTTPException(status_code=404, detail="Device is not assigned to this person")
+        family.unassign_devices(conn, [device_id])
+        return _person_response(conn, person_id)
+
+
+@router.post("/people/{person_id}/pause", dependencies=[Depends(require_token)])
+def pause_person(person_id: int, body: PauseRequest):
+    with get_conn() as conn:
+        person = _person_or_404(conn, person_id)
+        until = family.pause_person(conn, person_id, body.duration)
+        record_event(
+            conn,
+            "person_paused",
+            f"Paused internet for {person['name']} ({body.duration})",
+            meta={"person_id": person_id, "duration": body.duration, "paused_until": until},
+        )
+        return _person_response(conn, person_id)
+
+
+@router.delete("/people/{person_id}/pause", dependencies=[Depends(require_token)])
+def resume_person(person_id: int):
+    with get_conn() as conn:
+        person = _person_or_404(conn, person_id)
+        family.resume_person(conn, person_id)
+        record_event(
+            conn, "person_resumed", f"Resumed internet for {person['name']}", meta={"person_id": person_id}
+        )
+        return _person_response(conn, person_id)
+
+
+@router.get("/people/{person_id}/summary")
+def person_summary(person_id: int):
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        return family.person_summary(conn, person_id)
+
+
+@router.put("/people/{person_id}/schedule", dependencies=[Depends(require_token)])
+def set_person_schedule(person_id: int, body: ScheduleUpdate):
+    with get_conn() as conn:
+        person = _person_or_404(conn, person_id)
+        conn.execute(
+            """UPDATE people SET school_start = ?, school_end = ?, weekend_start = ?,
+                   weekend_end = ?, updated_at = ? WHERE id = ?""",
+            (
+                body.school_start, body.school_end, body.weekend_start, body.weekend_end,
+                family._now_iso(), person_id,
+            ),
+        )
+        family.apply_person_settings_to_devices(conn, person_id)
+        record_event(
+            conn,
+            "bedtime_changed",
+            f"Updated bedtimes for {person['name']}",
+            meta={"person_id": person_id, **body.model_dump()},
+        )
+        return _person_response(conn, person_id)
+
+
+@router.post("/devices/{device_id}/pause", dependencies=[Depends(require_token)])
+def pause_device(device_id: int, body: PauseRequest):
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        until = family.pause_device(conn, device_id, body.duration)
+        record_event(
+            conn,
+            "device_paused",
+            f"Paused internet for a device ({body.duration})",
+            device_id=device_id,
+            meta={"duration": body.duration, "paused_until": until},
+        )
+        return _device_pause_response(conn, device_id)
+
+
+@router.delete("/devices/{device_id}/pause", dependencies=[Depends(require_token)])
+def resume_device(device_id: int):
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        family.resume_device(conn, device_id)
+        record_event(conn, "device_resumed", "Resumed internet for a device", device_id=device_id)
+        return _device_pause_response(conn, device_id)
+
+
+def _device_pause_response(conn, device_id: int) -> dict:
+    policy = models.get_device_policy(conn, device_id)
+    now = family.household_now(models.get_setting(conn, "household_timezone"))
+    return {"device_id": device_id, **family.pause_view(policy.get("paused_until"), now)}

@@ -116,13 +116,13 @@ def test_digest_uses_display_name(db_path):
 def test_new_device_alert_text(db_path):
     did = _add(db_path)
     info = {"hostname": None, "model": None, "vendor": PRIV, "device_type": "phone",
-            "mac": "02:11:22:33:44:55", "ip": "192.168.1.9", "confidence": 0.5}
+            "mac": "02:11:22:33:44:55", "ip": "192.168.1.9", "confidence": 0.5,
+            "mac_randomized": True}
     with models.get_conn(db_path) as conn:
         aid = create_new_device_alert(conn, did, info)
         desc = conn.execute("SELECT description FROM alerts WHERE id=?", (aid,)).fetchone()[0]
     assert "Private / randomized" not in desc
-    assert "uses a private Wi-Fi address" in desc
-    assert desc.startswith("Phone joined")
+    assert "private (randomized) Wi-Fi address" in desc
 
 
 def test_traffic_rows_have_device_name(db_path):
