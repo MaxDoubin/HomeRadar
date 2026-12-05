@@ -1,3 +1,5 @@
+import { t } from "./lib/i18n";
+
 const GRADE_CUTOFFS = [
   [97, "A+"], [93, "A"], [90, "A-"],
   [87, "B+"], [83, "B"], [80, "B-"],
@@ -15,10 +17,10 @@ export function letterGrade(score) {
 
 export function gradeVerdict(grade) {
   switch (grade[0]) {
-    case "A": return "Your home network is in great shape.";
-    case "B": return "Solid, with a few things worth reviewing.";
-    case "C": return "Needs attention: a few risks to fix.";
-    default: return "Action needed. Start with the alerts below.";
+    case "A": return t("Your home network is in great shape.");
+    case "B": return t("Solid, with a few things worth reviewing.");
+    case "C": return t("Needs attention: a few risks to fix.");
+    default: return t("Action needed. Start with the alerts below.");
   }
 }
 
@@ -72,8 +74,8 @@ export function explainAlert(alert) {
   const guide = ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
   return {
     kind: guide.kind,
-    meaning: guide.meaning,
-    action: guide.action,
+    meaning: t(guide.meaning),
+    action: t(guide.action),
     simulated: /simulated/i.test(alert?.description || ""),
     canBlock: alert?.device_id != null && guide.kind !== "blocked" && guide.kind !== "deauth",
     canTrust: alert?.device_id != null && (guide.kind === "new_device" || guide.kind === "anomaly"),
@@ -83,16 +85,18 @@ export function explainAlert(alert) {
 export function deviceTypeLabel(type) {
   const words = (type || "unknown").split("_").map((word) => ({ iot: "IoT", tv: "TV", nas: "NAS" }[word] || word));
   const label = words.join(" ");
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  return t(label.charAt(0).toUpperCase() + label.slice(1));
 }
 
 export function deviceName(device) {
-  return device?.hostname || device?.model || device?.vendor || "Unknown device";
+  return device?.hostname || device?.model || device?.vendor || t("Unknown device");
 }
 
 // Non-breaking space keeps a number on the same line as its noun.
+// The noun phrase is translated as a whole ("device" / "devices"), so each language
+// supplies its own singular and plural forms.
 export function plural(count, word, pluralWord = `${word}s`) {
-  return `${count}\u00a0${count === 1 ? word : pluralWord}`;
+  return `${count}\u00a0${t(count === 1 ? word : pluralWord)}`;
 }
 
 // What a chip maker's parts usually end up in. Phrased as a likelihood: a
@@ -111,7 +115,7 @@ const VENDOR_HINTS = [
 
 export function vendorHint(vendor) {
   const match = VENDOR_HINTS.find(([pattern]) => pattern.test(vendor || ""));
-  return match ? match[1] : "";
+  return match ? t(match[1]) : "";
 }
 
 export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts } = {}) {
@@ -120,18 +124,20 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
   // The status count covers every open alert; fall back to the list we were given.
   const open = Number.isFinite(openAlerts) ? Math.max(openAlerts, alerts.length) : alerts.length;
   const strong = score >= 80;
-  const lead = strong ? "Your home is protected." : "Home Radar is protecting your home.";
+  const lead = strong ? t("Your home is protected.") : t("Home Radar is protecting your home.");
   if (threats) {
-    return { tone: "danger", text: `Home Radar caught something. ${plural(open, "alert needs", "alerts need")} you.` };
+    return { tone: "danger", text: open === 1
+      ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
+      : t("Home Radar caught something. {count}\u00a0alerts need you.", { count: open }) };
   }
   if (open) {
-    return { tone: "warn", text: `${lead} ${plural(open, "alert needs", "alerts need")} your review.` };
+    return { tone: "warn", text: `${lead} ${open === 1 ? t("{count}\u00a0alert needs your review.", { count: open }) : t("{count}\u00a0alerts need your review.", { count: open })}` };
   }
   if (pending) {
-    return { tone: "warn", text: `${lead} ${plural(pending, "device needs", "devices need")} your review.` };
+    return { tone: "warn", text: `${lead} ${pending === 1 ? t("{count}\u00a0device needs your review.", { count: pending }) : t("{count}\u00a0devices need your review.", { count: pending })}` };
   }
-  if (!strong) return { tone: "warn", text: `${lead} A few changes would make it safer.` };
-  return { tone: "good", text: "Your home is protected. Nothing needs you right now." };
+  if (!strong) return { tone: "warn", text: `${lead} ${t("A few changes would make it safer.")}` };
+  return { tone: "good", text: t("Your home is protected. Nothing needs you right now.") };
 }
 
 // Backend errors are written for developers. Turn the ones a household will
@@ -139,12 +145,12 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
 export function friendlyError(message = "", context = "") {
   const text = String(message);
   if (/smtp|sender|recipient/i.test(text)) {
-    return "Weekly email is off. Add your mail server to turn it on.";
+    return t("Weekly email is off. Add your mail server to turn it on.");
   }
   if (/urlopen|ssl|certificate|timed out|timeout|network is unreachable|name or service|temporary failure|connection/i.test(text) || context === "update") {
-    return "Couldn't update just now. Home Radar will retry automatically.";
+    return t("Couldn't update just now. Home Radar will retry automatically.");
   }
-  return "Something went wrong. Try again in a moment.";
+  return t("Something went wrong. Try again in a moment.");
 }
 
 // "21:00" or "21:00:00" -> "9:00 PM". Returns "" for anything that isn't a time.
@@ -154,7 +160,7 @@ export function formatClock(value) {
   const hours = Number(match[1]);
   const minutes = match[2];
   if (hours > 23 || Number(minutes) > 59) return "";
-  const suffix = hours < 12 ? "AM" : "PM";
+  const suffix = hours < 12 ? t("AM") : t("PM");
   const twelve = hours % 12 === 0 ? 12 : hours % 12;
   return `${twelve}:${minutes} ${suffix}`;
 }
@@ -164,8 +170,10 @@ export function formatClock(value) {
 export function vulnerabilitySummary(entry) {
   if (!entry) return "";
   if (entry.status === "catalog_matches" && entry.kev_count > 0) {
-    const noun = entry.kev_count === 1 ? "known exploited vulnerability affects" : "known exploited vulnerabilities affect";
-    return `${entry.kev_count} ${noun} products from ${entry.brand || entry.vendor}.`;
+    const maker = entry.brand || entry.vendor;
+    return entry.kev_count === 1
+      ? t("{count} known exploited vulnerability affects products from {maker}.", { count: entry.kev_count, maker })
+      : t("{count} known exploited vulnerabilities affect products from {maker}.", { count: entry.kev_count, maker });
   }
   return entry.advice || "";
 }
@@ -174,38 +182,44 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   const tips = [];
   const pending = devices.filter((device) => device.is_authorized === 0);
   if (pending.length) {
-    tips.push(`Review ${pending.length} new device${pending.length === 1 ? "" : "s"}: mark the ones you recognize as trusted and block the rest.`);
+    tips.push(pending.length === 1
+      ? t("Review {count} new device: mark the ones you recognize as trusted and block the rest.", { count: pending.length })
+      : t("Review {count} new devices: mark the ones you recognize as trusted and block the rest.", { count: pending.length }));
   }
   const critical = alerts.filter((alert) => alert.severity === "critical");
   if (critical.length) {
-    tips.push(`Handle ${critical.length} high-priority alert${critical.length === 1 ? "" : "s"} first. Each one comes with plain-English steps.`);
+    tips.push(critical.length === 1
+      ? t("Handle {count} high-priority alert first. Each one comes with plain-English steps.", { count: critical.length })
+      : t("Handle {count} high-priority alerts first. Each one comes with plain-English steps.", { count: critical.length }));
   }
   const vulnerable = (extras.vulnerabilities?.devices || []).find((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   if (vulnerable) {
-    tips.push(`Update ${vulnerable.name}: ${vulnerabilitySummary(vulnerable)} Installing the latest software is the fix.`);
+    tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: vulnerable.name, summary: vulnerabilitySummary(vulnerable) }));
   }
   if (alerts.some((alert) => /deauth/i.test(alert.title || ""))) {
-    tips.push("Turn on \"Protected Management Frames\" (PMF) in your router's Wi-Fi settings to stop knock-off-Wi-Fi attacks.");
+    tips.push(t("Turn on \"Protected Management Frames\" (PMF) in your router's Wi-Fi settings to stop knock-off-Wi-Fi attacks."));
   }
   const weakest = devices
     .filter((device) => device.is_authorized !== 2 && (device.trust_score ?? 100) < 60)
     .sort((a, b) => a.trust_score - b.trust_score)[0];
   if (weakest) {
-    tips.push(`Check ${deviceName(weakest)}: its trust score is ${weakest.trust_score}/100. Update it, or block it if nobody uses it.`);
+    tips.push(t("Check {name}: its trust score is {score}/100. Update it, or block it if nobody uses it.", { name: deviceName(weakest), score: weakest.trust_score }));
   }
   const tracked = (extras.privacy?.devices || [])[0];
   if (tracked?.tracker_requests > 0) {
     const company = tracked.companies?.[0]?.company;
-    tips.push(`${tracked.name} contacted tracking companies ${tracked.tracker_requests} times today${company ? `, mostly ${company}` : ""}. Turn off ad personalization and viewing-data sharing in its settings.`);
+    tips.push(company
+      ? t("{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests, company })
+      : t("{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests }));
   }
   const bedtimes = extras.bedtime?.devices;
   if (Array.isArray(bedtimes) && bedtimes.length === 0 && devices.some((device) => ["tablet", "game_console"].includes(device.device_type))) {
-    tips.push("Set a bedtime for kids' tablets and game consoles so they go offline at night automatically.");
+    tips.push(t("Set a bedtime for kids' tablets and game consoles so they go offline at night automatically."));
   }
   tips.push(
-    "Change your router's admin password from the factory default and keep its firmware up to date.",
-    "Put visitors and smart-home gadgets on a separate guest Wi-Fi network.",
-    "Turn on automatic updates for phones, laptops, and smart TVs.",
+    t("Change your router's admin password from the factory default and keep its firmware up to date."),
+    t("Put visitors and smart-home gadgets on a separate guest Wi-Fi network."),
+    t("Turn on automatic updates for phones, laptops, and smart TVs."),
   );
   return tips.slice(0, 3);
 }

@@ -1,3 +1,6 @@
+import { t } from "./i18n";
+import { localeFor } from "./format";
+
 const NAIVE_STAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 // Clock drift between the appliance and this device up to this long still reads "just now".
 const SKEW_TOLERANCE_SECONDS = 300;
@@ -18,21 +21,21 @@ export function parseTimestamp(value) {
 }
 
 function span(seconds) {
-  if (seconds < 3600) return `${Math.max(1, Math.floor(seconds / 60))}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86400)}d`;
+  if (seconds < 3600) return t("{count}m", { count: Math.max(1, Math.floor(seconds / 60)) });
+  if (seconds < 86400) return t("{count}h", { count: Math.floor(seconds / 3600) });
+  return t("{count}d", { count: Math.floor(seconds / 86400) });
 }
 
 export function timeAgo(value, now = Date.now()) {
-  if (value == null || value === "") return "never";
+  if (value == null || value === "") return t("never");
   const date = parseTimestamp(value);
-  if (!date) return "unknown";
+  if (!date) return t("unknown");
   const seconds = (now - date.getTime()) / 1000;
   if (seconds < -SKEW_TOLERANCE_SECONDS) {
     // Well in the future: the clocks disagree, so say so instead of pretending it just happened.
-    return -seconds > WEEK_SECONDS ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : `in ${span(-seconds)}`;
+    return -seconds > WEEK_SECONDS ? date.toLocaleDateString(localeFor(), { month: "short", day: "numeric", year: "numeric" }) : t("in {span}", { span: span(-seconds) });
   }
-  if (seconds < 60) return "just now";
-  if (seconds > WEEK_SECONDS) return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
-  return `${span(seconds)} ago`;
+  if (seconds < 60) return t("just now");
+  if (seconds > WEEK_SECONDS) return date.toLocaleDateString(localeFor(), { month: "short", day: "numeric", year: date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
+  return t("{span} ago", { span: span(seconds) });
 }
