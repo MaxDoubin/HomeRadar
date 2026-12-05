@@ -1,0 +1,111 @@
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const mocks = vi.hoisted(() => ({ api: vi.fn() }));
+vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
+
+import { InternetHealth, describeHistory, formatDuration } from "./InternetHealth";
+
+const now = Date.now();
+const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
+const online = { status: "online", headline: "Everything looks good.", last_checked_at: iso(1), gateway: { ip: "192.168.1.1", ok: true, ms: 2 }, dns: { ok: true, ms: 18, upstreams: [{ upstream: "1.1.1.1", ok: true, ms: 18 }] }, https: { ok: true, ms: 120 }, open_outage: null };
+const history = { range: "24h", bucket_seconds: 600, availability_pct: 99.4, buckets: [
+  { start: iso(120), samples: 10, availability_pct: 100, gateway_ms_avg: 2, dns_ms_avg: 20, dns_ms_min: 10, dns_ms_max: 30, https_ms_avg: 110, https_ms_min: 90, https_ms_max: 150 },
+  { start: iso(60), samples: 10, availability_pct: 80, gateway_ms_avg: 3, dns_ms_avg: 40, dns_ms_min: 10, dns_ms_max: 90, https_ms_avg: 200, https_ms_min: 90, https_ms_max: 400 },
+] };
+const outages = [
+  { id: 1, kind: "outage", cause: "isp", started_at: iso(300), ended_at: iso(290), duration_seconds: 600, ongoing: false, cause_text: "Your internet provider was down.", summary: "Internet out for 10 minutes" },
+  { id: 2, kind: "slowdown", cause: "slow", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "Lookups were slow.", summary: "Slow internet" },
+];
+const checkup = { checked_at: iso(5), gateway_ip: "192.168.1.1", admin_page: {}, upnp: { enabled: true, mappings: [] }, summary: "We found 1 thing to fix.", all_clear: false, findings: [
+  { key: "upnp", severity: "critical", title: "A port is open to the internet", description: "A camera asked your router to open a door.", recommendation: "Turn UPnP off.", evidence: ["TCP 8080 to 192.168.1.30"] },
+] };
+
+function route(map) {
+  mocks.api.mockImplementation(async (path, options = {}) => {
+    const key = `${options.method || "GET"} ${path}`;
+    const value = map[key];
+    if (value instanceof Error) throw value;
+    if (value === undefined) throw new Error(`unmocked ${key}`);
+    return value;
+  });
+}
+const base = () => ({ "GET /internet-health/status": online, "GET /internet-health/history?range=24h": history, "GET /internet-health/outages?limit=50": outages, "GET /router-checkup": checkup });
+beforeEach(() => { mocks.api.mockReset(); });
+
+describe("InternetHealth", () => {
+  it("shows status hero, three plain rows, chart with accessible summary, and outages", async () => {
+    route(base());
+    render(<InternetHealth />);
+    expect(await screen.findByRole("heading", { name: "Your internet is working" })).toBeInTheDocument();
+    const checks = screen.getByRole("list", { name: "Connection checks" });
+    expect(within(checks).getByText("Your router")).toBeInTheDocument();
+    expect(within(checks).getByText("Website lookups")).toBeInTheDocument();
+    expect(within(checks).getByText("The wider web")).toBeInTheDocument();
+    const chart = await screen.findByRole("img", { name: /Internet availability and speed/ });
+    expect(chart.querySelector("desc")).toHaveTextContent(/99\.4%/);
+    expect(await screen.findByText("Internet out for 10 minutes")).toBeInTheDocument();
+    expect(screen.getByText("Your internet provider was down.")).toBeInTheDocument();
+    expect(screen.getByText("Happening now")).toBeInTheDocument();
+  });
+
+  it("flags a failed gateway and a disabled web check", async () => {
+    route({ ...base(), "GET /internet-health/status": { ...online, status: "offline", gateway: { ip: "192.168.1.1", ok: false, ms: null }, https: { ok: null, ms: null } } });
+    render(<InternetHealth />);
+    expect(await screen.findByRole("heading", { name: "Your internet is down" })).toBeInTheDocument();
+    expect(screen.getByText(/router isn't answering/)).toBeInTheDocument();
+    expect(screen.getByText("This check is turned off.")).toBeInTheDocument();
+  });
+
+  it("Check now posts and updates the status", async () => {
+    route({ ...base(), "POST /internet-health/check": { ...online, status: "degraded", headline: "Slow." } });
+    render(<InternetHealth />);
+    await userEvent.click(await screen.findByRole("button", { name: "Check now" }));
+    expect(await screen.findByRole("heading", { name: "Your internet is slow or unreliable" })).toBeInTheDocument();
+    expect(screen.getByText("Checked just now.")).toBeInTheDocument();
+  });
+
+  it("switches to 7 days", async () => {
+    route({ ...base(), "GET /internet-health/history?range=7d": { ...history, range: "7d", availability_pct: 97 } });
+    render(<InternetHealth />);
+    await userEvent.click(await screen.findByRole("button", { name: "Last 7 days" }));
+    const chart = await screen.findByRole("img", { name: /last 7 days/ });
+    expect(chart.querySelector("desc")).toHaveTextContent(/97% of the last 7 days/);
+  });
+
+  it("shows no-outage text when the list is empty", async () => {
+    route({ ...base(), "GET /internet-health/outages?limit=50": [] });
+    render(<InternetHealth />);
+    expect(await screen.findByText(/Your connection has been steady/)).toBeInTheDocument();
+  });
+
+  it("shows router checkup findings with how to fix, and runs it again", async () => {
+    route({ ...base(), "POST /router-checkup": { ...checkup, all_clear: true, findings: [], summary: "Your router looks good." } });
+    render(<InternetHealth />);
+    expect(await screen.findByText("A port is open to the internet")).toBeInTheDocument();
+    expect(screen.getByText("Fix soon")).toBeInTheDocument();
+    expect(screen.getByText(/Turn UPnP off\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Run checkup again" }));
+    expect(await screen.findByText("All clear. We didn't find anything to fix.")).toBeInTheDocument();
+  });
+
+  it("invites a first checkup when none has run", async () => {
+    route({ ...base(), "GET /router-checkup": { checked_at: null, summary: "No router checkup has been run yet.", findings: [], all_clear: false } });
+    render(<InternetHealth />);
+    expect(await screen.findByRole("button", { name: "Run checkup" })).toBeInTheDocument();
+    expect(screen.getByText("No router checkup has been run yet.")).toBeInTheDocument();
+  });
+});
+
+describe("helpers", () => {
+  it("formats durations", () => {
+    expect(formatDuration(30)).toBe("30 sec");
+    expect(formatDuration(600)).toBe("10 min");
+    expect(formatDuration(3900)).toBe("1 h 5 min");
+  });
+  it("describes empty history", () => {
+    expect(describeHistory({ buckets: [] }, "24 hours")).toMatch(/No internet checks/);
+  });
+});

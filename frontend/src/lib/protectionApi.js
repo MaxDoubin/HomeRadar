@@ -1,0 +1,46 @@
+// Thin wrappers over the shared api() helper for the protection, internet-health,
+// router-checkup and privacy endpoints. Keeping the paths here means pages and tests
+// share one spelling of each URL.
+import { api, getStoredToken, tokenReady } from "../api";
+
+const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) });
+
+export const getProtectionStatus = () => api("/protection/status");
+export const getProtectionSetup = () => api("/protection/setup");
+export const runProtectionSelfTest = () => post("/protection/self-test");
+
+export const getHealthStatus = () => api("/internet-health/status");
+export const getHealthHistory = (range = "24h") => api(`/internet-health/history?range=${encodeURIComponent(range)}`);
+export const getOutages = (limit = 50) => api(`/internet-health/outages?limit=${limit}`);
+export const runHealthCheck = () => post("/internet-health/check");
+
+export const getRouterCheckup = () => api("/router-checkup");
+export const runRouterCheckup = () => post("/router-checkup");
+
+export const getPrivacyConnections = () => api("/privacy/connections");
+export const getRetention = () => api("/privacy/retention");
+export const saveRetention = (values) => api("/privacy/retention", { method: "PATCH", body: JSON.stringify(values) });
+export const requestDeleteHistory = (scope) => post("/privacy/delete-history/request", { scope });
+export const confirmDeleteHistory = (confirmation_token, scope) => post("/privacy/delete-history", { confirmation_token, scope });
+
+// Download the export as a file. fetch() is used directly because api() always parses JSON.
+export async function downloadExport(format = "json") {
+  await tokenReady();
+  const token = getStoredToken();
+  const response = await fetch(`${import.meta.env.VITE_API_ROOT || ""}/privacy/export?format=${encodeURIComponent(format)}`, {
+    headers: token ? { "X-HomeRadar-Token": token } : {},
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`Download failed (${response.status})`);
+  const blob = await response.blob();
+  const filename = format === "csv" ? "homeradar-export.zip" : "homeradar-export.json";
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
+}
