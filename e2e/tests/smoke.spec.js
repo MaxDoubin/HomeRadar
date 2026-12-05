@@ -97,7 +97,12 @@ test.describe("phone viewport", () => {
     await ensureSetUp(page);
     for (const name of [/^Home/, /^Devices/, /^Alerts/, /^Privacy/, /^Settings/]) {
       const item = nav(page, name);
-      await item.click();
+      // Pages past the five-tab bar live in the phone "More" sheet.
+      if (await item.isVisible()) await item.click();
+      else {
+        await nav(page, "More").click();
+        await page.getByRole("dialog", { name: "More pages" }).getByRole("button", { name }).click();
+      }
       await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
