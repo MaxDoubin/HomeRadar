@@ -42,9 +42,11 @@ the backend serve the built dashboard from the same origin (its default behavior
 - Add or update tests under `tests/` for any change to `backend/discovery` or
   `backend/db`.
 - Before pushing, run what CI runs: `python -m pytest tests/`, `npm test` and
-  `npm run build` in `frontend/`, and `npx eslint .` for JavaScript changes. The
-  `deep-audit.yml` workflow additionally runs Ruff, Mypy, Bandit, `pip-audit`/
-  `npm audit`, CodeQL, and shell/Dockerfile/secret scanning on every pull request.
+  `npm run build` in `frontend/`, and for JavaScript changes run `npm ci && npm run lint`
+  once from the repository root (ESLint is pinned there), plus `ruff check backend scripts tests`
+  and `mypy` for Python changes (both are configured in `pyproject.toml`). The
+  `deep-audit.yml` workflow additionally runs Bandit, `pip-audit`/`npm audit`, CodeQL, and
+  shell/Dockerfile/secret scanning on every pull request.
 
 ## Reporting issues
 
