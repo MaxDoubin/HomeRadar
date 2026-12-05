@@ -26,6 +26,7 @@ from backend.monitor.internet_health import run_health_check
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
 from backend.security import ApplianceSecurityMiddleware
+from backend.runtime_helpers import start_parent_watchdog, warn_if_frontend_missing
 from backend.services import blocklists
 
 logging.basicConfig(level=logging.INFO)
@@ -244,13 +245,23 @@ if kiosk_dir.exists():
     app.mount("/kiosk", StaticFiles(directory=kiosk_dir, html=True), name="kiosk")
 
 frontend_dist = config.BASE_DIR / "frontend" / "dist"
-if frontend_dist.exists():
+if not warn_if_frontend_missing(frontend_dist):
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="dashboard")
 
 
 if __name__ == "__main__":
+    import sys
+
     import uvicorn
 
+    if "--lookup-oui" in sys.argv:
+        # Packaged-build self check: print the vendor for a MAC and exit.
+        from backend.discovery.oui_lookup import lookup_vendor
+
+        print(lookup_vendor(sys.argv[sys.argv.index("--lookup-oui") + 1]) or "")
+        raise SystemExit(0)
+
+    start_parent_watchdog()
     # Pass the already-imported ASGI object. A string such as
     # ``backend.main:app`` asks Uvicorn to import this source module again, which
     # is unreliable once PyInstaller freezes this file as ``__main__``.
