@@ -20,6 +20,7 @@ from backend.api import (
     demo_routes,
     device_routes,
     digest_routes,
+    family_routes,
     dns_routes,
     pairing_routes,
     scan_routes,
@@ -45,3 +46,5 @@ router.include_router(digest_routes.router)  # /digest
 router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
+
+router.include_router(family_routes.router)  # /people, /devices/{id}/pause
