@@ -16,6 +16,7 @@ import com.homeradar.core.model.Dashboard
 import com.homeradar.core.model.Device
 import com.homeradar.core.model.DevicePolicy
 import com.homeradar.core.model.Health
+import com.homeradar.core.model.ProtectionStatus
 import com.homeradar.core.model.ServerGrade
 import com.homeradar.core.model.SnapshotMessage
 import com.homeradar.core.model.parseServerGrade
@@ -25,6 +26,7 @@ import com.homeradar.core.net.HomeRadarApiException
 import com.homeradar.core.net.HomeRadarClient
 import com.homeradar.core.net.friendlyErrorMessage
 import com.homeradar.core.net.isFrameStale
+import com.homeradar.core.net.isNotFound
 import com.homeradar.core.net.isUnauthorized
 import com.homeradar.core.net.nextBackoffMillis
 import com.homeradar.core.net.normalizeApplianceAddress
@@ -72,6 +74,8 @@ data class DashboardUiState(
     /** Wall-clock time of the last data (frame or REST) we received. */
     val lastUpdatedMillis: Long? = null,
     val health: Health? = null,
+    /** Null hides the Protection card (not loaded yet, or the appliance is too old to have it). */
+    val protection: ProtectionStatus? = null,
     val applianceAddress: String? = null,
     /** Friendly text for why the appliance can't be reached, while [phase] is UNREACHABLE. */
     val unreachableReason: String? = null,
@@ -175,7 +179,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     /**
      * Fetch REST /dashboard (primes the UI before the first websocket frame), the full unresolved
-     * alert list (for catch-up notifications), and /health. Safe to call repeatedly.
+     * alert list (for catch-up notifications), /health and /protection/status. Safe to call repeatedly.
      */
     private fun prime() {
         val homeRadarClient = client ?: return
@@ -204,6 +208,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 // /health is optional on older appliances: just hide the card.
                 _uiState.value = _uiState.value.copy(health = null)
+            }
+            try {
+                _uiState.value = _uiState.value.copy(protection = homeRadarClient.getProtectionStatus())
+            } catch (e: Exception) {
+                if (e.isUnauthorized) return@launch handleUnpaired()
+                // Older appliances have no /protection/status (404): hide the card. Any other
+                // failure keeps what we last showed rather than flickering it away.
+                if (e.isNotFound) _uiState.value = _uiState.value.copy(protection = null)
             }
         }
     }

@@ -186,6 +186,32 @@ final class HomeRadarClientTests: XCTestCase {
         XCTAssertEqual(bodyJSON["code"] as? String, "123456")
     }
 
+    // MARK: - Protection
+
+    func testProtectionStatusSendsGetAndDecodesSummary() async throws {
+        stubResponse(json: #"{"level":"protected","protected_devices":5,"total_devices":5,"headline":"All 5 devices are protected."}"#)
+
+        let protection = try await client.protectionStatus()
+
+        XCTAssertEqual(protection.levelKind, .protected)
+        XCTAssertEqual(protection.headline, "All 5 devices are protected.")
+        XCTAssertEqual(StubURLProtocol.lastRequest?.url?.path, "/protection/status")
+        XCTAssertEqual(StubURLProtocol.lastRequest?.httpMethod, "GET")
+        XCTAssertEqual(StubURLProtocol.lastRequest?.value(forHTTPHeaderField: AuthToken.headerName), "secret-token")
+    }
+
+    func testProtectionStatus404FromOlderApplianceIsNotFound() async {
+        stubResponse(status: 404, json: #"{"detail": "Not Found"}"#)
+
+        do {
+            _ = try await client.protectionStatus()
+            XCTFail("expected an error to be thrown for HTTP 404")
+        } catch {
+            XCTAssertTrue(error.isNotFound)
+            XCTAssertFalse(error.isUnauthorized)
+        }
+    }
+
     // MARK: - Error surfacing
 
     func testNon2xxStatusThrowsHTTPError() async {

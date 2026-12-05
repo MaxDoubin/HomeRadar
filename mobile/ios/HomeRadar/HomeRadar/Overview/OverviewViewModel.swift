@@ -3,7 +3,7 @@ import Foundation
 
 /// Overview screen state, sourced from the shared `AppSession`'s live
 /// websocket-driven `DashboardState`. REST calls: the explicit "Scan Network
-/// Now" action and the appliance health card.
+/// Now" action, the appliance health card and the Protection card.
 @MainActor
 final class OverviewViewModel: ObservableObject {
     @Published private(set) var dashboardState: DashboardState = .empty
@@ -11,6 +11,8 @@ final class OverviewViewModel: ObservableObject {
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var restFailed = false
     @Published private(set) var health: Health?
+    /// Nil hides the Protection card (not loaded yet, or the appliance is too old to have it).
+    @Published private(set) var protection: ProtectionStatus?
     @Published private(set) var isScanning = false
     @Published var scanErrorMessage: String?
 
@@ -65,7 +67,10 @@ final class OverviewViewModel: ObservableObject {
 
     func retry() {
         session.retryConnection()
-        Task { await loadHealth() }
+        Task {
+            await loadHealth()
+            await loadProtection()
+        }
     }
 
     /// Loads `GET /health` for the appliance health card. A failure just
@@ -76,6 +81,19 @@ final class OverviewViewModel: ObservableObject {
             if health != loaded { health = loaded }
         } catch {
             session.handle(error)
+        }
+    }
+
+    /// Loads `GET /protection/status` for the Protection card. A 404 means an
+    /// older appliance without the route, so the card is hidden; any other
+    /// failure keeps what was last shown.
+    func loadProtection() async {
+        do {
+            let loaded = try await session.client.protectionStatus()
+            if protection != loaded { protection = loaded }
+        } catch {
+            session.handle(error)
+            if error.isNotFound, protection != nil { protection = nil }
         }
     }
 

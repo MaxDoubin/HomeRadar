@@ -4,6 +4,8 @@ import com.homeradar.core.model.Alert
 import com.homeradar.core.model.AlertResolveResult
 import com.homeradar.core.model.Device
 import com.homeradar.core.model.HomeRadarJson
+import com.homeradar.core.model.ProtectionLevel
+import com.homeradar.core.model.ProtectionStatus
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -88,6 +90,61 @@ class ApiModelsDecodingTest {
         assertEquals(28, parsed.dayOfMonth)
         assertEquals(12, parsed.hour)
         assertEquals(0, parsed.offset.totalSeconds)
+    }
+
+    // GET /protection/status: real shape, including fields the app does not model.
+    @Test
+    fun `ProtectionStatus decodes the real shape and ignores unmodelled fields`() {
+        val fixture = """
+            {
+                "protected_devices": 3,
+                "total_devices": 5,
+                "dns_filtering_enabled": true,
+                "dns": {"state": "running"},
+                "lan_ip": "192.168.1.20",
+                "headline": "3 of 5 devices are protected.",
+                "level": "partial",
+                "devices": [{"id": 1, "coverage": "covered"}]
+            }
+        """.trimIndent()
+
+        val protection = HomeRadarJson.decodeFromString<ProtectionStatus>(fixture)
+
+        assertEquals(ProtectionLevel.PARTIAL, protection.levelKind)
+        assertEquals(3, protection.protected_devices)
+        assertEquals(5, protection.total_devices)
+        assertEquals("3 of 5 devices are protected.", protection.displayHeadline)
+        assertEquals("3 of 5 devices protected", protection.coverageLine)
+    }
+
+    @Test
+    fun `ProtectionStatus decodes when every field is missing or null`() {
+        val empty = HomeRadarJson.decodeFromString<ProtectionStatus>("""{"totally_unrelated": 1}""")
+        assertEquals(null, empty.level)
+        assertEquals(null, empty.protected_devices)
+        assertEquals(null, empty.total_devices)
+        assertEquals(null, empty.headline)
+        assertEquals(ProtectionLevel.UNKNOWN, empty.levelKind)
+        assertEquals("Protection status is unknown.", empty.displayHeadline)
+        assertEquals(null, empty.coverageLine)
+
+        val nulls = HomeRadarJson.decodeFromString<ProtectionStatus>(
+            """{"level": null, "protected_devices": null, "total_devices": null, "headline": null}"""
+        )
+        assertEquals(empty, nulls)
+    }
+
+    @Test
+    fun `ProtectionStatus maps every level and falls back when the headline is blank`() {
+        fun of(level: String?) = ProtectionStatus(level = level, headline = "  ")
+        assertEquals(ProtectionLevel.PROTECTED, of("protected").levelKind)
+        assertEquals(ProtectionLevel.PARTIAL, of("Partial").levelKind)
+        assertEquals(ProtectionLevel.UNPROTECTED, of("unprotected").levelKind)
+        assertEquals(ProtectionLevel.OFF, of("off").levelKind)
+        assertEquals(ProtectionLevel.UNKNOWN, of("something-new").levelKind)
+        assertEquals("Protection is turned off.", of("off").displayHeadline)
+        assertEquals("1 of 1 device protected", ProtectionStatus(protected_devices = 1, total_devices = 1).coverageLine)
+        assertEquals(null, ProtectionStatus(protected_devices = 0, total_devices = 0).coverageLine)
     }
 
     private fun deviceFixtureWithFingerprint(): String = """

@@ -46,6 +46,8 @@ import com.homeradar.core.insights.letterGrade
 import com.homeradar.core.insights.localGradeReasons
 import com.homeradar.core.insights.overviewHeadline
 import com.homeradar.core.model.Health
+import com.homeradar.core.model.ProtectionLevel
+import com.homeradar.core.model.ProtectionStatus
 import kotlinx.coroutines.delay
 
 private val Green = Color(0xFF39E6A2)
@@ -179,6 +181,10 @@ private fun ReadyContent(ui: DashboardUiState, now: Long) {
             ui.trackersBlocked?.let { StatCard("Trackers blocked", it.toString(), Modifier.weight(1f)) }
         }
     }
+    ui.protection?.let {
+        Spacer(Modifier.height(16.dp))
+        ProtectionCard(it)
+    }
     ui.health?.let {
         Spacer(Modifier.height(16.dp))
         HealthCard(it)
@@ -260,6 +266,34 @@ private fun HealthCard(health: Health) {
             Text("Backups: ${health.backup_count}", style = MaterialTheme.typography.bodyMedium)
             health.warnings.forEach {
                 Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = Amber)
+            }
+        }
+    }
+}
+
+/** "Am I protected?" card: the appliance's headline with a colour AND a word, so colour is never the only cue. */
+@Composable
+private fun ProtectionCard(protection: ProtectionStatus) {
+    val (label, color) = when (protection.levelKind) {
+        ProtectionLevel.PROTECTED -> "Protected" to Green
+        ProtectionLevel.PARTIAL -> "Partly protected" to Amber
+        ProtectionLevel.UNPROTECTED -> "Not protected" to Red
+        ProtectionLevel.OFF -> "Off" to MaterialTheme.colorScheme.onSurfaceVariant
+        ProtectionLevel.UNKNOWN -> "Unknown" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Text("Protection", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(label, color = color, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(protection.displayHeadline, style = MaterialTheme.typography.bodyMedium)
+            protection.coverageLine?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

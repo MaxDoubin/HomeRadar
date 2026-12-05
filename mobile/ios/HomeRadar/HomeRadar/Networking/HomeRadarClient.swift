@@ -201,6 +201,13 @@ final class HomeRadarClient {
     func health() async throws -> Health {
         try await perform(makeRequest(path: "/health"), decoding: Health.self)
     }
+
+    // MARK: - Protection
+
+    /// `GET /protection/status`. Older appliances answer 404 (see `isNotFound`).
+    func protectionStatus() async throws -> ProtectionStatus {
+        try await perform(makeRequest(path: "/protection/status"), decoding: ProtectionStatus.self)
+    }
 }
 
 extension Error {
@@ -209,5 +216,12 @@ extension Error {
         guard let clientError = self as? HomeRadarClient.ClientError,
               case .http(let status, _) = clientError else { return false }
         return status == 401
+    }
+
+    /// True when the appliance has no such route or item (e.g. an older appliance without a newer endpoint).
+    var isNotFound: Bool {
+        guard let clientError = self as? HomeRadarClient.ClientError,
+              case .http(let status, _) = clientError else { return false }
+        return status == 404
     }
 }

@@ -310,6 +310,54 @@ final class APIModelsDecodingTests: XCTestCase {
         XCTAssertTrue(good.detailLines.contains("Disk space: 63% free"))
     }
 
+    // MARK: - Protection (real /protection/status shape)
+
+    func testProtectionStatusDecodesRealShapeAndIgnoresUnmodelledFields() throws {
+        let json = """
+        {
+          "protected_devices": 3,
+          "total_devices": 5,
+          "dns_filtering_enabled": true,
+          "dns": {"state": "running"},
+          "lan_ip": "192.168.1.20",
+          "headline": "3 of 5 devices are protected.",
+          "level": "partial",
+          "devices": [{"id": 1, "coverage": "covered"}]
+        }
+        """.data(using: .utf8)!
+        let protection = try decoder.decode(ProtectionStatus.self, from: json)
+        XCTAssertEqual(protection.levelKind, .partial)
+        XCTAssertEqual(protection.protectedDevices, 3)
+        XCTAssertEqual(protection.totalDevices, 5)
+        XCTAssertEqual(protection.displayHeadline, "3 of 5 devices are protected.")
+        XCTAssertEqual(protection.coverageLine, "3 of 5 devices protected")
+    }
+
+    func testProtectionStatusDecodesWhenFieldsAreMissingNullOrMistyped() throws {
+        let empty = try decoder.decode(ProtectionStatus.self, from: #"{"totally_unrelated": 1}"#.data(using: .utf8)!)
+        XCTAssertNil(empty.level)
+        XCTAssertNil(empty.protectedDevices)
+        XCTAssertNil(empty.totalDevices)
+        XCTAssertNil(empty.headline)
+        XCTAssertEqual(empty.levelKind, .unknown)
+        XCTAssertEqual(empty.displayHeadline, "Protection status is unknown.")
+        XCTAssertNil(empty.coverageLine)
+
+        let odd = #"{"level": null, "protected_devices": "three", "total_devices": null, "headline": 7}"#.data(using: .utf8)!
+        XCTAssertEqual(try decoder.decode(ProtectionStatus.self, from: odd), empty)
+    }
+
+    func testProtectionLevelMappingAndHeadlineFallback() {
+        XCTAssertEqual(ProtectionLevel("protected"), .protected)
+        XCTAssertEqual(ProtectionLevel("Partial"), .partial)
+        XCTAssertEqual(ProtectionLevel("unprotected"), .unprotected)
+        XCTAssertEqual(ProtectionLevel("off"), .off)
+        XCTAssertEqual(ProtectionLevel("something-new"), .unknown)
+        XCTAssertEqual(ProtectionStatus(level: "off", headline: "  ").displayHeadline, "Protection is turned off.")
+        XCTAssertEqual(ProtectionStatus(protectedDevices: 1, totalDevices: 1).coverageLine, "1 of 1 device protected")
+        XCTAssertNil(ProtectionStatus(protectedDevices: 0, totalDevices: 0).coverageLine)
+    }
+
     // MARK: - Lenient decoding (MOB-10)
 
     func testDeviceWithOnlyIdDecodesWithDefaults() throws {
