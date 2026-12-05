@@ -8,41 +8,19 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 concurrency:
   group: deep-audit-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  python-tests:
-    name: Python tests and coverage
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements-dev.txt
-      - name: Validate dependencies
-        run: python -m pip check
-      - name: Compile every Python source file
-        run: python -m compileall -q backend scripts tests
-      - name: Run full backend test suite with coverage
-        run: python -m pytest tests --strict-markers --tb=short --cov=backend --cov-report=term-missing
-
   python-static:
     name: Python static analysis
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -51,28 +29,28 @@ jobs:
       - name: Install analysis tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt ruff mypy bandit
+          python -m pip install -r backend/requirements.txt ruff==0.12.7 mypy==1.17.1 bandit==1.8.6
       - id: ruff
         name: Ruff correctness checks
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
-          ruff check backend scripts tests --select E9,F63,F7,F82,B --ignore B008 2>&1 | tee ruff.log
+          ruff check backend scripts tests 2>&1 | tee ruff.log
       - id: mypy
         name: Mypy type analysis
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
-          mypy backend --ignore-missing-imports --check-untyped-defs --no-error-summary 2>&1 | tee mypy.log
+          mypy 2>&1 | tee mypy.log
       - id: bandit
         name: Bandit security analysis
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
-          bandit -q -r backend -x tests -ll 2>&1 | tee bandit.log
+          bandit -q -c pyproject.toml -r backend -ll 2>&1 | tee bandit.log
       - name: Preserve Python static-analysis logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -100,6 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -153,39 +133,24 @@ jobs:
           test "$DESKTOP_AUDIT" = success
 
   javascript:
-    name: JavaScript tests, build, and lint
+    name: ESLint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            desktop/package-lock.json
-      - name: Install frontend dependencies
-        working-directory: frontend
+          cache-dependency-path: package-lock.json
+      - name: Install lint dependencies
         run: npm ci
-      - name: Test frontend
-        working-directory: frontend
-        run: npm test
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-      - name: Install desktop dependencies
-        working-directory: desktop
-        run: npm ci
-      - name: Validate Electron main process
-        working-directory: desktop
-        run: npm test
-      - name: Install ESLint audit dependencies
-        run: npm install --no-save eslint@9 @eslint/js@9 globals eslint-plugin-react
       - name: Lint frontend and desktop JavaScript
         shell: bash
         run: |
           set -o pipefail
-          npx eslint frontend/src desktop/main.js --max-warnings=0 2>&1 | tee eslint.log
+          npm run lint 2>&1 | tee eslint.log
       - name: Preserve ESLint log
         if: always()
         uses: actions/upload-artifact@v4
@@ -196,10 +161,12 @@ jobs:
           retention-days: 7
 
   android:
-    name: Android tests, lint, and build
+    name: Android lint and unit tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -212,9 +179,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Test, lint, and assemble Android app
+      - name: Unit-test and lint Android app (build and :core tests run in tests.yml)
         working-directory: mobile/android
-        run: gradle :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
+        run: gradle :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Preserve Android lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -225,7 +192,7 @@ jobs:
           retention-days: 7
 
   ios:
-    name: iOS static analysis and build
+    name: iOS static analysis
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -246,18 +213,6 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             analyze 2>&1 | tee xcode-analyze.log
-      - name: Compile app and tests
-        working-directory: mobile/ios/HomeRadar
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project HomeRadar.xcodeproj \
-            -scheme HomeRadar \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            build-for-testing 2>&1 | tee xcode-build.log
       - name: Preserve Xcode logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -265,7 +220,6 @@ jobs:
           name: xcode-audit-logs
           path: |
             mobile/ios/HomeRadar/xcode-analyze.log
-            mobile/ios/HomeRadar/xcode-build.log
           if-no-files-found: ignore
           retention-days: 7
 
@@ -292,21 +246,21 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest 2>&1 | tee actionlint.log
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 2>&1 | tee actionlint.log
       - id: hadolint
         name: Lint Dockerfile
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -i hadolint/hadolint:latest < docker/Dockerfile 2>&1 | tee hadolint.log
+          docker run --rm -i hadolint/hadolint:v2.12.0 < docker/Dockerfile 2>&1 | tee hadolint.log
       - id: gitleaks
         name: Scan repository history for committed secrets
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:latest detect --source . --no-banner --redact 2>&1 | tee gitleaks.log
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.21.2 detect --source . --no-banner --redact 2>&1 | tee gitleaks.log
       - name: Preserve repository-hygiene logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -335,12 +289,17 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
         language: [python, javascript-typescript]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}

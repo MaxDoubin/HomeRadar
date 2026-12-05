@@ -7,15 +7,25 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Read-only by default; only the container and release jobs elevate.
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
   group: downloads-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a main/tag run mid-publish; superseded PR runs are cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Pull requests run tests.yml directly; for main/tags/manual runs it is called
+  # here so that publishing can depend on it.
+  tests:
+    name: Tests
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   desktop:
     name: ${{ matrix.label }}
     strategy:
@@ -45,6 +55,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -66,7 +78,6 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test
           npm run build
 
       - name: Package backend
@@ -99,7 +110,6 @@ jobs:
           set -o pipefail
           {
             npm ci
-            npm test
             npm run build -- --${{ matrix.arch }}
           } 2>&1 | tee desktop-build-${{ matrix.target }}.log
 
@@ -150,11 +160,16 @@ jobs:
           retention-days: 14
 
   android:
-    name: Android APK
+    name: Android APK (debug)
+    # PRs already compile and test the app in tests.yml; only build the download
+    # for main, tags and manual runs.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -178,7 +193,7 @@ jobs:
         working-directory: mobile/android
         run: |
           set -o pipefail
-          gradle :core:test :app:assembleDebug --stacktrace 2>&1 | tee android-build.log
+          gradle :app:assembleDebug --stacktrace 2>&1 | tee android-build.log
 
       - name: Preserve Android build log
         if: always()
@@ -190,6 +205,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare Android download
+        # This is a debug-signed build (assembleDebug), not a Play Store release build.
         run: |
           mkdir -p release
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk release/HomeRadar-Android.apk
@@ -197,7 +213,7 @@ jobs:
       - name: Upload Android download
         uses: actions/upload-artifact@v4
         with:
-          name: home-radar-android
+          name: home-radar-android-debug
           path: release/HomeRadar-Android.apk
           if-no-files-found: error
           retention-days: 14
@@ -205,10 +221,18 @@ jobs:
   container:
     name: Publish Docker image
     if: github.event_name != 'pull_request'
+    needs: [tests]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -230,9 +254,11 @@ jobs:
           images: ghcr.io/maxdoubin/homeradar
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,format=short,prefix=sha-
             type=ref,event=tag
 
       - name: Build and publish image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -244,11 +270,26 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Attest image provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/maxdoubin/homeradar
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
   release:
     name: Publish direct downloads
     if: github.event_name != 'pull_request'
-    needs: [desktop, android]
+    needs: [tests, desktop, android]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    # Serialize publishes so two pushes never interleave uploads and tag moves.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -267,9 +308,14 @@ jobs:
           sha256sum -- ./* > SHA256SUMS.txt
           ls -lh
 
+      - name: Attest release file provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/*
+
       - name: Write release notes
         run: |
-          cat > release-notes.md <<'EOF'
+          cat > release-notes.md <<'NOTES'
           # Home Radar downloads
 
           Home Radar turns an old computer into a free home-network security guard: device discovery, DNS threat blocking, and plain-English alerts. Open source (MIT).
@@ -281,18 +327,19 @@ jobs:
           - **Mac with Intel processor:** `HomeRadar-macOS-Intel.dmg`
           - **Linux portable:** `HomeRadar-Linux-x86_64.AppImage`
           - **Debian or Ubuntu:** `HomeRadar-Linux-amd64.deb`
-          - **Android:** `HomeRadar-Android.apk`
+          - **Android (debug-signed test build, for sideloading):** `HomeRadar-Android.apk`
           - **iPhone/iPad development source:** `HomeRadar-iOS-Xcode-Source.tar.gz`
 
           The desktop applications run the dashboard locally. For full household DNS protection and always-on LAN discovery, use the Linux appliance or Docker installation documented in the repository.
 
-          Verify downloads with `SHA256SUMS.txt`.
-          EOF
+          The desktop installers are not code-signed by a platform vendor, and the Android APK is a debug build, not a Play Store release. Verify downloads with `SHA256SUMS.txt`, or check build provenance with `gh attestation verify <file> --repo <owner>/<repo>`.
+          NOTES
 
       - name: Publish stable and versioned release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tag="${GITHUB_REF_NAME}"
             if gh release view "$tag" >/dev/null 2>&1; then
@@ -302,6 +349,20 @@ jobs:
               gh release create "$tag" release/* --title "Home Radar ${tag}" --notes-file release-notes.md --latest
             fi
           else
-            gh release delete latest --yes --cleanup-tag >/dev/null 2>&1 || true
-            gh release create latest release/* --target "$GITHUB_SHA" --title "Home Radar Latest Downloads" --notes-file release-notes.md --latest
+            # Rolling release: keep the release (and its download URLs) alive and
+            # update it in place instead of delete + create.
+            if gh release view latest >/dev/null 2>&1; then
+              gh release upload latest release/* --clobber
+              # Move the tag only after the new assets are in place.
+              git push --force origin "${GITHUB_SHA}:refs/tags/latest"
+              # Drop assets from earlier builds that no longer exist.
+              gh release view latest --json assets --jq '.assets[].name' | while read -r name; do
+                if [[ ! -e "release/${name}" ]]; then
+                  gh release delete-asset latest "$name" --yes
+                fi
+              done
+              gh release edit latest --title "Home Radar Latest Downloads" --notes-file release-notes.md --latest
+            else
+              gh release create latest release/* --target "$GITHUB_SHA" --title "Home Radar Latest Downloads" --notes-file release-notes.md --latest
+            fi
           fi
