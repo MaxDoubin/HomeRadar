@@ -32,3 +32,18 @@ burst-01 Spanish Protection pages · 02 Spanish Internet health · 03 Spanish Pr
 Branch names are `claude/overhaul-burst-NN`. Some may be missing if an agent did not
 finish. Several touch the same files (Overview, App.jsx, ReportCard, styles/index.css,
 i18n dictionaries), so merge them one at a time and re-run the tests after each.
+
+## Known gaps found during the overhaul (fix before release)
+- **Threat category has no feed.** The DNS proxy passes only the community blocklist, and its
+  hits are labelled `ads_trackers`. No malware or phishing list feeds the `threat` category,
+  so "threats stopped" stays at 0. Add a malware/phishing source labelled `threat` (group B's
+  category work was not finished) or split the community lists by category.
+- `backend/discovery/oui_data/mac-vendors.txt` is unused; the lookup reads
+  `backend/discovery/data/oui_vendors.json`. Delete it.
+- The Settings SafeSearch text says "and other search engines", but only Google, Bing and
+  DuckDuckGo are rewritten.
+- Group A changed alert dedupe so that all "Blocked DNS request" alerts for one device share
+  one key. The proxy should pass `alert_key=f"blocked-dns:{category}"`, or stop alerting on
+  non-threat categories.
+- After group F merges, update SECURITY.md's status table (from burst-37) and remove the
+  fixed fuzz xfail markers.
