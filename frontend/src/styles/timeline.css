@@ -28,7 +28,7 @@
 .impact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0 0; }
 .impact-item { display: flex; flex-direction: column; padding: 14px 16px; border-radius: var(--radius); background: var(--accent-soft); }
 .impact-item dd { margin: 0; }
-.impact-item dd:first-child { order: 1; font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
+.impact-item .impact-number { order: 1; font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
 .impact-item dt { order: 2; font-weight: 650; }
 .impact-help { order: 3; margin-top: 2px; font-size: 13px; }
 

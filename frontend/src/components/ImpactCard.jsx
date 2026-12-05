@@ -34,8 +34,8 @@ export function ImpactCard() {
       {ITEMS.map(([key, one, many, help]) => {
         const value = asNumber(impact[key]);
         return <div key={key} className="impact-item">
-          <dd>{format.format(value)}</dd>
           <dt>{t(value === 1 ? one : many)}</dt>
+          <dd className="impact-number">{format.format(value)}</dd>
           <dd className="impact-help subtle">{t(help)}</dd>
         </div>;
       })}

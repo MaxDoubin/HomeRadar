@@ -122,3 +122,14 @@ describe("ImpactCard", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
+
+describe("ImpactCard semantics", () => {
+  it("puts each label before its number in the description list", async () => {
+    api.mockResolvedValue({ threats_stopped: { value: 1 }, trackers_blocked: { value: 1200 }, devices_protected: { value: 5 }, days_protected: { value: 9 } });
+    const { container } = render(<ImpactCard />);
+    await screen.findByText("1,200");
+    const first = container.querySelector(".impact-item");
+    expect([...first.children].map((el) => el.tagName)).toEqual(["DT", "DD", "DD"]);
+    expect(screen.getByText("threat stopped")).toBeInTheDocument();
+  });
+});

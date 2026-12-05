@@ -140,7 +140,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
 
     {status === "ready" && cursor && <div className="timeline-more">
       {moreStatus === "error" && <p className="subtle" role="alert">{t("We couldn't load more. Try again.")}</p>}
-      <button onClick={loadMore} disabled={moreStatus === "loading"}>{moreStatus === "loading" ? t("Loading…") : t("Load more")}</button>
+      <button onClick={() => moreStatus !== "loading" && loadMore()} aria-disabled={moreStatus === "loading"}>{moreStatus === "loading" ? t("Loading…") : t("Load more")}</button>
     </div>}
   </section>;
 }

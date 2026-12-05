@@ -35,7 +35,7 @@ export function WeeklySummaryCard({ onNavigate }) {
       {stats.length > 0 ? <ul className="weekly-stats">
         {stats.map(([key, one, many]) => <li key={key}>{t(Number(counts[key]) === 1 ? one : many, { count: Number(counts[key]) })}</li>)}
       </ul> : <p className="subtle">{t("A quiet week. Nothing needed your attention.")}</p>}
-      {highlights.length > 0 && <ul className="weekly-highlights">{highlights.map((line) => <li key={line}>{line}</li>)}</ul>}
+      {highlights.length > 0 && <ul className="weekly-highlights">{highlights.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
     </>}
   </section>;
 }
