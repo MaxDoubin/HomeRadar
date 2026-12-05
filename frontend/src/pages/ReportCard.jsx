@@ -4,6 +4,7 @@ import { DeviceIcon } from "../icons";
 import {
   deviceName, deviceTypeLabel, explainAlert, formatClock, gradeVerdict, letterGrade, reportTips,
 } from "../insights";
+import { blockStats } from "../lib/blockStats";
 import { getLanguage, t } from "../lib/i18n";
 import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
@@ -32,6 +33,9 @@ export function groupAlerts(alerts = [], devices = []) {
 
 export function ReportCard({ data, onClose }) {
   const { status = {}, devices = [], alerts = [], traffic = {} } = data;
+  const blocks = blockStats(traffic);
+  // With the breakdown, only real threats count as "dangerous"; without it, keep the old total.
+  const dangerous = blocks.split ? blocks.threats : blocks.total;
   const [household, setHousehold] = useState("");
   const [extras, setExtras] = useState({});
   useEffect(() => {
@@ -63,7 +67,7 @@ export function ReportCard({ data, onClose }) {
   const wins = [
     score >= 80 && t("Your security score is {score} out of 100, a grade of {grade}.", { score, grade }),
     !alerts.some((alert) => alert.severity === "critical") && t("No urgent alerts are open."),
-    (traffic.blocked || 0) > 0 && (traffic.blocked === 1 ? t("Home Radar blocked {count}\u00a0dangerous request today.", { count: 1 }) : t("Home Radar blocked {count}\u00a0dangerous requests today.", { count: traffic.blocked })),
+    dangerous > 0 && (dangerous === 1 ? t("Home Radar blocked {count}\u00a0dangerous request today.", { count: 1 }) : t("Home Radar blocked {count}\u00a0dangerous requests today.", { count: dangerous })),
     trusted > 0 && (trusted === 1 ? t("{count}\u00a0device is marked as trusted.", { count: 1 }) : t("{count}\u00a0devices are marked as trusted.", { count: trusted })),
   ].filter(Boolean).slice(0, 3);
   const grouped = groups.length < alerts.length;
@@ -105,10 +109,13 @@ export function ReportCard({ data, onClose }) {
         <strong className={`${tone(score)}-text`}>{grade}</strong>
         <div><h2>{gradeVerdict(grade)}</h2><p>{t("Security score {score} of 100", { score })}</p></div>
       </section>
-      <section className="report-stats">
+      <section className={blocks.split ? "report-stats split" : "report-stats"}>
         <div><strong>{status.device_count ?? devices.length}</strong><span>{t("Devices protected")}</span></div>
         <div><strong>{pending}</strong><span>{t("Need review")}</span></div>
-        <div><strong>{traffic.blocked || 0}</strong><span>{t("Threats blocked today")}</span></div>
+        {blocks.split
+          ? <><div data-testid="report-stat-threats"><strong>{blocks.threats}</strong><span>{t("Threats stopped today")}</span></div>
+            <div data-testid="report-stat-trackers"><strong>{blocks.trackers}</strong><span>{t("Ads & trackers blocked")}</span></div></>
+          : <div data-testid="report-stat-blocked"><strong>{blocks.total}</strong><span>{t("Blocked lookups today")}</span></div>}
         <div><strong>{alerts.length}</strong><span>{t("Open alerts")}</span></div>
       </section>
       {wins.length > 0 && <section className="report-section" data-testid="report-wins">

@@ -16,6 +16,7 @@
 .report-grade strong { font-size: 64px; font-weight: 700; line-height: 1; }
 .report-grade p { color: var(--muted); }
 .report-stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; }
+.report-stats.split { grid-template-columns: repeat(5, 1fr); }
 .report-stats div { padding: 14px 16px; }
 .report-stats div + div { border-left: 1px solid var(--line); }
 .report-stats strong { display: block; font-size: 24px; }

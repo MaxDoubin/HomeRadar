@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "../icons";
 import { explainAlert, gradeVerdict, letterGrade, overviewHeadline } from "../insights";
+import { blockStats } from "../lib/blockStats";
 import { t } from "../lib/i18n";
 import { severityInfo } from "../lib/status";
 import { timeAgo } from "../lib/time";
@@ -27,6 +28,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const grade = letterGrade(score);
   const deviceCount = status.device_count ?? devices.length;
   const blocked = traffic.blocked || 0;
+  const blocks = blockStats(traffic);
   const openAlerts = status.open_alert_count ?? alerts.length;
   const headline = overviewHeadline({ alerts, devices, score, openAlerts: status.open_alert_count });
   return <div className="overview" data-testid="overview">
@@ -42,7 +44,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       </div>
     </section>
 
-    <section className="summary" aria-label={t("Protection summary")}>
+    <section className={blocks.split ? "summary split" : "summary"} aria-label={t("Protection summary")}>
       <div className="grade-cell">
         <GradeMark score={score} />
         <div>
@@ -52,7 +54,10 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
         </div>
       </div>
       <div className="fact"><b>{deviceCount}</b><span>{deviceCount === 1 ? t("device protected") : t("devices protected")}</span></div>
-      <div className="fact"><b>{blocked}</b><span>{blocked === 1 ? t("threat blocked today") : t("threats blocked today")}</span></div>
+      {blocks.split
+        ? <><div className="fact" data-testid="stat-threats"><b>{blocks.threats}</b><span>{blocks.threats === 1 ? t("threat stopped today") : t("threats stopped today")}</span></div>
+          <div className="fact" data-testid="stat-trackers"><b>{blocks.trackers}</b><span>{t("ads & trackers blocked")}</span></div></>
+        : <div className="fact" data-testid="stat-blocked"><b>{blocks.total}</b><span>{blocks.total === 1 ? t("blocked lookup today") : t("blocked lookups today")}</span></div>}
       <div className="fact"><b>$0</b><span>{t("a month, no subscription")}</span></div>
       {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
     </section>
