@@ -251,7 +251,9 @@ function BlockedRequest({ event, device }) {
   return <div className="investigation" aria-live="polite">
     <p className="panel-kicker">{t("Request stopped")}</p>
     <h2>{t("Blocked {target}", { target })}</h2>
-    <p className="subtle">{device ? `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` : t("A device on your network")} {t("tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.")}</p>
+    <p className="subtle">{device
+      ? t("{name} tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.", { name: `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` })
+      : t("A device on your network tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.")}</p>
     <dl className="facts">
       <div><dt>{t("From")}</dt><dd>{device ? deviceName(device) : t("Unknown device")}</dd></div>
       <div><dt>{t("To")}</dt><dd className="mono">{target}</dd></div>

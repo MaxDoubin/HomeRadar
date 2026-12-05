@@ -32,7 +32,7 @@ export default {
   "Technical details": "Detalles técnicos",
   "Hide the repeats": "Ocultar las repeticiones",
   "Show all {count}": "Mostrar las {count}",
-  "Resolve the alert from {time}": "Resolver la alerta del {time}",
+  "Resolve the alert from {time}": "Resolver la alerta de {time}",
   "Resolve": "Resolver",
   "Resolve all {count}": "Resolver las {count}",
   "All clear": "Todo en orden",

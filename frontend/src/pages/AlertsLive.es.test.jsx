@@ -65,4 +65,10 @@ describe("Live view in Spanish", () => {
     expect(screen.getByText("Investigando el dispositivo nuevo…")).toBeInTheDocument();
     expect(screen.getByText("Fabricante")).toBeInTheDocument();
   });
+
+  it("translates the blocked-request panel as whole sentences", () => {
+    renderLive({ event: { id: 2, kind: "malicious_dns", device: devices[1], alert: make(8, { title: "Suspicious connection: evil.example", device_id: 1 }) } });
+    expect(screen.getByRole("heading", { name: "Se bloqueó evil.example" })).toBeInTheDocument();
+    expect(screen.getByText(/^tablet \(192\.168\.1\.20\) intentó conectarse/)).toBeInTheDocument();
+  });
 });
