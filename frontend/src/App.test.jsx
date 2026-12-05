@@ -304,9 +304,9 @@ describe("Device drawer authorize/block/reset actions", () => {
     const panel = container.querySelector(".devices-panel.full");
     await user.click(within(panel).getByText("unknown-iot"));
 
-    await screen.findByRole("button", { name: /^authorize$/i });
+    await screen.findByRole("button", { name: /^trust this device$/i });
 
-    await user.click(screen.getByRole("button", { name: /^authorize$/i }));
+    await user.click(screen.getByRole("button", { name: /^trust this device$/i }));
     await waitFor(() => {
       const call = mocks.api.mock.calls.find((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(call).toBeTruthy();
@@ -314,13 +314,13 @@ describe("Device drawer authorize/block/reset actions", () => {
       expect(JSON.parse(call[1].body)).toEqual({ state: 1 });
     });
 
-    await user.click(screen.getByRole("button", { name: /^block$/i }));
+    await user.click(screen.getByRole("button", { name: /^block this device$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 2)).toBe(true);
     });
 
-    await user.click(screen.getByRole("button", { name: /^reset$/i }));
+    await user.click(screen.getByRole("button", { name: /^reset decision$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 0)).toBe(true);
