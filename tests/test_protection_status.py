@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from dnslib import A, DNSRecord, QTYPE, RCODE, RR
+
+from backend import config, protection, services
+from backend.db import models
+
+
+def _iso(minutes_ago):
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).isoformat()
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setattr(protection, "lan_ipv4", lambda: "192.168.1.50")
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    monkeypatch.setattr(config, "DNS_PORT", 53)
+    monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": None})())
+
+
+def _device(db_path, mac, *, first_seen=300, last_seen=1, queried=None, hostname=None):
+    with models.get_conn(db_path) as conn:
+        did = models.upsert_device(conn, mac, "192.168.1." + mac[-2:], hostname or mac, "V")
+        conn.execute("UPDATE devices SET first_seen=?, last_seen=? WHERE id=?",
+                     (_iso(first_seen), _iso(last_seen), did))
+        if queried is not None:
+            conn.execute(
+                "INSERT INTO traffic_logs (device_id, domain, created_at) VALUES (?, 'a.com', ?)",
+                (did, _iso(queried)),
+            )
+    return did
+
+
+def test_coverage_states(client, db_path, patched_db):
+    covered = _device(db_path, "AA:00:00:00:00:01", queried=5)
+    stale = _device(db_path, "AA:00:00:00:00:02", queried=120)
+    new = _device(db_path, "AA:00:00:00:00:03", first_seen=2)
+    offline = _device(db_path, "AA:00:00:00:00:04", last_seen=200)
+    resp = client.get("/protection/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    by_id = {d["device_id"]: d for d in body["devices"]}
+    assert by_id[covered]["coverage"] == "covered"
+    assert by_id[covered]["last_query_at"]
+    assert by_id[stale]["coverage"] == "not_covered"
+    assert by_id[new]["coverage"] == "unknown"
+    assert by_id[offline]["coverage"] == "unknown"
+    assert body["protected_devices"] == 1 and body["total_devices"] == 4
+    assert body["level"] == "partial"
+    assert body["lan_ip"] == "192.168.1.50"
+    assert body["dns"]["listening"] is True and body["dns"]["answering"] is True
+
+
+def test_all_covered_is_protected(client, db_path, patched_db):
+    _device(db_path, "AA:00:00:00:00:01", queried=5)
+    body = client.get("/protection/status").json()
+    assert body["level"] == "protected"
+    assert "protected" in body["headline"].lower()
+
+
+def test_none_covered_unprotected(client, db_path, patched_db):
+    _device(db_path, "AA:00:00:00:00:01")
+    assert client.get("/protection/status").json()["level"] == "unprotected"
+
+
+def test_off_is_never_protected(client, db_path, patched_db, monkeypatch):
+    _device(db_path, "AA:00:00:00:00:01", queried=1)
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    body = client.get("/protection/status").json()
+    assert body["level"] == "off"
+    assert body["protected_devices"] == 0
+    assert body["dns_filtering_enabled"] is False
+    assert "off" in body["headline"].lower()
+    assert all(d["coverage"] != "covered" for d in body["devices"])
+
+
+def test_proxy_not_running_is_unprotected(client, db_path, patched_db, monkeypatch):
+    _device(db_path, "AA:00:00:00:00:01", queried=1)
+    monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": "port busy"})())
+    body = client.get("/protection/status").json()
+    assert body["level"] == "unprotected" and body["dns"]["listening"] is False
+    monkeypatch.setattr(services, "dns_proxy", None)
+    assert client.get("/protection/status").json()["level"] == "unprotected"
+
+
+def test_no_devices(client, patched_db):
+    body = client.get("/protection/status").json()
+    assert body["total_devices"] == 0 and body["level"] == "unprotected"
+
+
+def test_setup_content(client, monkeypatch):
+    body = client.get("/protection/setup").json()
+    assert body["lan_ip"] == body["recommended_dns"] == "192.168.1.50"
+    assert body["port_note"] is None
+    assert body["router_steps"]
+    assert set(body["os_steps"]) == {"windows", "macos", "ios", "android", "chromeos", "game_consoles"}
+    assert all("192.168.1.50" in " ".join(s) for s in body["os_steps"].values())
+    text = str(body["isp_notes"])
+    assert "Cox Panoramic" in text and "bridge" in text and "double NAT" in text
+    assert "does not currently run its own DHCP" in text
+
+
+def test_setup_nonstandard_port_note(client, monkeypatch):
+    monkeypatch.setattr(config, "DNS_PORT", 5354)
+    body = client.get("/protection/setup").json()
+    assert "5354" in body["port_note"] and "port 53" in body["port_note"]
+
+
+def test_setup_without_lan_ip(client, monkeypatch):
+    monkeypatch.setattr(protection, "lan_ipv4", lambda: None)
+    body = client.get("/protection/setup").json()
+    assert body["recommended_dns"] is None and body["router_steps"]
+
+
+def test_lan_ipv4_probe(monkeypatch):
+    class Sock:
+        def __init__(self, addr): self.addr = addr
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def connect(self, target): pass
+        def getsockname(self): return (self.addr, 1)
+    monkeypatch.undo()
+    fake = type("S", (), {"AF_INET": 2, "SOCK_DGRAM": 2, "socket": lambda *a: Sock("10.0.0.5")})
+    monkeypatch.setattr(protection, "socket", fake)
+    assert protection.lan_ipv4() == "10.0.0.5"
+    fake.socket = lambda *a: Sock("127.0.1.1")
+    assert protection.lan_ipv4() is None
+
+
+# ---- self-test ----
+
+class FakeBlocklist:
+    def __init__(self, domains):
+        import threading
+        self._lock = threading.RLock()
+        self._domains = set(domains)
+
+
+def _reply(name, rcode, with_answer):
+    q = DNSRecord.question(name)
+    r = q.reply()
+    r.header.rcode = rcode
+    if with_answer:
+        r.add_answer(RR(name, QTYPE.A, rdata=A("93.184.216.34")))
+    return r.pack()
+
+
+def _patch_dns(monkeypatch, behaviour):
+    sent = []
+
+    class Sock:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def settimeout(self, t): pass
+        def sendto(self, data, addr):
+            self.name = str(DNSRecord.parse(data).questions[0].qname).rstrip(".")
+            sent.append((self.name, addr))
+        def recvfrom(self, n):
+            return behaviour(self.name), ("x", 53)
+
+    fake = type("S", (), {"AF_INET": 2, "SOCK_DGRAM": 2, "timeout": TimeoutError, "socket": lambda *a: Sock()})
+    monkeypatch.setattr(protection, "socket", fake)
+    return sent
+
+
+def test_self_test_pass(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+    monkeypatch.setattr(config, "DNS_HOST", "0.0.0.0")
+    sent = _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NXDOMAIN, False) if n == "bad.example.net"
+                      else _reply(n, RCODE.NOERROR, True))
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is True and body["filtering_enabled"] is True
+    assert body["allowed_test"]["passed"] and body["blocked_test"]["passed"]
+    assert body["blocked_test"]["name"] == "bad.example.net"
+    assert all(addr == ("127.0.0.1", 53) for _, addr in sent)
+
+
+def test_self_test_blocked_not_blocked(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+    _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NOERROR, True))
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and body["allowed_test"]["passed"] and not body["blocked_test"]["passed"]
+    assert "NOT blocked" in body["blocked_test"]["detail"]
+
+
+def test_self_test_allowed_fails(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+    _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NXDOMAIN, False))
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and not body["allowed_test"]["passed"] and body["blocked_test"]["passed"]
+
+
+def test_self_test_empty_blocklist(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist(set()))
+    _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NOERROR, True))
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and body["blocked_test"]["name"] is None
+
+
+def test_self_test_timeout(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+
+    def boom(name):
+        raise TimeoutError
+
+    _patch_dns(monkeypatch, boom)
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False
+    assert "in time" in body["allowed_test"]["detail"] and "in time" in body["blocked_test"]["detail"]
+
+
+def test_self_test_garbage_reply(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+    _patch_dns(monkeypatch, lambda n: b"junk")
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and "failed" in body["allowed_test"]["detail"]
+
+
+def test_self_test_off_sends_nothing(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    sent = _patch_dns(monkeypatch, lambda n: b"")
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and body["filtering_enabled"] is False
+    assert "turned off" in body["summary"] and sent == []
+
+
+def test_self_test_requires_token(client):
+    assert client.post("/protection/self-test").status_code in (401, 403)
