@@ -138,7 +138,26 @@ final class HomeRadarClient {
     // MARK: - Devices
 
     func devices() async throws -> [Device] {
-        try await perform(makeRequest(path: "/devices"), decoding: [Device].self)
+        // Decoded row by row: one malformed device is dropped, not fatal.
+        try await perform(makeRequest(path: "/devices"), decoding: LossyArray<Device>.self).elements
+    }
+
+    /// `GET /devices/{id}/trust`: score plus the factors behind it.
+    func deviceTrust(id: Int) async throws -> TrustInfo {
+        try await perform(makeRequest(path: "/devices/\(id)/trust"), decoding: TrustInfo.self)
+    }
+
+    /// `GET /devices/{id}/policy`.
+    func devicePolicy(id: Int) async throws -> DevicePolicy {
+        try await perform(makeRequest(path: "/devices/\(id)/policy"), decoding: DevicePolicy.self)
+    }
+
+    /// `PUT /devices/{id}/policy`. The backend replaces the whole policy, so
+    /// send back every field of the current one.
+    func updateDevicePolicy(id: Int, policy: DevicePolicy) async throws -> DevicePolicy {
+        let body = try Self.encoder.encode(policy)
+        let request = try makeRequest(path: "/devices/\(id)/policy", method: "PUT", body: body)
+        return try await perform(request, decoding: DevicePolicy.self)
     }
 
     func updateDeviceAuthorization(id: Int, state: Int) async throws -> Device {
@@ -156,7 +175,7 @@ final class HomeRadarClient {
     func alerts(unresolvedOnly: Bool) async throws -> [Alert] {
         let query = [URLQueryItem(name: "unresolved_only", value: unresolvedOnly ? "true" : "false")]
         let request = try makeRequest(path: "/alerts", query: query)
-        return try await perform(request, decoding: [Alert].self)
+        return try await perform(request, decoding: LossyArray<Alert>.self).elements
     }
 
     func resolveAlert(id: Int, resolved: Bool) async throws -> AlertResolveResult {
