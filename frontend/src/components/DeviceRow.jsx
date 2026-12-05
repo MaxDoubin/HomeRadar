@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import { deviceName, deviceTypeLabel } from "../insights";
-import { stateLabel, tone } from "../lib/status";
+import { stateLabel } from "../lib/status";
+import { TrustBand } from "./TrustBand";
 import { t } from "../lib/i18n";
 import { timeAgo } from "../lib/time";
 import { BandwidthSparkline } from "./BandwidthSparkline";
@@ -22,7 +23,7 @@ export function DeviceRow({ device, onSelect, showBandwidth }) {
     <span className={`device-avatar ${state.key}`}><DeviceIcon type={device.device_type} /></span>
     <span className="device-main"><strong>{deviceName(device)}</strong><small>{deviceTypeLabel(device.device_type)} · {device.vendor || t("Unknown maker")} · <span className="mono">{device.ip}</span></small></span>
     <span className={`status ${state.key}`}>{t(state.label)}</span>
-    <span className={`trust ${tone(device.trust_score)}`}>{device.trust_score}</span>
+    <TrustBand device={device} className="trust" />
     <span className="last-seen">{timeAgo(device.last_seen)}</span>
     {showBandwidth && <span className="bandwidth-cell"><BandwidthSparkline buckets={bandwidth} /></span>}
   </button>;

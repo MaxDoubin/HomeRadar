@@ -3,13 +3,14 @@ import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { deviceName, deviceTypeLabel } from "../insights";
 import { t } from "../lib/i18n";
-import { stateLabel, tone } from "../lib/status";
+import { signedPoints, stateLabel, trustFactors, trustScore, TRUST_BASELINE } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { DeviceBedtime } from "../components/DeviceBedtime";
 import { DevicePrivacy } from "../components/DevicePrivacy";
 import { DeviceVulnerabilities } from "../components/DeviceVulnerabilities";
 import { HabitProfile } from "../components/HabitProfile";
 import { Modal } from "../components/Modal";
+import { TrustBand } from "../components/TrustBand";
 import { DeviceProtection } from "../components/DeviceProtection";
 
 // Loads one per-device resource. The drawer body is keyed by device id, so state never
@@ -31,6 +32,27 @@ function useDeviceResource(deviceId, suffix, transform = (value) => value) {
 
 function Group({ id, title, children }) {
   return <section className="drawer-group" aria-labelledby={`drawer-${id}`}><h3 className="drawer-group-title" id={`drawer-${id}`}>{title}</h3>{children}</section>;
+}
+
+// "Why this trust score": the starting point, each factor, then the total, so the numbers add up.
+// Uses the factors sent with the device when present, then the fetched ones, else the plain reasons.
+export function TrustBreakdown({ device, trust, loading }) {
+  const factors = trustFactors(device.trust) || trustFactors(trust);
+  const reasons = factors ? [] : (device.trust?.reasons || trust?.reasons || []);
+  if (!factors && !reasons.length && loading) return <p className="subtle">{t("Calculating…")}</p>;
+  const explained = device.trust?.factors ? device.trust : trust;
+  const fromFactors = factors ? TRUST_BASELINE + factors.reduce((sum, f) => sum + f.points, 0) : null;
+  const reported = Number.isFinite(Number(explained?.score)) ? Number(explained.score) : trustScore(device);
+  const total = reported ?? fromFactors;
+  const capped = fromFactors !== null && total !== null && fromFactors !== total;
+  return <ul className="reasons trust-breakdown">
+    <li className="trust-start"><span>{t("Starting point")}</span><b>{TRUST_BASELINE}</b></li>
+    {factors && factors.map((f) => <li key={f.label}><span>{f.label}</span><b>{signedPoints(f.points)}</b></li>)}
+    {reasons.map((reason) => <li key={reason}><span>{reason}</span></li>)}
+    {!factors && !reasons.length && <li className="subtle"><span>{t("No notable signals yet.")}</span></li>}
+    {capped && <li className="subtle"><span>{t("Scores stay between 0 and 100")}</span></li>}
+    {total !== null && <li className="trust-total"><span>{t("Trust score")}</span><b>{t("{score} / 100", { score: total })}</b></li>}
+  </ul>;
 }
 
 function DrawerBody({ device, onClose, onUpdate }) {
@@ -73,7 +95,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
       </div>
       <div className="drawer-summary">
         <span className={`status ${state.key}`}>{t(state.label)}</span>
-        <span className={`drawer-trust ${tone(device.trust_score)}-text`}>{t("Trust score {score} / 100", { score: device.trust_score })}</span>
+        <TrustBand device={device} className="drawer-trust" />
       </div>
     </header>
 
@@ -90,7 +112,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
     <Group id="overview" title={t("Overview")}>
       <dl className="facts">
         <div><dt>{t("Status")}</dt><dd><span className={`status ${state.key}`}>{t(state.label)}</span></dd></div>
-        <div><dt>{t("Trust score")}</dt><dd className={`${tone(device.trust_score)}-text`}>{device.trust_score} / 100</dd></div>
+        <div><dt>{t("Trust score")}</dt><dd><TrustBand device={device} /></dd></div>
         <div><dt>{t("Identification")}</dt><dd>{t("{percent}% confident", { percent: Math.round((device.fingerprint_confidence || 0) * 100) })}</dd></div>
         <div><dt>{t("First seen")}</dt><dd>{timeAgo(device.first_seen)}</dd></div>
       </dl>
@@ -103,8 +125,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
       </details>
       <h4>{t("Why this trust score")}</h4>
       {trustStatus === "error" ? loadError(t("Couldn't load the trust details right now."))
-        : trust?.reasons?.length ? <ul className="reasons">{trust.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-          : <p className="subtle">{trustStatus === "loading" ? t("Calculating…") : t("No notable signals yet.")}</p>}
+        : <TrustBreakdown device={device} trust={trust} loading={trustStatus === "loading"} />}
     </Group>
 
     <Group id="activity" title={t("Activity & habits")}>
