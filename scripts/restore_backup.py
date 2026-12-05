@@ -37,7 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         return 0
     if not args.yes:
-        answer = input(f"Replace {args.db} with this backup? The appliance must be stopped. [y/N] ")
+        try:
+            answer = input(f"Replace {args.db} with this backup? The appliance must be stopped. [y/N] ")
+        except EOFError:  # no terminal: never proceed without an explicit --yes
+            answer = ""
         if answer.strip().lower() not in {"y", "yes"}:
             print("Cancelled.")
             return 1

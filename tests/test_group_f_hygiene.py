@@ -454,3 +454,16 @@ def test_large_db_pagination_and_status_stay_fast(hclient, db_path):
     with models.get_conn(db_path) as conn:
         maintenance.prune_group_f(conn)
     assert time.perf_counter() - start < 10
+
+
+def test_legacy_custom_dns_records_do_not_block_other_settings(hclient, auth_headers, db_path):
+    legacy = json.dumps({"my nas": "10.0.0.2", "ok.home": "10.0.0.3"})
+    with models.get_conn(db_path) as conn:
+        models.set_settings(conn, {"custom_dns_records": legacy})
+    r = hclient.patch(
+        "/settings", json={"household_name": "Renamed", "custom_dns_records": legacy}, headers=auth_headers
+    )
+    assert r.status_code == 200
+    r = hclient.patch("/settings", json={"custom_dns_records": '{"bad host": "10.0.0.9"}'}, headers=auth_headers)
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", "custom_dns_records"]

@@ -17,14 +17,15 @@ router = APIRouter()
 def dashboard_snapshot() -> dict:
     with get_conn() as conn:
         devices = models.list_devices(conn)
-        alerts = models.list_alerts(conn, unresolved_only=True)
+        open_alert_count = models.count_open_alerts(conn)
+        alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
         traffic = models.traffic_summary(conn, hours=24)
         score = household_score(conn)
     return {
         "type": "snapshot",
         "status": {
             "device_count": len(devices),
-            "open_alert_count": len(alerts),
+            "open_alert_count": open_alert_count,
             "security_score": score["score"],
             # The dashboard merges snapshots over its /dashboard payload, so any
             # status field missing here would be wiped on the first tick.
@@ -32,7 +33,7 @@ def dashboard_snapshot() -> dict:
             "blocklist_domains": services.blocklists.count,
         },
         "devices": devices,
-        "alerts": alerts[:25],
+        "alerts": alerts,
         "traffic": traffic,
     }
 

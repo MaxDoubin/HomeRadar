@@ -8,6 +8,7 @@ with its ``user_version`` bump, so a failed step leaves the database untouched.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -43,6 +44,10 @@ def _pre_migration_backup(conn: sqlite3.Connection, db_path: str | None, current
     target = f"{db_path}.pre-v{current}.bak"
     with closing(sqlite3.connect(target)) as destination:
         conn.backup(destination)
+    try:  # the copy holds pairing secrets: owner-only
+        os.chmod(target, 0o600)
+    except OSError:
+        pass
 
 
 def apply_migrations(conn: sqlite3.Connection, db_path: str | None = None) -> int:
@@ -77,7 +82,8 @@ def apply_migrations(conn: sqlite3.Connection, db_path: str | None = None) -> in
             conn.execute(f"PRAGMA user_version = {int(version)}")
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
             raise
         current = version
     return current

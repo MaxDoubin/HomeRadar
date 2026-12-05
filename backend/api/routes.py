@@ -143,7 +143,9 @@ class SettingsUpdate(BaseModel):
     @field_validator("custom_dns_records")
     @classmethod
     def _records_json(cls, value: str | None) -> str | None:
-        return None if value is None else _validate_custom_records(value)
+        # Entry-level checks run in update_settings so an unchanged value that was
+        # stored before these rules existed never blocks saving other settings.
+        return value
 
 
 class ConnectionObservation(BaseModel):
@@ -558,6 +560,19 @@ def get_settings():
 
 @router.patch("/settings", dependencies=[Depends(require_token)])
 def update_settings(update: SettingsUpdate):
+    if update.custom_dns_records is not None:
+        with get_conn() as conn:
+            stored = models.get_setting(conn, "custom_dns_records")
+        if update.custom_dns_records != stored and not (
+            stored is None and update.custom_dns_records.strip() == "{}"
+        ):
+            try:
+                _validate_custom_records(update.custom_dns_records)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=[{"loc": ["body", "custom_dns_records"], "msg": str(exc), "type": "value_error"}],
+                ) from exc
     values = {
         key: str(value).lower() if isinstance(value, bool) else value
         for key, value in update.model_dump(exclude_none=True).items()
