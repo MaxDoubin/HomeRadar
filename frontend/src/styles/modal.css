@@ -9,3 +9,24 @@ body.modal-open { overflow: hidden; }
 @media print {
   body.modal-open { overflow: visible !important; }
 }
+
+/* One-time "What's new in Home Radar 2.0" dialog (components/WhatsNew.jsx). */
+.whats-new-backdrop { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 20px; overflow: auto; background: rgba(20, 20, 15, 0.45); }
+.whats-new { width: min(600px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.whats-new-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.whats-new-head h2 { margin: 0 0 4px; font-size: 22px; }
+.whats-new-head .icon-button { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; margin: -8px -8px 0 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.whats-new-head .icon-button:hover { background: var(--surface-2); color: var(--text); }
+.whats-new-list { margin: 16px 0 0; padding: 0; list-style: none; }
+.whats-new-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.whats-new-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); color: var(--accent); }
+.whats-new-icon b { font-size: 13px; letter-spacing: 0.04em; }
+.whats-new-text { flex: 1; min-width: 0; }
+.whats-new-text p { margin: 2px 0 0; font-size: 14px; color: var(--text-2); }
+.whats-new-go { flex: none; min-height: 44px; white-space: nowrap; }
+.whats-new-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+@media (max-width: 560px) {
+  .whats-new { padding: 20px; }
+  .whats-new-list li { flex-wrap: wrap; }
+  .whats-new-go { margin-left: 54px; }
+}

@@ -7,6 +7,7 @@ import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
+import { WhatsNew, hasSeenWhatsNew, markWhatsNewSeen } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
@@ -45,6 +46,10 @@ function AppShell() {
   const [loadState, setLoadState] = useState("loading");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
+  // True only once the appliance has confirmed setup is finished, so "What's new" can
+  // never flash up ahead of the first-run wizard.
+  const [setupConfirmed, setSetupConfirmed] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanFailed, setScanFailed] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -87,8 +92,13 @@ function AppShell() {
   useEffect(() => {
     load();
     refreshSettings();
-    api("/setup").then((result) => setSetupComplete(result.complete)).catch(() => {});
+    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); }).catch(() => {});
   }, []);
+  // One-time "What's new in 2.0" for homes that were already set up before the update.
+  useEffect(() => {
+    if (loadState === "ready" && setupConfirmed && setupComplete && !hasSeenWhatsNew()) setShowWhatsNew(true);
+  }, [loadState, setupConfirmed, setupComplete]);
+  const closeWhatsNew = () => { markWhatsNewSeen(); setShowWhatsNew(false); };
   const { freshAlertIds, announcement } = useAlertTracking(data.alerts, notificationsEnabled);
   const retryLoad = () => { setLoadState("loading"); load(); };
   const scan = async () => {
@@ -214,8 +224,9 @@ function AppShell() {
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
-    {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
+    {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {showWhatsNew && loadState === "ready" && setupComplete && !showReport && <WhatsNew onClose={closeWhatsNew} onNavigate={navigate} />}
   </>;
 }

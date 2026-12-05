@@ -1,0 +1,21 @@
+// Spanish for the one-time "What's new in Home Radar 2.0" dialog (components/WhatsNew.jsx).
+export default {
+  "What's new in Home Radar 2.0": "Novedades de Home Radar 2.0",
+  "A quick look at what this update added.": "Un vistazo rápido a lo que trae esta actualización.",
+  "Take me there": "Llévame ahí",
+  "Take me there: {title}": "Llévame ahí: {title}",
+  "Got it": "Entendido",
+  "Close": "Cerrar",
+  "Protection": "Protección",
+  "Block ads, trackers and risky sites for the whole home, or pause the internet on one device.": "Bloquea anuncios, rastreadores y sitios peligrosos en toda la casa, o pausa el internet en un dispositivo.",
+  "Internet health": "Salud del internet",
+  "See whether your connection is fast and steady, and what to do when it isn't.": "Revisa si tu conexión es rápida y estable, y qué hacer cuando no lo es.",
+  "What happened": "Qué pasó",
+  "A plain-language history of everything Home Radar noticed on your network.": "Un historial en palabras sencillas de todo lo que Home Radar notó en tu red.",
+  "Español": "Español",
+  "Home Radar now speaks Spanish. Change the language any time in Settings.": "Home Radar ahora habla español. Cambia el idioma cuando quieras en Configuración.",
+  "Dark mode": "Modo oscuro",
+  "Easier on the eyes at night. Pick light, dark or automatic in Settings.": "Más cómodo para la vista de noche. Elige claro, oscuro o automático en Configuración.",
+  "Family": "Familia",
+  "Give each person a profile, with their own devices and bedtime.": "Dale a cada persona un perfil, con sus propios dispositivos y hora de dormir.",
+};
