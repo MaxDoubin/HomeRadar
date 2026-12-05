@@ -7,11 +7,30 @@ let inMemoryToken = null;
 let authPromise = null;
 let pairingOverlay = null;
 
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365 * 5; // the token only changes on re-pairing
+
+// The WebSocket cannot send headers, so it authenticates with this cookie. Written
+// whenever a token is set AND once on load, so a token restored from localStorage
+// (cookie expired or cleared) still works for the live connection.
+function writeTokenCookie(token) {
+  try {
+    const secure = typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : "";
+    if (token) {
+      document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Strict${secure}`;
+    } else {
+      document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
+    }
+  } catch {
+    // Cookies can be unavailable in restricted webviews.
+  }
+}
+
 try {
   inMemoryToken = localStorage.getItem(TOKEN_KEY) || null;
 } catch {
   inMemoryToken = null;
 }
+if (inMemoryToken) writeTokenCookie(inMemoryToken);
 
 export function getStoredToken() {
   return inMemoryToken;
@@ -20,16 +39,12 @@ export function getStoredToken() {
 export function setStoredToken(token) {
   inMemoryToken = token || null;
   try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-      document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; SameSite=Strict`;
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-      document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict`;
-    }
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
   } catch {
     // Storage can be unavailable in private browsing or restricted webviews.
   }
+  writeTokenCookie(token);
 }
 
 function pairingScreen() {
@@ -149,6 +164,14 @@ function ensureToken() {
   return authPromise;
 }
 
+// The server rejected our token (revoked or expired): forget it and pair again.
+// Tries the appliance's own local bootstrap first, then shows the pairing screen.
+export function reauthenticate() {
+  setStoredToken(null);
+  authPromise = bootstrapToken();
+  return authPromise;
+}
+
 export async function tokenReady() {
   return ensureToken();
 }
@@ -170,6 +193,8 @@ export function describeDetail(detail) {
   return { message: [...new Set(messages)].join(" "), fields };
 }
 
+export const UNREACHABLE_MESSAGE = "Can't reach Home Radar. Check that it is running and that you're on the same network.";
+
 export async function api(path, options = {}) {
   if (import.meta.env.VITE_DEMO_MODE === "true") {
     return handleDemoApi(path, options);
@@ -179,7 +204,13 @@ export async function api(path, options = {}) {
   const request = async () => {
     const headers = { "Content-Type": "application/json", ...options.headers };
     if (inMemoryToken) headers["X-HomeRadar-Token"] = inMemoryToken;
-    return fetch(`${API_ROOT}${path}`, { ...options, headers, cache: "no-store" });
+    try {
+      return await fetch(`${API_ROOT}${path}`, { ...options, headers, cache: "no-store" });
+    } catch {
+      const error = new Error(UNREACHABLE_MESSAGE);
+      error.status = 0;
+      throw error;
+    }
   };
 
   let response = await request();
@@ -226,8 +257,13 @@ export function dashboardSocket(onSnapshot) {
     const socket = new WebSocket(`${root}/ws`);
     wrapper.socket = socket;
     socket.onmessage = (event) => {
-      const payload = JSON.parse(event.data);
-      if (payload.type === "snapshot") onSnapshot(payload);
+      let payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch {
+        return; // one malformed frame must not take the live connection down
+      }
+      if (payload?.type === "snapshot") onSnapshot(payload);
     };
     socket.onclose = (event) => wrapper.onclose?.(event);
     socket.onerror = (event) => wrapper.onerror?.(event);

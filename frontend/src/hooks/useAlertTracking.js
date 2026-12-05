@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from "react";
+
+export const FRESH_MS = 8000;
+
+// Watches the alert list and reports what is genuinely new since the page loaded:
+// - freshAlertIds: ids highlighted for FRESH_MS each. Every id has its own timer held in
+//   a ref, so the ~3s websocket snapshots (which re-run the effect) never cancel an expiry.
+// - announcement: text for a persistent aria-live region ("New alert: ...").
+// - one browser notification per burst (not one per alert), only when the household
+//   turned notifications on.
+export function useAlertTracking(alerts, notificationsEnabled) {
+  const [freshAlertIds, setFreshAlertIds] = useState(() => new Set());
+  const [announcement, setAnnouncement] = useState("");
+  const seen = useRef(new Set());
+  const initialized = useRef(false);
+  const timers = useRef(new Map());
+  const enabled = useRef(notificationsEnabled);
+  useEffect(() => { enabled.current = notificationsEnabled; });
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => { pending.forEach(clearTimeout); pending.clear(); };
+  }, []);
+
+  useEffect(() => {
+    if (!alerts) return; // still the pre-fetch placeholder, not real data yet
+    const fresh = [];
+    for (const alert of alerts) {
+      if (initialized.current && !seen.current.has(alert.id)) fresh.push(alert);
+      seen.current.add(alert.id);
+    }
+    initialized.current = true;
+    if (!fresh.length) return;
+
+    setFreshAlertIds((current) => new Set([...current, ...fresh.map((alert) => alert.id)]));
+    setAnnouncement(fresh.length === 1
+      ? `New alert: ${fresh[0].title}`
+      : `${fresh.length} new alerts: ${fresh.slice(0, 3).map((alert) => alert.title).join(", ")}${fresh.length > 3 ? ", and more" : ""}`);
+    for (const alert of fresh) {
+      const timer = setTimeout(() => {
+        timers.current.delete(alert.id);
+        setFreshAlertIds((current) => {
+          const next = new Set(current);
+          next.delete(alert.id);
+          return next;
+        });
+        if (!timers.current.size) setAnnouncement("");
+      }, FRESH_MS);
+      timers.current.set(alert.id, timer);
+    }
+
+    if (enabled.current && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        if (fresh.length === 1) {
+          new Notification(`Home Radar: ${fresh[0].title}`, { body: fresh[0].description || "Open the dashboard for details.", tag: "homeradar-alerts" });
+        } else {
+          new Notification(`Home Radar: ${fresh.length} new alerts`, { body: fresh.slice(0, 3).map((alert) => alert.title).join("\n"), tag: "homeradar-alerts" });
+        }
+      } catch {
+        // Some webviews expose Notification but refuse to construct it.
+      }
+    }
+  }, [alerts]);
+
+  return { freshAlertIds, announcement };
+}
