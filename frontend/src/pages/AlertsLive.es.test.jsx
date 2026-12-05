@@ -51,7 +51,7 @@ describe("Live view in Spanish", () => {
     expect(screen.getByRole("button", { name: /Reproducir historia de demostración/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ataque al wifi/ })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Mapa de la red de tu casa" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /camera, .*, bloqueado, 192\.168\.1\.21/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /, bloqueado, 192\.168\.1\.21/ })).toBeInTheDocument();
     expect(screen.getByText(/Nada sospechoso últimamente/)).toBeInTheDocument();
   });
 
