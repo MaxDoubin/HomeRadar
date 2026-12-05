@@ -561,7 +561,7 @@ def preview_digest():
 def send_security_digest():
     try:
         with get_conn() as conn:
-            return send_digest(conn, models.get_setting(conn, "digest_email", config.SMTP_TO))
+            return send_digest(conn)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -733,3 +733,9 @@ def _simulate_new_device(conn, near_ip: str | None) -> tuple[int, int]:
         conn, device_id, info, note="(Simulated for demonstration.)"
     )
     return alert_id, device_id
+
+
+# Email settings and digest schedule endpoints live in their own module.
+from backend.api.email_routes import router as _email_router  # noqa: E402
+
+router.include_router(_email_router)

@@ -59,6 +59,8 @@ _DEMO_DENIED_REQUESTS = frozenset(
         ("POST", "/pair/start"),
         ("PATCH", "/settings"),
         ("POST", "/digest/send"),
+        ("PUT", "/settings/email"),
+        ("POST", "/settings/email/test"),
         ("POST", "/blocklists/update"),
         ("POST", "/threat-intel/cisa-kev/update"),
     }

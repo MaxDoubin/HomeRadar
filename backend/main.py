@@ -18,6 +18,7 @@ from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
+from backend.alerts import digest_scheduler
 from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
@@ -66,6 +67,20 @@ async def _blocklist_loop():
             except Exception:
                 logger.exception("Blocklist update failed")
         await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)
+
+
+async def _digest_loop():
+    while True:
+        try:
+            await asyncio.to_thread(_run_digest_tick)
+        except Exception:
+            logger.exception("Weekly digest check failed")
+        await asyncio.sleep(digest_scheduler.CHECK_INTERVAL_SECONDS)
+
+
+def _run_digest_tick() -> None:
+    with get_conn() as conn:
+        digest_scheduler.tick(conn)
 
 
 async def _maintenance_loop():
@@ -156,6 +171,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_trust_loop()),
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
+        asyncio.create_task(_digest_loop()),
     ]
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None
