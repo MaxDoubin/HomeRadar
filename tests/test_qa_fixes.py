@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ssl
+import threading
+import time
 import urllib.error
 
 import pytest
@@ -337,6 +339,12 @@ def test_listener_bind_failure_is_recorded(tmp_path):
         proxy = DNSProxy(
             BlocklistManager(tmp_path / "b.txt"), host="127.0.0.1", port=port, dynamic_upstream=False
         )
-        proxy.serve_forever()  # returns immediately instead of dying silently
+        worker = threading.Thread(target=proxy.serve_forever, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 5
+        while proxy.failure is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        proxy.stop()
+        worker.join(timeout=5)
     assert proxy.failure is not None
     assert str(port) in proxy.failure

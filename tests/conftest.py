@@ -215,3 +215,23 @@ def smtp_mock():
     instance.__exit__.return_value = False
     factory = MagicMock(return_value=instance)
     return factory, instance
+
+
+@pytest.fixture(autouse=True)
+def _synchronous_dns_proxy(monkeypatch):
+    """Keep DNS tests deterministic: policy is re-read on every lookup and the
+    (normally asynchronous) traffic log is flushed before ``_process`` returns.
+    Tests of the real behaviour set ``proxy.async_logs = True`` and a snapshot TTL."""
+    from backend import config
+    from backend.dns import proxy as proxy_mod
+
+    monkeypatch.setattr(config, "DNS_SNAPSHOT_TTL_SECONDS", 0.0)
+    original = proxy_mod.DNSProxy._process
+
+    def _process(self, payload, client_ip):
+        response = original(self, payload, client_ip)
+        if not getattr(self, "async_logs", False):
+            self.flush_logs()
+        return response
+
+    monkeypatch.setattr(proxy_mod.DNSProxy, "_process", _process)

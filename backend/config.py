@@ -54,6 +54,27 @@ DNS_UPSTREAM_PORT = int(os.environ.get("HOMERADAR_DNS_UPSTREAM_PORT", "53"))
 DNS_TIMEOUT_SECONDS = float(os.environ.get("HOMERADAR_DNS_TIMEOUT", "3"))
 DNS_CACHE_SIZE = int(os.environ.get("HOMERADAR_DNS_CACHE_SIZE", "4096"))
 DNS_CACHE_MAX_TTL = int(os.environ.get("HOMERADAR_DNS_CACHE_MAX_TTL", "3600"))
+DNS_CACHE_MIN_TTL = int(os.environ.get("HOMERADAR_DNS_CACHE_MIN_TTL", "5"))
+DNS_NEGATIVE_MAX_TTL = int(os.environ.get("HOMERADAR_DNS_NEGATIVE_MAX_TTL", "300"))
+# Extra client networks allowed besides private/loopback/link-local (comma-separated CIDRs).
+DNS_ALLOWED_NETWORKS = [
+    value.strip()
+    for value in os.environ.get("HOMERADAR_DNS_ALLOWED_NETWORKS", "").split(",")
+    if value.strip()
+]
+# Per-client-IP token bucket; generous so a busy household never notices it.
+DNS_RATE_LIMIT_QPS = float(os.environ.get("HOMERADAR_DNS_RATE_LIMIT_QPS", "300"))
+DNS_RATE_LIMIT_BURST = float(os.environ.get("HOMERADAR_DNS_RATE_LIMIT_BURST", "600"))
+DNS_WORKERS = int(os.environ.get("HOMERADAR_DNS_WORKERS", "8"))
+DNS_UPSTREAM_WORKERS = int(os.environ.get("HOMERADAR_DNS_UPSTREAM_WORKERS", "32"))
+DNS_QUEUE_SIZE = int(os.environ.get("HOMERADAR_DNS_QUEUE_SIZE", "512"))
+DNS_STALE_SECONDS = float(os.environ.get("HOMERADAR_DNS_STALE_SECONDS", "2"))
+DNS_TCP_WORKERS = int(os.environ.get("HOMERADAR_DNS_TCP_WORKERS", "16"))
+DNS_TCP_MAX_PER_IP = int(os.environ.get("HOMERADAR_DNS_TCP_MAX_PER_IP", "8"))
+DNS_TCP_IDLE_SECONDS = float(os.environ.get("HOMERADAR_DNS_TCP_IDLE_SECONDS", "8"))
+DNS_TCP_CONNECTION_SECONDS = float(os.environ.get("HOMERADAR_DNS_TCP_CONNECTION_SECONDS", "30"))
+DNS_SNAPSHOT_TTL_SECONDS = float(os.environ.get("HOMERADAR_DNS_SNAPSHOT_TTL", "2"))
+DNS_LOG_QUEUE_SIZE = int(os.environ.get("HOMERADAR_DNS_LOG_QUEUE_SIZE", "5000"))
 BLOCKLIST_PATH = Path(
     os.environ.get("HOMERADAR_BLOCKLIST_PATH", str(DATA_DIR / "blocklist.txt"))
 )
