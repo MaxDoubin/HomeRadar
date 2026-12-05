@@ -25,6 +25,8 @@ logger = logging.getLogger("homeradar.scan_runner")
 # Only one scan may write at a time (periodic loop vs. POST /api/scan).
 _SCAN_LOCK = threading.Lock()
 _scan_counter = 0
+# First scan of an empty database: summarize instead of one alert per device.
+FIRST_SCAN_SUMMARY_MIN = 3
 
 # Higher wins when sources disagree about a MAC's current IP.
 SOURCE_PRIORITY = {"arp": 3, "active_neighbor": 2, "neighbor_cache": 1}
@@ -342,7 +344,7 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
             if is_new:
                 created.append(info)
 
-        if first_run and created:
+        if first_run and len(created) >= FIRST_SCAN_SUMMARY_MIN:
             create_first_scan_summary(conn, created)
         else:
             for info in created:

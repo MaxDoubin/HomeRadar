@@ -101,9 +101,15 @@ def _probe_host(address: str) -> None:
         return
 
 
-def _active_neighbor_scan(network: ipaddress.IPv4Network, timeout: float) -> list[dict]:
-    addresses = [str(address) for address in itertools.islice(network.hosts(), MAX_SWEEP_ADDRESSES)]
-    if network.num_addresses - 2 > MAX_SWEEP_ADDRESSES:
+def _active_neighbor_scan(
+    network: ipaddress.IPv4Network, timeout: float, sweep: bool = True
+) -> list[dict]:
+    addresses = (
+        [str(address) for address in itertools.islice(network.hosts(), MAX_SWEEP_ADDRESSES)]
+        if sweep
+        else []
+    )
+    if sweep and network.num_addresses - 2 > MAX_SWEEP_ADDRESSES:
         logger.info("Active sweep capped at the first %d hosts of %s", MAX_SWEEP_ADDRESSES, network)
     if addresses:
         with ThreadPoolExecutor(max_workers=min(64, len(addresses))) as pool:
@@ -163,8 +169,16 @@ def _raw_arp_scan(
     return list(devices.values())
 
 
-def scan(subnet: str | None = None, timeout: float = 1.0, iface: str | None = None) -> list[dict]:
-    """Discover IPv4 devices using raw ARP plus a no-root neighbor fallback."""
+def scan(
+    subnet: str | None = None,
+    timeout: float = 1.0,
+    iface: str | None = None,
+    sweep: bool = True,
+) -> list[dict]:
+    """Discover IPv4 devices using raw ARP plus a no-root neighbor fallback.
+
+    ``sweep=False`` skips the per-host UDP probe of the subnet (cheap presence tick).
+    """
     target_subnet = subnet or detect_local_subnet()
     if not target_subnet:
         return []
@@ -186,7 +200,9 @@ def scan(subnet: str | None = None, timeout: float = 1.0, iface: str | None = No
         return []
 
     merged: dict[str, dict] = {}
-    for device in _active_neighbor_scan(parsed, timeout):
+    for device in (
+        _active_neighbor_scan(parsed, timeout) if sweep else _active_neighbor_scan(parsed, timeout, False)
+    ):
         merged[device["mac"]] = device
     # Prefer direct ARP observations when both paths find the same device.
     try:
