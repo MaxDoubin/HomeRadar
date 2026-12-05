@@ -1,0 +1,320 @@
+"""Privacy helpers: outside-connection inventory, history deletion, data export."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import hmac
+import io
+import json
+import secrets
+import zipfile
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+
+from backend import config
+from backend.db import models
+from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
+
+TOKEN_SETTING = "history_delete_token"
+AUDIT_SETTING = "last_history_delete"
+TOKEN_TTL_SECONDS = 300
+EXPORT_ROW_CAP = 200_000
+
+# scope name -> tables it clears (never devices, settings or pairing tokens)
+DELETE_SCOPES = {
+    "traffic": ("traffic_logs",),
+    "alerts": ("alerts",),
+    "events": ("events",),
+    "health": ("health_samples", "health_outages"),
+}
+
+_SECRET_WORDS = ("token", "password", "secret", "key")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def is_secret_setting(key: str) -> bool:
+    lowered = key.lower()
+    return (
+        lowered in _SECRET_SETTING_KEYS
+        or lowered.startswith("pairing_")
+        or any(word in lowered for word in _SECRET_WORDS)
+    )
+
+
+def safe_url(url: str) -> str:
+    """scheme://host[:port]/path with no credentials, query string or fragment."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return f"{parts.scheme}://{host}{parts.path}" if parts.scheme else host
+
+
+def _host(url: str) -> str:
+    return urlsplit(url).hostname or url
+
+
+# ---------------------------------------------------------------- connections
+def _scalar(conn, sql: str, params=()):
+    try:
+        row = conn.execute(sql, params).fetchone()
+    except Exception:
+        return None
+    return row[0] if row else None
+
+
+def build_connections(conn) -> dict:
+    items: list[dict] = []
+    blocklist_stamps = {}
+    try:
+        for row in conn.execute("SELECT source, updated_at FROM blocklist_metadata"):
+            blocklist_stamps[row["source"]] = row["updated_at"]
+    except Exception:
+        pass
+
+    blocklist_enabled = bool(config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS)
+    for index, url in enumerate(config.BLOCKLIST_URLS):
+        shown = safe_url(url)
+        items.append({
+            "id": f"blocklist-{index + 1}",
+            "name": f"Ad and tracker blocklist ({_host(url)})",
+            "kind": "blocklist_download",
+            "destination": shown,
+            "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
+            "enabled": blocklist_enabled,
+            "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
+            "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
+            "how_to_disable": (
+                "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). "
+                "You can still update the lists by hand from the DNS settings."
+            ),
+        })
+
+    items.append({
+        "id": "cisa-kev",
+        "name": "CISA known-exploited vulnerabilities catalog",
+        "kind": "vulnerability_catalog",
+        "destination": safe_url(config.CISA_KEV_URL),
+        "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
+        "enabled": bool(config.CISA_KEV_URL),
+        "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
+        "data_sent": "Nothing about you or your devices. It is a plain download, and only when you ask for an update.",
+        "how_to_disable": "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.",
+    })
+
+    items.append({
+        "id": "abuseipdb",
+        "name": "AbuseIPDB reputation check",
+        "kind": "threat_lookup",
+        "destination": "api.abuseipdb.com",
+        "purpose": "Asks a reputation service whether an internet address your devices talked to is known to be malicious.",
+        "enabled": bool(config.ABUSEIPDB_API_KEY),
+        "last_used_at": _scalar(
+            conn, "SELECT MAX(updated_at) FROM threat_cache WHERE source = 'abuseipdb'"
+        ),
+        "data_sent": "Only the outside internet address being checked. Never your devices, names or traffic history.",
+        "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
+    })
+
+    smtp_on = bool(config.SMTP_HOST)
+    items.append({
+        "id": "smtp-digest",
+        "name": "Weekly email digest",
+        "kind": "email",
+        "destination": f"{config.SMTP_HOST}:{config.SMTP_PORT}" if smtp_on else "not configured",
+        "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
+        "enabled": smtp_on,
+        "last_used_at": None,
+        "data_sent": "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.",
+        "how_to_disable": "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.",
+    })
+
+    probe_on = bool(config.HEALTH_CHECK_ENABLED and config.HEALTH_HTTPS_PROBE_ENABLED
+                    and config.HEALTH_HTTPS_PROBE_URL)
+    items.append({
+        "id": "health-https-probe",
+        "name": "Internet connection test",
+        "kind": "health_probe",
+        "destination": safe_url(config.HEALTH_HTTPS_PROBE_URL) if config.HEALTH_HTTPS_PROBE_URL else "not configured",
+        "purpose": "Quickly loads a tiny web page to check that your internet is working.",
+        "enabled": probe_on,
+        "last_used_at": _scalar(
+            conn, "SELECT MAX(created_at) FROM health_samples WHERE https_ok IS NOT NULL"
+        ),
+        "data_sent": "A normal empty web request. Nothing about your devices.",
+        "how_to_disable": "Set HOMERADAR_HEALTH_PROBE_ENABLED=false (or turn off the whole health check).",
+    })
+
+    upstream_setting = models.get_setting(conn, "dns_upstream")
+    upstreams = [u.strip() for u in (upstream_setting or "").split(",") if u.strip()] or list(config.DNS_UPSTREAMS)
+    last_lookup = _scalar(
+        conn,
+        "SELECT MAX(created_at) FROM traffic_logs WHERE was_blocked = 0 AND domain IS NOT NULL",
+    )
+    last_dns_check = _scalar(
+        conn, "SELECT MAX(created_at) FROM health_samples WHERE dns_ok IS NOT NULL"
+    )
+    stamps = [s for s in (last_lookup, last_dns_check) if s]
+    for index, upstream in enumerate(upstreams):
+        items.append({
+            "id": f"dns-upstream-{index + 1}",
+            "name": f"Upstream DNS server ({upstream})",
+            "kind": "dns_upstream",
+            "destination": f"{upstream}:{config.DNS_UPSTREAM_PORT}",
+            "purpose": "Looks up the address of websites your devices visit, when Home Radar doesn't already know the answer.",
+            "enabled": True,
+            "last_used_at": max(stamps) if stamps else None,
+            "data_sent": "The website name being looked up (for example example.com). Not which device asked.",
+            "how_to_disable": "Change the DNS server in Settings. DNS lookups need some upstream server to work.",
+        })
+
+    enabled = [i for i in items if i["enabled"]]
+    return {
+        "connections": items,
+        "summary": {
+            "total": len(items),
+            "enabled": len(enabled),
+            "disabled": len(items) - len(enabled),
+            "text": (
+                f"Home Radar can make {len(items)} kinds of outside connection; "
+                f"{len(enabled)} are switched on right now."
+            ),
+        },
+        "never_sent": [
+            "Your list of devices (names, addresses, makers)",
+            "Your traffic history or which websites each device visited",
+            "Your alerts, events or health history",
+            "Your pairing code or access token",
+        ],
+    }
+
+
+# -------------------------------------------------------------------- deletion
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def count_scope(conn, scope: list[str]) -> dict:
+    counts = {}
+    for name in scope:
+        for table in DELETE_SCOPES[name]:
+            counts[table] = (
+                conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # nosec B608
+                if _table_exists(conn, table) else 0
+            )
+    return counts
+
+
+def issue_delete_token(conn, scope: list[str]) -> dict:
+    token = secrets.token_urlsafe(16)
+    expires = _now() + timedelta(seconds=TOKEN_TTL_SECONDS)
+    models.set_settings(conn, {TOKEN_SETTING: json.dumps({
+        "hash": _hash(token),
+        "expires_at": expires.isoformat(),
+        "scope": sorted(scope),
+    })})
+    return {
+        "confirmation_token": token,
+        "expires_at": expires.isoformat(),
+        "scope": sorted(scope),
+        "will_delete": count_scope(conn, scope),
+    }
+
+
+class DeleteRefused(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def consume_delete_token(conn, token: str, scope: list[str]) -> None:
+    raw = models.get_setting(conn, TOKEN_SETTING)
+    if not raw:
+        raise DeleteRefused(403, "That confirmation code isn't valid. Ask for a new one and try again.")
+    try:
+        stored = json.loads(raw)
+        valid = hmac.compare_digest(stored["hash"], _hash(token))
+        expires = datetime.fromisoformat(stored["expires_at"])
+    except (ValueError, KeyError, TypeError):
+        valid = False
+    if not valid:
+        raise DeleteRefused(403, "That confirmation code isn't valid. Ask for a new one and try again.")
+    if _now() > expires:
+        conn.execute("DELETE FROM settings WHERE key = ?", (TOKEN_SETTING,))
+        raise DeleteRefused(400, "That confirmation code has expired. Ask for a new one and try again.")
+    if sorted(scope) != stored.get("scope"):
+        raise DeleteRefused(400, "That confirmation code was issued for a different selection. Ask for a new one.")
+    conn.execute("DELETE FROM settings WHERE key = ?", (TOKEN_SETTING,))
+
+
+def delete_history(conn, scope: list[str]) -> dict:
+    counts = {}
+    for name in scope:
+        for table in DELETE_SCOPES[name]:
+            counts[table] = (
+                conn.execute(f"DELETE FROM {table}").rowcount  # nosec B608
+                if _table_exists(conn, table) else 0
+            )
+    models.set_settings(conn, {AUDIT_SETTING: json.dumps({
+        "at": _now().isoformat(),
+        "scope": sorted(scope),
+        "deleted": counts,
+    })})
+    return counts
+
+
+# ---------------------------------------------------------------------- export
+_EXPORT_TABLES = (
+    "devices", "alerts", "events", "traffic_logs", "exposure_findings",
+    "health_samples", "health_outages",
+)
+
+
+def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
+    if not _table_exists(conn, table):
+        return [], []
+    cur = conn.execute(
+        f"SELECT * FROM {table} ORDER BY id DESC LIMIT ?",  # nosec B608
+        (EXPORT_ROW_CAP,),
+    )
+    columns = [c[0] for c in cur.description]
+    return columns, [dict(zip(columns, row)) for row in cur.fetchall()]
+
+
+def safe_settings(conn) -> dict:
+    return {k: v for k, v in models.get_settings(conn).items() if not is_secret_setting(k)}
+
+
+def export_data(conn) -> dict:
+    data: dict = {
+        "exported_at": _now().isoformat(),
+        "note": "Secrets such as the pairing token and email password are never included.",
+        "row_limit_per_table": EXPORT_ROW_CAP,
+    }
+    for table in _EXPORT_TABLES:
+        data[table] = _table_rows(conn, table)[1]
+    data["settings"] = safe_settings(conn)
+    return data
+
+
+def export_csv_zip(conn) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for table in _EXPORT_TABLES:
+            columns, rows = _table_rows(conn, table)
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(columns)
+            for row in rows:
+                writer.writerow([row[c] for c in columns])
+            archive.writestr(f"{table}.csv", out.getvalue())
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["key", "value"])
+        writer.writerows(safe_settings(conn).items())
+        archive.writestr("settings.csv", out.getvalue())
+    return buffer.getvalue()

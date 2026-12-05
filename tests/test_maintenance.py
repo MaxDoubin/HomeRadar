@@ -146,7 +146,7 @@ def test_cleanup_database_removes_expired_rows_and_keeps_recent(patched_db, db_p
     with models.get_conn(db_path) as conn:
         counts = cleanup_database(conn)
 
-    assert counts == {"traffic_removed": 1, "alerts_removed": 1, "cache_removed": 1}
+    assert counts == {"traffic_removed": 1, "alerts_removed": 1, "cache_removed": 1, "health_removed": 0}
 
     with models.get_conn(db_path) as conn:
         remaining_traffic = [row["domain"] for row in conn.execute("SELECT domain FROM traffic_logs")]
