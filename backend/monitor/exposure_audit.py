@@ -73,7 +73,7 @@ def audit_device(conn, device: dict) -> list[dict]:
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(
         """UPDATE exposure_findings SET is_resolved = 1
-           WHERE device_id = ?""",
+           WHERE device_id = ? AND finding_key NOT LIKE 'router-%'""",
         (device["id"],),
     )
     for finding in findings:
