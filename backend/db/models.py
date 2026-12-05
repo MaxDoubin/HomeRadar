@@ -81,6 +81,10 @@ def init_db(db_path: str = config.DB_PATH) -> None:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_devices_person ON devices(person_id)")
 
+        from backend.dns import bypass  # decides new-install vs upgrade defaults once
+
+        bypass.seed_defaults(conn)
+
 
 _FAMILY_SCHEMA = """
 -- Group C: family
@@ -111,11 +115,6 @@ _FAMILY_POLICY_COLUMNS = {
     "pause_source": "TEXT",       # 'device' | 'person'
     "schedule_source": "TEXT",    # 'person' when weekly fields came from a profile
 }
-
-        from backend.dns import bypass  # decides new-install vs upgrade defaults once
-
-        bypass.seed_defaults(conn)
-
 
 @contextmanager
 def get_conn(db_path: str = config.DB_PATH):
