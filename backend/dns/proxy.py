@@ -14,6 +14,7 @@ from dnslib import A, AAAA, DNSHeader, DNSRecord, QTYPE, RCODE, RR
 
 from backend import config
 from backend.db import get_conn, models
+from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import DNSCache, cache_key
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
@@ -450,6 +451,7 @@ class DNSProxy:
                     bytes_received=len(response),
                     block_category=decision.category if blocked else None,
                 )
+                bypass.detect(conn, device, query.domain)
                 if is_threat:
                     who = (
                         device.get("hostname")

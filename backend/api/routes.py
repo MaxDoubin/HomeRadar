@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from backend.api import (
     alert_routes,
     backup_routes,
+    bypass_routes,
     demo_routes,
     device_routes,
     digest_routes,
@@ -55,3 +56,4 @@ router.include_router(health_routes.router)  # /internet-health/...
 router.include_router(router_checkup_routes.router)  # /router-checkup
 router.include_router(privacy_routes.router)  # /privacy/...
 router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id}/dns/safesearch
+router.include_router(bypass_routes.router)  # /dns/bypass
