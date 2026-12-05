@@ -26,6 +26,7 @@ from backend.api import (
     settings_routes,
     system_routes,
     threat_intel_routes,
+    timeline_routes,
     traffic_routes,
     trust_routes,
 )
@@ -45,3 +46,4 @@ router.include_router(digest_routes.router)  # /digest
 router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
+router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact

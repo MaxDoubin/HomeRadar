@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Cookie, Depends, Header
 
 from backend import config
+from backend.activity import record_event
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 
@@ -35,6 +36,19 @@ def _normalize_email(value: str) -> str:
     if value and (" " in value or "@" not in value or "." not in value.rsplit("@", 1)[-1]):
         raise ValueError("Enter a valid email address.")
     return value
+
+
+_PROTECTION_SETTINGS = {
+    "notifications_enabled": lambda v: (
+        "Security notifications were turned on"
+        if v == "true" else "Security notifications were turned off"
+    ),
+    "dns_upstream": lambda v: "The internet lookup servers were changed",
+}
+
+
+def _protection_default(key: str) -> str:
+    return _default_upstreams() if key == "dns_upstream" else "true"
 
 
 class SettingsUpdate(BaseModel):
@@ -123,6 +137,13 @@ def update_settings(update: SettingsUpdate):
         for key, value in update.model_dump(exclude_none=True).items()
     }
     with get_conn() as conn:
+        saved = models.get_settings(conn)
+        for key, label in _PROTECTION_SETTINGS.items():
+            if key in values and values[key] != saved.get(key, _protection_default(key)):
+                record_event(
+                    conn, "protection_changed", label(values[key]),
+                    meta={"setting": key, "value": values[key]},
+                )
         models.set_settings(conn, values)
     return get_settings()
 
