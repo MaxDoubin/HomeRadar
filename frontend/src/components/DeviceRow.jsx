@@ -1,0 +1,28 @@
+import React, { useEffect, useState } from "react";
+import { api } from "../api";
+import { DeviceIcon } from "../icons";
+import { deviceName, deviceTypeLabel } from "../insights";
+import { stateLabel, tone } from "../lib/status";
+import { timeAgo } from "../lib/time";
+import { BandwidthSparkline } from "./BandwidthSparkline";
+
+export function DeviceRow({ device, onSelect, showBandwidth }) {
+  const state = stateLabel(device);
+  const [bandwidth, setBandwidth] = useState(null);
+  useEffect(() => {
+    if (!showBandwidth) return;
+    let cancelled = false;
+    api(`/devices/${device.id}/traffic/timeseries?hours=24`)
+      .then((result) => { if (!cancelled) setBandwidth(result.buckets); })
+      .catch(() => { if (!cancelled) setBandwidth([]); });
+    return () => { cancelled = true; };
+  }, [device.id, showBandwidth]);
+  return <button className={`device-row${showBandwidth ? " wide" : ""}`} onClick={() => onSelect(device)}>
+    <span className={`device-avatar ${state.key}`}><DeviceIcon type={device.device_type} /></span>
+    <span className="device-main"><strong>{deviceName(device)}</strong><small>{deviceTypeLabel(device.device_type)} · {device.vendor || "Unknown maker"} · <span className="mono">{device.ip}</span></small></span>
+    <span className={`status ${state.key}`}>{state.label}</span>
+    <span className={`trust ${tone(device.trust_score)}`}>{device.trust_score}</span>
+    <span className="last-seen">{timeAgo(device.last_seen)}</span>
+    {showBandwidth && <span className="bandwidth-cell"><BandwidthSparkline buckets={bandwidth} /></span>}
+  </button>;
+}

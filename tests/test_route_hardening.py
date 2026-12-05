@@ -173,7 +173,7 @@ def test_cisa_update_failure_is_friendly(client, auth_headers, monkeypatch):
     def boom(conn):
         raise OSError("<urlopen error Tunnel connection failed: 502 Bad Gateway>")
 
-    monkeypatch.setattr("backend.api.routes.update_catalog", boom)
+    monkeypatch.setattr("backend.api.threat_intel_routes.update_catalog", boom)
     response = client.post("/threat-intel/cisa-kev/update", headers=auth_headers)
     assert response.status_code == 502
     body = response.json()

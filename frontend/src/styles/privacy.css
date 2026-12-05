@@ -1,0 +1,21 @@
+/* Privacy page */
+.segmented { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.segmented button { min-height: 32px; border: 0; border-radius: 7px; background: none; color: var(--text-2); }
+.segmented button.selected { background: var(--accent-soft); color: var(--accent); }
+.company-list { margin: 0; padding: 0; list-style: none; }
+.company-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
+.company-list li:first-child { border-top: 0; }
+.company-list strong { display: block; font-weight: 600; }
+.company-list small { display: block; font-size: 13px; color: var(--muted); }
+.company-count { text-align: right; white-space: nowrap; }
+.company-count b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.company-chips { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.company-chips span { padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 22px; }
+.footnote { max-width: 72ch; margin-top: 20px; font-size: 13px; color: var(--muted); }
+.footnote .text-button { font-size: 13px; }
+
+@media (max-width: 900px) {
+  .segmented { width: 100%; }
+  .segmented button { flex: 1; }
+  .company-count b { font-size: 15px; }
+}
