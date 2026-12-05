@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, dashboardSocket } from "./api";
 import { DeviceIcon, Icon } from "./icons";
+import { MoreMenu } from "./components/MoreMenu";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
@@ -154,7 +155,7 @@ export default function App() {
   return <><div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>Home Radar</strong></div>
-      <nav>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.secondary ? "nav-secondary" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b aria-label={`${alertCount} open`}>{alertCount}</b>}</button>)}</nav>
+      <nav>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b aria-label={`${alertCount} open`}>{alertCount}</b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => setShowReport(true)} /></nav>
       <div className="appliance-status"><span><i className={connected ? "online" : ""} />{connected ? "Connected" : "Reconnecting…"}</span><small>{blocklistCount ? `Blocking ${blocklistCount.toLocaleString()} known bad domains` : "Loading blocklists…"}</small></div>
     </aside>
     <main><header className="topbar">
