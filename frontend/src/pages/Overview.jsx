@@ -12,6 +12,8 @@ import { DeviceRow } from "../components/DeviceRow";
 import { GradeMark } from "../components/GradeMark";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
 import { ProtectionBanner } from "../components/ProtectionBanner";
+import { WeeklySummaryCard } from "../components/WeeklySummaryCard";
+import { ImpactCard } from "../components/ImpactCard";
 
 export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry }) {
   const { status = {}, devices = [], traffic = {} } = data;
@@ -55,6 +57,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
     </section>
 
+    <div className="overview-columns even"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>
     <section className="overview-columns">
       <article className="panel attention">
         <header><h2>{t("Needs your attention")}</h2>{alerts.length > 0 && <button className="text-button" onClick={() => onNavigate("Alerts")}>{t("See all")}</button>}</header>

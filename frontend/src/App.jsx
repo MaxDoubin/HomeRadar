@@ -18,6 +18,7 @@ import { Overview } from "./pages/Overview";
 import { Privacy } from "./pages/Privacy";
 import { Protection } from "./pages/Protection";
 import { InternetHealth } from "./pages/InternetHealth";
+import { Timeline } from "./pages/Timeline";
 import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
 import { Settings } from "./pages/settings/Settings";
@@ -207,6 +208,7 @@ function AppShell() {
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
         {page === "Protection" && <Protection />}
         {page === "Health" && <InternetHealth />}
+        {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
