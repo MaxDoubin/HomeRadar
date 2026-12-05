@@ -74,7 +74,12 @@ def observe_metric(
     )
 
     if anomaly is not None:
-        # Keep the unusual hour out of the baseline.
+        # Keep the unusual hour out of the baseline, but mark it as sampled so
+        # the same hour isn't re-evaluated (and re-alerted) every cycle.
+        conn.execute(
+            "UPDATE behavior_baselines SET updated_at = ? WHERE device_id = ? AND metric = ?",
+            (stamp, device_id, metric),
+        )
         return anomaly
     new_samples = samples + 1
     delta = value - mean

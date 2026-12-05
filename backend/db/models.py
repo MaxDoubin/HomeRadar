@@ -276,6 +276,9 @@ _ALERT_KEY_NOISE = re.compile(
 )
 
 
+_SEVERITY_RANK = {"info": 1, "warning": 2, "critical": 3}
+
+
 def derive_alert_key(title: str) -> str:
     """A stable key for an alert title: embedded domains and IPs are removed so
     "Blocked DNS request: a.example" and "...: b.example" share one key."""
@@ -321,7 +324,7 @@ def create_alert_once(
     """
     key = alert_key or derive_alert_key(title)
     existing = conn.execute(
-        """SELECT id FROM alerts
+        """SELECT id, severity FROM alerts
            WHERE device_id IS ? AND is_resolved = 0
              AND (alert_key = ? OR (alert_key IS NULL AND title = ?))
            ORDER BY created_at DESC LIMIT 1""",
@@ -333,6 +336,13 @@ def create_alert_once(
                WHERE id = ?""",
             (_now(), existing["id"]),
         )
+        # A repeat that is more severe than the open alert escalates it, so a
+        # warning can't hide a later critical for the same condition.
+        if _SEVERITY_RANK.get(severity, 0) > _SEVERITY_RANK.get(existing["severity"], 0):
+            conn.execute(
+                "UPDATE alerts SET severity = ?, description = ? WHERE id = ?",
+                (severity, description, existing["id"]),
+            )
         return None
     return create_alert(conn, device_id, severity, title, description, alert_key=key)
 

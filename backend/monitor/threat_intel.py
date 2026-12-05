@@ -8,6 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from datetime import datetime, timedelta, timezone
 
 from backend import config
@@ -136,9 +137,12 @@ def quota_status(conn) -> dict:
     blocked_until = models.get_setting(conn, _BLOCKED_UNTIL)
     if blocked_until:
         try:
-            if datetime.fromisoformat(blocked_until) <= _now():
+            until = datetime.fromisoformat(blocked_until)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            if until <= _now():
                 blocked_until = None
-        except ValueError:
+        except (ValueError, TypeError):
             blocked_until = None
     return {
         "used": used,
@@ -171,6 +175,26 @@ def _lookup_allowed(conn) -> str | None:
     return None
 
 
+def parse_retry_after(raw, now: datetime | None = None) -> int:
+    """Seconds to wait from a Retry-After header: delta-seconds or an HTTP-date.
+    Garbage, negative or missing values fall back to the default; never raises."""
+    try:
+        text = str(raw).strip() if raw is not None else ""
+        if not text:
+            return DEFAULT_RETRY_AFTER_SECONDS
+        if text.isdigit():
+            if len(text) > 9:
+                return MAX_RETRY_AFTER_SECONDS
+            return max(1, min(int(text), MAX_RETRY_AFTER_SECONDS))
+        moment = parsedate_to_datetime(text)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        seconds = int((moment - (now or _now())).total_seconds())
+        return max(1, min(seconds, MAX_RETRY_AFTER_SECONDS))
+    except (ValueError, TypeError, OverflowError, IndexError):
+        return DEFAULT_RETRY_AFTER_SECONDS
+
+
 class LookupFailure(Exception):
     def __init__(self, message: str, retry_after: int | None = None):
         super().__init__(message)
@@ -197,15 +221,15 @@ def fetch_abuseipdb(ip: str) -> tuple[Reputation, bool]:
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             raw = exc.headers.get("Retry-After") if exc.headers is not None else None
-            try:
-                retry = int(raw) if raw is not None else DEFAULT_RETRY_AFTER_SECONDS
-            except ValueError:
-                retry = DEFAULT_RETRY_AFTER_SECONDS
+            retry = parse_retry_after(raw)
             raise LookupFailure("rate limited (HTTP 429)", retry_after=retry) from exc
         raise LookupFailure(f"HTTP {exc.code}") from exc
     except Exception as exc:
         raise LookupFailure(str(exc) or type(exc).__name__) from exc
-    confidence = int(data.get("abuseConfidenceScore", 0))
+    try:
+        confidence = int(data.get("abuseConfidenceScore", 0))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise LookupFailure("unexpected response from AbuseIPDB") from exc
     detail = (
         f"{data.get('totalReports', 0)} reports; "
         f"country={data.get('countryCode') or 'unknown'}; "
@@ -276,6 +300,11 @@ def cached_reputation(conn, ip: str) -> Reputation | None:
     if not config.ABUSEIPDB_API_KEY:
         return _unchecked(ip, "API key not configured")
     return None
+
+
+def reputation_without_network(conn, ip: str) -> Reputation:
+    """Cache-only answer; an IP that would need a lookup is reported unchecked."""
+    return cached_reputation(conn, ip) or _unchecked(ip, "reputation not looked up yet")
 
 
 def check_ip(conn, ip: str) -> Reputation:

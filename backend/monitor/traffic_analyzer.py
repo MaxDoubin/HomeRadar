@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from backend import config
 from backend.db import get_conn, models
-from backend.monitor.threat_intel import check_ip, prefetch
+from backend.monitor.threat_intel import check_ip, prefetch, reputation_without_network
 
 logger = logging.getLogger("homeradar.traffic")
 
@@ -157,6 +157,9 @@ class PassiveTrafficMonitor:
                     destination_ip=destination,
                     bytes_sent=sent,
                     bytes_received=received,
+                    # No network while this write transaction is open: if the
+                    # prefetch above failed, the IP is simply reported unchecked.
+                    reputation=reputation_without_network(conn, destination),
                 )
 
     def run(self) -> None:
