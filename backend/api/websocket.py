@@ -9,7 +9,7 @@ from backend import config, services
 from backend.db import get_conn, models
 from backend.monitor.trust_scoring import household_score
 from backend.pairing import verify_token
-from backend.security import is_local_host
+from backend.security import host_allowed, loopback_trusted, origin_allowed
 
 router = APIRouter()
 
@@ -62,8 +62,13 @@ def _token_is_valid(token: str | None) -> bool:
 async def dashboard_websocket(websocket: WebSocket):
     # Public-demo visitors get the same access as the appliance's own screen;
     # see the demo-mode note in backend/security.py.
-    local = config.DEMO_MODE_ENABLED or is_local_host(
-        websocket.client.host if websocket.client else None
+    if not host_allowed(websocket.headers.get("host")) or not origin_allowed(
+        websocket.headers.get("origin"), websocket.headers.get("host")
+    ):
+        await websocket.close(code=4403, reason="Origin not allowed")
+        return
+    local = config.DEMO_MODE_ENABLED or loopback_trusted(
+        websocket.headers, websocket.client.host if websocket.client else None
     )
     token = _websocket_token(websocket)
     token_valid = _token_is_valid(token)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 
 router = APIRouter()
@@ -21,7 +21,7 @@ def get_alerts(unresolved_only: bool = False):
 
 
 @router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])
-def update_alert(alert_id: int, update: AlertUpdate):
+def update_alert(alert_id: PathId, update: AlertUpdate):
     with get_conn() as conn:
         if not models.resolve_alert(conn, alert_id, update.resolved):
             raise HTTPException(status_code=404, detail="Alert not found")

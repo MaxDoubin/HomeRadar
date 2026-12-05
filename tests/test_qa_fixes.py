@@ -287,7 +287,7 @@ def test_public_demo_lets_remote_visitors_use_the_dashboard(app, monkeypatch):
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     with TestClient(app, client=REMOTE) as remote:
         assert remote.get("/dashboard").status_code == 200
-        token = remote.get("/pair/local-token").json()["token"]
+        token = remote.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"}).json()["token"]
         response = remote.post(
             "/demo/simulate-attack", json={"kind": "deauth"}, headers={"X-HomeRadar-Token": token}
         )
