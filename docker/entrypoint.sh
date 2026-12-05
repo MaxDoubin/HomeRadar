@@ -27,6 +27,18 @@ for bit in 6 7; do
     fi
 done
 
+# With cap_drop ALL there is no CAP_CHOWN/DAC_OVERRIDE, so a bind-mounted data
+# directory owned by someone else would otherwise crash with an opaque sqlite
+# error. Check writability as the target user and explain how to fix it.
+data_dir="${HOMERADAR_DATA_DIR:-/data}"
+if ! setpriv --reuid=homeradar --regid=homeradar --clear-groups test -w "${data_dir}"; then
+    uid="$(id -u homeradar)"
+    echo "homeradar: ${data_dir} is not writable by uid ${uid} (user homeradar)." >&2
+    echo "homeradar: for a bind mount run: sudo chown -R ${uid}:${uid} <host data dir>" >&2
+    echo "homeradar: or use a named volume (-v homeradar-data:${data_dir})." >&2
+    exit 1
+fi
+
 caps=""
 [ "$(cap_bit CapBnd 10)" = "1" ] && caps="${caps},+net_bind_service"
 [ "$(cap_bit CapBnd 13)" = "1" ] && caps="${caps},+net_raw"

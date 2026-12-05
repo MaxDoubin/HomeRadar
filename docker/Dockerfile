@@ -1,3 +1,7 @@
+# Base images are pinned by tag. For fully reproducible builds append the digest
+# (FROM image:tag@sha256:...), obtained with:
+#   docker buildx imagetools inspect node:24-bookworm-slim
+# Dependabot's docker ecosystem can then bump tag and digest together.
 FROM node:24-bookworm-slim AS dashboard
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -5,7 +9,8 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.11-slim
+# Digest pin: docker buildx imagetools inspect python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm
 WORKDIR /app
 
 # Debian security updates intentionally remain unpinned so image rebuilds receive
@@ -37,6 +42,9 @@ ENV HOMERADAR_DB_PATH=/data/homeradar.db \
     PYTHONDONTWRITEBYTECODE=1
 
 VOLUME ["/data"]
+# The web server listens on $PORT (default 8000), which keeps platforms such as
+# Render working without overrides.
+ENV PORT=8000
 EXPOSE 53/udp 53/tcp 8000/tcp
 # No USER here on purpose: the entrypoint starts as root only to drop to the
 # "homeradar" user while keeping NET_BIND_SERVICE/NET_RAW as ambient
@@ -44,7 +52,7 @@ EXPOSE 53/udp 53/tcp 8000/tcp
 
 # hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD curl --fail http://127.0.0.1:8000/health || exit 1
+    CMD curl --fail "http://127.0.0.1:${PORT:-8000}/health" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/homeradar-entrypoint"]
-CMD ["python3", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]
+CMD ["sh", "-c", "exec python3 -m uvicorn backend.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --no-server-header"]
