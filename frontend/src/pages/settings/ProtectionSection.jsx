@@ -7,6 +7,7 @@ import { SettingsGroup } from "./SettingsGroup";
 import { DnsSettings } from "./DnsSettings";
 import { SafeSearchSettings, BypassSettings } from "./ProtectionControls";
 import { AllowedWebsites } from "../../components/DeviceProtection";
+import { QuarantineControls } from "../../components/QuarantineControls";
 import { t } from "../../lib/i18n";
 
 // `blocklists` lives in Settings because its system refresh reloads it too.
@@ -93,5 +94,6 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
       <AllowedWebsites />
     </div>
     <DnsSettings settings={settings} setSettings={setSettings} />
+    <QuarantineControls />
   </SettingsGroup>;
 }
