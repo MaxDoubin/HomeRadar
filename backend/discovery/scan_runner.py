@@ -1,19 +1,36 @@
 """Orchestrate multi-source LAN discovery, fingerprinting, persistence, and alerts."""
 from __future__ import annotations
 
+import ipaddress
+import json
 import logging
+import threading
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
 
 from backend import config, quarantine
 from backend.db import models
+from backend.discovery.arp_scanner import detect_local_subnet
 from backend.discovery.arp_scanner import scan as arp_scan
 from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
+from backend.discovery.neighbor_scanner import STATE_RANK
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
+from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
 
 logger = logging.getLogger("homeradar.scan_runner")
+
+# Only one scan may write at a time (periodic loop vs. POST /api/scan).
+_SCAN_LOCK = threading.Lock()
+_scan_counter = 0
+# First scan of an empty database: summarize instead of one alert per device.
+FIRST_SCAN_SUMMARY_MIN = 3
+
+# Higher wins when sources disagree about a MAC's current IP.
+SOURCE_PRIORITY = {"arp": 3, "active_neighbor": 2, "neighbor_cache": 1}
 
 
 def _run_source(name: str, function):
@@ -25,14 +42,45 @@ def _run_source(name: str, function):
 
 
 def _merge_observation(target: dict, incoming: dict) -> None:
-    for key in ("mdns_services", "service_names", "ssdp_types"):
+    for key in ("mdns_services", "service_names", "ssdp_types", "friendly_names", "ipv6"):
         if incoming.get(key):
-            target[key] = sorted(set(target.get(key, [])) | set(incoming[key]))
+            merged = set(target.get(key, [])) | set(incoming[key])
+            # friendly_names is priority-ordered; keep first-seen order.
+            target[key] = (
+                list(dict.fromkeys([*target.get(key, []), *incoming[key]]))
+                if key == "friendly_names"
+                else sorted(merged)
+            )
     if incoming.get("properties"):
-        target.setdefault("properties", {}).update(incoming["properties"])
-    for key in ("model", "server", "usn", "location"):
+        for prop_key, prop_value in incoming["properties"].items():
+            target.setdefault("properties", {}).setdefault(prop_key, prop_value)
+    if incoming.get("properties_by_service"):
+        target.setdefault("properties_by_service", {}).update(incoming["properties_by_service"])
+    for key in (
+        "model", "server", "usn", "location", "server_name", "friendly_name",
+        "manufacturer", "model_name", "model_number", "device_type",
+        "ssdp_description",
+    ):
         if incoming.get(key) and not target.get(key):
             target[key] = incoming[key]
+
+
+def _candidate_rank(host: dict, default_source: str) -> tuple[int, int]:
+    source = str(host.get("source") or default_source)
+    return (
+        SOURCE_PRIORITY.get(source, 0),
+        STATE_RANK.get(str(host.get("state") or ""), 2),
+    )
+
+
+def _in_networks(ip: str, networks: list) -> bool:
+    if not networks:
+        return True
+    try:
+        address = ip_address(ip)
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
 
 
 def merge_discovery_results(
@@ -40,50 +88,74 @@ def merge_discovery_results(
     neighbor_hosts: list[dict],
     mdns_results: dict[str, dict],
     ssdp_results: dict[str, dict],
+    networks: list | None = None,
 ) -> list[dict]:
     """Combine discovery sources into fingerprintable hosts.
 
-    MAC address remains the stable identity. mDNS/SSDP-only observations are
-    retained when the same IP exists in an ARP or operating-system neighbor result.
+    MAC address remains the stable identity. When sources disagree on a MAC's IP
+    the best source wins (ARP > active neighbor probe > OS neighbor cache, and a
+    REACHABLE neighbor beats a STALE one). Every candidate IP is remembered so
+    mDNS/SSDP observations attach no matter which address they answered from.
+    Hosts outside ``networks`` (Docker/VPN/other interfaces) are dropped.
     """
     by_mac: dict[str, dict] = {}
-    mac_by_ip: dict[str, str] = {}
+    best_rank: dict[str, tuple[int, int]] = {}
+    ips_by_mac: dict[str, set[str]] = {}
+    claims: dict[str, tuple[tuple[int, int], str]] = {}  # ip -> (rank, mac)
 
     for default_source, hosts in (("arp", arp_hosts), ("neighbor_cache", neighbor_hosts)):
         for host in hosts:
             mac = str(host.get("mac", "")).upper()
             ip = host.get("ip")
-            if not mac or not ip:
+            if not mac or not ip or not _in_networks(str(ip), networks or []):
                 continue
             source_name = str(host.get("source") or default_source)
+            rank = _candidate_rank(host, default_source)
             entry = by_mac.setdefault(
-                mac,
-                {"ip": ip, "mac": mac, "observation": {"sources": []}},
+                mac, {"ip": ip, "mac": mac, "observation": {"sources": []}}
             )
-            entry["ip"] = ip
+            if mac not in best_rank or rank > best_rank[mac]:
+                best_rank[mac] = rank
+                entry["ip"] = ip
             entry["observation"]["sources"] = sorted(
                 set(entry["observation"]["sources"]) | {source_name}
             )
-            mac_by_ip[ip] = mac
+            ips_by_mac.setdefault(mac, set()).add(ip)
+            if ip not in claims or rank > claims[ip][0]:
+                claims[ip] = (rank, mac)
 
     for source_name, observations in (("mdns", mdns_results), ("ssdp", ssdp_results)):
         for ip, observation in observations.items():
-            found_mac = mac_by_ip.get(ip)
-            if found_mac is None:
+            claim = claims.get(ip)
+            if claim is None:
                 logger.debug("Skipping %s-only host %s because no MAC address is known", source_name, ip)
                 continue
-            target = by_mac[found_mac]["observation"]
+            target = by_mac[claim[1]]["observation"]
             target["sources"] = sorted(set(target["sources"]) | {source_name})
             _merge_observation(target, observation)
 
+    for mac, entry in by_mac.items():
+        if len(ips_by_mac[mac]) > 1:
+            entry["ips"] = sorted(ips_by_mac[mac], key=ip_address)
     return sorted(by_mac.values(), key=lambda host: ip_address(host["ip"]))
 
 
-def _discover_hosts() -> list[dict]:
+def _lan_networks() -> list:
+    try:
+        subnet = config.LAN_SUBNET if config.LAN_SUBNET != "auto" else detect_local_subnet()
+        return [ipaddress.ip_network(subnet, strict=False)] if subnet else []
+    except Exception:  # detection failure or bad config: do not filter
+        return []
+
+
+def _discover_hosts(*, full_sweep: bool = True) -> list[dict]:
     subnet = None if config.LAN_SUBNET == "auto" else config.LAN_SUBNET
+    arp_kwargs: dict[str, Any] = {"subnet": subnet}
+    if not full_sweep:
+        arp_kwargs["sweep"] = False  # presence tick: neighbor cache + one ARP broadcast
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {
-            "ARP": pool.submit(_run_source, "ARP", lambda: arp_scan(subnet=subnet)),
+            "ARP": pool.submit(_run_source, "ARP", lambda: arp_scan(**arp_kwargs)),
             "neighbors": pool.submit(_run_source, "neighbors", neighbor_scan),
             "mDNS": pool.submit(_run_source, "mDNS", mdns_discover),
             "SSDP": pool.submit(_run_source, "SSDP", ssdp_discover),
@@ -95,6 +167,7 @@ def _discover_hosts() -> list[dict]:
         results["neighbors"],
         results["mDNS"],
         results["SSDP"],
+        networks=_lan_networks(),
     )
     logger.info(
         "Discovery found %d host(s): ARP=%d neighbor=%d mDNS=%d SSDP=%d",
@@ -131,50 +204,242 @@ def _fingerprint_hosts(hosts: list[dict]) -> list[dict]:
     return sorted(results, key=lambda item: ip_address(item["ip"]))
 
 
-def run_discovery_scan(conn) -> list[dict]:
-    """Perform one full discovery pass and return fingerprinted devices."""
-    results = _fingerprint_hosts(_discover_hosts())
-    for info in results:
-        previous = conn.execute(
-            "SELECT id, ip, device_type FROM devices WHERE mac = ?",
-            (info["mac"],),
-        ).fetchone()
-        is_new = previous is None
+def _json_list(value) -> list:
+    try:
+        loaded = json.loads(value or "[]")
+    except (TypeError, json.JSONDecodeError):
+        return []
+    return loaded if isinstance(loaded, list) else []
 
-        device_id = models.upsert_device(
-            conn,
-            mac=info["mac"],
-            ip=info["ip"],
-            hostname=info["hostname"],
-            vendor=info["vendor"],
-            model=info["model"],
-            device_type=info["device_type"],
-            confidence=info["confidence"],
-            open_ports=info["open_ports"],
-            services=info["services"],
-            discovery_sources=info["discovery_sources"],
-            fingerprint=info["fingerprint"],
+
+def _needs_full_fingerprint(row, host: dict, now: datetime) -> bool:
+    """Port-scan only new devices, moved devices, and devices not scanned recently."""
+    if row is None:
+        return True
+    if row["ip"] != host["ip"]:
+        return True
+    stamp = row["last_fingerprinted_at"]
+    if not stamp:
+        return True
+    try:
+        last = datetime.fromisoformat(stamp)
+    except ValueError:
+        return True
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    return now - last >= timedelta(hours=config.FINGERPRINT_INTERVAL_HOURS)
+
+
+def _prior_from_row(row) -> dict:
+    return {
+        "hostname": row["hostname"],
+        "device_type": row["device_type"],
+        "confidence": row["fingerprint_confidence"],
+        "open_ports": _json_list(row["open_ports"]),
+        "services": _json_list(row["services"]),
+        "discovery_sources": _json_list(row["discovery_sources"]),
+    }
+
+
+def clean_legacy_vendors(conn) -> int:
+    """Blank the old 'Private / randomized MAC' vendor and flag those rows as randomized."""
+    cur = conn.execute(
+        "UPDATE devices SET vendor = NULL, mac_randomized = 1 WHERE vendor = ?",
+        (RANDOMIZED_LABEL,),
+    )
+    return cur.rowcount or 0
+
+
+# Higher wins; a weaker source (e.g. reverse DNS on a presence tick when mDNS stayed
+# silent) must not overwrite a better stored name (e.g. a Cast name).
+NAME_SOURCE_RANK = {"cast": 5, "ssdp": 4, "mdns": 3, "mdns_host": 2, "hostname": 1}
+
+
+def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
+    """Persist Group E naming/identity columns next to the base device upsert."""
+    stored = conn.execute(
+        "SELECT friendly_name, name_source FROM devices WHERE id = ?", (device_id,)
+    ).fetchone()
+    if (
+        stored is not None
+        and stored["friendly_name"]
+        and NAME_SOURCE_RANK.get(str(info.get("name_source")), 0)
+        < NAME_SOURCE_RANK.get(str(stored["name_source"]), 0)
+    ):
+        info = {**info, "friendly_name": None, "name_source": None}
+    conn.execute(
+        """UPDATE devices SET
+               friendly_name = COALESCE(?, friendly_name),
+               name_source = CASE WHEN ? IS NULL THEN name_source ELSE ? END,
+               mac_randomized = ?,
+               brand = COALESCE(?, brand),
+               product_family = COALESCE(?, product_family),
+               last_fingerprinted_at = CASE WHEN ? THEN ? ELSE last_fingerprinted_at END
+           WHERE id = ?""",
+        (
+            info.get("friendly_name"),
+            info.get("friendly_name"),
+            info.get("name_source"),
+            1 if info.get("mac_randomized") else 0,
+            info.get("brand"),
+            info.get("product_family"),
+            1 if info.get("full_scan", True) else 0,
+            now_iso,
+            device_id,
+        ),
+    )
+    if is_placeholder_vendor(info.get("vendor")):
+        conn.execute(
+            "UPDATE devices SET vendor = NULL WHERE id = ? AND vendor = ?",
+            (device_id, RANDOMIZED_LABEL),
         )
-        info["id"] = device_id
 
-        if is_new:
-            create_new_device_alert(conn, device_id, info)
+
+def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
+    """Perform one discovery pass and return fingerprinted devices.
+
+    Scans are serialized. Known devices get a cheap presence refresh; port
+    scanning runs only for new/moved devices or when the slow fingerprint
+    interval has elapsed (or ``force_full``).
+    """
+    global _scan_counter
+    with _SCAN_LOCK:
+        _scan_counter += 1
+        known_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
+        full_sweep = force_full or known_count == 0 or (_scan_counter - 1) % config.FULL_SWEEP_EVERY_N_SCANS == 0
+        hosts = _discover_hosts(full_sweep=full_sweep)
+
+        now = datetime.now(timezone.utc)
+        rows = {
+            row["mac"]: row
+            for row in conn.execute(
+                "SELECT id, mac, ip, hostname, device_type, fingerprint_confidence, open_ports,"
+                " services, discovery_sources, last_fingerprinted_at, friendly_name, vendor"
+                " FROM devices"
+            ).fetchall()
+        }
+        for host in hosts:
+            row = rows.get(host["mac"])
+            full = force_full or _needs_full_fingerprint(row, host, now)
+            host["observation"]["full_scan"] = full
+            if row is not None:
+                host["observation"]["prior"] = _prior_from_row(row)
+        results = _fingerprint_hosts(hosts)
+
+        clean_legacy_vendors(conn)
+        first_run = known_count == 0
+        created: list[dict] = []
+        now_iso = now.isoformat()
+        for info in results:
+            is_new = info["mac"] not in rows
+            conn.execute("SAVEPOINT discovery_device")
+            try:
+                device_id = models.upsert_device(
+                    conn,
+                    mac=info["mac"],
+                    ip=info["ip"],
+                    hostname=info["hostname"],
+                    vendor=info["vendor"],
+                    model=info["model"],
+                    device_type=info["device_type"],
+                    confidence=info["confidence"],
+                    open_ports=info["open_ports"],
+                    services=info["services"],
+                    discovery_sources=info["discovery_sources"],
+                    fingerprint=info["fingerprint"],
+                )
+                _store_extras(conn, device_id, info, now_iso)
+                conn.execute("RELEASE SAVEPOINT discovery_device")
+            except Exception:
+                logger.exception("Could not store device %s", info.get("mac"))
+                conn.execute("ROLLBACK TO SAVEPOINT discovery_device")
+                conn.execute("RELEASE SAVEPOINT discovery_device")
+                continue
+            info["id"] = device_id
+            if is_new:
+                created.append(info)
+
+        if first_run and len(created) >= FIRST_SCAN_SUMMARY_MIN:
+            create_first_scan_summary(conn, created)
+        else:
+            for info in created:
+                lookalike = _find_rotation_candidate(conn, info)
+                create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
 
     return results
 
 
-def create_new_device_alert(conn, device_id: int, info: dict, note: str = "") -> int:
-    label = info["hostname"] or info["model"] or info["vendor"] or "Unknown device"
-    description = (
-        f"{label} joined the network at {info['ip']} "
-        f"({info['mac']}); classified as {info['device_type']} "
-        f"with {round(info['confidence'] * 100)}% confidence."
+def _find_rotation_candidate(conn, info: dict) -> str | None:
+    """Name of an older randomized-MAC device that this one may be a rotation of."""
+    if not info.get("mac_randomized"):
+        return None
+    name = info.get("friendly_name")
+    row = conn.execute(
+        """SELECT COALESCE(friendly_name, hostname, model) AS label FROM devices
+           WHERE mac != ? AND mac_randomized = 1
+             AND ((? IS NOT NULL AND (friendly_name = ? OR hostname = ?)) OR ip = ?)
+           ORDER BY last_seen DESC LIMIT 1""",
+        (info["mac"], name, name, name, info["ip"]),
+    ).fetchone()
+    return (row["label"] or "an existing device") if row else None
+
+
+def device_label(info: dict) -> str:
+    """Human label for alerts; never a placeholder vendor string."""
+    for key in ("friendly_name", "hostname", "model"):
+        if info.get(key):
+            return str(info[key])
+    vendor = info.get("vendor")
+    if vendor and not is_placeholder_vendor(vendor):
+        kind = str(info.get("device_type") or "device")
+        return f"{vendor} {kind.replace('_', ' ')}" if kind != "unknown" else str(vendor)
+    if info.get("mac_randomized"):
+        kind = str(info.get("device_type") or "unknown")
+        return "Device (private address)" if kind == "unknown" else f"{kind.replace('_', ' ').title()} (private address)"
+    return "Unknown device"
+
+
+def create_first_scan_summary(conn, devices: list[dict]) -> int:
+    """One info alert instead of N warnings when the network is first learned."""
+    count = len(devices)
+    noun = "device" if count == 1 else "devices"
+    return models.create_alert(
+        conn,
+        device_id=None,
+        severity="info",
+        title=f"Home Radar found {count} {noun} on your network",
+        description=(
+            f"Home Radar found {count} {noun} on your network. Review the list and "
+            "approve the ones you recognize; you will only be alerted about new devices from now on."
+        ),
     )
+
+
+def create_new_device_alert(
+    conn, device_id: int, info: dict, note: str = "", rotation_hint: str | None = None
+) -> int:
+    label = device_label(info)
+    kind = info.get("device_type") or "unknown"
+    if kind == "unknown":
+        classified = "and could not be identified yet"
+    else:
+        classified = f"and looks like a {str(kind).replace('_', ' ')}"
+        if info.get("confidence"):
+            classified += f" ({round(info['confidence'] * 100)}% sure)"
+    description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."
+    severity = "warning"
+    if info.get("mac_randomized"):
+        severity = "info"
+        description += " It uses a private (randomized) Wi-Fi address, which phones and laptops do by default."
+        if rotation_hint:
+            description += f" It may be {rotation_hint} reconnecting with a new private address."
     title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family
+    if title != "New device connected":
+        severity = "warning"  # a device held for approval always needs the household's attention
     return models.create_alert(
         conn,
         device_id=device_id,
-        severity="warning",
+        severity=severity,
         title=title,
         description=f"{description} {note}".strip(),
     )

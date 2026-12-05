@@ -30,9 +30,9 @@ def test_discover_sends_msearch_and_parses_response(monkeypatch, fake_socket_fac
     )
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    result = ssdp_scanner.discover(timeout=0.05)
+    result = ssdp_scanner.discover(timeout=0.05, fetch_descriptions=False)
 
-    assert len(fake_sock.sent) == 1
+    assert len(fake_sock.sent) == 2  # ssdp:all + upnp:rootdevice
     sent_payload, sent_address = fake_sock.sent[0]
     assert sent_payload == ssdp_scanner.M_SEARCH
     assert sent_address == ssdp_scanner.SSDP_ADDRESS
@@ -69,7 +69,7 @@ def test_discover_accumulates_types_but_keeps_first_header_value(monkeypatch, fa
     )
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    result = ssdp_scanner.discover(timeout=0.05)
+    result = ssdp_scanner.discover(timeout=0.05, fetch_descriptions=False)
     entry = result["192.168.1.50"]
     # `st` values across separate responses accumulate into a set...
     assert entry["ssdp_types"] == [
