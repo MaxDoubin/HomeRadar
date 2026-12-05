@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { api } from "../api";
 import { explainAlert } from "../insights";
 import { t } from "../lib/i18n";
 
@@ -6,7 +7,65 @@ export function SimulatedTag({ alert }) {
   return explainAlert(alert).simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
 }
 
-export function AlertGuide({ alert, onAct }) {
+// Server-provided actions are data, not trusted code: only these API areas and verbs may be called.
+const ACTION_PATHS = ["/devices/", "/alerts/"];
+const ACTION_METHODS = new Set(["PATCH", "POST", "PUT", "DELETE"]);
+
+export function isSafeAction(action) {
+  if (!action || typeof action.path !== "string" || typeof action.label !== "string" || !action.label) return false;
+  if (!ACTION_PATHS.some((prefix) => action.path.startsWith(prefix))) return false;
+  if (action.path.includes("..") || action.path.includes("\\")) return false;
+  return ACTION_METHODS.has(String(action.method || "").toUpperCase());
+}
+
+export function serverActions(alert) {
+  return Array.isArray(alert?.actions) ? alert.actions.filter(isSafeAction) : [];
+}
+
+function ServerActions({ alert, actions, onResolve }) {
+  const [busy, setBusy] = useState("");
+  const [confirming, setConfirming] = useState("");
+  const [done, setDone] = useState("");
+  const [error, setError] = useState("");
+  const key = (action, index) => String(action.id ?? index);
+  const run = async (action, id) => {
+    setBusy(id);
+    setConfirming("");
+    setError("");
+    setDone("");
+    try {
+      const options = { method: action.method.toUpperCase() };
+      if (action.body != null) options.body = JSON.stringify(action.body);
+      await api(action.path, options);
+      setDone(action.id === "approve" ? t("Device approved.") : action.id === "block" ? t("Device blocked.") : t("Done."));
+      // The action is finished even if the follow-up refresh fails; onResolve reports its own errors.
+      if (onResolve) await Promise.resolve(onResolve(alert.id)).catch(() => {});
+    } catch (err) {
+      setError(err?.message || t("That didn't work. Try again."));
+    } finally {
+      setBusy("");
+    }
+  };
+  const pending = actions.map((action, index) => [action, key(action, index)]).find(([, id]) => id === confirming);
+  return <>
+    {pending ? <div className="alert-actions" role="group" aria-label={t("Confirm blocking this device")}>
+      <span>{t("Block this device? It will lose access to your network.")}</span>
+      <button className="danger-button" onClick={() => run(pending[0], pending[1])}>{t("Yes, block it")}</button>
+      <button onClick={() => setConfirming("")}>{t("Cancel")}</button>
+    </div> : <div className="alert-actions">
+      {actions.map((action, index) => {
+        const id = key(action, index);
+        const danger = action.id === "block";
+        const label = busy === id ? (danger ? t("Blocking…") : t("Saving…")) : t(action.label);
+        return <button key={id} className={danger ? "danger-button" : action.id === "approve" ? "primary" : undefined} disabled={!!busy} onClick={() => (danger ? setConfirming(id) : run(action, id))}>{label}</button>;
+      })}
+    </div>}
+    {done && <p className="good-text" role="status">{done}</p>}
+    {error && <p className="inline-error" role="alert">{error}</p>}
+  </>;
+}
+
+export function AlertGuide({ alert, onAct, onResolve }) {
   const guide = explainAlert(alert);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -21,10 +80,13 @@ export function AlertGuide({ alert, onAct }) {
       setBusy("");
     }
   };
-  const showActions = onAct && (guide.canBlock || guide.canTrust);
+  const provided = serverActions(alert);
+  // Server-provided actions replace the generic buttons so a device never shows two ways to block it.
+  const showActions = provided.length === 0 && onAct && (guide.canBlock || guide.canTrust);
   return <div className="alert-guide">
     <p><b>{t("What this means")}</b>{guide.meaning}</p>
     <p><b>{t("What to do")}</b>{guide.action}</p>
+    {provided.length > 0 && <ServerActions alert={alert} actions={provided} onResolve={onResolve} />}
     {showActions && <div className="alert-actions">
       {guide.canBlock && <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? t("Blocking…") : t("Block this device")}</button>}
       {guide.canTrust && <button onClick={() => act(1)} disabled={!!busy}>{busy === "trust" ? t("Saving…") : t("It's mine, trust it")}</button>}
