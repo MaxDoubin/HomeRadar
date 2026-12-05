@@ -1,6 +1,6 @@
 /* Alerts */
 .alert-list { display: grid; gap: 12px; }
-.alert-card { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 16px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.alert-card { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 16px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
 .alert-card.danger { border-color: var(--danger-line); }
 .alert-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 2px; font-size: 13px; }
 .alert-meta > span { font-weight: 600; }
@@ -12,8 +12,22 @@
 .alert-detail summary, .advanced summary, .notice summary { cursor: pointer; }
 .alert-detail p { margin-top: 4px; overflow-wrap: anywhere; }
 .alert-card .resolve { align-self: start; }
-.empty-state { padding: 48px 24px; text-align: center; }
+.empty-state { display: grid; justify-items: center; gap: 6px; padding: 48px 24px; text-align: center; }
 .empty-state .icon { width: 36px; height: 36px; margin-bottom: 8px; color: var(--accent); }
+.empty-state.calm { background: linear-gradient(180deg, var(--accent-soft), var(--surface) 80%); border-color: var(--line-strong); }
+.calm-badge { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--accent-shadow), 0 0 0 8px var(--good-glow); }
+.empty-state .calm-badge .icon { width: 32px; height: 32px; margin: 0; color: inherit; stroke-width: 2.2; }
+.alert-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.confirm-bar { margin-bottom: 16px; padding: 16px 18px; border: 1px solid var(--warn-line); border-radius: var(--radius); background: var(--warn-soft); }
+.confirm-bar .alert-actions { margin-top: 12px; }
+.bulk-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 16px; font-size: 14px; }
+.bulk-status .icon { width: 17px; height: 17px; vertical-align: -3px; }
+.bulk-failed { padding: 12px 16px; border: 1px solid var(--danger-line); border-radius: var(--radius); background: var(--danger-soft); color: var(--text); }
+.count-badge { padding: 0 8px; border: 1px solid var(--control-border); border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--text-2); }
+.show-all { margin-top: 12px; padding: 4px 0; }
+.alert-repeats { margin: 8px 0 0; padding: 0; list-style: none; }
+.alert-repeats li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.alert-repeats button { min-height: 32px; }
 
 @media (max-width: 900px) {
   .alert-card { grid-template-columns: 10px minmax(0, 1fr); padding: 16px; }

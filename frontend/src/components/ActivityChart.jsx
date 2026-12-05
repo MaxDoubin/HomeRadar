@@ -5,6 +5,7 @@ export function ActivityChart({ timeline = [] }) {
   const max = Math.max(1, ...timeline.map((point) => point.queries || 0));
   const width = 100 / timeline.length;
   return <svg className="activity-chart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Requests per hour, with blocked requests highlighted">
+    <line className="baseline" x1="0" x2="100" y1="40" y2="40" />
     {timeline.map((point, index) => {
       const total = ((point.queries || 0) / max) * 38;
       const blocked = ((point.blocked || 0) / max) * 38;

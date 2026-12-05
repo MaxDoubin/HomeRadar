@@ -4,8 +4,13 @@
 .panel > header h2 { font-size: 17px; }
 .empty { color: var(--muted); padding: 16px 0 6px; }
 .more-note { padding-top: 10px; font-size: 13px; color: var(--muted); }
-.sev { display: block; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--info); }
-.sev.danger, .sev.critical { background: var(--danger); }
-.sev.warn, .sev.warning { background: var(--warn); }
+.sev { display: block; flex: none; width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: var(--info); }
+/* Shape as well as colour: threat = triangle, needs review = diamond, information = circle. */
+.sev.danger, .sev.critical { background: var(--danger); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.sev.warn, .sev.warning { background: var(--warn); border-radius: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.state-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.state-label .sev { margin-top: 0; width: 10px; height: 10px; }
 .sim-tag { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 13px; font-style: normal; font-weight: 500; line-height: 20px; vertical-align: 1px; }
 .inline-error { margin-top: 8px; color: var(--danger); font-size: 14px; }
+.sparkline-base { stroke: var(--control-border); stroke-width: 1; opacity: 0.6; }
+.search-empty { display: grid; justify-items: start; gap: 8px; padding: 20px 0 8px; }
