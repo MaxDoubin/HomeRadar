@@ -413,15 +413,10 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     )
     if cur.rowcount:
         labels = {0: "pending", 1: "authorized", 2: "blocked"}
-        conn.execute(
-            """INSERT INTO events (device_id, event_type, detail, created_at)
-               VALUES (?, 'authorization_changed', ?, ?)""",
-            (device_id, labels[state], _now()),
-        )
+        record_event(conn, "authorization_changed", labels[state], device_id=device_id)
         from backend.monitor.trust_scoring import refresh_device_trust
 
         refresh_device_trust(conn, device_id)
-        record_event(conn, "authorization_changed", labels[state], device_id=device_id)
     return cur.rowcount > 0
 
 
