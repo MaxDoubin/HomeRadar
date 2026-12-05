@@ -182,7 +182,7 @@ cd iso
 sudo ./build-iso.sh
 ```
 
-The script creates Debian Bookworm hybrid images for amd64 and i386. These images still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
+The script creates a Debian Bookworm hybrid image for amd64 only (i386 is not built: the Python dependencies publish no 32-bit wheels). It packages only git-tracked files and refuses to run if a `.env` file is present. The image still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
 
 ## Safety and privacy
 
