@@ -11,73 +11,16 @@
     .radar:before,.radar:after{content:"";position:absolute;border:1px solid #1e5c48;border-radius:50%;inset:25px}.radar:before{background: conic-gradient(from 0deg, transparent 70%, rgba(57, 230, 162, 0.4) 100%); animation: spin 4s linear infinite;}.radar:after{inset:53px;background:#39e6a2;box-shadow:0 0 25px #39e6a2; animation: pulse 2s ease-in-out infinite;}
     h1{font-size:52px;margin:30px 0 6px}h1 span{color:#39e6a2}.subtitle{color:#829d94}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:55px}
     article{border:1px solid #1c332d;border-radius:15px;padding:28px;background:#0b1916}article span{display:block;color:#829d94;font-size:12px;letter-spacing:2px}article strong{font-size:56px;font-family:monospace}
+    .wide{grid-template-columns:repeat(2,1fr);margin-top:16px}.wide strong{font-size:28px;font-family:inherit;display:block;margin-top:8px}.wide small{display:block;margin-top:6px;color:#9db5ad;font-size:14px}
+    .ok{color:#39e6a2}.warn-t{color:#f5b942}.bad-t{color:#ff6b69}[hidden]{display:none!important}
     #state{display:inline-flex;align-items:center;gap:10px;margin-top:24px;padding:6px 16px;border-radius:999px;color:#86a49a}#state i{width:9px;height:9px;border-radius:50%;background:#39e6a2;box-shadow:0 0 10px #39e6a2}
     #state.warn{color:#f5b942;background:#2a2108}#state.warn i{background:#f5b942;box-shadow:0 0 10px #f5b942}
     #state.bad{color:#ff6b69;background:#2a0f0f}#state.bad i{background:#ff6b69;box-shadow:0 0 10px #ff6b69}
     #lan{margin-top:34px;color:#829d94;font-size:18px;line-height:1.6}#lan code{color:#eaf4f0;font-size:22px}
-    @media(max-width:650px){.grid{grid-template-columns:1fr}h1{font-size:38px}.radar{width:110px;height:110px}}
+    @media(prefers-reduced-motion:reduce){.radar:before,.radar:after{animation:none}}
+    @media(max-width:650px){.grid,.wide{grid-template-columns:1fr}h1{font-size:38px}.radar{width:110px;height:110px}}
   </style>
 </head>
-<body><main><div class="radar" aria-hidden="true"></div><h1>Home<span>Radar</span></h1><p class="subtitle">Your household network is being watched over.</p><div id="state" role="status" aria-live="polite"><i></i><span id="state-text">CONNECTING</span></div><section class="grid" aria-label="Network summary"><article><span>SECURITY GRADE</span><strong id="score" aria-live="polite">--</strong></article><article><span>DEVICES</span><strong id="devices">--</strong></article><article><span>OPEN ALERTS</span><strong id="alerts">--</strong></article></section><p id="lan"></p></main>
-<script>
-(function () {
-  "use strict";
-  // Same cutoffs as the dashboard (frontend/src/insights.js).
-  var CUTOFFS = [[97, "A+"], [93, "A"], [90, "A-"], [87, "B+"], [83, "B"], [80, "B-"],
-    [77, "C+"], [73, "C"], [70, "C-"], [67, "D+"], [63, "D"], [60, "D-"]];
-  var els = {
-    score: document.getElementById("score"),
-    devices: document.getElementById("devices"),
-    alerts: document.getElementById("alerts"),
-    state: document.getElementById("state"),
-    text: document.getElementById("state-text"),
-    lan: document.getElementById("lan")
-  };
-
-  function grade(score) {
-    for (var i = 0; i < CUTOFFS.length; i++) if (score >= CUTOFFS[i][0]) return CUTOFFS[i][1];
-    return "F";
-  }
-  function num(value) { return typeof value === "number" && isFinite(value) ? value : null; }
-  function show(value) { return value === null ? "--" : String(value); }
-  function setState(cls, text) {
-    els.state.className = cls;
-    els.text.textContent = text;
-    document.title = "Home Radar - " + text;
-  }
-
-  // The kiosk launcher passes the appliance's LAN address in the URL hash.
-  var lanMatch = /[#&]lan=([^&]+)/.exec(window.location.hash);
-  var lanUrl = lanMatch ? decodeURIComponent(lanMatch[1]) : window.location.origin;
-  if (/^https?:\/\/[\w.:\-]+$/.test(lanUrl) && !/127\.0\.0\.1|localhost/.test(lanUrl)) {
-    els.lan.textContent = "Open the dashboard from any device on your network: ";
-    var code = document.createElement("code");
-    code.textContent = lanUrl;
-    els.lan.appendChild(code);
-    els.lan.appendChild(document.createElement("br"));
-    els.lan.appendChild(document.createTextNode("First-time pairing code: see the appliance log (PAIRING CODE)."));
-  }
-
-  async function refresh() {
-    try {
-      var r = await fetch("/status", { cache: "no-store" });
-      if (!r.ok) throw new Error("status " + r.status);
-      var s = await r.json();
-      var score = num(s && s.security_score);
-      var devices = num(s && s.device_count);
-      var open = num(s && s.open_alert_count);
-      els.score.textContent = score === null ? "--" : grade(score);
-      els.score.title = score === null ? "" : "Score " + score + " / 100";
-      els.devices.textContent = show(devices);
-      els.alerts.textContent = show(open);
-      if (open === null) setState("warn", "STATUS UNKNOWN");
-      else if (open > 0) setState(open >= 3 ? "bad" : "warn", open + " OPEN ALERT" + (open === 1 ? "" : "S"));
-      else setState("", "LIVE PROTECTION");
-    } catch (e) {
-      setState("bad", "RECONNECTING");
-    }
-  }
-  refresh();
-  setInterval(refresh, 3000);
-})();
-</script></body></html>
+<body><main><div class="radar" aria-hidden="true"></div><h1>Home<span>Radar</span></h1><p class="subtitle" data-i18n="subtitle">Your household network is being watched over.</p><div id="state" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="state-text" data-i18n="connecting">CONNECTING</span></div><section class="grid" id="summary" aria-label="Network summary"><article><span data-i18n="grade">SECURITY GRADE</span><strong id="score">--</strong></article><article><span data-i18n="devices">DEVICES</span><strong id="devices">--</strong></article><article><span data-i18n="alerts">OPEN ALERTS</span><strong id="alerts">--</strong></article></section><section class="grid wide" id="extras" aria-label="Protection and internet" hidden><article id="protection-card" hidden><span data-i18n="protection">PROTECTION</span><strong id="protection">--</strong><small id="protection-detail"></small></article><article id="internet-card" hidden><span data-i18n="internet">INTERNET</span><strong id="internet">--</strong></article></section><p id="lan"></p></main>
+<noscript><p>Home Radar status needs JavaScript. / El estado de Home Radar necesita JavaScript.</p></noscript>
+<script src="status-display.js"></script></body></html>
