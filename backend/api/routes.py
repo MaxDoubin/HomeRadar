@@ -21,6 +21,7 @@ from backend.api import (
     demo_routes,
     device_routes,
     digest_routes,
+    family_routes,
     dns_routes,
     pairing_routes,
     scan_routes,
@@ -49,3 +50,5 @@ router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
 router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
 router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes
+
+router.include_router(family_routes.router)  # /people, /devices/{id}/pause
