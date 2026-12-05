@@ -4,8 +4,9 @@ set -eu
 cd /opt/homeradar
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-cache-dir -r backend/requirements.txt
-npm --prefix frontend install
+npm --prefix frontend ci
 npm --prefix frontend run build
+rm -rf frontend/node_modules
 
 # deploy/homeradar.service runs as this user; mirror scripts/setup.sh.
 if ! getent group homeradar >/dev/null; then
@@ -25,8 +26,8 @@ cp deploy/homeradar-blocklists.service /etc/systemd/system/
 cp deploy/homeradar-blocklists.timer /etc/systemd/system/
 systemctl enable homeradar.service homeradar-blocklists.timer
 
+chmod 0755 /opt/homeradar/kiosk/homeradar-kiosk.sh
+install -d /etc/xdg/openbox
 cat >/etc/xdg/openbox/autostart <<'EOF'
-xset -dpms
-xset s off
-chromium --kiosk --no-first-run http://127.0.0.1:8000/kiosk/status-display.html &
+/opt/homeradar/kiosk/homeradar-kiosk.sh &
 EOF
