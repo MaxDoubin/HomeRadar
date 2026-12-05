@@ -40,7 +40,7 @@ describe("Privacy in Spanish", () => {
     expect(await screen.findByText("empresa detectada")).toBeInTheDocument();
     expect(screen.getByText("12 bloqueadas")).toBeInTheDocument();
     expect(screen.getByText("40 de 200 consultas (20%) fueron a rastreadores")).toBeInTheDocument();
-    expect(screen.getByText(/Advertising · 2 dispositivos/)).toBeInTheDocument();
+    expect(screen.getByText(/Advertising · 2\s+dispositivos/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver todas las consultas de sitios web" })).toBeInTheDocument();
   });
 
