@@ -13,6 +13,7 @@ import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
 import { Devices } from "./pages/Devices";
+import { Family } from "./pages/Family";
 import LiveView, { SCENARIOS } from "./pages/LiveView";
 import { Overview } from "./pages/Overview";
 import { Privacy } from "./pages/Privacy";
@@ -204,6 +205,7 @@ function AppShell() {
         {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
+        {page === "Family" && <Family />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
         {page === "Protection" && <Protection />}
