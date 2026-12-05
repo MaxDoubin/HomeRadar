@@ -9,7 +9,7 @@ describe("phone navigation", () => {
   it("keeps at most five bottom tabs", () => {
     const tabs = NAV.filter((item) => !item.more);
     expect(tabs.length + 1).toBeLessThanOrEqual(5);
-    expect(NAV.filter((item) => item.more).map((item) => item.id)).toEqual(["Privacy", "Traffic", "Settings"]);
+    expect(NAV.filter((item) => item.more).map((item) => item.id)).toEqual(["Protection", "Privacy", "Traffic", "Health", "Settings"]);
   });
 
   it("opens a sheet with Traffic, Report card and Settings and navigates", async () => {
