@@ -1,5 +1,6 @@
 import React from "react";
 import { letterGrade } from "../insights";
+import { Icon } from "../icons";
 import { tone } from "../lib/status";
 
 export function GradeMark({ score }) {
@@ -12,5 +13,6 @@ export function GradeMark({ score }) {
       <circle className="value" cx="50" cy="50" r={radius} strokeDasharray={circumference} strokeDashoffset={circumference * (1 - score / 100)} />
     </svg>
     <strong data-testid="household-grade">{grade}</strong>
+    {tone(score) === "good" && <span className="grade-check" aria-hidden="true"><Icon name="check" /></span>}
   </div>;
 }
