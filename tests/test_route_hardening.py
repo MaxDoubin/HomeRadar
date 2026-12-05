@@ -51,10 +51,35 @@ def test_first_run_setup_defaults_to_every_failover_server(client, monkeypatch):
         {"dns_upstream": " , "},
         {"custom_dns_records": "not json {"},
         {"custom_dns_records": "[1, 2]"},
+        {"household_timezone": "Mars/Base"},
+        {"household_timezone": ""},
+        {"wake_time": "25:00"},
+        {"wake_time": "7am"},
+        {"wake_time": "7:00"},
     ],
 )
 def test_invalid_settings_are_rejected(client, auth_headers, payload):
     assert client.patch("/settings", json=payload, headers=auth_headers).status_code == 422
+
+
+def test_household_clock_settings_default_then_save(client, auth_headers, patched_db):
+    from backend import family
+
+    first = client.get("/settings").json()
+    assert first["household_timezone"] == "" and first["wake_time"] == "07:00"
+    assert client.patch("/settings", json={"wake_time": "06:30"}).status_code == 401
+    response = client.patch(
+        "/settings",
+        json={"household_timezone": " America/Los_Angeles ", "wake_time": "06:30"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["household_timezone"] == "America/Los_Angeles" and body["wake_time"] == "06:30"
+    with models.get_conn(patched_db) as conn:
+        # The same keys the pause and bedtime code read.
+        assert models.get_setting(conn, "household_timezone") == "America/Los_Angeles"
+        assert family.wake_time(conn).isoformat(timespec="minutes") == "06:30"
 
 
 def test_valid_settings_are_normalized(client, auth_headers):

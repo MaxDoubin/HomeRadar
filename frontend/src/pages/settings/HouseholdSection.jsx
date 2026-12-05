@@ -6,6 +6,7 @@ import { LanguagePicker } from "../../components/LanguagePicker";
 import { SettingsGroup } from "./SettingsGroup";
 import { SaveStatus } from "./SaveStatus";
 import { useSettingsForm } from "./useSettingsForm";
+import { HouseholdClock } from "./HouseholdClock";
 
 const KEYS = ["household_name", "notifications_enabled"];
 
@@ -38,6 +39,7 @@ export function HouseholdSection({ settings, setSettings, settingsError }) {
       <label className="toggle-row"><span><b>{t("Browser notifications")}</b><small>{t("Show alerts while this page is open.")}</small></span><input type="checkbox" checked={!!draft.notifications_enabled} onChange={(e) => setField("notifications_enabled", e.target.checked)} /></label>
       <div className="row-end"><SaveStatus formError={formError} message={message} /><button className="primary" disabled={busy}>{busy ? t("Saving…") : t("Save settings")}</button></div>
     </form>
+    <HouseholdClock settings={settings} setSettings={setSettings} />
     <div className="panel settings-appearance"><ThemeToggle /><LanguagePicker id="settings-language" /><small className="subtle">{t("Changes right away on this device.")}</small></div>
   </SettingsGroup>;
 }

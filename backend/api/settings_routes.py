@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+from datetime import time
 
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Cookie, Depends, Header
@@ -11,6 +12,8 @@ from backend import config
 from backend.activity import record_event
 from backend.api.deps import require_token
 from backend.db import get_conn, models
+from backend.dns.policy import resolve_timezone
+from backend.family import DEFAULT_WAKE_TIME
 
 router = APIRouter()
 
@@ -57,6 +60,32 @@ class SettingsUpdate(BaseModel):
     dns_upstream: str | None = Field(default=None, max_length=255)
     notifications_enabled: bool | None = None
     custom_dns_records: str | None = Field(default=None)
+    # Bedtimes, "pause until tomorrow" and the weekly digest all run on the family's clock.
+    household_timezone: str | None = Field(default=None, max_length=64)
+    wake_time: str | None = Field(default=None, max_length=5)
+
+    @field_validator("household_timezone")
+    @classmethod
+    def _known_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        name = value.strip()
+        if resolve_timezone(name) is None:
+            raise ValueError("Pick a timezone from the list.")
+        return name
+
+    @field_validator("wake_time")
+    @classmethod
+    def _wake_time_shape(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        text = value.strip()
+        try:
+            if len(text) != 5 or text[2] != ":":
+                raise ValueError
+            return time(int(text[:2]), int(text[3:])).strftime("%H:%M")
+        except ValueError:
+            raise ValueError("Wake-up time must look like 07:00.") from None
 
     @field_validator("household_name")
     @classmethod
@@ -127,6 +156,9 @@ def get_settings():
         "dns_enabled": config.DNS_ENABLED,
         "setup_complete": saved.get("setup_complete", "false") == "true",
         "custom_dns_records": saved.get("custom_dns_records", "{}"),
+        # "" means the family never chose one, so the computer's own clock is used.
+        "household_timezone": saved.get("household_timezone", ""),
+        "wake_time": saved.get("wake_time") or DEFAULT_WAKE_TIME,
     }
 
 
