@@ -6,17 +6,14 @@ import { DeviceRow } from "../components/DeviceRow";
 import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
 import { getLanguage, t } from "../lib/i18n";
+import { SCENARIOS } from "../lib/demoScenarios";
 
 const dateLocale = () => (getLanguage() === "es" ? "es-US" : undefined);
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
 
-export const SCENARIOS = [
-  { kind: "new_device", label: "Unknown device joins", icon: "devices" },
-  { kind: "malicious_dns", label: "Malware connection", icon: "stop" },
-  { kind: "deauth", label: "Wi-Fi attack", icon: "wave" },
-];
+export { SCENARIOS };
 // Offered only when the appliance supports learned habits (feature-detected).
 const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", icon: "live" };
 

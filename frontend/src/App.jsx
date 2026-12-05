@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { ToastProvider, useToast } from "./components/Toast";
 import { useAlertTracking } from "./hooks/useAlertTracking";
@@ -10,19 +10,45 @@ import { LanguagePicker } from "./components/LanguagePicker";
 import { t, useLanguage } from "./lib/i18n";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
+import { SCENARIOS } from "./lib/demoScenarios";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
 import { Devices } from "./pages/Devices";
-import LiveView, { SCENARIOS } from "./pages/LiveView";
 import { Overview } from "./pages/Overview";
-import { Privacy } from "./pages/Privacy";
-import { Protection } from "./pages/Protection";
-import { InternetHealth } from "./pages/InternetHealth";
-import { Timeline } from "./pages/Timeline";
-import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
-import { Settings } from "./pages/settings/Settings";
-import { Traffic } from "./pages/Traffic";
+
+// Home, Devices and Alerts ship in the main bundle. The less-visited screens are
+// split into their own chunks and fetched the first time they are opened, so old
+// laptops parse far less JavaScript up front. The service worker precaches every
+// chunk, so they still open offline.
+const LiveView = lazy(() => import("./pages/LiveView"));
+const Privacy = lazy(() => import("./pages/Privacy").then((module) => ({ default: module.Privacy })));
+const Traffic = lazy(() => import("./pages/Traffic").then((module) => ({ default: module.Traffic })));
+const Protection = lazy(() => import("./pages/Protection").then((module) => ({ default: module.Protection })));
+const InternetHealth = lazy(() => import("./pages/InternetHealth").then((module) => ({ default: module.InternetHealth })));
+const Timeline = lazy(() => import("./pages/Timeline").then((module) => ({ default: module.Timeline })));
+const Settings = lazy(() => import("./pages/settings/Settings").then((module) => ({ default: module.Settings })));
+const ReportCard = lazy(() => import("./pages/ReportCard").then((module) => ({ default: module.ReportCard })));
+
+// Shown (and announced to screen readers) while a lazy page's chunk downloads.
+function PageLoading({ hidden = false }) {
+  return <div className={hidden ? "sr-only" : "page-loading"} role="status" aria-live="polite" aria-busy="true">{t("Loading…")}</div>;
+}
+
+// Moves focus to the new page's heading so keyboard and screen-reader users land
+// on it. Rendered inside the page <Suspense> and keyed by page, so for a lazy
+// page it only mounts (and focuses) once the page itself is on screen.
+function PageFocus({ mainRef, skip }) {
+  useEffect(() => {
+    if (skip) return;
+    const heading = mainRef.current?.querySelector(".content h1");
+    const target = heading || mainRef.current;
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }, []);
+  return null;
+}
 
 // The app shell: dashboard data + live websocket, page routing, the demo story,
 // new-alert notifications, and the chrome (sidebar, top bar, drawer, report, setup).
@@ -63,14 +89,9 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-    if (firstPage.current) { firstPage.current = false; return; }
-    // Move focus to the new page's heading so keyboard and screen-reader users land on it.
-    const heading = mainRef.current?.querySelector(".content h1");
-    const target = heading || mainRef.current;
-    if (!target) return;
-    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
-    target.focus({ preventScroll: true });
   }, [page]);
+  const skipFocus = firstPage.current; // no focus move on the very first render
+  useEffect(() => { firstPage.current = false; }, []);
   useEffect(() => {
     const label = NAV.find((item) => item.id === page)?.label || page;
     document.title = `${t(label)} · Home Radar`;
@@ -201,6 +222,7 @@ function AppShell() {
       </div>
     </header>
       <div className="content">
+        <Suspense fallback={<PageLoading />}>
         {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
@@ -211,11 +233,13 @@ function AppShell() {
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
+        <PageFocus key={page} mainRef={mainRef} skip={skipFocus} />
+        </Suspense>
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
   </div>
-  {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {showReport && loadState === "ready" && <Suspense fallback={<PageLoading hidden />}><ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} /></Suspense>}
   </>;
 }

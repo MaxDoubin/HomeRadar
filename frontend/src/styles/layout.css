@@ -27,6 +27,7 @@ nav button b { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius
 .scan-result { max-width: 440px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .story-chip, .demo-label { white-space: nowrap; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); }
 .content { max-width: 1180px; margin: 0 auto; padding: 36px 40px 80px; }
+.page-loading { padding: 48px 24px; text-align: center; color: var(--muted); }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .page-heading .subtle { font-size: 16px; }
 
