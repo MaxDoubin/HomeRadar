@@ -49,3 +49,6 @@ desktop/resources/
 
 # Local run logs
 *.log
+
+# DNS fuzz harness output
+tests/fuzz/findings/
