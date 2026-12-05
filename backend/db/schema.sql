@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS traffic_logs (
     threat_level    TEXT DEFAULT 'none',
     threat_reason   TEXT,
     query_type      TEXT,
+    block_category  TEXT,               -- why a lookup was blocked (backend/dns/categories.py)
     created_at      TEXT NOT NULL
 );
 

@@ -14,6 +14,31 @@ import pytest
 from backend.db import models as models_mod
 
 
+def _api_modules():
+    """Every ``backend.api`` submodule, imported.
+
+    The API is split into one route module per area, each importing names such
+    as ``get_conn`` itself, so fixtures patch a name in every API module that
+    has it instead of keeping a list each new route module must be added to.
+    """
+    import importlib
+    import pkgutil
+
+    import backend.api
+
+    return [
+        importlib.import_module(f"backend.api.{info.name}")
+        for info in pkgutil.iter_modules(backend.api.__path__)
+    ]
+
+
+def _patch_api_modules(monkeypatch, name, value):
+    """Patch ``name`` in each ``backend.api`` module that looks it up at call time."""
+    for module in _api_modules():
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, value)
+
+
 @pytest.fixture(autouse=True)
 def _no_mdns_advertisement(monkeypatch):
     """Never announce a real mDNS service from the test suite."""
@@ -33,9 +58,8 @@ def db_path(tmp_path):
 def patched_db(monkeypatch, db_path):
     """Point every module's get_conn at a throwaway temp-file database."""
     conn_factory = functools.partial(models_mod.get_conn, db_path)
+    _patch_api_modules(monkeypatch, "get_conn", conn_factory)
     for target in [
-        "backend.api.routes.get_conn",
-        "backend.api.websocket.get_conn",
         "backend.pairing.get_conn",
         "backend.security.get_conn",
         "backend.dns.proxy.get_conn",
@@ -59,12 +83,12 @@ def patched_backups(monkeypatch, tmp_path, db_path):
         original = getattr(maintenance, name)
         patched = functools.partial(original, backup_dir=backups_dir)
         monkeypatch.setattr(maintenance, name, patched)
-        monkeypatch.setattr(f"backend.api.routes.{name}", patched, raising=False)
+        _patch_api_modules(monkeypatch, name, patched)
     patched_create = functools.partial(
         maintenance.create_backup, source_path=db_path, backup_dir=backups_dir
     )
     monkeypatch.setattr(maintenance, "create_backup", patched_create)
-    monkeypatch.setattr("backend.api.routes.create_backup", patched_create, raising=False)
+    _patch_api_modules(monkeypatch, "create_backup", patched_create)
     return backups_dir
 
 
@@ -74,7 +98,7 @@ def patched_blocklists(monkeypatch, tmp_path):
     from backend.dns.blocklists import BlocklistManager
 
     fresh = BlocklistManager(tmp_path / "blocklist.txt")
-    monkeypatch.setattr("backend.api.routes.blocklists", fresh, raising=False)
+    _patch_api_modules(monkeypatch, "blocklists", fresh)
     monkeypatch.setattr("backend.services.blocklists", fresh, raising=False)
     return fresh
 
