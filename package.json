@@ -1,0 +1,16 @@
+{
+  "name": "homeradar-tooling",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Repository-level lint tooling. App code lives in frontend/ and desktop/.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint frontend/src desktop/main.js --max-warnings=0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react": "^7.37.0",
+    "globals": "^16.0.0"
+  }
+}

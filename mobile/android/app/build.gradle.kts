@@ -12,9 +12,9 @@ android {
         applicationId = "com.homeradar.app"
         minSdk = 26
         targetSdk = 34
-        // CI/release builds pass -PversionCode=N; local builds default to 1.
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        // CI/release builds pass -PversionCode=N; local builds default to the 2.0.0 code.
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 20000
+        versionName = "2.0.0"
     }
 
     testOptions {

@@ -41,15 +41,31 @@ port mirroring is enabled.
 
 ## Explainable trust
 
-Every device starts at 50. Recognition, strong fingerprint confidence, and explicit
-household authorization add points. Blocking, known-bad activity, repeated blocked DNS,
-high domain variance, and unresolved alerts subtract points. Scores are clamped to
-0-100; changes and reasons are stored in `trust_scores`.
+Every device starts at 50. Recognition, strong fingerprint confidence, explicit
+household authorization, and a clean recent history add points. Blocking, known-bad
+activity, repeated blocked DNS (ad and tracker lookups excluded), high domain variance,
+unresolved alerts, out-of-character activity, and exposure findings subtract points.
+Scores are clamped to 0-100; changes and reasons are stored in `trust_scores`. The full
+factor table is in [TRUST_SCORE.md](TRUST_SCORE.md).
 
-An online mean/variance baseline tracks hourly query count, unique domains, and observed
-bytes. After enough samples, activity at least three standard deviations above the
-device's own baseline creates a deduplicated anomaly alert. This intentionally uses
-small-data statistics instead of a black-box model so a family can understand the alert.
+Two behavior detectors run alongside each other:
+
+- **Habit model (Isolation Forest).** `backend/monitor/habits.py` implements an Isolation
+  Forest in plain Python (100 trees, 64-hour subsamples). Each completed hour of the last
+  seven days is one point, described relative to that device's own median at the same time
+  of day: data volume, DNS requests, distinct domains, plus never-seen and blocked domains.
+  It learns without labels and needs 48 hours of history before it scores a device. An hour
+  becomes an alert only when its score is at least 0.70 *and* it is concretely higher than
+  the device's own history on a measured dimension, so every alert comes with a
+  plain-English reason a family can check.
+- **Statistical baseline.** An online mean/variance baseline tracks hourly query count,
+  unique domains, and observed bytes. After five samples, activity at least three standard
+  deviations above the device's own baseline creates a deduplicated anomaly alert.
+
+The Isolation Forest is a model, but a small, local, explainable one: it uses only
+metadata already stored on the appliance, nothing is sent anywhere, and alerts are
+gated by human-readable reasons rather than a bare score. See
+[TRUST_SCORE.md](TRUST_SCORE.md) for how these signals feed the score.
 
 The household score is the average device trust score minus a severity-weighted open
 alert penalty. Dashboard and weekly-digest values come from the same calculation.

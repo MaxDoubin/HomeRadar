@@ -93,9 +93,12 @@ docker run -d \
   --security-opt no-new-privileges:true \
   --read-only \
   --tmpfs /tmp:size=64m,mode=1777 \
+  -e TZ=America/Los_Angeles \
   -v homeradar-data:/data \
   ghcr.io/maxdoubin/homeradar:latest
 ```
+
+**Set your timezone:** change `TZ` in both commands to your own zone, or quiet hours and bedtimes will follow UTC.
 
 Host networking only works on Linux. On Docker Desktop (Mac or Windows), or to try
 Home Radar quickly anywhere, publish the ports instead:
@@ -115,6 +118,7 @@ docker run -d \
   --security-opt no-new-privileges:true \
   --read-only \
   --tmpfs /tmp:size=64m,mode=1777 \
+  -e TZ=America/Los_Angeles \
   -v homeradar-data:/data \
   ghcr.io/maxdoubin/homeradar:latest
 ```

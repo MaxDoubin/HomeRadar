@@ -1,0 +1,27 @@
+Desktop notes (track G1)
+
+Linux sandbox (Ubuntu 23.10+/24.04)
+  Ubuntu restricts unprivileged user namespaces through AppArmor, which makes
+  Chromium's sandbox abort at startup. afterPack.js replaces the Linux
+  executable with a small launcher that checks
+  /proc/sys/kernel/apparmor_restrict_unprivileged_userns; when it is 1 and
+  chrome-sandbox is not setuid-root, it prints a warning to stderr and starts
+  the real binary with --no-sandbox. Manual workarounds:
+    ./Home_Radar-*.AppImage --no-sandbox
+    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+  Not verified on a real Ubuntu 24.04 machine from this environment.
+  No AppArmor profile is shipped in the deb.
+
+Backend lifecycle
+  Electron passes HOMERADAR_PARENT_PID to the backend; backend/runtime_helpers.py
+  exits the backend if that process disappears. On Windows quit, the process
+  tree is killed with taskkill /T /F.
+
+Error page actions
+  error.html links to homeradar-action://retry and homeradar-action://open-log.
+  main.js intercepts these in will-navigate (only while the error page is
+  showing); there is no preload script.
+
+Stable port
+  The backend port is stored in userData/desktop-state.json (preferred 18000,
+  falling back to a free port) so the web origin and pairing token persist.
