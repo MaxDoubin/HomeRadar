@@ -191,13 +191,14 @@ _EMPTY_MESSAGE = (
 )
 
 
-def check_household(conn) -> dict:
+def check_household(conn, devices: list[dict] | None = None) -> dict:
     meta = catalog_meta(conn)
     if not meta["catalog_size"]:
         return {"status": "catalog_empty", "message": _EMPTY_MESSAGE, **meta, "devices": []}
     catalog = _catalog_by_brand(conn)
     devices = [
-        _device_entry(device, catalog, meta["catalog_is_sample"]) for device in models.list_devices(conn)
+        _device_entry(device, catalog, meta["catalog_is_sample"])
+        for device in (devices if devices is not None else models.list_devices(conn))
     ]
     devices.sort(key=lambda item: (-item["kev_count"], item["name"]))
     return {

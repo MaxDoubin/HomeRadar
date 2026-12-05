@@ -51,7 +51,8 @@ def test_blocked_threat_activity_lowers_device_and_household_score():
             device = models.get_device(conn, device_id)
             household = household_score(conn)
         assert device["trust_score"] < 100
-        assert household["score"] <= device["trust_score"]
+        assert household["device_average"] == device["trust_score"]
+        assert household["state"] == "getting_started"
 
 
 def test_blocked_tracker_lookups_do_not_lower_security_trust():

@@ -8,6 +8,7 @@ from backend import services
 from backend.db import get_conn, models
 from backend.maintenance import health_report
 from backend.monitor.blocklist_status import blocklist_status
+from backend.monitor.household_grade import summary as grade_summary
 from backend.monitor.trust_scoring import household_score
 from backend.services import blocklists
 
@@ -24,6 +25,7 @@ def get_status():
         "device_count": len(devices),
         "open_alert_count": len(open_alerts),
         "security_score": score["score"],
+        "security_grade": grade_summary(score["grade"]),
         "dns_enabled": config.DNS_ENABLED,
         "blocklist_domains": blocklists.count,
     }
@@ -60,6 +62,7 @@ def get_dashboard():
             "device_count": len(devices),
             "open_alert_count": len(alerts),
             "security_score": score["score"],
+            "security_grade": grade_summary(score["grade"]),
             "dns_enabled": config.DNS_ENABLED,
             "blocklist_domains": blocklists.count,
             "blocklist_status": blocklist_state["state"],
