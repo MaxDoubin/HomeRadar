@@ -1,0 +1,152 @@
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const mocks = vi.hoisted(() => ({ api: vi.fn() }));
+vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
+
+import { Protection } from "./Protection";
+import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { ProtectionBanner } from "../components/ProtectionBanner";
+
+const setup = {
+  lan_ip: "192.168.1.5", recommended_dns: "192.168.1.5", dns_port: 53, port_note: null,
+  router_steps: ["Open your router page.", "Set DNS to the address above."],
+  os_steps: { windows: ["Open Settings, Network."], macos: ["Open System Settings."], ios: ["Open Wi-Fi, tap the i."], android: ["Open Wi-Fi settings."], chromeos: ["Open Network."], game_consoles: ["Open network settings."] },
+  isp_notes: [{ title: "Cox Panoramic gateways", note: "Cox locks DNS.", alternatives: ["Use bridge mode.", "Set DNS on each device."] }],
+};
+const status = (over = {}) => ({
+  protected_devices: 2, total_devices: 4, dns_filtering_enabled: true, dns: { listening: true, listen: "0.0.0.0:53", answering: true }, lan_ip: "192.168.1.5",
+  headline: "2 of 4 devices are protected.", level: "partial",
+  devices: [
+    { device_id: 1, name: "Kitchen Echo", ip: "192.168.1.10", coverage: "covered", last_query_at: new Date().toISOString() },
+    { device_id: 2, name: "Dad's laptop", ip: "192.168.1.11", coverage: "not_covered", last_query_at: null },
+    { device_id: 3, name: "Old camera", ip: "192.168.1.12", coverage: "unknown", last_query_at: null },
+    { device_id: 4, name: "Phone", ip: "192.168.1.13", coverage: "covered", last_query_at: null },
+  ], ...over,
+});
+
+function route(map) {
+  mocks.api.mockImplementation(async (path, options = {}) => {
+    const key = `${options.method || "GET"} ${path}`;
+    const value = map[key];
+    if (value instanceof Error) throw value;
+    if (value === undefined) throw new Error(`unmocked ${key}`);
+    return typeof value === "function" ? value() : value;
+  });
+}
+
+beforeEach(() => { mocks.api.mockReset(); });
+
+describe("Protection page", () => {
+  it("shows a partial hero, the count, and devices with not-yet first", async () => {
+    route({ "GET /protection/status": status(), "GET /protection/setup": setup });
+    render(<Protection />);
+    expect(await screen.findByRole("heading", { name: "Some devices aren't protected yet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^2 of 4.devices protected$/ })).toBeInTheDocument();
+    const items = screen.getAllByRole("listitem").filter((li) => li.closest(".coverage-list"));
+    expect(items[0]).toHaveTextContent("Dad's laptop");
+    expect(within(items[0]).getByText("Not yet")).toBeInTheDocument();
+    expect(screen.getByText("Not sure yet")).toBeInTheDocument();
+    expect(screen.getAllByText(/no website lookups seen yet/)).toHaveLength(3);
+    expect(await screen.findByRole("heading", { name: "Set up protection" })).toBeInTheDocument();
+  });
+
+  it("never says protected when protection is off", async () => {
+    route({ "GET /protection/status": status({ level: "off", dns_filtering_enabled: false, protected_devices: 0, headline: "Protection is off." }), "GET /protection/setup": setup });
+    render(<Protection />);
+    expect(await screen.findByRole("heading", { name: "Protection is turned off" })).toBeInTheDocument();
+    expect(screen.queryByText("Your devices are protected")).not.toBeInTheDocument();
+  });
+
+  it("collapses the setup guide when fully protected", async () => {
+    route({ "GET /protection/status": status({ level: "protected", protected_devices: 4, headline: "All good." }), "GET /protection/setup": setup });
+    render(<Protection />);
+    expect(await screen.findByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+    expect(screen.getByText("Add more devices or review the setup steps")).toBeInTheDocument();
+  });
+
+  it("runs the self-test and announces friendly results", async () => {
+    route({
+      "GET /protection/status": status(), "GET /protection/setup": setup,
+      "POST /protection/self-test": { ok: true, filtering_enabled: true, summary: "Protection is working.", allowed_test: { name: "Normal website", passed: true, detail: "Answered" }, blocked_test: { name: "Known ad site", passed: true, detail: "Blocked" } },
+    });
+    render(<Protection />);
+    await userEvent.click(await screen.findByRole("button", { name: "Test my protection" }));
+    expect(await screen.findByText("Protection is working.")).toBeInTheDocument();
+    expect(screen.getAllByText("Passed")).toHaveLength(2);
+    expect(screen.getByText("Protection is working.").closest("[aria-live='polite']")).not.toBeNull();
+  });
+
+  it("shows a friendly message when a test is already running (429)", async () => {
+    const busy = Object.assign(new Error("busy"), { status: 429 });
+    route({ "GET /protection/status": status(), "GET /protection/setup": setup, "POST /protection/self-test": busy });
+    render(<Protection />);
+    await userEvent.click(await screen.findByRole("button", { name: "Test my protection" }));
+    expect(await screen.findByText(/already running/)).toBeInTheDocument();
+  });
+
+  it("offers retry when the status fails", async () => {
+    route({ "GET /protection/status": new Error("down") });
+    render(<Protection />);
+    expect(await screen.findByText("Couldn't check your protection")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("DnsSetupGuide", () => {
+  it("shows the address, port note, ISP alternatives and switches device tabs", async () => {
+    route({ "GET /protection/setup": { ...setup, port_note: "Home Radar listens on port 5353." } });
+    render(<DnsSetupGuide />);
+    expect(await screen.findByLabelText("DNS address 192.168.1.5")).toBeInTheDocument();
+    expect(screen.getByText("Home Radar listens on port 5353.")).toBeInTheDocument();
+    expect(screen.getByText("Set DNS to the address above.")).toBeInTheDocument();
+    expect(screen.getByText("Cox Panoramic gateways")).toBeInTheDocument();
+    expect(screen.getByText("Use bridge mode.")).toBeInTheDocument();
+    expect(screen.getByText("Open Settings, Network.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "iPhone / iPad" }));
+    expect(screen.getByText("Open Wi-Fi, tap the i.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "iPhone / iPad" })).toHaveAttribute("aria-selected", "true");
+    screen.getByRole("tab", { name: "iPhone / iPad" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Android" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("copies the address", async () => {
+    const writeText = vi.fn().mockResolvedValue();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<DnsSetupGuide setup={setup} />);
+    await userEvent.click(screen.getByRole("button", { name: /copy address/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("192.168.1.5"));
+    expect(await screen.findByText("Address copied.")).toBeInTheDocument();
+  });
+});
+
+describe("ProtectionBanner", () => {
+  it("shows for partial and links to Protection", async () => {
+    route({ "GET /protection/status": status() });
+    const onNavigate = vi.fn();
+    render(<ProtectionBanner onNavigate={onNavigate} />);
+    expect(await screen.findByText(/2 of 4.devices are protected/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    expect(onNavigate).toHaveBeenCalledWith("Protection");
+  });
+  it("says protection is off when off", async () => {
+    route({ "GET /protection/status": status({ level: "off" }) });
+    render(<ProtectionBanner />);
+    expect(await screen.findByText(/Protection is turned off/)).toBeInTheDocument();
+  });
+  it("renders nothing when protected", async () => {
+    route({ "GET /protection/status": status({ level: "protected" }) });
+    const { container } = render(<ProtectionBanner />);
+    await waitFor(() => expect(mocks.api.mock.calls.length).toBeGreaterThan(0));
+    expect(container).toBeEmptyDOMElement();
+  });
+  it("renders nothing when the request fails", async () => {
+    route({ "GET /protection/status": new Error("x") });
+    const { container } = render(<ProtectionBanner />);
+    await waitFor(() => expect(mocks.api.mock.calls.length).toBeGreaterThan(0));
+    expect(container).toBeEmptyDOMElement();
+  });
+});
