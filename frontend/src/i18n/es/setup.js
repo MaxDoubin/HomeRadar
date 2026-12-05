@@ -1,0 +1,23 @@
+// Spanish strings for the first-run setup wizard.
+export default {
+  "My Home": "Mi casa",
+  "Step {step} of 3": "Paso {step} de 3",
+  "Turn this machine into your network lookout.": "Convierte esta computadora en la vigilante de tu red.",
+  "Home Radar finds every device on your network, blocks dangerous websites, and explains anything that needs your attention. Everything stays on this computer.": "Home Radar encuentra cada dispositivo de tu red, bloquea sitios web peligrosos y te explica todo lo que necesita tu atención. Todo se queda en esta computadora.",
+  "What should we call this household?": "¿Cómo llamamos a este hogar?",
+  "Choose safe network defaults.": "Elige una configuración de red segura.",
+  "Allowed requests go to this upstream DNS service. You'll test one device before changing anything on your router.": "Las solicitudes permitidas van a este servicio DNS. Probarás un dispositivo antes de cambiar nada en tu router.",
+  "Upstream DNS": "DNS de salida",
+  "Weekly summary email (optional)": "Correo con el resumen semanal (opcional)",
+  "family@example.com": "familia@ejemplo.com",
+  "Start with visibility, then activate DNS.": "Primero mira tu red, luego activa el DNS.",
+  "Open the dashboard and run a scan.": "Abre el panel y escanea tu red.",
+  "Point one device at Home Radar for DNS and make sure it works.": "Configura un dispositivo para usar Home Radar como DNS y comprueba que funciona.",
+  "Then update your router so every device uses it.": "Después actualiza tu router para que todos los dispositivos lo usen.",
+  "Browser notifications": "Notificaciones del navegador",
+  "Get a notification here when something needs you.": "Recibe aquí una notificación cuando algo necesite tu atención.",
+  "Back": "Atrás",
+  "Continue": "Continuar",
+  "Saving…": "Guardando…",
+  "Open Home Radar": "Abrir Home Radar",
+};
