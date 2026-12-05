@@ -8,10 +8,10 @@ each one, then run the full backend and frontend suites.
 ## Helper sessions (larger work)
 | Branch | What it holds |
 |---|---|
-| claude/overhaul-group-a | Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
+| claude/overhaul-group-a | DONE at 0d8dccb (1164 backend tests pass). Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
 | claude/overhaul-group-b | DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
-| claude/overhaul-group-f | Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. Once merged, remove the strict xfail markers in tests/fuzz_api/test_regressions.py |
-| claude/overhaul-fuzz-dns | DNS fuzz harness (tests/fuzz/) and strict-xfail regression tests |
+| claude/overhaul-group-f | DONE at 87c2fc6. It conflicts with the merged branch in backend/security.py, main.py, alerts/email_digest.py and api/alert_routes.py, so merge it carefully. Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. Once merged, remove the strict xfail markers in tests/fuzz_api/test_regressions.py |
+| claude/overhaul-fuzz-dns | DONE at ef3a2e7: 28 strict-xfail regressions (DNS-FZ-01..21). Group B should fix them. DNS fuzz harness (tests/fuzz/) and strict-xfail regression tests |
 | claude/overhaul-soak | Load and endurance harness (scripts/loadtest/) and docs/perf/ |
 | claude/overhaul-mutation | Mutation-testing config, new tests, docs/quality/MUTATION_TESTING.md |
 
