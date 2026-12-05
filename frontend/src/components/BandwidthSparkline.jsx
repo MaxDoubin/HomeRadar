@@ -10,6 +10,7 @@ export function BandwidthSparkline({ buckets }) {
   const max = Math.max(1, ...totals);
   const points = totals.map((value, index) => `${index * (100 / Math.max(1, totals.length - 1))},${20 - (value / max) * 18}`).join(" ");
   return <svg className="sparkline" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
-    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    <line className="sparkline-base" x1="0" x2="100" y1="19.5" y2="19.5" vectorEffect="non-scaling-stroke" />
+    <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
   </svg>;
 }

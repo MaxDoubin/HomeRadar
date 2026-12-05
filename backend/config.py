@@ -121,3 +121,12 @@ SMTP_PASSWORD = os.environ.get("HOMERADAR_SMTP_PASSWORD", "")
 SMTP_FROM = os.environ.get("HOMERADAR_SMTP_FROM", "")
 SMTP_TO = os.environ.get("HOMERADAR_SMTP_TO", "")
 SMTP_USE_TLS = os.environ.get("HOMERADAR_SMTP_USE_TLS", "true").lower() in {"1", "true", "yes"}
+
+# Group D: internet health checker, router checkup, privacy transparency.
+HEALTH_CHECK_ENABLED = os.environ.get("HOMERADAR_HEALTH_CHECK_ENABLED", "true").lower() in {"1", "true", "yes"}
+HEALTH_CHECK_INTERVAL_SECONDS = int(os.environ.get("HOMERADAR_HEALTH_CHECK_INTERVAL", "60"))
+HEALTH_HTTPS_PROBE_URL = os.environ.get("HOMERADAR_HEALTH_PROBE_URL", "https://www.gstatic.com/generate_204")
+HEALTH_HTTPS_PROBE_ENABLED = os.environ.get("HOMERADAR_HEALTH_PROBE_ENABLED", "true").lower() in {"1", "true", "yes"}
+HEALTH_RETENTION_DAYS = int(os.environ.get("HOMERADAR_HEALTH_RETENTION_DAYS", "14"))
+HEALTH_SLOW_DNS_MS = float(os.environ.get("HOMERADAR_HEALTH_SLOW_DNS_MS", "500"))
+HEALTH_SLOW_HTTPS_MS = float(os.environ.get("HOMERADAR_HEALTH_SLOW_HTTPS_MS", "2000"))

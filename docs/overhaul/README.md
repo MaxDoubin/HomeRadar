@@ -16,5 +16,6 @@ claim was then handed to an independent verifier that tried to refute it.
 | Dashboard code | [audit/frontend-code.md](audit/frontend-code.md) |
 | Dashboard UX, design and accessibility | [audit/frontend-ux.md](audit/frontend-ux.md) |
 | Product strategy and feature gaps | [audit/product.md](audit/product.md) |
+| Reliability under real-world conditions and test quality | [audit/reliability-tests.md](audit/reliability-tests.md) |
 
 Line numbers in the findings refer to the code before the overhaul (main at `f79f4ce`).
