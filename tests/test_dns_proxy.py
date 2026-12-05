@@ -234,7 +234,8 @@ def test_process_blocks_domain_and_creates_alert(patched_db, db_path, tmp_path):
     response = proxy._process(DNSRecord.question("malware.example", "A").pack(), "10.0.0.9")
     assert DNSRecord.parse(response).header.rcode == RCODE.NXDOMAIN
     with models.get_conn(db_path) as conn:
-        assert any("malware.example" in alert["title"] for alert in models.list_alerts(conn))
+        # An ad/tracker-list hit is privacy information, not a security alert.
+        assert not models.list_alerts(conn)
 
 
 def test_process_allows_clean_domain_and_logs(monkeypatch, patched_db, db_path, tmp_path):

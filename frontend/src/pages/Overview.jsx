@@ -11,9 +11,12 @@ import { DeviceRow } from "../components/DeviceRow";
 import { GradeMark } from "../components/GradeMark";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
 
-export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set() }) {
+export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry }) {
   const { status = {}, devices = [], traffic = {} } = data;
   const checks = useHouseholdChecks(devices.length);
+  if (loadState !== "ready") return loadState === "loading"
+    ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>Checking your home…</h1><p>Home Radar is gathering the latest from your network.</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
+    : <div className="overview-state" data-testid="overview-unreachable"><h1>Can't reach Home Radar</h1><p>This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.</p>{onRetry && <button className="primary" onClick={onRetry}>Try again</button>}</div>;
   const openDevice = (id) => { const match = devices.find((device) => device.id === id); if (match) onSelect(match); };
   const alerts = data.alerts || [];
   const score = status.security_score ?? 100;

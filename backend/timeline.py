@@ -1,0 +1,700 @@
+"""Household activity timeline, weekly "what changed" summary and impact numbers.
+
+Group C: family. The timeline merges several indexed sources into one feed that a
+parent can read:
+
+* ``events`` (new devices, approvals/blocks, resolved alerts, protection changes,
+  pauses and bedtimes recorded by other tracks, anything else via ``record_event``)
+* ``alerts`` (alerts raised)
+* ``traffic_logs`` with ``block_category = 'threat'`` -- one item per device per hour,
+  never one per lookup, so a noisy device cannot flood the feed
+* ``trust_scores`` (notable score changes only)
+
+Ordering and cursors
+--------------------
+Items sort by ``(ts, source rank, numeric id)`` descending. ``ts`` is the stored ISO
+string, compared as text (all writers use UTC ``isoformat``). A cursor is the opaque
+string ``"<ts>~<rank>~<id>"`` of the last item served; every source is queried with a
+keyset condition, so pages never repeat or skip items even when timestamps tie. Every
+query has a LIMIT of ``limit + 1``.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from backend.dns import categories
+
+MAX_LIMIT = 200
+DEFAULT_LIMIT = 50
+SCORE_CHANGE_MIN = 5  # smaller trust-score wobbles are not "notable"
+
+# group -> kinds (group names are accepted by the ``kind`` filter too)
+KIND_GROUPS = {
+    "devices": ("new_device",),
+    "access": ("approval", "block", "pending"),
+    "alerts": ("alert_raised", "alert_resolved"),
+    "protection": ("protection_change",),
+    "pauses": ("pause",),
+    "threats": ("threat_blocked",),
+    "scores": ("score_change",),
+    "other": ("activity",),
+}
+ALL_KINDS = tuple(kind for kinds in KIND_GROUPS.values() for kind in kinds)
+
+# Source ranks: tie-break order inside one timestamp (higher sorts first).
+_RANK = {"event": 3, "alert": 2, "score": 1, "threat": 0}
+
+_NOISE_EVENTS = ("ip_changed", "type_changed", "reconnected", "alert_raised")
+
+_EVENT_KIND_SQL = """CASE
+    WHEN e.event_type = 'new_device' THEN 'new_device'
+    WHEN e.event_type = 'authorization_changed' THEN
+        CASE e.detail WHEN 'authorized' THEN 'approval' WHEN 'blocked' THEN 'block' ELSE 'pending' END
+    WHEN e.event_type = 'alert_resolved' THEN 'alert_resolved'
+    WHEN e.event_type LIKE 'protection%' OR e.event_type = 'setting_changed' THEN 'protection_change'
+    WHEN e.event_type LIKE '%paused' OR e.event_type LIKE '%resumed'
+         OR e.event_type LIKE 'bedtime%' OR e.event_type LIKE 'pause%' THEN 'pause'
+    ELSE 'activity' END"""
+
+_DEVICE_NAME_SQL = (
+    "COALESCE(NULLIF(d.hostname, ''), CASE WHEN d.vendor IS NOT NULL AND d.vendor != '' "
+    "THEN d.vendor || ' device' END, d.ip, d.mac)"
+)
+
+
+def _utc_iso(value: str | datetime | None) -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"not a valid date/time: {value!r}") from exc
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _expand_kinds(kind: str | None) -> set[str] | None:
+    if not kind:
+        return None
+    wanted: set[str] = set()
+    for part in kind.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if part in KIND_GROUPS:
+            wanted.update(KIND_GROUPS[part])
+        elif part in ALL_KINDS:
+            wanted.add(part)
+        else:
+            raise ValueError(f"unknown kind: {part!r}")
+    return wanted or None
+
+
+def encode_cursor(ts: str, rank: int, row_id: int) -> str:
+    return f"{ts}~{rank}~{row_id}"
+
+
+def decode_cursor(cursor: str) -> tuple[str, int, int]:
+    try:
+        ts, rank, row_id = cursor.rsplit("~", 2)
+        return ts, int(rank), int(row_id)
+    except ValueError as exc:
+        raise ValueError("invalid cursor") from exc
+
+
+def _has_person_column(conn) -> bool:
+    return any(r[1] == "person_id" for r in conn.execute("PRAGMA table_info(devices)").fetchall())
+
+
+def _keyset(ts_col: str, id_col: str, rank: int, cursor: tuple[str, int, int] | None, direction: str):
+    """SQL fragment (starting with " AND") + params for rows strictly past ``cursor``.
+
+    ``direction`` is "before" (older than the cursor) or "after" (newer).
+    """
+    if cursor is None:
+        return "", []
+    c_ts, c_rank, c_id = cursor
+    older = direction == "before"
+    op = "<" if older else ">"
+    if rank == c_rank:
+        return (
+            f" AND ({ts_col} {op} ? OR ({ts_col} = ? AND {id_col} {op} ?))",
+            [c_ts, c_ts, c_id],
+        )
+    # On equal timestamps a lower-ranked source sorts after (is older than) the cursor.
+    include_tie = (rank < c_rank) if older else (rank > c_rank)
+    return (f" AND {ts_col} {op}{'=' if include_tie else ''} ?", [c_ts])
+
+
+def _range(ts_col: str, since: str | None, until: str | None):
+    sql, params = "", []
+    if since:
+        sql += f" AND {ts_col} >= ?"
+        params.append(since)
+    if until:
+        sql += f" AND {ts_col} <= ?"
+        params.append(until)
+    return sql, params
+
+
+def _meta(raw: str | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _who(name: str | None) -> str:
+    return name or "A device"
+
+
+def _humanize(event_type: str) -> str:
+    return event_type.replace("_", " ").capitalize()
+
+
+def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, meta) -> dict[str, Any]:
+    return {
+        "id": item_id,
+        "ts": ts,
+        "kind": kind,
+        "severity": severity,
+        "title": title,
+        "detail": detail,
+        "device_id": device_id,
+        "device_name": device_name,
+        "meta": meta,
+    }
+
+
+def _event_item(row) -> dict[str, Any]:
+    kind = row["kind"]
+    name = row["device_name"]
+    who = _who(name)
+    raw = row["detail"] or ""
+    severity = "info"
+    if kind == "new_device":
+        title = f"{who} joined your network"
+        detail = "A new device showed up. Check that you recognise it."
+        severity = "notice"
+    elif kind == "approval":
+        title, detail = f"{who} was approved", "You said this device is allowed on your network."
+    elif kind == "block":
+        title, detail = f"{who} was blocked", "This device can no longer use your internet connection."
+        severity = "notice"
+    elif kind == "pending":
+        title, detail = f"{who} is waiting for approval", "It has not been approved yet."
+        severity = "notice"
+    elif kind == "alert_resolved":
+        title = "An alert was marked as handled"
+        detail = f"\"{raw}\" was resolved." if raw else "An alert was resolved."
+    elif kind == "protection_change":
+        title = "A protection setting changed"
+        detail = raw or "A protection setting was changed."
+        severity = "notice"
+    else:  # pause and anything another track records
+        title = raw or _humanize(row["event_type"])
+        detail = raw or _humanize(row["event_type"])
+    return _item(
+        f"event:{row['id']}", row["ts"], kind, severity, title, detail,
+        row["device_id"], name, {**_meta(row["meta"]), "event_type": row["event_type"]},
+    )
+
+
+def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, direction, since, until, n):
+    ks, kp = _keyset("e.created_at", "e.id", _RANK["event"], cursor, direction)
+    rs, rp = _range("e.created_at", since, until)
+    sql = (
+        f"SELECT e.id, e.created_at AS ts, e.event_type, e.detail, e.meta, e.device_id, "  # nosec B608: fixed fragments only
+        f"{_EVENT_KIND_SQL} AS kind, {_DEVICE_NAME_SQL} AS device_name "
+        "FROM events e LEFT JOIN devices d ON d.id = e.device_id "
+        f"WHERE e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})"
+    )
+    params: list[Any] = list(_NOISE_EVENTS)
+    if kinds is not None:
+        sql += f" AND {_EVENT_KIND_SQL} IN ({','.join('?' * len(kinds))})"
+        params += sorted(kinds)
+    if device_id is not None:
+        sql += " AND e.device_id = ?"
+        params.append(device_id)
+    if person_id is not None:
+        if has_person:
+            sql += " AND d.person_id = ?"
+        else:
+            sql += " AND json_extract(CASE WHEN json_valid(e.meta) THEN e.meta END, '$.person_id') = ?"
+        params.append(person_id)
+    sql += ks + rs
+    params += kp + rp
+    order = "DESC" if direction == "before" else "ASC"
+    sql += f" ORDER BY e.created_at {order}, e.id {order} LIMIT ?"
+    params.append(n)
+    return [_event_item(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
+    if person_id is not None and not has_person:
+        return []
+    ks, kp = _keyset("a.created_at", "a.id", _RANK["alert"], cursor, direction)
+    rs, rp = _range("a.created_at", since, until)
+    sql = (
+        "SELECT a.id, a.created_at AS ts, a.severity, a.title, a.description, a.device_id, "  # nosec B608: fixed fragments only
+        f"a.is_resolved, {_DEVICE_NAME_SQL} AS device_name "
+        "FROM alerts a LEFT JOIN devices d ON d.id = a.device_id WHERE 1 = 1"
+    )
+    params: list[Any] = []
+    if device_id is not None:
+        sql += " AND a.device_id = ?"
+        params.append(device_id)
+    if person_id is not None:
+        sql += " AND d.person_id = ?"
+        params.append(person_id)
+    sql += ks + rs
+    params += kp + rp
+    order = "DESC" if direction == "before" else "ASC"
+    sql += f" ORDER BY a.created_at {order}, a.id {order} LIMIT ?"
+    params.append(n)
+    items = []
+    for r in conn.execute(sql, params).fetchall():
+        severity = "warning" if r["severity"] in ("warning", "critical") else "info"
+        items.append(_item(
+            f"alert:{r['id']}", r["ts"], "alert_raised", severity,
+            f"New alert: {r['title']}", r["description"] or r["title"],
+            r["device_id"], r["device_name"],
+            {"alert_id": r["id"], "alert_severity": r["severity"], "resolved": bool(r["is_resolved"])},
+        ))
+    return items
+
+
+def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
+    if person_id is not None and not has_person:
+        return []
+    ks, kp = _keyset("t.created_at", "t.id", _RANK["score"], cursor, direction)
+    rs, rp = _range("t.created_at", since, until)
+    inner = (
+        "SELECT t.id, t.created_at, t.score, t.reason, t.device_id, "  # nosec B608: fixed fragments only
+        "(SELECT p.score FROM trust_scores p WHERE p.device_id = t.device_id AND p.id < t.id "
+        " ORDER BY p.id DESC LIMIT 1) AS prev_score "
+        f"FROM trust_scores t WHERE 1 = 1{ks}{rs}"
+    )
+    params: list[Any] = kp + rp
+    if device_id is not None:
+        inner += " AND t.device_id = ?"
+        params.append(device_id)
+    order = "DESC" if direction == "before" else "ASC"
+    sql = (
+        "SELECT x.id, x.created_at AS ts, x.score, x.prev_score, x.reason, x.device_id, "  # nosec B608: fixed fragments only
+        f"{_DEVICE_NAME_SQL} AS device_name "
+        f"FROM ({inner}) x LEFT JOIN devices d ON d.id = x.device_id "
+        f"WHERE x.prev_score IS NOT NULL AND ABS(x.score - x.prev_score) >= {SCORE_CHANGE_MIN}"
+    )
+    if person_id is not None:
+        sql += " AND d.person_id = ?"
+        params.append(person_id)
+    sql += f" ORDER BY x.created_at {order}, x.id {order} LIMIT ?"
+    params.append(n)
+    items = []
+    for r in conn.execute(sql, params).fetchall():
+        who = _who(r["device_name"])
+        delta = r["score"] - r["prev_score"]
+        went = "improved" if delta > 0 else "dropped"
+        severity = "notice" if delta <= -15 else "info"
+        detail = f"It {went} from {r['prev_score']} to {r['score']}."
+        if r["reason"]:
+            detail += f" Reason: {r['reason']}."
+        items.append(_item(
+            f"score:{r['id']}", r["ts"], "score_change", severity,
+            f"{who}'s safety score {went} to {r['score']}", detail,
+            r["device_id"], r["device_name"],
+            {"old_score": r["prev_score"], "new_score": r["score"], "reason": r["reason"]},
+        ))
+    return items
+
+
+def _hour_start(ts: str) -> str:
+    return ts[:13] + ":00:00+00:00"
+
+
+def _hour_end(ts: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(_hour_start(ts))
+    except ValueError:
+        return ts
+    return (parsed + timedelta(hours=1)).isoformat()
+
+
+def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
+    """One item per (device, hour). id = smallest traffic row id in the group."""
+    if person_id is not None and not has_person:
+        return []
+    params: list[Any] = [categories.THREAT]
+    sql = (
+        "SELECT substr(t.created_at, 1, 13) || ':00:00+00:00' AS ts, MIN(t.id) AS gid, "  # nosec B608: fixed fragments only
+        "t.device_id AS device_id, COUNT(*) AS n, COUNT(DISTINCT t.domain) AS domains, "
+        f"MIN(t.domain) AS example, {_DEVICE_NAME_SQL} AS device_name "
+        "FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id "
+        "WHERE t.block_category = ?"
+    )
+    # Coarse range on the indexed raw column; the exact keyset is applied in HAVING.
+    if since:
+        sql += " AND t.created_at >= ?"
+        params.append(_hour_start(since))
+    if until:
+        sql += " AND t.created_at <= ?"
+        params.append(until)
+    if cursor is not None:
+        if direction == "before":
+            sql += " AND t.created_at < ?"
+            params.append(_hour_end(cursor[0]))
+        else:
+            sql += " AND t.created_at >= ?"
+            params.append(_hour_start(cursor[0]))
+    if device_id is not None:
+        sql += " AND t.device_id = ?"
+        params.append(device_id)
+    if person_id is not None:
+        sql += " AND d.person_id = ?"
+        params.append(person_id)
+    sql += " GROUP BY ts, t.device_id"
+    ks, kp = _keyset("ts", "gid", _RANK["threat"], cursor, direction)
+    if ks:
+        sql += " HAVING " + ks[len(" AND "):]
+        params += kp
+    order = "DESC" if direction == "before" else "ASC"
+    sql += f" ORDER BY ts {order}, gid {order} LIMIT ?"
+    params.append(n)
+    items = []
+    for r in conn.execute(sql, params).fetchall():
+        who = _who(r["device_name"])
+        count = r["n"]
+        noun = "dangerous connection" if count == 1 else "dangerous connections"
+        detail = (
+            f"{who} tried to reach a known-bad website "
+            f"{count} time{'s' if count != 1 else ''} this hour."
+        )
+        if r["example"]:
+            detail += f" Example: {r['example']}."
+        items.append(_item(
+            f"threat:{r['gid']}", r["ts"], "threat_blocked", "warning",
+            f"Stopped {count} {noun}" + (f" from {who}" if r["device_name"] else ""),
+            detail + " It was blocked before it could cause harm.",
+            r["device_id"], r["device_name"],
+            {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
+        ))
+    return items
+
+
+def _sort_key(item: dict[str, Any]) -> tuple[str, int, int]:
+    source, _, num = item["id"].partition(":")
+    return (item["ts"], _RANK[source], int(num))
+
+
+def get_timeline(
+    conn,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    before: str | None = None,
+    after: str | None = None,
+    kind: str | None = None,
+    device_id: int | None = None,
+    person_id: int | None = None,
+    since: str | datetime | None = None,
+    until: str | datetime | None = None,
+) -> dict[str, Any]:
+    """Return one page of the feed, newest first.
+
+    ``before``/``after`` are opaque cursors from ``next_cursor``/``prev_cursor``;
+    pass at most one. Raises ValueError on a bad cursor, kind or date.
+    """
+    if before and after:
+        raise ValueError("pass either before or after, not both")
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    kinds = _expand_kinds(kind)
+    since_s, until_s = _utc_iso(since), _utc_iso(until)
+    direction = "after" if after else "before"
+    raw_cursor = after or before
+    cursor = decode_cursor(raw_cursor) if raw_cursor else None
+    has_person = _has_person_column(conn)
+
+    def wanted(source_kind: str) -> bool:
+        return kinds is None or source_kind in kinds
+
+    args = (device_id, person_id, has_person, cursor, direction, since_s, until_s, limit + 1)
+    items: list[dict[str, Any]] = []
+    if kinds is None:
+        event_kinds = None
+    else:
+        event_kinds = kinds - {"alert_raised", "threat_blocked", "score_change"}
+    if event_kinds is None or event_kinds:
+        items += _fetch_events(conn, event_kinds, *args)
+    if wanted("alert_raised"):
+        items += _fetch_alerts(conn, *args)
+    if wanted("score_change"):
+        items += _fetch_scores(conn, *args)
+    if wanted("threat_blocked"):
+        items += _fetch_threats(conn, *args)
+
+    items.sort(key=_sort_key, reverse=(direction == "before"))
+    page = items[:limit]
+    has_more = len(items) > limit
+    if direction == "after":
+        page.reverse()  # always return newest first
+    out: dict[str, Any] = {
+        "items": page,
+        "limit": limit,
+        "next_cursor": None,
+        "prev_cursor": None,
+        "has_more": has_more,
+    }
+    if page:
+        newest, oldest = page[0], page[-1]
+        if direction == "before":
+            if has_more:
+                out["next_cursor"] = encode_cursor(*_sort_key(oldest))
+            if cursor is not None:
+                out["prev_cursor"] = encode_cursor(*_sort_key(newest))
+        else:
+            if has_more:
+                out["prev_cursor"] = encode_cursor(*_sort_key(newest))
+            out["next_cursor"] = encode_cursor(*_sort_key(oldest))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Weekly summary
+# ---------------------------------------------------------------------------
+
+_COUNT_KEYS = (
+    "new_devices", "approvals", "blocks", "alerts_raised", "alerts_resolved",
+    "threats_stopped", "trackers_blocked", "protection_changes", "pauses", "score_changes",
+)
+
+
+def _plural(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
+def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
+    """What changed in the 7 days before ``now`` (default: the current time).
+
+    The period is the half-open interval ``[now - 7 days, now)``: something that
+    happened exactly at ``start`` counts, something exactly at ``end`` does not.
+    Returns ``{"period": {"start", "end"}, "counts": {...}, "highlights": [<=5 str],
+    "headline": str}``. Cost: one grouped query per source, all index-range scans.
+    """
+    end_dt = now or datetime.now(timezone.utc)
+    if end_dt.tzinfo is None:
+        end_dt = end_dt.replace(tzinfo=timezone.utc)
+    end_dt = end_dt.astimezone(timezone.utc)
+    start, end = (end_dt - timedelta(days=7)).isoformat(), end_dt.isoformat()
+    counts = dict.fromkeys(_COUNT_KEYS, 0)
+
+    for r in conn.execute(
+        f"""SELECT {_EVENT_KIND_SQL} AS kind, e.event_type AS event_type, COUNT(*) AS n
+            FROM events e WHERE e.created_at >= ? AND e.created_at < ?
+            AND e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})
+            GROUP BY kind, e.event_type""",  # nosec B608
+        [start, end, *_NOISE_EVENTS],
+    ).fetchall():
+        kind, n = r["kind"], r["n"]
+        if kind == "new_device":
+            counts["new_devices"] += n
+        elif kind == "approval":
+            counts["approvals"] += n
+        elif kind == "block":
+            counts["blocks"] += n
+        elif kind == "alert_resolved":
+            counts["alerts_resolved"] += n
+        elif kind == "protection_change":
+            counts["protection_changes"] += n
+        elif kind == "pause" and not r["event_type"].endswith(("resumed", "ended")):
+            counts["pauses"] += n
+
+    counts["alerts_raised"] = conn.execute(
+        "SELECT COUNT(*) FROM alerts WHERE created_at >= ? AND created_at < ?", (start, end)
+    ).fetchone()[0]
+    for r in conn.execute(
+        """SELECT block_category, COUNT(*) AS n FROM traffic_logs
+           WHERE block_category IN (?, ?) AND created_at >= ? AND created_at < ?
+           GROUP BY block_category""",
+        (categories.THREAT, categories.ADS_TRACKERS, start, end),
+    ).fetchall():
+        key = "threats_stopped" if r["block_category"] == categories.THREAT else "trackers_blocked"
+        counts[key] = r["n"]
+    counts["score_changes"] = conn.execute(
+        f"""SELECT COUNT(*) FROM (
+                SELECT t.score AS score, (SELECT p.score FROM trust_scores p
+                                 WHERE p.device_id = t.device_id AND p.id < t.id
+                                 ORDER BY p.id DESC LIMIT 1) AS prev
+                FROM trust_scores t WHERE t.created_at >= ? AND t.created_at < ?)
+            WHERE prev IS NOT NULL AND ABS(score - prev) >= {SCORE_CHANGE_MIN}""",  # nosec B608
+        (start, end),
+    ).fetchone()[0]
+
+    return {
+        "period": {"start": start, "end": end},
+        "counts": counts,
+        "highlights": _highlights(conn, counts, start, end),
+        "headline": _headline(counts),
+    }
+
+
+def _headline(c: dict[str, int]) -> str:
+    if c["threats_stopped"]:
+        text = f"{_plural(c['threats_stopped'], 'dangerous connection')} stopped this week"
+        if c["new_devices"]:
+            text += f", and {_plural(c['new_devices'], 'new device')} joined"
+        return text + "."
+    parts = []
+    if c["new_devices"]:
+        parts.append(f"{_plural(c['new_devices'], 'new device')} joined")
+    if c["alerts_raised"]:
+        parts.append(f"{_plural(c['alerts_raised'], 'alert')} raised")
+    if parts:
+        return "This week: " + " and ".join(parts) + "."
+    return "A quiet week: nothing needed your attention."
+
+
+def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
+    out: list[str] = []
+    if c["threats_stopped"]:
+        top = conn.execute(
+            f"""SELECT {_DEVICE_NAME_SQL} AS name, COUNT(*) AS n
+               FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id
+               WHERE t.block_category = ? AND t.created_at >= ? AND t.created_at < ?
+               GROUP BY t.device_id ORDER BY n DESC LIMIT 1""",  # nosec B608
+            (categories.THREAT, start, end),
+        ).fetchone()
+        line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
+        if top and top["name"] and top["n"] < c["threats_stopped"]:
+            line += f" Most came from {top['name']}."
+        out.append(line)
+    if c["new_devices"]:
+        names = [
+            r[0] for r in conn.execute(
+                f"""SELECT {_DEVICE_NAME_SQL} FROM events e LEFT JOIN devices d ON d.id = e.device_id
+                    WHERE e.event_type = 'new_device' AND e.created_at >= ? AND e.created_at < ?
+                    ORDER BY e.created_at DESC, e.id DESC LIMIT 3""",  # nosec B608
+                (start, end),
+            ).fetchall()
+        ]
+        line = f"{_plural(c['new_devices'], 'new device')} joined your network"
+        out.append(line + (f": {', '.join(n for n in names if n)}." if names else "."))
+    if c["blocks"]:
+        out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
+    if c["alerts_raised"]:
+        open_now = conn.execute(
+            "SELECT COUNT(*) FROM alerts WHERE is_resolved = 0 AND created_at >= ? AND created_at < ?",
+            (start, end),
+        ).fetchone()[0]
+        line = f"{_plural(c['alerts_raised'], 'alert')} raised"
+        out.append(line + (f", {open_now} still open." if open_now else ", all handled."))
+    if c["protection_changes"]:
+        out.append(f"Protection settings were changed {_plural(c['protection_changes'], 'time')}.")
+    if c["pauses"]:
+        out.append(f"Internet was paused {_plural(c['pauses'], 'time')}.")
+    if c["score_changes"]:
+        out.append(f"{_plural(c['score_changes'], 'change')} in device safety scores worth a look.")
+    if c["trackers_blocked"]:
+        out.append(f"{c['trackers_blocked']:,} ad and tracking requests were blocked.")
+    return out[:5]
+
+
+def render_weekly_summary_text(summary: dict[str, Any]) -> str:
+    """Plain-text rendering of :func:`weekly_summary` for emails and chat."""
+    c = summary["counts"]
+    period = summary["period"]
+    lines = [
+        summary["headline"],
+        f"({period['start'][:10]} to {period['end'][:10]})",
+        "",
+    ]
+    if summary["highlights"]:
+        lines.append("Highlights")
+        lines += [f"  - {h}" for h in summary["highlights"]]
+        lines.append("")
+    lines += [
+        "The week in numbers",
+        f"  New devices:          {c['new_devices']}",
+        f"  Devices approved:     {c['approvals']}",
+        f"  Devices blocked:      {c['blocks']}",
+        f"  Alerts raised:        {c['alerts_raised']}",
+        f"  Alerts resolved:      {c['alerts_resolved']}",
+        f"  Threats stopped:      {c['threats_stopped']}",
+        f"  Trackers blocked:     {c['trackers_blocked']}",
+        f"  Protection changes:   {c['protection_changes']}",
+        f"  Pauses:               {c['pauses']}",
+        f"  Safety score changes: {c['score_changes']}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Lifetime impact
+# ---------------------------------------------------------------------------
+
+
+def _parse(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
+    """Lifetime numbers. Counts use the (block_category, created_at) index.
+
+    ``days_protected``: whole days from the earliest sign Home Radar was running
+    (oldest of: first device seen, first activity event, first DNS lookup, setup
+    completion) until now; 0 when nothing has happened yet, otherwise at least 1.
+    """
+    now_dt = now or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    def count(category: str) -> int:
+        return conn.execute(
+            "SELECT COUNT(*) FROM traffic_logs WHERE block_category = ?", (category,)
+        ).fetchone()[0]
+
+    threats, trackers = count(categories.THREAT), count(categories.ADS_TRACKERS)
+    devices = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
+
+    setup = conn.execute("SELECT updated_at FROM settings WHERE key = 'setup_complete'").fetchone()
+    raw = [
+        conn.execute("SELECT MIN(first_seen) FROM devices").fetchone()[0],
+        conn.execute("SELECT MIN(created_at) FROM events").fetchone()[0],
+        conn.execute("SELECT MIN(created_at) FROM traffic_logs").fetchone()[0],
+        setup[0] if setup else None,
+    ]
+    parsed = [p for p in (_parse(v) for v in raw) if p is not None]
+    first = min(parsed) if parsed else None
+    days = 0 if first is None else max(1, (now_dt - first).days)
+
+    return {
+        "threats_stopped": {
+            "value": threats,
+            "label": f"{_plural(threats, 'dangerous connection')} stopped before they could reach your devices",
+        },
+        "trackers_blocked": {
+            "value": trackers,
+            "label": f"{_plural(trackers, 'ad and tracking request')} blocked to protect your privacy",
+        },
+        "devices_protected": {
+            "value": devices,
+            "label": f"{_plural(devices, 'device')} watched over on your network",
+        },
+        "days_protected": {
+            "value": days,
+            "label": f"Protecting your home for {_plural(days, 'day')}",
+        },
+        "since": first.isoformat() if first else None,
+    }

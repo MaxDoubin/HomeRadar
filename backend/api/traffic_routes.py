@@ -16,8 +16,8 @@ router = APIRouter()
 class ConnectionObservation(BaseModel):
     source_ip: str
     destination_ip: str
-    bytes_sent: int = Field(default=0, ge=0)
-    bytes_received: int = Field(default=0, ge=0)
+    bytes_sent: int = Field(default=0, ge=0, le=2**53)
+    bytes_received: int = Field(default=0, ge=0, le=2**53)
 
     @field_validator("source_ip", "destination_ip")
     @classmethod

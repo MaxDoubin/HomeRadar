@@ -95,6 +95,7 @@ def patched_db(monkeypatch, db_path):
         "backend.dns.proxy.get_conn",
         "backend.monitor.traffic_analyzer.get_conn",
         "backend.main.get_conn",
+        "backend.dns.allowlist.get_conn",
     ]:
         monkeypatch.setattr(target, conn_factory, raising=False)
     from backend import config
@@ -102,6 +103,9 @@ def patched_db(monkeypatch, db_path):
     # main.lifespan calls init_db() whose default path was bound at import time.
     monkeypatch.setattr("backend.main.init_db", functools.partial(db_mod.init_db, db_path), raising=False)
     monkeypatch.setattr(config, "DB_PATH", db_path)
+    from backend.dns import allowlist
+
+    allowlist.invalidate()
     return db_path
 
 

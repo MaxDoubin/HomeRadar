@@ -165,7 +165,7 @@ def test_new_database_uses_incremental_auto_vacuum_existing_does_not(tmp_path):
     assert sqlite3.connect(fresh).execute("PRAGMA auto_vacuum").fetchone()[0] == 2
     legacy = str(tmp_path / "legacy.db")
     raw = sqlite3.connect(legacy)
-    raw.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    raw.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
     raw.commit()
     raw.close()
     models.init_db(legacy)
