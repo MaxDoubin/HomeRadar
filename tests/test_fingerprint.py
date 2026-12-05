@@ -11,9 +11,14 @@ def test_classify_printer_by_port():
 
 
 def test_classify_streaming_device_by_hostname():
+    # A hostname alone is a single signal class, so confidence is capped at 0.75.
     result = classify_details(None, "LivingRoom-Roku", [])
     assert result["device_type"] == "streaming_device"
-    assert result["confidence"] >= 0.8
+    assert 0.5 <= result["confidence"] <= 0.75
+    # Vendor + hostname are two independent classes and may exceed 0.8.
+    corroborated = classify_details("Roku, Inc.", "LivingRoom-Roku", [])
+    assert corroborated["device_type"] == "streaming_device"
+    assert corroborated["confidence"] >= 0.8
 
 
 def test_classify_computer_by_vendor_hint():
@@ -59,6 +64,8 @@ def test_classify_unknown_with_no_signals():
         "confidence": 0.0,
         "evidence": [],
         "scores": {},
+        "brand": None,
+        "product_family": None,
     }
 
 

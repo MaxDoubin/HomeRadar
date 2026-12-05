@@ -17,90 +17,22 @@ from backend import config
 from backend.discovery.naming import best_friendly_name, is_junk_hostname
 from backend.discovery.oui_lookup import is_randomized_mac, lookup_vendor
 from backend.discovery.port_scanner import scan_ports
-
-_VENDOR_RULES = (
-    (("raspberry pi", "intel corporate", "dell", "lenovo", "framework computer"), "computer", 5),
-    (("vmware", "virtualbox", "parallels", "xen"), "virtual_machine", 9),
-    (("synology", "qnap", "asustor", "western digital"), "nas", 9),
-    (("hewlett packard", "hp inc", "brother", "epson", "xerox", "lexmark"), "printer", 7),
-    (("hikvision", "dahua", "axis", "reolink", "amcrest", "wyze", "arlo"), "iot_camera", 8),
-    (("ring",), "doorbell", 8),
-    (("ubiquiti", "aruba", "ruckus"), "access_point", 7),
-    (("netgear", "tp-link", "arris", "eero", "cisco", "juniper", "mikrotik"), "router", 5),
-    (("roku",), "streaming_device", 10),
-    (("vizio", "tcl", "hisense", "lg electronics"), "smart_tv", 7),
-    (("sonos", "bose"), "smart_speaker", 8),
-    (("ecobee",), "thermostat", 10),
-    (("philips lighting", "signify"), "smart_home_hub", 7),
-    (("espressif", "tuya", "shelly"), "iot_device", 6),
-    (("nintendo",), "game_console", 9),
+from backend.discovery.classifier_data import (  # noqa: F401  (tables re-exported)
+    CATEGORY_PRIORITY,
+    CLASS_RAW_CAP,
+    CLASS_WEIGHT,
+    MOBILE_HINT_PATTERNS,
+    MOBILE_HINT_SERVICES,
+    NAME_RULES as _NAME_RULES,
+    PORT_RULES as _PORT_RULES,
+    SERVICE_RULES as _SERVICE_RULES,
+    SSDP_RULES as _SSDP_RULES,
+    TV_MAKERS,
+    VENDOR_INFO,
+    compile_pattern,
+    normalize_vendor,
+    tokenize,
 )
-
-_NAME_RULES = (
-    (("iphone", "android phone", "pixel phone", "galaxy phone"), "phone", 12),
-    (("ipad", "tablet", "galaxy tab", "kindle"), "tablet", 12),
-    (("macbook", "imac", "desktop", "laptop", "thinkpad", "chromebook"), "computer", 10),
-    (("windows-pc", "windows pc", "workstation"), "computer", 8),
-    (("synology", "diskstation", "qnap", "nas"), "nas", 12),
-    (("printer", "officejet", "laserjet", "deskjet", "epson", "brother"), "printer", 12),
-    (("camera", "ipcam", "webcam", "wyze cam", "reolink", "hikvision"), "iot_camera", 12),
-    (("doorbell", "ring-"), "doorbell", 12),
-    (("apple tv", "appletv", "chromecast", "fire tv", "firetv", "roku"), "streaming_device", 12),
-    (("smart tv", "smarttv", "bravia", "webos", "vizio", "hisense"), "smart_tv", 11),
-    (("xbox", "playstation", "ps4", "ps5", "nintendo switch"), "game_console", 12),
-    (("homepod", "sonos", "echo dot", "echo show", "google home", "nest audio"), "smart_speaker", 12),
-    (("homeassistant", "home assistant", "hue bridge", "smartthings", "home hub"), "smart_home_hub", 12),
-    (("thermostat", "ecobee", "nest thermostat"), "thermostat", 12),
-    (("smart plug", "smartplug", "kasa", "shelly plug"), "smart_plug", 11),
-    (("watch", "fitbit", "wearable"), "wearable", 9),
-    (("router", "gateway", "firewall", "dream machine"), "router", 11),
-    (("access point", "unifi ap", "wireless ap"), "access_point", 11),
-    (("switch",), "network_switch", 7),
-    (("plex", "jellyfin", "emby"), "media_server", 11),
-    (("server", "proxmox", "truenas", "home lab", "homelab"), "server", 8),
-)
-
-_SERVICE_RULES = (
-    (("_ipp.", "_ipps.", "_printer.", "_pdl-datastream.", "_scanner."), "printer", 11),
-    (("_googlecast.",), "streaming_device", 8),
-    (("_airplay.",), "streaming_device", 6),
-    (("_raop.", "_sonos.", "_amzn-wplay."), "smart_speaker", 8),
-    (("_rtsp.", "_axis-video."), "iot_camera", 11),
-    (("_home-assistant.", "_hue."), "smart_home_hub", 12),
-    (("_hap.", "_homekit.", "_matter.", "_matterc."), "iot_device", 7),
-    (("_plexmediasvr.",), "media_server", 12),
-    (("_workstation.",), "computer", 8),
-    (("_smb.",), "computer", 4),
-)
-
-_SSDP_RULES = (
-    (("internetgatewaydevice", "wandevice", "wanconnectiondevice"), "router", 12),
-    (("mediarenderer", "roku", "dial"), "streaming_device", 9),
-    (("mediaserver",), "media_server", 9),
-    (("printer",), "printer", 10),
-    (("camera", "digital security camera"), "iot_camera", 10),
-    (("xbox", "playstation"), "game_console", 11),
-)
-
-_PORT_RULES: dict[int, tuple[str, int, str]] = {
-    515: ("printer", 8, "LPD printing"),
-    554: ("iot_camera", 10, "RTSP video"),
-    631: ("printer", 9, "IPP printing"),
-    1400: ("smart_speaker", 5, "speaker control"),
-    1883: ("iot_device", 5, "MQTT"),
-    3389: ("computer", 8, "Remote Desktop"),
-    3689: ("media_server", 5, "media sharing"),
-    5357: ("printer", 4, "web services discovery"),
-    8008: ("streaming_device", 6, "Cast control"),
-    8009: ("streaming_device", 7, "Cast transport"),
-    8060: ("streaming_device", 11, "Roku control"),
-    8123: ("smart_home_hub", 12, "Home Assistant"),
-    8883: ("iot_device", 5, "secure MQTT"),
-    9000: ("smart_speaker", 4, "media control"),
-    9100: ("printer", 10, "raw printing"),
-    32400: ("media_server", 12, "Plex"),
-    62078: ("phone", 11, "iOS sync"),
-}
 
 _MODEL_KEYS = ("model", "modelname", "md", "am", "ty", "product")
 
@@ -127,33 +59,77 @@ def lookup_hostname(ip: str) -> str | None:
     return None if is_junk_hostname(name) else name
 
 
-def _normalized_text(values: Iterable[str | None]) -> str:
-    return " ".join(value.lower() for value in values if value)
+
+class _Collector:
+    """Accumulates weighted, class-tagged evidence per device category."""
+
+    def __init__(self) -> None:
+        self.scores: dict[str, float] = defaultdict(float)
+        self.evidence: dict[str, list[str]] = defaultdict(list)
+        self.classes: dict[str, set[str]] = defaultdict(set)
+        self.used: dict[tuple[str, str], int] = defaultdict(int)
+        self.hits: list[tuple[str, str, int, str | None, str | None]] = []
+
+    def add(
+        self,
+        category: str,
+        points: int,
+        klass: str,
+        reason: str,
+        brand: str | None = None,
+        family: str | None = None,
+    ) -> None:
+        room = CLASS_RAW_CAP - self.used[(category, klass)]
+        granted = min(points, room)
+        if granted <= 0:
+            return
+        self.used[(category, klass)] += granted
+        self.scores[category] += granted * CLASS_WEIGHT[klass]
+        self.classes[category].add(klass)
+        if reason not in self.evidence[category]:
+            self.evidence[category].append(reason)
+        self.hits.append((category, klass, granted, brand, family))
 
 
-def _add(
-    scores: dict[str, int],
-    evidence: dict[str, list[str]],
-    category: str,
-    points: int,
-    reason: str,
-) -> None:
-    scores[category] += points
-    if reason not in evidence[category]:
-        evidence[category].append(reason)
+def _fields(*values: str | None) -> list[list[str]]:
+    fields = [tokenize(value) for value in values if value]
+    return [tokens for tokens in fields if tokens]
 
 
 def _apply_rules(
-    text: str,
-    rules: Iterable[tuple[tuple[str, ...], str, int]],
+    fields: list[list[str]],
+    rules: Iterable[tuple],
     source: str,
-    scores: dict[str, int],
-    evidence: dict[str, list[str]],
+    klass: str,
+    collector: _Collector,
 ) -> None:
-    for tokens, category, points in rules:
-        matched = next((token for token in tokens if token in text), None)
+    """Apply token-pattern rules; each rule scores at most once."""
+    for patterns, category, points, brand, family in rules:
+        for pattern_text in patterns:
+            pattern = compile_pattern(pattern_text)
+            if any(pattern.matches(tokens) for tokens in fields):
+                collector.add(
+                    category, points, klass, f"{source}: {pattern.label()}", brand, family
+                )
+                break
+
+
+def _apply_service_rules(
+    services: list[str], rules: Iterable[tuple], collector: _Collector
+) -> None:
+    for patterns, category, points, brand, family in rules:
+        matched = next(
+            (p for p in patterns if any(p in service for service in services)), None
+        )
         if matched:
-            _add(scores, evidence, category, points, f"{source}: {matched}")
+            collector.add(category, points, "mdns", f"mDNS: {matched}", brand, family)
+
+
+def _priority(category: str) -> int:
+    try:
+        return CATEGORY_PRIORITY.index(category)
+    except ValueError:
+        return len(CATEGORY_PRIORITY)
 
 
 def classify_details(
@@ -166,62 +142,112 @@ def classify_details(
     ssdp_types: list[str] | None = None,
     ssdp_server: str | None = None,
     model: str | None = None,
+    friendly_name: str | None = None,
+    ssdp_model: str | None = None,
+    ssdp_manufacturer: str | None = None,
+    ssdp_device_type: str | None = None,
+    randomized_mac: bool = False,
 ) -> dict:
     """Return a scored device classification and the evidence behind it."""
-    scores: dict[str, int] = defaultdict(int)
-    evidence: dict[str, list[str]] = defaultdict(list)
+    col = _Collector()
+    vendor_key = normalize_vendor(vendor)
+    manu_key = normalize_vendor(ssdp_manufacturer)
+    vendor_brand = VENDOR_INFO[vendor_key][0] if vendor_key else None
+    manu_brand = VENDOR_INFO[manu_key][0] if manu_key else None
 
-    vendor_text = (vendor or "").lower()
-    name_text = _normalized_text((hostname, model, *(service_names or [])))
-    services_text = _normalized_text(mdns_services or [])
-    ssdp_text = _normalized_text((ssdp_server, *(ssdp_types or [])))
+    name_fields = _fields(hostname, model, friendly_name, *(service_names or []))
+    ssdp_fields = _fields(ssdp_server, ssdp_device_type, *(ssdp_types or []))
+    services = [s.lower() for s in (mdns_services or []) if s]
 
-    _apply_rules(vendor_text, _VENDOR_RULES, "vendor", scores, evidence)
-    _apply_rules(name_text, _NAME_RULES, "name/model", scores, evidence)
-    _apply_rules(services_text, _SERVICE_RULES, "mDNS", scores, evidence)
-    _apply_rules(ssdp_text, _SSDP_RULES, "SSDP", scores, evidence)
+    if vendor_key:
+        for category, points in VENDOR_INFO[vendor_key][1]:
+            col.add(category, points, "vendor", f"vendor: {vendor_brand}", vendor_brand)
+    if manu_key:
+        for category, points in VENDOR_INFO[manu_key][1]:
+            col.add(category, min(points + 2, 12), "ssdp",
+                    f"SSDP manufacturer: {manu_brand}", manu_brand)
 
-    for port in set(open_ports):
-        rule = _PORT_RULES.get(port)
-        if rule:
-            category, points, service = rule
-            _add(scores, evidence, category, points, f"port {port}: {service}")
+    _apply_rules(name_fields, _NAME_RULES, "name/model", "name", col)
+    _apply_rules(_fields(ssdp_model), _NAME_RULES, "SSDP model", "ssdp", col)
+    _apply_service_rules(services, _SERVICE_RULES, col)
+    _apply_rules(ssdp_fields, _SSDP_RULES, "SSDP", "ssdp", col)
+
+    # Samsung/LG media renderers are TVs; the renderer type alone is generic.
+    tv_maker = next((k for k in (vendor_key, manu_key) if k in TV_MAKERS), None)
+    if tv_maker and any("mediarenderer" in tokens for tokens in ssdp_fields):
+        col.add("smart_tv", 6, "ssdp", "SSDP: MediaRenderer from TV maker",
+                VENDOR_INFO[tv_maker][0])
 
     port_set = set(open_ports)
+    for port in sorted(port_set):
+        rule = _PORT_RULES.get(port)
+        if rule:
+            category, points, service, brand, family = rule
+            col.add(category, points, "port", f"port {port}: {service}", brand, family)
     if {139, 445} <= port_set:
-        _add(scores, evidence, "computer", 5, "ports 139/445: SMB host")
+        col.add("computer", 5, "port", "ports 139/445: SMB host")
+    if {3000, 3001} <= port_set:
+        col.add("smart_tv", 4, "port", "ports 3000/3001: LG webOS", "LG", "webOS")
     if 22 in port_set:
-        _add(scores, evidence, "server", 3, "port 22: SSH")
+        col.add("server", 3, "port", "port 22: SSH")
     if {53, 80} <= port_set or {53, 443} <= port_set:
-        _add(scores, evidence, "router", 3, "DNS plus web management")
-    if {5000, 5001} & port_set and ("synology" in vendor_text or "nas" in name_text):
-        _add(scores, evidence, "nas", 8, "NAS management service")
+        col.add("router", 3, "port", "DNS plus web management")
+    if {5000, 5001} & port_set and (
+        vendor_key == "synology" or any("nas" in tokens for tokens in name_fields)
+    ):
+        col.add("nas", 8, "port", "NAS management service")
 
-    # Resolve common ambiguous ecosystems only when a second signal is available.
-    combined = f"{name_text} {services_text} {ssdp_text}"
-    if "apple" in vendor_text:
-        if any(token in combined for token in ("iphone", "_companion-link", "_apple-mobdev")):
-            _add(scores, evidence, "phone", 7, "Apple mobile-device signals")
-        elif "ipad" in combined:
-            _add(scores, evidence, "tablet", 8, "Apple tablet signals")
-        elif any(token in combined for token in ("apple tv", "appletv", "_airplay")):
-            _add(scores, evidence, "streaming_device", 5, "Apple media signals")
-        elif any(token in combined for token in ("macbook", "imac", "_workstation")):
-            _add(scores, evidence, "computer", 5, "Apple computer signals")
+    # The OUI vendor corroborates a rule whose brand matches it (Apple + iPhone name).
+    if vendor_brand:
+        for category, klass, _pts, brand, _family in list(col.hits):
+            if (
+                klass != "vendor"
+                and brand == vendor_brand
+                and "vendor" not in col.classes[category]
+            ):
+                col.add(category, 2, "vendor", f"vendor: {vendor_brand} (consistent)", brand)
 
-    if not scores:
-        return {"device_type": "unknown", "confidence": 0.0, "evidence": [], "scores": {}}
+    if not col.scores and randomized_mac:
+        hint_patterns = [compile_pattern(p) for p in MOBILE_HINT_PATTERNS]
+        if any(p.matches(tokens) for tokens in name_fields for p in hint_patterns):
+            col.add("phone", 6, "name", "randomized MAC with mobile-looking name")
+        elif any(hint in s for hint in MOBILE_HINT_SERVICES for s in services):
+            col.add("phone", 5, "mdns", "randomized MAC with mobile mDNS service")
 
-    category, top_score = max(scores.items(), key=lambda item: (item[1], item[0]))
-    sorted_scores = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
-    runner_up = sorted_scores[1][1] if len(sorted_scores) > 1 else 0
-    margin = top_score - runner_up
-    confidence = min(0.99, 0.35 + (top_score * 0.035) + (margin * 0.015))
+    fallback_brand = vendor_brand or manu_brand
+    if not col.scores:
+        return {
+            "device_type": "unknown", "confidence": 0.0, "evidence": [], "scores": {},
+            "brand": fallback_brand, "product_family": None,
+        }
+
+    ranked = sorted(col.scores.items(), key=lambda item: (-round(item[1], 4), _priority(item[0])))
+    category, top_score = ranked[0]
+    runner_up = ranked[1][1] if len(ranked) > 1 else 0.0
+    confidence = min(0.99, 0.35 + top_score * 0.035 + (top_score - runner_up) * 0.015)
+    if len(col.classes[category]) < 2:
+        confidence = min(confidence, 0.75)
+
+    brand_points: dict[str, int] = defaultdict(int)
+    family_points: dict[str, int] = defaultdict(int)
+    for hit_category, _klass, points, brand, family in col.hits:
+        if hit_category != category:
+            continue
+        if brand:
+            brand_points[brand] += points
+        if family:
+            # Names/models identify the exact product; ports only the family of devices.
+            family_points[family] += points + (20 if _klass in ("name", "ssdp") else 0)
+    brand_out = max(brand_points, key=lambda b: brand_points[b]) if brand_points else fallback_brand
+    family_out = max(family_points, key=lambda f: family_points[f]) if family_points else None
+
     return {
         "device_type": category,
         "confidence": round(confidence, 2),
-        "evidence": evidence[category],
-        "scores": dict(sorted_scores),
+        "evidence": col.evidence[category],
+        "scores": {name: round(score, 2) for name, score in ranked},
+        "brand": brand_out,
+        "product_family": family_out,
     }
 
 
