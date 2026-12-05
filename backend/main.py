@@ -151,6 +151,9 @@ def _stop_mdns_advertisement(advertisement) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # uvicorn's dictConfig runs after this module is imported and resets the
+    # filters on its loggers, so the redaction must be (re)installed at startup.
+    install_access_log_redaction()
     init_db()
     _prepare_first_run_pairing()
     tasks = [

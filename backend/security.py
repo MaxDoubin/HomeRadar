@@ -122,6 +122,9 @@ def allowed_hosts() -> frozenset[str]:
         hostname = socket.gethostname().split(".")[0].lower()
         if hostname:
             names.update({hostname, f"{hostname}.local"})
+        full = socket.gethostname().strip().lower().rstrip(".")
+        if full:
+            names.add(full)  # e.g. "pi.lan" when the router's DNS names the box
         public = urlparse(config.PUBLIC_BASE_URL).hostname
         if public:
             names.add(public.lower())
@@ -200,9 +203,12 @@ class _RedactTokenFilter(logging.Filter):
 
 
 def install_access_log_redaction() -> None:
-    log = logging.getLogger("uvicorn.access")
-    if not any(isinstance(f, _RedactTokenFilter) for f in log.filters):
-        log.addFilter(_RedactTokenFilter())
+    # WebSocket connection lines ("WebSocket /ws?token=... [accepted]" / 403)
+    # are logged on uvicorn.error, plain HTTP requests on uvicorn.access.
+    for name in ("uvicorn.access", "uvicorn.error"):
+        log = logging.getLogger(name)
+        if not any(isinstance(f, _RedactTokenFilter) for f in log.filters):
+            log.addFilter(_RedactTokenFilter())
 
 
 def is_local_host(host: str | None) -> bool:

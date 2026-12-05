@@ -220,3 +220,25 @@ def test_huge_path_ids_are_422(client, auth_headers):
     assert client.get(f"/devices/{2**63}").status_code == 422
     assert client.patch(f"/alerts/{2**63}", headers=auth_headers, json={"resolved": True}).status_code == 422
     assert client.get("/traffic", params={"device_id": 2**63}).status_code == 422
+
+
+def test_access_log_redaction_survives_uvicorn_logging_config():
+    import logging
+    import logging.config
+
+    import uvicorn.config
+
+    from backend.security import install_access_log_redaction
+
+    # uvicorn applies its dictConfig at server start (after import), which wipes
+    # logger filters; lifespan startup re-installs them via this same function.
+    logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
+    install_access_log_redaction()
+    for name, fmt, args in (
+        ("uvicorn.access", '%s - "%s %s HTTP/%s" %d', ("1.2.3.4:1", "GET", "/ws?token=SECRETX&a=1", "1.1", 200)),
+        ("uvicorn.error", '%s - "WebSocket %s" 403', ("1.2.3.4:1", "/ws?token=SECRETX&a=1")),
+    ):
+        log = logging.getLogger(name)
+        record = log.makeRecord(name, logging.INFO, "", 0, fmt, args, None)
+        assert log.filter(record)
+        assert "SECRETX" not in record.getMessage()
