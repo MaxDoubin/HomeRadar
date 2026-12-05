@@ -1,0 +1,59 @@
+/* Overview */
+.overview-hero { max-width: 760px; padding: 4px 0 28px; }
+.headline { font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 10px; text-wrap: balance; }
+.lead { margin-bottom: 20px; font-size: 17px; color: var(--text-2); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.summary { position: relative; display: grid; grid-template-columns: 1.7fr repeat(3, 1fr); align-items: stretch; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.summary > * { padding: 20px 22px; }
+.summary > .fact { border-left: 1px solid var(--line); }
+.summary.compact { grid-template-columns: repeat(3, 1fr); }
+.summary.compact > .fact:first-child { border-left: 0; }
+.summary .report-inline { grid-column: 1 / -1; justify-content: flex-start; padding: 12px 22px; border-top: 1px solid var(--line); border-radius: 0; }
+.grade-cell { display: flex; align-items: center; gap: 18px; }
+.grade-cell .label { display: block; font-size: 13px; color: var(--muted); }
+.grade-cell b { display: block; margin: 2px 0; font-size: 17px; font-weight: 600; }
+.grade-cell small { font-size: 13px; color: var(--muted); }
+.grade-mark { position: relative; width: 76px; height: 76px; flex: none; color: var(--accent); }
+.grade-mark.warn { color: var(--warn); }
+.grade-mark.danger { color: var(--danger); }
+.grade-mark svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.grade-mark circle { fill: none; stroke-width: 4; }
+.grade-mark .track { stroke: var(--surface-2); }
+.grade-mark .value { stroke: currentColor; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease-out; }
+.grade-mark strong { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 650; color: var(--text); }
+.fact b { display: block; font-size: 26px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 14px; color: var(--muted); }
+.overview-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 20px; }
+.attention-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: start; width: 100%; min-height: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; white-space: normal; font-weight: 400; }
+.attention-row:first-of-type { border-top: 0; }
+.attention-row:hover:not(:disabled) { background: none; }
+.attention-row:hover strong { color: var(--accent); }
+.attention-row strong { font-size: 15px; font-weight: 600; }
+.attention-row small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 14px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.attention-row time, .alert-meta time { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.alert-new { animation: arrive 2.5s ease-out; }
+.figure { margin-bottom: 12px; color: var(--muted); }
+.figure b { font-size: 20px; font-weight: 650; color: var(--text); }
+.figure b.warn-text { color: var(--warn); }
+.activity-chart { display: block; width: 100%; height: 120px; }
+.activity-chart .bar { fill: var(--chart); }
+.activity-chart .bar.blocked { fill: var(--warn); }
+.chart-empty { padding: 20px 0; font-size: 14px; color: var(--muted); }
+.legend { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--chart); vertical-align: -1px; }
+.key.blocked { background: var(--warn); }
+
+@media (max-width: 1100px) {
+  .summary { grid-template-columns: 1fr 1fr 1fr; }
+  .summary .grade-cell { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+  .summary .grade-cell + .fact { border-left: 0; }
+}
+
+@media (max-width: 900px) {
+  .headline { font-size: 27px; }
+  .lead { font-size: 16px; }
+  .summary > * { padding: 14px 16px; }
+  .fact b { font-size: 22px; }
+  .fact span { font-size: 13px; }
+  .overview-columns { grid-template-columns: minmax(0, 1fr); }
+}

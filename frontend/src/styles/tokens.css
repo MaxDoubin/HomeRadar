@@ -1,0 +1,86 @@
+/* Design tokens: light theme, then dark (system preference or explicit data-theme). */
+
+:root {
+  color-scheme: light;
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-2: #f0efea;
+  --line: #e5e3dc;
+  --line-strong: #d2d0c8;
+  --text: #1b1c19;
+  --text-2: #3c3d38;
+  --muted: #6a6b64;
+  --accent: #1e6b47;
+  --accent-hover: #175a3b;
+  --accent-soft: #e4efe8;
+  --on-accent: #ffffff;
+  --warn: #935700;
+  --warn-soft: #fbf0dc;
+  --warn-line: #e9cf9f;
+  --danger: #b3261e;
+  --danger-soft: #fceae8;
+  --danger-line: #efc2bd;
+  --on-danger: #ffffff;
+  --info: #66707a;
+  --chart: #c5d5ca;
+  --shadow: 0 1px 2px rgba(25, 24, 18, 0.04), 0 1px 6px rgba(25, 24, 18, 0.04);
+  --radius: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #141513;
+    --surface: #1c1d1a;
+    --surface-2: #252622;
+    --line: #2f302b;
+    --line-strong: #3d3e38;
+    --text: #ecebe6;
+    --text-2: #cfcec7;
+    --muted: #9c9b93;
+    --accent: #72c094;
+    --accent-hover: #87cda5;
+    --accent-soft: #1f2f25;
+    --on-accent: #0e1a12;
+    --warn: #e2a854;
+    --warn-soft: #2d251a;
+    --warn-line: #5a4626;
+    --danger: #ef8a7f;
+    --danger-soft: #331f1c;
+    --danger-line: #5d322c;
+    --on-danger: #2a0d0a;
+    --info: #a4acb4;
+    --chart: #3a4b40;
+    --shadow: none;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141513;
+  --surface: #1c1d1a;
+  --surface-2: #252622;
+  --line: #2f302b;
+  --line-strong: #3d3e38;
+  --text: #ecebe6;
+  --text-2: #cfcec7;
+  --muted: #9c9b93;
+  --accent: #72c094;
+  --accent-hover: #87cda5;
+  --accent-soft: #1f2f25;
+  --on-accent: #0e1a12;
+  --warn: #e2a854;
+  --warn-soft: #2d251a;
+  --warn-line: #5a4626;
+  --danger: #ef8a7f;
+  --danger-soft: #331f1c;
+  --danger-line: #5d322c;
+  --on-danger: #2a0d0a;
+  --info: #a4acb4;
+  --chart: #3a4b40;
+  --shadow: none;
+}
