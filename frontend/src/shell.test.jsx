@@ -111,10 +111,11 @@ describe("loading and unreachable Home (FE-12)", () => {
     dashboardImpl = () => Promise.reject(new Error("nope"));
     render(<App />);
     await screen.findByTestId("overview-unreachable");
-    expect(screen.getByRole("button", { name: /report card/i })).toBeDisabled();
+    const topButton = () => screen.getAllByRole("button", { name: /report card/i }).find((b) => b.className === "report-button");
+    expect(topButton()).toBeDisabled();
     act(() => push({ type: "snapshot", alerts: [] }));
     await screen.findByTestId("overview");
-    expect(screen.getByRole("button", { name: /report card/i })).toBeEnabled();
+    expect(topButton()).toBeEnabled();
   });
 
   it("recovers when a websocket snapshot arrives even though the REST load failed", async () => {
