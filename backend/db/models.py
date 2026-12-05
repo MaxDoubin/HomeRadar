@@ -48,6 +48,9 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        from backend.dns import bypass  # decides new-install vs upgrade defaults once
+
+        bypass.seed_defaults(conn)
 
 
 @contextmanager

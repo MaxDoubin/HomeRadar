@@ -14,12 +14,16 @@ from dnslib import A, AAAA, DNSHeader, DNSRecord, QTYPE, RCODE, RR
 
 from backend import config
 from backend.db import get_conn, models
+from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import DNSCache, cache_key
-from backend.dns.policy import evaluate_policy, household_now
+from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
+from backend.dns.policy import household_now
 
 logger = logging.getLogger("homeradar.dns")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
+# One alert per device and dangerous domain per day, however often it retries.
+ALERT_WINDOW_MINUTES = 24 * 60
 
 
 @dataclass(frozen=True)
@@ -358,7 +362,7 @@ class DNSProxy:
             return self._safe_error(payload, RCODE.REFUSED)
 
         try:
-            decision = inspect_query(payload, self.blocklists)
+            query = inspect_query(payload, self.blocklists)
         except Exception:
             logger.debug("Invalid DNS request from %s", client_ip, exc_info=True)
             return self._safe_error(payload, RCODE.FORMERR)
@@ -367,68 +371,109 @@ class DNSProxy:
             with get_conn() as conn:
                 device = models.find_device_by_ip(conn, client_ip)
                 policy = models.get_device_policy(conn, device["id"]) if device else None
-                custom_dns_records = models.get_setting(conn, "custom_dns_records")
-                timezone_name = models.get_setting(conn, "household_timezone")
+                settings = models.get_settings(conn)
         except Exception:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
 
-        policy_decision = evaluate_policy(policy, decision.domain, household_now(timezone_name))
-        household_blocked = bool(device and device["is_authorized"] == 2)
-        policy_blocked = household_blocked or policy_decision.blocked
+        ctx = QueryContext(
+            domain=query.domain,
+            query_type=query.query_type,
+            device=device,
+            policy=policy,
+            now=household_now(settings.get("household_timezone")),
+            settings=settings,
+            block_sources=self.block_sources(),
+        )
+        try:
+            decision = decide(ctx)
+        except Exception:
+            # A bug in a decision stage must never turn protection off silently or
+            # take the household offline: fail open to plain resolution, loudly.
+            logger.exception("DNS decision failed for %s", query.domain)
+            decision = Decision()
 
-        if policy_blocked:
+        response: bytes | None = None
+        if decision.action == BLOCK:
             # NXDOMAIN rather than REFUSED: a REFUSED answer makes many clients
             # retry the router's secondary DNS, which would bypass bedtime and
             # internet pauses.
             response = self._safe_error(payload, RCODE.NXDOMAIN)
-        elif decision.blocked:
-            response = self._safe_error(payload, RCODE.NXDOMAIN)
         else:
-            custom_response = self._check_custom_dns(payload, custom_dns_records)
-            if custom_response:
-                response = custom_response
-            else:
-                try:
-                    response = self._resolve(payload)
-                except Exception:
-                    logger.warning("DNS upstream resolution failed for %s", decision.domain, exc_info=True)
-                    response = self._safe_error(payload, RCODE.SERVFAIL)
+            if decision.action == REWRITE:
+                response = self._answer_rewrite(payload, decision, ctx)
+            if response is None:
+                custom_response = self._check_custom_dns(
+                    payload, settings.get("custom_dns_records")
+                )
+                if custom_response:
+                    response = custom_response
+                else:
+                    try:
+                        response = self._resolve(payload)
+                    except Exception:
+                        logger.warning(
+                            "DNS upstream resolution failed for %s", query.domain, exc_info=True
+                        )
+                        response = self._safe_error(payload, RCODE.SERVFAIL)
 
         if response is None:
             return None
 
+        self._record(query, decision, device, client_ip, payload, response)
+        return response
+
+    def block_sources(self) -> list:
+        """Block lists consulted by the decision pipeline, most dangerous first."""
+        return [self.blocklists]
+
+    def _answer_rewrite(self, payload: bytes, decision: Decision, ctx: QueryContext) -> bytes | None:
+        """Answer a lookup the pipeline asked to rewrite (SafeSearch). None = resolve normally."""
+        from backend.dns import safesearch
+
+        return safesearch.answer(self, payload, decision)
+
+    def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
+        """Log the lookup honestly: only THREAT blocks are 'threats' and raise alerts."""
+        blocked = decision.blocked
+        is_threat = decision.is_threat
         try:
             with get_conn() as conn:
                 models.log_traffic(
                     conn,
                     device_id=device["id"] if device else None,
-                    domain=decision.domain,
-                    was_blocked=decision.blocked or policy_blocked,
-                    threat_level="warning" if decision.blocked else "none",
-                    threat_reason=(
-                        "device blocked by household"
-                        if household_blocked
-                        else policy_decision.reason or decision.reason
-                    ),
-                    query_type=decision.query_type,
+                    domain=query.domain,
+                    was_blocked=blocked,
+                    threat_level="warning" if is_threat else "none",
+                    threat_reason=decision.reason if blocked else None,
+                    query_type=query.query_type,
                     bytes_sent=len(payload),
                     bytes_received=len(response),
+                    block_category=decision.category if blocked else None,
                 )
-                if decision.blocked:
+                bypass.detect(conn, device, query.domain)
+                if is_threat:
+                    who = (
+                        device.get("hostname")
+                        if device else None
+                    ) or client_ip
                     models.create_alert_once(
                         conn,
                         device_id=device["id"] if device else None,
                         severity="warning",
-                        title=f"Blocked DNS request: {decision.domain}",
-                        description=f"{client_ip} requested {decision.domain}",
+                        title=f"Blocked a dangerous website: {query.domain}",
+                        description=(
+                            f"{who} tried to reach {query.domain}, which is on a list of known "
+                            "malware, phishing or scam sites. Home Radar blocked it, so nothing "
+                            "was loaded. If this keeps happening, check that device for "
+                            "unwanted apps or browser extensions."
+                        ),
+                        window_minutes=ALERT_WINDOW_MINUTES,
                     )
         except Exception:
             # Observability must never reverse a policy decision. Return the
             # response already selected even if SQLite is temporarily busy.
             logger.warning("Could not record DNS request for %s", client_ip, exc_info=True)
-
-        return response
 
     def _handle(self, payload: bytes, client: tuple[str, int]) -> None:
         response = self._process(payload, client[0])
