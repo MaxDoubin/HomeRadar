@@ -14,3 +14,10 @@
 .inline-error { margin-top: 8px; color: var(--danger); font-size: 14px; }
 .sparkline-base { stroke: var(--control-border); stroke-width: 1; opacity: 0.6; }
 .search-empty { display: grid; justify-items: start; gap: 8px; padding: 20px 0 8px; }
+
+/* "How to raise your grade" card on Home */
+.grade-actions-list { list-style: none; margin: 0; padding: 0; }
+.grade-action { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, rgba(128, 128, 128, 0.2)); }
+.grade-action:first-child { border-top: 0; }
+.grade-action > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grade-action-points { font-style: normal; font-weight: 600; white-space: nowrap; }

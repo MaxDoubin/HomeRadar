@@ -9,6 +9,7 @@ import { ActivityChart } from "../components/ActivityChart";
 import { SimulatedTag } from "../components/AlertGuide";
 import { BedtimeCard } from "../components/BedtimeCard";
 import { DeviceRow } from "../components/DeviceRow";
+import { GradeActions } from "../components/GradeActions";
 import { GradeMark } from "../components/GradeMark";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
 import { ProtectionBanner } from "../components/ProtectionBanner";
@@ -56,6 +57,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       <div className="fact"><b>$0</b><span>{t("a month, no subscription")}</span></div>
       {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
     </section>
+    <GradeActions data={data} onNavigate={onNavigate} />
 
     <div className="overview-columns even"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>
     <section className="overview-columns">
