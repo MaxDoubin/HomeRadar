@@ -18,6 +18,11 @@ mobile/ios/
   HomeRadar/
     project.yml           <- xcodegen spec (see Option A below)
     HomeRadar/             <- app sources
+      Alerts/ Connect/ Devices/ Networking/ Notifications/ Overview/
+      Settings/
+      Support/             <- pure helpers + small shared views: FriendlyError,
+                              HostFormatting, NetworkSafety, Insights,
+                              HealthCardView, SeverityChip
     HomeRadarTests/         <- unit test sources
 ```
 
@@ -55,7 +60,7 @@ time files are added or removed.
 3. Drag every file under `mobile/ios/HomeRadar/HomeRadar/` into the
    project navigator, preserving the folder structure shown above
    (Overview/, Devices/, Alerts/, Settings/, Connect/, Networking/,
-   Notifications/) as groups, with "Copy items if needed" **unchecked**
+   Notifications/, Support/) as groups, with "Copy items if needed" **unchecked**
    (reference in place) and "Create groups" selected, added to the
    `HomeRadar` target.
 4. Add a unit test target: **File > New > Target... > iOS > Unit Testing
@@ -77,6 +82,8 @@ Whichever option you use, the app needs these (already wired into
 |---|---|---|
 | `NSLocalNetworkUsageDescription` | a user-facing string, e.g. "HomeRadar scans your local network for your HomeRadar security appliance so you can pair with it." | `ApplianceDiscovery.swift`'s `NWBrowser` Bonjour scan triggers iOS's Local Network privacy prompt; without this key the OS silently returns no results. |
 | `NSBonjourServices` | array containing `_http._tcp` | Same reason -- iOS 14+ requires declaring which Bonjour service types the app is allowed to browse. |
+| `UIBackgroundModes` | array containing `fetch` | `BackgroundMonitor` uses `BGAppRefreshTask` for opt-in background alert polling. |
+| `BGTaskSchedulerPermittedIdentifiers` | array containing `org.homeradar.app.alertRefresh` | Must match `BackgroundMonitor.taskIdentifier`; iOS rejects unlisted task identifiers. |
 | `NSAppTransportSecurity` > `NSAllowsLocalNetworking` | `true` | The appliance is plain `http://` with no TLS (by design, per the backend contract). This ATS carve-out allows non-secure loads to IP-literal, `.local`, and no-dot LAN hostnames without the much broader `NSAllowsArbitraryLoads` exception. It's a heuristic, not a guarantee -- if a household ever enters an address ATS doesn't recognize as "local," this may need revisiting (e.g. an `NSExceptionDomains` entry for a specific hostname pattern, or a wider exception, at the integrating engineer's discretion). |
 
 ## Design notes for the engineer picking this up

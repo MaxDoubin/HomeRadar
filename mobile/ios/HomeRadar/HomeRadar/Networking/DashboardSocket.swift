@@ -136,7 +136,12 @@ final class DashboardSocket {
                     self.heartbeatTask?.cancel()
                     self.heartbeatTask = nil
                     self.onStateChange?(.disconnected)
-                    if await self.tokenWasRejected(by: task) {
+                    let rejected = await self.tokenWasRejected(by: task)
+                    // The REST check suspends; the socket may have been torn
+                    // down or replaced meanwhile (path change, stop, stale
+                    // watchdog). Don't schedule a stray reconnect for it.
+                    if Task.isCancelled || self.isStopped || self.task !== task { return }
+                    if rejected {
                         self.isStopped = true
                         self.stopPathMonitor()
                         self.onUnauthorized?()
