@@ -4,6 +4,8 @@
 
 ### Turn an old computer into a private home-network security appliance.
 
+**English** · [Español](README.es.md)
+
 Device discovery, DNS threat blocking, trust scores, real-time alerts, family controls, and a polished local dashboard. No subscription. No cloud account. Open source.
 
 [![Tests](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml)
