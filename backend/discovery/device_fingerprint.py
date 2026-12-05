@@ -364,9 +364,7 @@ def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> di
 
 
 def _extra_classifier_kwargs(observation: dict, friendly_name: str | None, randomized: bool) -> dict:
-    """Optional classifier inputs; only passed when classify_details accepts them."""
-    if not _CLASSIFIER_ACCEPTS_EXTRAS:
-        return {}
+    """Optional classifier inputs derived from the discovery observation."""
     return {
         "friendly_name": friendly_name,
         "ssdp_model": observation.get("model_name"),
@@ -374,6 +372,3 @@ def _extra_classifier_kwargs(observation: dict, friendly_name: str | None, rando
         "ssdp_device_type": observation.get("device_type"),
         "randomized_mac": randomized,
     }
-
-
-_CLASSIFIER_ACCEPTS_EXTRAS = "randomized_mac" in classify_details.__code__.co_varnames

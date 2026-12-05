@@ -28,7 +28,7 @@ STATE_RANK = {
 
 
 def is_virtual_interface(name: str | None) -> bool:
-    return bool(name) and name.lower().startswith(_VIRTUAL_IFACE_PREFIXES)
+    return bool(name and name.lower().startswith(_VIRTUAL_IFACE_PREFIXES))
 _ARP_RE = re.compile(rf"\((?P<ip>\d+\.\d+\.\d+\.\d+)\)\s+at\s+{_MAC}")
 _WINDOWS_ARP_RE = re.compile(rf"^(?P<ip>\d+\.\d+\.\d+\.\d+)\s+{_MAC}")
 

@@ -89,3 +89,45 @@ def test_discover_uses_description_for_model(monkeypatch, fake_socket_factory):
     monkeypatch.setattr(s.socket, "socket", lambda *a, **k: sock2)
     e2 = s.discover(timeout=0.05, fetch_descriptions=False)["192.168.1.5"]
     assert e2["model"] is None and e2["friendly_name"] is None
+
+
+def test_redirects_are_refused():
+    import urllib.request
+
+    handler = s._NoRedirect()
+    req = urllib.request.Request("http://192.168.1.5/d.xml")
+    assert handler.redirect_request(req, None, 302, "Found", {}, "http://192.168.1.9/x") is None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), s._NoRedirect())
+    assert any(isinstance(h, s._NoRedirect) for h in opener.handlers)
+    assert not any(
+        type(h) is urllib.request.HTTPRedirectHandler for h in opener.handlers
+    )
+
+
+def test_parse_description_rejects_late_doctype_and_utf16():
+    pad = b"<!--" + b"x" * 5000 + b"-->"
+    late = b'<?xml version="1.0"?>' + pad + b'<!DOCTYPE x [<!ENTITY a "b">]><root><device/></root>'
+    assert s.parse_description(late) == {}
+    utf16 = '<?xml version="1.0"?><!DOCTYPE x><root><device><friendlyName>A</friendlyName></device></root>'.encode("utf-16")
+    assert s.parse_description(utf16) == {}
+
+
+def test_fetch_description_non_200(monkeypatch):
+    class Resp:
+        status = 404
+
+        def read(self, n=-1):
+            return XML
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class Opener:
+        def open(self, url, timeout=None):
+            return Resp()
+
+    monkeypatch.setattr(s.urllib.request, "build_opener", lambda *a: Opener())
+    assert s.fetch_description("http://192.168.1.5/x.xml", "192.168.1.5") == {}

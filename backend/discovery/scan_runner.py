@@ -5,6 +5,7 @@ import ipaddress
 import json
 import logging
 import threading
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
@@ -57,7 +58,8 @@ def _merge_observation(target: dict, incoming: dict) -> None:
         target.setdefault("properties_by_service", {}).update(incoming["properties_by_service"])
     for key in (
         "model", "server", "usn", "location", "server_name", "friendly_name",
-        "manufacturer", "model_name", "device_type",
+        "manufacturer", "model_name", "model_number", "device_type",
+        "ssdp_description",
     ):
         if incoming.get(key) and not target.get(key):
             target[key] = incoming[key]
@@ -139,18 +141,16 @@ def merge_discovery_results(
 
 
 def _lan_networks() -> list:
-    subnet = config.LAN_SUBNET if config.LAN_SUBNET != "auto" else detect_local_subnet()
-    if not subnet:
-        return []
     try:
-        return [ipaddress.ip_network(subnet, strict=False)]
-    except ValueError:
+        subnet = config.LAN_SUBNET if config.LAN_SUBNET != "auto" else detect_local_subnet()
+        return [ipaddress.ip_network(subnet, strict=False)] if subnet else []
+    except Exception:  # detection failure or bad config: do not filter
         return []
 
 
 def _discover_hosts(*, full_sweep: bool = True) -> list[dict]:
     subnet = None if config.LAN_SUBNET == "auto" else config.LAN_SUBNET
-    arp_kwargs = {"subnet": subnet}
+    arp_kwargs: dict[str, Any] = {"subnet": subnet}
     if not full_sweep:
         arp_kwargs["sweep"] = False  # presence tick: neighbor cache + one ARP broadcast
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -214,7 +214,7 @@ def _json_list(value) -> list:
 
 def _needs_full_fingerprint(row, host: dict, now: datetime) -> bool:
     """Port-scan only new devices, moved devices, and devices not scanned recently."""
-    if row is None or not config.PORT_SCAN_ENABLED and row is None:
+    if row is None:
         return True
     if row["ip"] != host["ip"]:
         return True
@@ -250,8 +250,23 @@ def clean_legacy_vendors(conn) -> int:
     return cur.rowcount or 0
 
 
+# Higher wins; a weaker source (e.g. reverse DNS on a presence tick when mDNS stayed
+# silent) must not overwrite a better stored name (e.g. a Cast name).
+NAME_SOURCE_RANK = {"cast": 5, "ssdp": 4, "mdns": 3, "mdns_host": 2, "hostname": 1}
+
+
 def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
     """Persist Group E naming/identity columns next to the base device upsert."""
+    stored = conn.execute(
+        "SELECT friendly_name, name_source FROM devices WHERE id = ?", (device_id,)
+    ).fetchone()
+    if (
+        stored is not None
+        and stored["friendly_name"]
+        and NAME_SOURCE_RANK.get(str(info.get("name_source")), 0)
+        < NAME_SOURCE_RANK.get(str(stored["name_source"]), 0)
+    ):
+        info = {**info, "friendly_name": None, "name_source": None}
     conn.execute(
         """UPDATE devices SET
                friendly_name = COALESCE(?, friendly_name),
@@ -291,7 +306,7 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
     with _SCAN_LOCK:
         _scan_counter += 1
         known_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-        full_sweep = force_full or known_count == 0 or _scan_counter % config.FULL_SWEEP_EVERY_N_SCANS == 1
+        full_sweep = force_full or known_count == 0 or (_scan_counter - 1) % config.FULL_SWEEP_EVERY_N_SCANS == 0
         hosts = _discover_hosts(full_sweep=full_sweep)
 
         now = datetime.now(timezone.utc)

@@ -207,6 +207,8 @@ NAME_RULES: tuple[Rule, ...] = (
      "tablet", 12, "Samsung", "Galaxy Tab"),
     (("kindle*",), "tablet", 11, "Amazon", "Kindle"),
     (("fire tablet", "firetablet*", "re:kf[a-z]{3,6}"), "tablet", 11, "Amazon", "Fire Tablet"),
+    (("fire hd", "firehd*"), "tablet", 11, "Amazon", "Fire Tablet"),
+    (("lenovo tab", "lenovotab*"), "tablet", 11, "Lenovo", None),
     (("tablet",), "tablet", 8, None, None),
     # streaming
     (("apple tv", "appletv*"), "streaming_device", 12, "Apple", "Apple TV"),
@@ -280,7 +282,7 @@ NAME_RULES: tuple[Rule, ...] = (
     (("tuya*", "wled*", "tasmota*", "shelly*"), "iot_device", 9, None, None),
     # wearables
     (("apple watch", "applewatch*"), "wearable", 12, "Apple", "Apple Watch"),
-    (("watch", "wearable*"), "wearable", 9, None, None),
+    (("watch", "re:watch\\d+", "wearable*"), "wearable", 12, None, None),
     (("fitbit*",), "wearable", 12, "Fitbit", "Fitbit"),
     (("garmin*",), "wearable", 9, "Garmin", None),
     # computers

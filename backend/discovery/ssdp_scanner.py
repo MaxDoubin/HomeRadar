@@ -92,8 +92,10 @@ def _location_allowed(location: str, responder_ip: str) -> bool:
 
 def parse_description(xml_bytes: bytes) -> dict[str, str]:
     """Parse UPnP device-description XML; returns {} on bad or hostile input."""
-    head = xml_bytes[:4096].upper()
-    if b"<!DOCTYPE" in head or b"<!ENTITY" in xml_bytes.upper():
+    upper = xml_bytes.upper()
+    # NUL bytes mean a UTF-16/32 document, which would hide DOCTYPE from the
+    # byte-level check below; UPnP descriptions are ASCII-compatible.
+    if b"\x00" in xml_bytes or b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
         return {}
     try:
         parser = _safe_et if _safe_et is not None else ElementTree
@@ -122,14 +124,35 @@ def parse_description(xml_bytes: bytes) -> dict[str, str]:
     return out
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: a responder must not bounce us to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        return None
+
+
 def fetch_description(location: str, responder_ip: str) -> dict[str, str]:
     """Fetch and parse a device description from the responder itself only."""
     if not _location_allowed(location, responder_ip):
         return {}
     try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        deadline = time.monotonic() + DESCRIPTION_TIMEOUT * 2
+        chunks: list[bytes] = []
+        total = 0
         with opener.open(location, timeout=DESCRIPTION_TIMEOUT) as response:  # noqa: S310
-            data = response.read(DESCRIPTION_MAX_BYTES + 1)
+            if getattr(response, "status", 200) != 200:
+                return {}
+            while total <= DESCRIPTION_MAX_BYTES and time.monotonic() < deadline:
+                chunk = response.read(min(8192, DESCRIPTION_MAX_BYTES + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            else:
+                if total <= DESCRIPTION_MAX_BYTES:
+                    return {}  # overall deadline hit (slow trickle)
+        data = b"".join(chunks)
     except Exception:
         logger.debug("SSDP description fetch failed for %s", location, exc_info=True)
         return {}

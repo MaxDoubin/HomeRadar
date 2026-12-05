@@ -254,3 +254,41 @@ def test_known_device_skips_full_fingerprint_until_interval(monkeypatch, patched
         with models.get_conn(db_path) as conn:
             run_discovery_scan(conn)
     assert seen == [True, False, False]
+
+
+def test_weaker_name_source_does_not_overwrite_better_stored_name(monkeypatch, patched_db, db_path):
+    arp = [{"ip": "192.168.1.80", "mac": "AA:BB:CC:00:06:01", "source": "arp"}]
+    _patch(monkeypatch, arp, _fp(name="Living Room TV", dtype="smart_tv"))
+    with models.get_conn(db_path) as conn:
+        run_discovery_scan(conn)
+
+    def weaker(ip, mac, observation):
+        return _fp(name="chromecast abc", dtype="smart_tv")(ip, mac, observation) | {"name_source": "hostname"}
+
+    monkeypatch.setattr(scan_runner, "fingerprint_device", weaker)
+    with models.get_conn(db_path) as conn:
+        run_discovery_scan(conn)
+        device = models.list_devices(conn)[0]
+    assert device["friendly_name"] == "Living Room TV" and device["name_source"] == "cast"
+
+
+@pytest.mark.parametrize("every", [1, 3])
+def test_sweep_cadence_every_nth_scan(monkeypatch, patched_db, db_path, every):
+    monkeypatch.setattr(scan_runner.config, "FULL_SWEEP_EVERY_N_SCANS", every)
+    monkeypatch.setattr(scan_runner, "_scan_counter", 0)
+    sweeps = []
+    monkeypatch.setattr(
+        scan_runner, "_discover_hosts", lambda *, full_sweep=True: sweeps.append(full_sweep) or []
+    )
+    with models.get_conn(db_path) as conn:
+        models.upsert_device(conn, "AA:BB:CC:00:07:01", "192.168.1.90", None, None)
+        for _ in range(4):
+            run_discovery_scan(conn)
+    assert sweeps == ([True] * 4 if every == 1 else [True, False, False, True])
+
+
+def test_needs_full_fingerprint_new_device_even_without_port_scan(monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr(scan_runner.config, "PORT_SCAN_ENABLED", False)
+    assert scan_runner._needs_full_fingerprint(None, {"ip": "192.168.1.5"}, datetime.now(timezone.utc))

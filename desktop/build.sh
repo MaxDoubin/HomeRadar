@@ -31,6 +31,7 @@ fi
   --name homeradar-backend \
   --onefile \
   --add-data "backend/db/schema.sql:backend/db" \
+  --add-data "backend/discovery/data/oui_vendors.json:backend/discovery/data" \
   backend/main.py
 
 if [[ -f dist/homeradar-backend.exe ]]; then
