@@ -248,3 +248,31 @@ def test_export_csv_zip_excludes_secrets(client, auth_headers, db_path, monkeypa
 
 def test_export_bad_format(client, auth_headers):
     assert client.get("/privacy/export?format=xml", headers=auth_headers).status_code == 422
+
+
+def test_csv_export_neutralises_formulas(patched_db):
+    import csv as _csv
+    import io as _io
+    import zipfile as _zip
+
+    from backend import privacy
+    from backend.db import get_conn
+
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO events (event_type, detail, created_at) VALUES (?,?,datetime('now'))",
+            ("x", "=HYPERLINK(\"http://evil\")"),
+        )
+        conn.commit()
+        blob = privacy.export_csv_zip(conn)
+    with _zip.ZipFile(_io.BytesIO(blob)) as z:
+        rows = list(_csv.reader(_io.StringIO(z.read("events.csv").decode())))
+    assert any(c.startswith("'=HYPERLINK") for r in rows for c in r)
+    assert not any(c.startswith("=") for r in rows for c in r)
+
+
+def test_secret_like_settings_hidden():
+    from backend import privacy
+
+    for key in ("smtp_password", "smtp_pass", "api_key", "auth_header", "pairing_code"):
+        assert privacy.is_secret_setting(key)

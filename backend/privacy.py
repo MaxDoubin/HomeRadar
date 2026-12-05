@@ -29,7 +29,8 @@ DELETE_SCOPES = {
     "health": ("health_samples", "health_outages"),
 }
 
-_SECRET_WORDS = ("token", "password", "secret", "key")
+_SECRET_WORDS = ("token", "password", "passwd", "pass", "secret", "key", "credential", "auth", "smtp_user")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def _now() -> datetime:
@@ -276,14 +277,26 @@ _EXPORT_TABLES = (
 
 
 def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
-    if not _table_exists(conn, table):
-        return [], []
+    columns, rows = _table_cursor(conn, table)
+    return columns, [dict(zip(columns, row, strict=False)) for row in rows]
+
+
+def _table_cursor(conn, table: str):
+    """Columns plus a lazy row iterator. `table` must come from _EXPORT_TABLES."""
+    if table not in _EXPORT_TABLES or not _table_exists(conn, table):
+        return [], iter(())
     cur = conn.execute(
         f"SELECT * FROM {table} ORDER BY id DESC LIMIT ?",  # nosec B608
         (EXPORT_ROW_CAP,),
     )
-    columns = [c[0] for c in cur.description]
-    return columns, [dict(zip(columns, row, strict=False)) for row in cur.fetchall()]
+    return [c[0] for c in cur.description], cur
+
+
+def csv_safe(value):
+    """Stop spreadsheets treating exported text as a formula (CSV injection)."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    return value
 
 
 def safe_settings(conn) -> dict:
@@ -302,20 +315,23 @@ def export_data(conn) -> dict:
     return data
 
 
+def _write_csv(archive: zipfile.ZipFile, name: str, columns, rows) -> None:
+    """Stream rows straight into the zip so large tables never sit in memory."""
+    with archive.open(name, "w") as raw:
+        text = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+        writer = csv.writer(text)
+        writer.writerow(columns)
+        for row in rows:
+            writer.writerow([csv_safe(v) for v in row])
+        text.flush()
+        text.detach()
+
+
 def export_csv_zip(conn) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for table in _EXPORT_TABLES:
-            columns, rows = _table_rows(conn, table)
-            out = io.StringIO()
-            writer = csv.writer(out)
-            writer.writerow(columns)
-            for row in rows:
-                writer.writerow([row[c] for c in columns])
-            archive.writestr(f"{table}.csv", out.getvalue())
-        out = io.StringIO()
-        writer = csv.writer(out)
-        writer.writerow(["key", "value"])
-        writer.writerows(safe_settings(conn).items())
-        archive.writestr("settings.csv", out.getvalue())
+            columns, rows = _table_cursor(conn, table)
+            _write_csv(archive, f"{table}.csv", columns, rows)
+        _write_csv(archive, "settings.csv", ["key", "value"], safe_settings(conn).items())
     return buffer.getvalue()
