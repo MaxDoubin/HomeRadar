@@ -190,3 +190,17 @@ def test_endpoints_require_token(client, auth_headers, net):
     got = client.get("/router-checkup", headers=auth_headers).json()
     assert got["checked_at"] == posted.json()["checked_at"]
     assert got["gateway_ip"] == GW
+
+
+def test_public_gateway_is_rejected(monkeypatch):
+    monkeypatch.setattr(rc, "_gateway_from_proc", lambda *a: "8.8.8.8")
+    assert rc.find_gateway_ip() is None
+    monkeypatch.setattr(rc, "_gateway_from_proc", lambda *a: "192.168.1.1")
+    assert rc.find_gateway_ip() == "192.168.1.1"
+
+
+def test_gateway_from_proc_malformed(tmp_path):
+    p = tmp_path / "route"
+    p.write_text("Iface\tDestination\tGateway\tFlags\neth0\t00000000\tZZ\n"
+                 "eth0\t00000000\tXYZ\t0003\n")
+    assert rc._gateway_from_proc(str(p)) is None

@@ -58,9 +58,11 @@ def _gateway_from_proc(path: str = "/proc/net/route") -> str | None:
         return None
     for line in lines:
         fields = line.split()
-        if len(fields) >= 3 and fields[1] == "00000000" and int(fields[3], 16) & 2:
-            raw = bytes.fromhex(fields[2])[::-1]
-            return str(IPv4Address(raw))
+        try:
+            if len(fields) >= 4 and fields[1] == "00000000" and int(fields[3], 16) & 2:
+                return str(IPv4Address(bytes.fromhex(fields[2])[::-1]))
+        except ValueError:
+            continue
     return None
 
 
@@ -77,7 +79,17 @@ def _gateway_from_ip_route() -> str | None:
 
 
 def find_gateway_ip() -> str | None:
-    return _gateway_from_proc() or _gateway_from_ip_route()
+    """Default gateway, only if it is a private LAN address (never probe the internet)."""
+    candidate = _gateway_from_proc() or _gateway_from_ip_route()
+    if not candidate:
+        return None
+    try:
+        addr = ip_address(candidate)
+    except ValueError:
+        return None
+    if addr.version != 4 or not addr.is_private or addr.is_loopback or addr.is_unspecified:
+        return None
+    return str(addr)
 
 
 # ---------------------------------------------------------------- HTTP seam
@@ -226,7 +238,7 @@ def parse_mapping(xml_text: str) -> dict | None:
         return {
             "protocol": (vals.get("NewProtocol") or "TCP").upper(),
             "external_port": int(vals["NewExternalPort"]),
-            "internal_ip": vals.get("NewInternalClient", ""),
+            "internal_ip": vals.get("NewInternalClient", "")[:45],
             "internal_port": int(vals.get("NewInternalPort") or 0),
             "description": vals.get("NewPortMappingDescription", "")[:80],
         }
@@ -239,9 +251,12 @@ def check_upnp(gateway_ip: str, devices: list[dict]) -> dict:
     location = discover_igd_location(gateway_ip, devices)
     if not location:
         return result
-    loc = urlsplit(location)
     # Only talk to the gateway itself: never follow a LOCATION to another host.
-    if loc.hostname != gateway_ip or loc.scheme not in ("http", "https"):
+    try:
+        loc = urlsplit(location)
+        if loc.hostname != gateway_ip or loc.scheme not in ("http", "https"):
+            return result
+    except ValueError:
         return result
     desc = http_request("GET", location)
     if desc.get("status") != 200:
@@ -254,7 +269,10 @@ def check_upnp(gateway_ip: str, devices: list[dict]) -> dict:
     if control is None:
         return result
     url, stype = control
-    if urlsplit(url).hostname != gateway_ip:
+    try:
+        if urlsplit(url).hostname != gateway_ip:
+            return result
+    except ValueError:
         return result
     headers = {
         "Content-Type": 'text/xml; charset="utf-8"',
@@ -429,9 +447,7 @@ def run_checkup(conn) -> dict:
             _store(conn, gateway_device["id"], findings, now)
         else:
             _store(conn, -1, [], now)  # resolve any leftovers; nothing to store
-    else:
-        upnp = report["upnp"]
-        _store(conn, -1, [], now)
+    # No gateway: nothing was checked, so earlier findings are left untouched.
     report["all_clear"] = bool(gateway_ip) and not report["findings"]
     report["summary"] = _summary(report["findings"], gateway_ip, report["upnp"])
     models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
