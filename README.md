@@ -275,6 +275,7 @@ Before Home Radar is described as production-ready, it still needs documented re
 
 - [Installation and DNS rollback](docs/INSTALL.md)
 - [Old laptop setup guide](docs/OLD_LAPTOP_GUIDE.md)
+- [Family guide for parents](docs/FAMILY_GUIDE.md) ([en español](docs/es/GUIA_FAMILIAR.md))
 - [Evaluator quick start](docs/EVALUATOR_QUICKSTART.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Configuration reference (every environment variable)](docs/CONFIGURATION.md)
