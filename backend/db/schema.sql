@@ -153,3 +153,10 @@ CREATE INDEX IF NOT EXISTS idx_traffic_blocked ON traffic_logs(was_blocked);
 CREATE INDEX IF NOT EXISTS idx_alerts_resolved_created ON alerts(is_resolved, created_at);
 CREATE INDEX IF NOT EXISTS idx_findings_device ON exposure_findings(device_id);
 CREATE INDEX IF NOT EXISTS idx_findings_open ON exposure_findings(is_resolved, severity);
+
+-- Group B: protection (safesearch)
+CREATE TABLE IF NOT EXISTS device_safesearch_overrides (
+    device_id          INTEGER PRIMARY KEY REFERENCES devices(id),
+    safesearch         INTEGER,   -- NULL = follow the household setting
+    youtube_restricted TEXT       -- NULL = follow the household; off | moderate | strict
+);
