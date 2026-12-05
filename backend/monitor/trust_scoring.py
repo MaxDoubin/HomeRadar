@@ -152,16 +152,17 @@ def score_device(conn, device: dict) -> TrustResult:
         status = "unreviewed"
     status_action = REVIEW_ACTION if status == "unreviewed" else None
 
-    base = {
+    base: dict = {
         "label": "Starting point",
         "points": BASE_SCORE,
         "kind": "base",
         "detail": "Every device starts at full health; points come off only for specific, fixable problems.",
         "action": status_action,
     }
-    factor_list = [base] + deductions
+    # Starting point first, then the biggest deductions first (stable for ties).
+    factor_list = [base] + sorted(deductions, key=lambda item: item["points"])
     score = max(0, min(100, sum(item["points"] for item in factor_list)))
-    factors = {item["label"]: item["points"] for item in deductions}
+    factors = {item["label"]: item["points"] for item in factor_list[1:]}
     reasons = [f"{label}: {points:+d}" for label, points in factors.items()]
     return TrustResult(
         score,

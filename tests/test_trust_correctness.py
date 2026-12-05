@@ -148,3 +148,49 @@ def test_score_is_clamped_sum_and_recalculate_idempotent(db_path):
         result = score_device(conn, models.get_device(conn, did))
     assert [u["score"] for u in first] == [u["score"] for u in second]
     assert 0 <= result.score == max(0, min(100, sum(f["points"] for f in result.factor_list)))
+
+
+def test_blocking_an_intruder_does_not_lower_anything(db_path):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn)
+        before = refresh_device_trust(conn, did)
+        models.set_device_authorization(conn, did, 2)
+        after = _stored(conn, did)
+    assert after["trust"]["score"] == before.score == 100
+    assert after["trust"]["status"] == "blocked"
+    assert [f["label"] for f in after["trust"]["factors"]] == ["Starting point"]
+
+
+def test_new_device_alert_and_quarantine_blocks_never_reduce(db_path):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn)
+        models.create_alert(conn, did, "warning", "New device connected", "joined the network")
+        _log(conn, did, 10, domain="x.example", block_category="quarantine")
+        _log(conn, did, 10, domain="y.example", block_category="bypass")
+        result = refresh_device_trust(conn, did)
+    assert result.score == 100 and result.status == "unreviewed"
+
+
+def test_factors_sorted_biggest_deduction_first_and_history_row_once(db_path):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn)
+        _log(conn, did, 2, domain="m.example", block_category="threat")
+        models.create_alert(conn, did, "critical", "Real problem", "x")
+        result = refresh_device_trust(conn, did)
+        refresh_device_trust(conn, did)
+        rows = models.trust_history(conn, did)
+    pts = [f["points"] for f in result.factor_list[1:]]
+    assert pts == sorted(pts) and result.factor_list[0]["kind"] == "base"
+    assert len([r for r in rows if r["score"] == result.score]) == 1
+
+
+def test_list_devices_does_not_recompute(db_path, monkeypatch):
+    from backend.monitor import trust_scoring
+
+    with models.get_conn(db_path) as conn:
+        for i in range(3):
+            _device(conn, mac=f"AA:BB:CC:00:20:0{i}")
+        calls = []
+        monkeypatch.setattr(trust_scoring, "score_device", lambda *a, **k: calls.append(1))
+        devices = models.list_devices(conn)
+    assert calls == [] and all(d["trust"]["score"] == 100 for d in devices)

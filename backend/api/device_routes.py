@@ -54,7 +54,7 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
     with get_conn() as conn:
         if not models.set_device_authorization(conn, device_id, update.state):
             raise HTTPException(status_code=404, detail="Device not found")
-        refresh_device_trust(conn, device_id)
+        # set_device_authorization already refreshed the trust score.
         device = models.get_device(conn, device_id)
     return device
 
