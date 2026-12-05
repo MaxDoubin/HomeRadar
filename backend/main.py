@@ -18,13 +18,13 @@ from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
-from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
 from backend.security import ApplianceSecurityMiddleware
+from backend.monitor import blocklist_status
 from backend.services import blocklists
 
 logging.basicConfig(level=logging.INFO)
@@ -60,9 +60,10 @@ async def _blocklist_loop():
     while True:
         if config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS:
             try:
-                results = await asyncio.to_thread(blocklists.update)
-                with get_conn() as conn:
-                    record_update_results(conn, results)
+                with blocklist_status.updating():
+                    results = await asyncio.to_thread(blocklists.update)
+                    with get_conn() as conn:
+                        blocklist_status.record_results(conn, results)
             except Exception:
                 logger.exception("Blocklist update failed")
         await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)

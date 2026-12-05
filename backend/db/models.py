@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.blockstats import block_counts, classify_block
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -27,6 +28,11 @@ _TRAFFIC_COLUMNS = {
     "threat_reason": "TEXT",
     "query_type": "TEXT",
     "block_category": "TEXT",
+}
+
+_BLOCKLIST_COLUMNS = {
+    # Group A: scores
+    "last_success_at": "TEXT",
 }
 
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
@@ -52,6 +58,12 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        blocklist_existing = {
+            row[1] for row in conn.execute("PRAGMA table_info(blocklist_metadata)").fetchall()
+        }
+        for column, definition in _BLOCKLIST_COLUMNS.items():
+            if column not in blocklist_existing:
+                conn.execute(f"ALTER TABLE blocklist_metadata ADD COLUMN {column} {definition}")
 
 
 @contextmanager
@@ -359,7 +371,32 @@ def traffic_summary(conn, hours: int = 24) -> dict:
             (modifier,),
         ).fetchall()
     ]
-    return {**dict(totals), "top_domains": top_domains, "timeline": timeline, "hours": hours}
+    split = block_counts(conn, window_modifier=modifier)
+    buckets: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket, domain,
+                  block_category, COUNT(*) AS n
+           FROM traffic_logs
+           WHERE was_blocked = 1 AND julianday(created_at) >= julianday('now', ?)
+           GROUP BY bucket, domain, block_category""",
+        (modifier,),
+    ).fetchall():
+        counts = buckets.setdefault(row["bucket"], {"threat": 0, "tracker": 0, "other": 0})
+        counts[classify_block(row["block_category"], row["domain"])] += int(row["n"])
+    for item in timeline:
+        counts = buckets.get(item["bucket"], {"threat": 0, "tracker": 0, "other": 0})
+        item["threats"] = counts["threat"]
+        item["trackers"] = counts["tracker"]
+        item["other"] = counts["other"]
+    return {
+        **dict(totals),
+        "threats_blocked": split["threat"],
+        "trackers_blocked": split["tracker"],
+        "other_blocked": split["other"],
+        "top_domains": top_domains,
+        "timeline": timeline,
+        "hours": hours,
+    }
 
 
 def device_bandwidth_timeseries(conn, device_id: int, hours: int = 24) -> list[dict]:

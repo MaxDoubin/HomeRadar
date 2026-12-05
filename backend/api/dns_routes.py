@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend import services
 from backend.api.deps import require_token
 from backend.db import get_conn
-from backend.dns.blocklists import record_update_results, summarize_update
+from backend.dns.blocklists import summarize_update
+from backend.monitor import blocklist_status as bl_status
 from backend.services import blocklists
 
 router = APIRouter()
@@ -20,7 +21,13 @@ def get_blocklist_status():
                 "SELECT * FROM blocklist_metadata ORDER BY source"
             ).fetchall()
         ]
-    return {"domain_count": blocklists.count, "path": str(blocklists.path), "sources": sources}
+        status = bl_status.blocklist_status(conn)
+    return {
+        "domain_count": blocklists.count,
+        "path": str(blocklists.path),
+        "sources": sources,
+        "status": status,
+    }
 
 
 @router.get("/dns/stats")
@@ -40,13 +47,17 @@ def clear_dns_cache():
 
 @router.post("/blocklists/update", dependencies=[Depends(require_token)])
 def update_blocklists():
-    results = blocklists.update()
+    with bl_status.updating():
+        results = blocklists.update()
+        with get_conn() as conn:
+            results = bl_status.record_results(conn, results)
     with get_conn() as conn:
-        record_update_results(conn, results)
+        status = bl_status.blocklist_status(conn)
     summary = summarize_update(results, blocklists.count)
     for source in summary["sources"]:
         # Older dashboard builds read source/status/error.
         source["source"] = source["url"]
         source["status"] = "ok" if source["ok"] else "error"
         source["error"] = source["error_friendly"]
+    summary["status"] = status
     return summary
