@@ -20,6 +20,7 @@ _DEVICE_COLUMNS = {
     "custom_name": "TEXT",
     "trust_factors": "TEXT",
     "trust_computed_at": "TEXT",
+    "trust_status": "TEXT",
 }
 
 _TRAFFIC_COLUMNS = {
@@ -164,6 +165,22 @@ def _device_dict(row) -> dict:
     return _enrich_device(device)
 
 
+def identification(device: dict) -> dict:
+    """How well the device is identified, as a label (never score points)."""
+    confidence = float(device.get("fingerprint_confidence") or 0)
+    vendor_known = bool(device.get("vendor")) and device["vendor"] not in {
+        "Unknown", "Private / randomized MAC"
+    }
+    type_known = device.get("device_type") not in (None, "", "unknown")
+    if vendor_known and type_known and confidence >= 0.75:
+        label = "well identified"
+    elif vendor_known or type_known:
+        label = "partly identified"
+    else:
+        label = "unidentified"
+    return {"label": label, "confidence": round(confidence, 2)}
+
+
 def _enrich_device(device: dict) -> dict:
     """Add the computed Group A fields every device payload carries."""
     from backend.insights.naming import device_name_fields
@@ -176,6 +193,10 @@ def _enrich_device(device: dict) -> dict:
         "score": device.get("trust_score"),
         "factors": factors,
         "computed_at": device.get("trust_computed_at"),
+        "status": device.get("trust_status"),
+        "identification": identification(device),
+        "status_action": "Review this device and tap Trust if it is yours"
+        if device.get("trust_status") == "unreviewed" else None,
     }
     device.update(device_name_fields(device))
     return device
@@ -392,7 +413,10 @@ def set_trust_score(conn, device_id: int, score: int, reason: str) -> None:
     ).fetchone()
     if current is None:
         return
-    if current["trust_score"] != score:
+    has_history = conn.execute(
+        "SELECT 1 FROM trust_scores WHERE device_id = ? LIMIT 1", (device_id,)
+    ).fetchone()
+    if current["trust_score"] != score or not has_history:
         conn.execute(
             "UPDATE devices SET trust_score = ? WHERE id = ?",
             (score, device_id),

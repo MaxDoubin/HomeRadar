@@ -30,7 +30,7 @@ def test_score_equals_sum_of_factors_with_starting_point(db_path):
         did = _device(conn)
         device = models.get_device(conn, did)
         result = score_device(conn, device)
-    assert result.factor_list[0] == {"label": "Starting point", "points": 50}
+    assert result.factor_list[0]["label"] == "Starting point" and result.factor_list[0]["points"] == 100
     assert result.score == max(0, min(100, sum(f["points"] for f in result.factor_list)))
 
 
@@ -39,27 +39,28 @@ def test_new_device_scored_at_discovery(db_path):
         did = _device(conn)
         trust = _stored(conn, did)["trust"]
     assert trust["factors"] and trust["computed_at"]
-    assert trust["score"] == 70  # 50 + vendor 8 + type 7 + fingerprint 5
+    assert trust["score"] == 100 and trust["status"] == "unreviewed"
+    assert trust["identification"]["label"] == "well identified"
+    with models.get_conn(db_path) as conn:
+        assert len(models.trust_history(conn, did)) == 1
     assert _trust_sum(trust) == trust["score"]
 
 
-def test_authorization_change_updates_immediately(client, db_path, auth_headers):
+def test_authorization_change_updates_status_immediately(client, db_path, auth_headers):
     with models.get_conn(db_path) as conn:
         did = _device(conn)
-        before = _stored(conn, did)["trust"]["score"]
-    res = client.patch(f"/devices/{did}/authorization", json={"state": 1}, headers=auth_headers)
-    body = res.json()
-    assert body["trust"]["score"] > before
-    assert body["trust_score"] == body["trust"]["score"]
+    body = client.patch(f"/devices/{did}/authorization", json={"state": 1}, headers=auth_headers).json()
+    assert body["trust"]["status"] == "trusted" and body["trust"]["score"] == 100
     assert _trust_sum(body["trust"]) == body["trust"]["score"]
     blocked = client.patch(f"/devices/{did}/authorization", json={"state": 2}, headers=auth_headers).json()
-    assert blocked["trust"]["score"] < before
+    assert blocked["trust"]["status"] == "blocked" and blocked["trust"]["score"] == 100
 
 
 def test_resolving_alert_updates_score(client, db_path, auth_headers):
     with models.get_conn(db_path) as conn:
         did = _device(conn)
         models.create_alert(conn, did, "critical", "bad", "x")
+        models.create_alert(conn, did, "critical", "sim", "Simulated for demonstration.")
         refresh_device_trust(conn, did)
         low = _stored(conn, did)["trust"]["score"]
         alert = conn.execute("SELECT id FROM alerts").fetchone()["id"]
@@ -101,3 +102,49 @@ def test_devices_payload_and_trust_endpoint_agree(client, db_path, auth_headers)
         f"/devices/{did}/policy", json={"internet_enabled": False}, headers=auth_headers
     ).json()
     assert policy["device"]["trust"]["score"] == detail["score"]
+
+
+def test_factor_structure_and_no_placeholder_reason(db_path):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn)
+        clean = refresh_device_trust(conn, did)
+        assert clean.reasons == []
+        _log(conn, did, 7, domain="malware.example", block_category="threat")
+        result = refresh_device_trust(conn, did)
+    ded = result.factor_list[1]
+    assert ded["label"] == "Blocked from known malware sites 7 times"
+    assert ded["kind"] == "deduction" and ded["detail"] and ded["action"]
+    assert result.factor_list[0]["kind"] == "base"
+
+
+def test_info_findings_and_simulated_alerts_ignored(db_path):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn, mac="AA:BB:CC:00:10:09")
+        conn.execute(
+            """INSERT INTO exposure_findings (device_id, finding_key, severity, title, description,
+               recommendation, first_seen, last_seen) VALUES (?, 'k', 'info', 'Unencrypted web service',
+               'd', 'r', 'now', 'now')""", (did,))
+        models.create_alert(conn, did, "warning", "sim", "Simulated for demonstration.")
+        assert refresh_device_trust(conn, did).score == 100
+        conn.execute(
+            """INSERT INTO exposure_findings (device_id, finding_key, severity, title, description,
+               recommendation, first_seen, last_seen) VALUES (?, 'k2', 'critical', 'Remote admin port open',
+               'd', 'Close it', 'now', 'now')""", (did,))
+        result = refresh_device_trust(conn, did)
+    assert result.score == 88 and result.status == "needs_attention"
+    assert result.factor_list[1]["label"] == "Network exposure: remote admin port open"
+
+
+def test_score_is_clamped_sum_and_recalculate_idempotent(db_path):
+    from backend.monitor.trust_scoring import recalculate_all
+
+    with models.get_conn(db_path) as conn:
+        did = _device(conn)
+        _log(conn, did, 40, domain="evil.example", block_category="threat", threat_level="critical")
+        for i in range(6):
+            models.create_alert(conn, did, "critical", f"a{i}", "x")
+        first = recalculate_all(conn)
+        second = recalculate_all(conn)
+        result = score_device(conn, models.get_device(conn, did))
+    assert [u["score"] for u in first] == [u["score"] for u in second]
+    assert 0 <= result.score == max(0, min(100, sum(f["points"] for f in result.factor_list)))

@@ -110,6 +110,9 @@ def get_device_trust(device_id: int):
             "score": result.score,
             "factors": result.factor_list,
             "computed_at": result.computed_at,
+            "status": result.status,
+            "identification": result.identification,
+            "status_action": result.status_action,
         },
         "history": history,
     }

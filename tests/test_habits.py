@@ -190,7 +190,7 @@ def test_record_result_dedupes_alerts_and_feeds_trust(db_path):
     assert len(alerts) == 1
     assert alerts[0]["title"] == "Unusual activity from Hall camera"
     assert alerts[0]["description"].startswith("Hall camera sent ")
-    assert "out-of-character activity" in trust.factors
+    assert "Out-of-character activity" in trust.factors
     assert state["last_score"] == result.score
     assert state["last_explanation"].startswith("Hall camera sent ")
 
