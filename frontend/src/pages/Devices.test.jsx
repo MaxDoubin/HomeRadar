@@ -14,6 +14,10 @@ const devices = [
 const ids = (list) => list.map((d) => d.id);
 
 describe("filterDevices", () => {
+  it("does not treat punctuation or IP-like words as a MAC fragment", () => {
+    expect(ids(filterDevices(devices, "----"))).toEqual([]);
+    expect(ids(filterDevices(devices, "1.1.1.1"))).toEqual([]);
+  });
   it("matches name, IP, MAC, vendor, type and status labels case-insensitively", () => {
     expect(ids(filterDevices(devices, "LIVING"))).toEqual([1]);
     expect(ids(filterDevices(devices, "192.168.1.20"))).toEqual([2]);

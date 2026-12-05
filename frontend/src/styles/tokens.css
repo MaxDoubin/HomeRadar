@@ -42,7 +42,7 @@
     --surface-2: #252622;
     --line: #383933;
     --line-strong: #4a4b44;
-  --control-border: #7a7970; /* 3.9:1 on --surface */
+    --control-border: #7a7970; /* 3.9:1 on --surface */
     --text: #ecebe6;
     --text-2: #cfcec7;
     --muted: #9c9b93;

@@ -30,6 +30,6 @@
 .alert-repeats button { min-height: 32px; }
 
 @media (max-width: 900px) {
-  .alert-card { grid-template-columns: 10px minmax(0, 1fr); padding: 16px; }
+  .alert-card { grid-template-columns: 12px minmax(0, 1fr); padding: 16px; }
   .alert-card .resolve { grid-column: 2; justify-self: start; }
 }

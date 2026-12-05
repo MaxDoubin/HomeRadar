@@ -21,7 +21,7 @@ export function filterDevices(devices, query) {
     const fields = deviceSearchFields(device).map((field) => field.toLowerCase());
     const mac = bare(device.mac || "");
     // Every word must match some field. A separator-free MAC ("aabbcc") also finds AA:BB:CC.
-    return tokens.every((token) => fields.some((field) => field.includes(token)) || (/^[a-f0-9:.-]{4,}$/.test(token) && mac.includes(bare(token))));
+    return tokens.every((token) => fields.some((field) => field.includes(token)) || (/^[a-f0-9:-]{4,}$/.test(token) && bare(token).length >= 3 && mac.includes(bare(token))));
   });
 }
 
