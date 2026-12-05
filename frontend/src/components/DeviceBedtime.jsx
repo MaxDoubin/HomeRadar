@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
-import { bedtimeWindow } from "../lib/format";
+import { t } from "../lib/i18n";
+import { bedtimeRange } from "./clock";
 
 export const BEDTIME_PRESET = { block_start: "21:00", block_end: "07:00" };
 
@@ -32,25 +33,25 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
         body: JSON.stringify({ ...policy, block_start: next.block_start || null, block_end: next.block_end || null }),
       });
       onPolicySaved?.(saved);
-      setMessage(next.block_start ? `Bedtime saved: ${bedtimeWindow(next.block_start, next.block_end)}.` : "Bedtime turned off.");
+      setMessage(next.block_start ? t("Bedtime saved: {window}.", { window: bedtimeRange(next.block_start, next.block_end) }) : t("Bedtime turned off."));
     } catch (err) {
-      setError(err.fields?.block_start || err.fields?.block_end || err.message || "Couldn't save the bedtime.");
+      setError(err.fields?.block_start || err.fields?.block_end || err.message || t("Couldn't save the bedtime."));
     } finally {
       setBusy(false);
     }
   };
-  const current = bedtimeWindow(policy?.block_start, policy?.block_end);
+  const current = bedtimeRange(policy?.block_start, policy?.block_end);
   return <section className="device-bedtime" data-testid="device-bedtime">
-    <h3>Bedtime</h3>
-    <p className="subtle">{current ? `Every night, ${current}.` : "Pause this device's internet every night, automatically."}{status?.summary && current ? ` ${status.summary}.` : ""}</p>
+    <h3>{t("Bedtime")}</h3>
+    <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : t("Pause this device's internet every night, automatically.")}{status?.summary && current ? ` ${status.summary}.` : ""}</p>
     <div className="policy-times">
-      <label><span>Offline from</span><input type="time" aria-label="Bedtime starts" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-      <label><span>Back online at</span><input type="time" aria-label="Bedtime ends" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label><span>{t("Offline from")}</span><input type="time" aria-label={t("Bedtime starts")} value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label><span>{t("Back online at")}</span><input type="time" aria-label={t("Bedtime ends")} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
     </div>
     <div className="button-pair">
-      <button onClick={() => { setStart(BEDTIME_PRESET.block_start); setEnd(BEDTIME_PRESET.block_end); }}>9 PM to 7 AM</button>
-      <button className="primary" disabled={busy || !start || !end} onClick={() => save({ block_start: start, block_end: end })}>{busy ? "Saving…" : "Save bedtime"}</button>
-      {current && <button disabled={busy} onClick={() => save({ block_start: null, block_end: null })}>Turn off</button>}
+      <button onClick={() => { setStart(BEDTIME_PRESET.block_start); setEnd(BEDTIME_PRESET.block_end); }}>{t("9 PM to 7 AM")}</button>
+      <button className="primary" disabled={busy || !start || !end} onClick={() => save({ block_start: start, block_end: end })}>{busy ? t("Saving…") : t("Save bedtime")}</button>
+      {current && <button disabled={busy} onClick={() => save({ block_start: null, block_end: null })}>{t("Turn off")}</button>}
     </div>
     {message && <p className="good-text small-note">{message}</p>}
     {error && <p className="inline-error">{error}</p>}

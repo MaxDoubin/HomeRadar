@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { vulnerabilitySummary } from "../insights";
+import { t } from "../lib/i18n";
 import { catalogDate } from "../lib/format";
 
 export function DeviceVulnerabilities({ deviceId }) {
@@ -13,17 +14,17 @@ export function DeviceVulnerabilities({ deviceId }) {
   }, [deviceId]);
   const entry = result?.device;
   return <section data-testid="device-vulnerabilities">
-    <h3>Known vulnerabilities</h3>
-    {!result && <p className="subtle">Checking…</p>}
-    {result?.status === "error" && <p className="subtle">Couldn't run this check right now.</p>}
+    <h3>{t("Known vulnerabilities")}</h3>
+    {!result && <p className="subtle">{t("Checking…")}</p>}
+    {result?.status === "error" && <p className="subtle">{t("Couldn't run this check right now.")}</p>}
     {result?.status === "catalog_empty" && <p className="subtle">{result.message}</p>}
     {entry && <>
       <p className={entry.kev_count ? "warn-text" : "subtle"}>{vulnerabilitySummary(entry)}</p>
-      {entry.kev_count > 0 && <p className="subtle small-note">That doesn't mean this device is affected. Keeping its software up to date is the fix.</p>}
+      {entry.kev_count > 0 && <p className="subtle small-note">{t("That doesn't mean this device is affected. Keeping its software up to date is the fix.")}</p>}
       {entry.recent?.length > 0 && <ul className="cve-list compact">{entry.recent.map((item) => <li key={item.cve_id}>
         <b className="mono">{item.cve_id}</b>
         <span>{item.vulnerability_name}</span>
-        <small>Added to CISA's list {catalogDate(item.date_added) || "recently"}{item.known_ransomware_use ? " · used in ransomware attacks" : ""}</small>
+        <small>{t("Added to CISA's list {date}", { date: catalogDate(item.date_added) || t("recently") })}{item.known_ransomware_use ? ` · ${t("used in ransomware attacks")}` : ""}</small>
       </li>)}</ul>}
     </>}
   </section>;
