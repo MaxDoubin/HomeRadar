@@ -1,0 +1,23 @@
+/* Household checks: bedtime, security, privacy */
+.overview-columns.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.row-start { display: flex; gap: 8px; margin-top: 12px; }
+.row-center { display: flex; justify-content: center; margin-top: 16px; }
+.bedtime-row, .privacy-device { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; min-height: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; white-space: normal; font-weight: 400; }
+.panel > header + .bedtime-row, .panel > header + .privacy-device { border-top: 0; }
+.bedtime-row:hover:not(:disabled), .privacy-device:hover:not(:disabled) { background: none; }
+.bedtime-row:hover strong, .privacy-device:hover strong { color: var(--accent); }
+.bedtime-row strong, .privacy-device strong, .vuln-row strong { display: block; font-weight: 600; }
+.bedtime-row small, .privacy-device small, .vuln-row small { display: block; font-size: 14px; color: var(--muted); }
+.privacy-device { grid-template-columns: 40px minmax(0, 1fr); }
+.bedtime-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); }
+.bedtime-icon.active { background: var(--warn-soft); color: var(--warn); }
+.vuln-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.security-card > .subtle { margin-bottom: 4px; font-size: 14px; }
+.check-line { display: flex; align-items: center; gap: 8px; padding-top: 10px; font-size: 14px; }
+.check-line .icon { width: 17px; height: 17px; }
+.cve-list.compact { max-height: none; margin-top: 10px; }
+.cve-list.compact span { font-size: 14px; color: var(--text-2); }
+
+@media (max-width: 900px) {
+  .overview-columns.even { grid-template-columns: minmax(0, 1fr); }
+}
