@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../icons";
+import { t } from "../lib/i18n";
 import { MORE_ITEMS } from "../lib/nav";
 
 // Phone-only "More" tab (hidden by CSS on desktop) that opens a bottom sheet with
@@ -30,15 +31,15 @@ export function MoreMenu({ page, onNavigate, onOpenReport }) {
   return <>
     <button type="button" ref={toggle} className={`nav-more-toggle${inMore ? " active" : ""}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /><circle cx="18.5" cy="12" r="1.4" fill="currentColor" /></svg>
-      <span>More</span>
+      <span>{t("More")}</span>
     </button>
     {open && createPortal(<div className="more-backdrop" onClick={close}>
-      <div className="more-sheet" ref={sheet} role="dialog" aria-modal="true" aria-label="More pages" onClick={(event) => event.stopPropagation()}>
-        <div className="more-sheet-head"><h2>More</h2><button type="button" className="more-close" onClick={close} aria-label="Close menu">×</button></div>
+      <div className="more-sheet" ref={sheet} role="dialog" aria-modal="true" aria-label={t("More pages")} onClick={(event) => event.stopPropagation()}>
+        <div className="more-sheet-head"><h2>{t("More")}</h2><button type="button" className="more-close" onClick={close} aria-label={t("Close menu")}>×</button></div>
         {MORE_ITEMS.map((item) => <button type="button" key={item.id} className={page === item.id ? "active" : undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => go(() => onNavigate(item.id))}>
-          <Icon name={item.icon} /><span>{item.label}</span>
+          <Icon name={item.icon} /><span>{t(item.label)}</span>
         </button>)}
-        <button type="button" onClick={() => go(onOpenReport)}><Icon name="report" /><span>Report card</span></button>
+        <button type="button" onClick={() => go(onOpenReport)}><Icon name="report" /><span>{t("Report card")}</span></button>
       </div>
     </div>, document.body)}
   </>;

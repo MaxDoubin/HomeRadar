@@ -5,6 +5,9 @@ import { Notice } from "../../components/Notice";
 import { InfoTip } from "../../components/InfoTip";
 import { SettingsGroup } from "./SettingsGroup";
 import { DnsSettings } from "./DnsSettings";
+import { SafeSearchSettings, BypassSettings } from "./ProtectionControls";
+import { AllowedWebsites } from "../../components/DeviceProtection";
+import { t } from "../../lib/i18n";
 
 // `blocklists` lives in Settings because its system refresh reloads it too.
 export function ProtectionSection({ blocklists, setBlocklists, settings, setSettings }) {
@@ -82,6 +85,12 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
         {cisaNotice && <Notice {...cisaNotice} />}
         {cisaResults && <ul className="cve-list">{cisaResults.length === 0 ? <li className="subtle">No matches.</li> : cisaResults.map((result) => <li key={result.cve_id}><b className="mono">{result.cve_id}</b><span>{result.vendor_project} {result.product}</span><small>{result.vulnerability_name}</small></li>)}</ul>}
       </div>
+    </div>
+    <SafeSearchSettings />
+    <BypassSettings />
+    <div className="panel protection-controls">
+      <header><h3>{t("Always allowed websites")}</h3></header>
+      <AllowedWebsites />
     </div>
     <DnsSettings settings={settings} setSettings={setSettings} />
   </SettingsGroup>;

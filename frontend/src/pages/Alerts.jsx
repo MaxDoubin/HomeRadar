@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
-import { plural, explainAlert } from "../insights";
+import { explainAlert } from "../insights";
 import { severityInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
+import { getLanguage, t } from "../lib/i18n";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
@@ -13,7 +14,7 @@ const FILTERS = [
 ];
 
 const RANK = { danger: 2, warn: 1, info: 0 };
-const when = (alert) => new Date(alert.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (alert) => new Date(alert.created_at).toLocaleString(getLanguage() === "es" ? "es-US" : undefined, { dateStyle: "medium", timeStyle: "short" });
 const time = (alert) => new Date(alert.created_at).getTime() || 0;
 
 // Identical repeats (same title on the same device) collapse into one card with a count.
@@ -72,27 +73,27 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
   const toggle = (key) => setExpanded((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
   return <section>
-    <div className="page-heading"><div><h1>Alerts</h1><p className="subtle">Every alert explained in plain English, with a one-tap fix.</p></div></div>
+    <div className="page-heading"><div><h1>{t("Alerts")}</h1><p className="subtle">{t("Every alert explained in plain English, with a one-tap fix.")}</p></div></div>
     {alerts.length > 0 && <div className="alert-toolbar">
-      <div className="chips" role="group" aria-label="Filter alerts">
-        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{entry.label} <b>{alerts.filter(entry.test).length}</b></button>)}
+      <div className="chips" role="group" aria-label={t("Filter alerts")}>
+        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{t(entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
       </div>
-      {shown.length > 0 && !confirming && <button onClick={() => setConfirming(true)} disabled={busy}>Resolve all shown ({shown.length})</button>}
+      {shown.length > 0 && !confirming && <button onClick={() => setConfirming(true)} disabled={busy}>{t("Resolve all shown ({count})", { count: shown.length })}</button>}
     </div>}
-    {confirming && <div className="confirm-bar" role="group" aria-label="Confirm resolving alerts">
-      <p><b>Resolve {plural(shown.length, "alert")}?</b> They will be marked as handled and leave this list. Nothing on your network changes.</p>
+    {confirming && <div className="confirm-bar" role="group" aria-label={t("Confirm resolving alerts")}>
+      <p><b>{shown.length === 1 ? t("Resolve 1\u00a0alert?") : t("Resolve {count}\u00a0alerts?", { count: shown.length })}</b> {t("They will be marked as handled and leave this list. Nothing on your network changes.")}</p>
       <div className="alert-actions">
-        <button className="primary" onClick={() => resolveMany(shown.map((alert) => alert.id))}>Yes, resolve {shown.length === 1 ? "it" : "them all"}</button>
-        <button ref={cancelRef} onClick={() => setConfirming(false)}>Cancel</button>
+        <button className="primary" onClick={() => resolveMany(shown.map((alert) => alert.id))}>{shown.length === 1 ? t("Yes, resolve it") : t("Yes, resolve them all")}</button>
+        <button ref={cancelRef} onClick={() => setConfirming(false)}>{t("Cancel")}</button>
       </div>
     </div>}
     <div aria-live="polite">
-      {busy && <p className="bulk-status" role="status">Resolving {Math.min(progress.done + 1, progress.total)} of {progress.total}…</p>}
+      {busy && <p className="bulk-status" role="status">{t("Resolving {current} of {total}…", { current: Math.min(progress.done + 1, progress.total), total: progress.total })}</p>}
       {!busy && failed.length > 0 && <div className="bulk-status bulk-failed" role="alert">
-        <p>{resolvedCount > 0 ? `${plural(resolvedCount, "alert")} resolved. ` : ""}{plural(failed.length, "alert")} couldn't be resolved. They are still open.</p>
-        <button onClick={() => resolveMany(failed)}>Try again</button>
+        <p>{resolvedCount > 0 ? `${resolvedCount === 1 ? t("1\u00a0alert resolved.") : t("{count}\u00a0alerts resolved.", { count: resolvedCount })} ` : ""}{failed.length === 1 ? t("1\u00a0alert couldn't be resolved.") : t("{count}\u00a0alerts couldn't be resolved.", { count: failed.length })} {t("They are still open.")}</p>
+        <button onClick={() => resolveMany(failed)}>{t("Try again")}</button>
       </div>}
-      {!busy && failed.length === 0 && resolvedCount > 0 && <p className="bulk-status good-text" role="status"><Icon name="check" /> {plural(resolvedCount, "alert")} resolved.</p>}
+      {!busy && failed.length === 0 && resolvedCount > 0 && <p className="bulk-status good-text" role="status"><Icon name="check" /> {resolvedCount === 1 ? t("1\u00a0alert resolved.") : t("{count}\u00a0alerts resolved.", { count: resolvedCount })}</p>}
     </div>
     <div className="alert-list">
       {groups.map((group) => {
@@ -103,22 +104,22 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
         return <article className={`alert-card ${severity.tone}${fresh ? " alert-new" : ""}`} key={group.key}>
           <i className={`sev ${severity.tone}`} aria-hidden="true" />
           <div className="alert-body">
-            <p className="alert-meta"><span className={`${severity.tone}-text`}>{severity.label}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{items.length} times</span>}<time dateTime={lead.created_at}>{many ? "Latest " : ""}{when(lead)}</time></p>
+            <p className="alert-meta"><span className={`${severity.tone}-text`}>{t(severity.label)}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{t("{count} times", { count: items.length })}</span>}<time dateTime={lead.created_at}>{many ? t("Latest {time}", { time: when(lead) }) : when(lead)}</time></p>
             <h3>{lead.title}</h3>
             <AlertGuide alert={lead} onAct={onAlertAction} />
-            <details className="alert-detail"><summary>Technical details</summary><p>{lead.description}</p></details>
+            <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{lead.description}</p></details>
             {many && <>
-              <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? "Hide the repeats" : `Show all ${items.length}`}</button>
+              <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? t("Hide the repeats") : t("Show all {count}", { count: items.length })}</button>
               {open && <ul className="alert-repeats">
-                {items.map((alert) => <li key={alert.id}><time dateTime={alert.created_at}>{when(alert)}</time><button disabled={busy} onClick={() => resolveMany([alert.id])} aria-label={`Resolve the alert from ${when(alert)}`}>Resolve</button></li>)}
+                {items.map((alert) => <li key={alert.id}><time dateTime={alert.created_at}>{when(alert)}</time><button disabled={busy} onClick={() => resolveMany([alert.id])} aria-label={t("Resolve the alert from {time}", { time: when(alert) })}>{t("Resolve")}</button></li>)}
               </ul>}
             </>}
           </div>
-          <button className="resolve" disabled={busy} onClick={() => resolveMany(items.map((alert) => alert.id))}>{many ? `Resolve all ${items.length}` : "Resolve"}</button>
+          <button className="resolve" disabled={busy} onClick={() => resolveMany(items.map((alert) => alert.id))}>{many ? t("Resolve all {count}", { count: items.length }) : t("Resolve")}</button>
         </article>;
       })}
-      {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>All clear</h2><p className="subtle">No open alerts. Home Radar will let you know if anything changes.</p></div>}
-      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>Nothing in “{active.label}”</h2><p className="subtle">None of your open alerts fit this view.</p><button onClick={() => setFilter("all")}>Show all alerts</button></div>}
+      {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>{t("All clear")}</h2><p className="subtle">{t("No open alerts. Home Radar will let you know if anything changes.")}</p></div>}
+      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: t(active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
     </div>
   </section>;
 }

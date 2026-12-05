@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "../icons";
-import { explainAlert, gradeVerdict, letterGrade, overviewHeadline, plural } from "../insights";
+import { explainAlert, gradeVerdict, letterGrade, overviewHeadline } from "../insights";
+import { t } from "../lib/i18n";
 import { severityInfo } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { useHouseholdChecks } from "../hooks/useHouseholdChecks";
@@ -11,13 +12,15 @@ import { DeviceRow } from "../components/DeviceRow";
 import { GradeMark } from "../components/GradeMark";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
 import { ProtectionBanner } from "../components/ProtectionBanner";
+import { WeeklySummaryCard } from "../components/WeeklySummaryCard";
+import { ImpactCard } from "../components/ImpactCard";
 
 export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry }) {
   const { status = {}, devices = [], traffic = {} } = data;
   const checks = useHouseholdChecks(devices.length);
   if (loadState !== "ready") return loadState === "loading"
-    ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>Checking your home…</h1><p>Home Radar is gathering the latest from your network.</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
-    : <div className="overview-state" data-testid="overview-unreachable"><h1>Can't reach Home Radar</h1><p>This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.</p>{onRetry && <button className="primary" onClick={onRetry}>Try again</button>}</div>;
+    ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>{t("Checking your home…")}</h1><p>{t("Home Radar is gathering the latest from your network.")}</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
+    : <div className="overview-state" data-testid="overview-unreachable"><h1>{t("Can't reach Home Radar")}</h1><p>{t("This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.")}</p>{onRetry && <button className="primary" onClick={onRetry}>{t("Try again")}</button>}</div>;
   const openDevice = (id) => { const match = devices.find((device) => device.id === id); if (match) onSelect(match); };
   const alerts = data.alerts || [];
   const score = status.security_score ?? 100;
@@ -30,33 +33,34 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     <ProtectionBanner onNavigate={onNavigate} />
     <section className="overview-hero">
       <h1 className={`headline ${headline.tone}`}>{headline.text}</h1>
-      <p className="lead">Home Radar is watching {plural(deviceCount, "device")} and checking every website they try to reach.</p>
+      <p className="lead">{deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking every website they try to reach.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking every website they try to reach.", { count: deviceCount })}</p>
       <div className="hero-actions">
         {alerts.length > 0
-          ? <button className="primary" onClick={() => onNavigate("Alerts")}>Review {plural(alerts.length, "alert")}</button>
-          : <button className="primary" onClick={() => onNavigate("Devices")}>See your devices</button>}
-        <button onClick={() => onNavigate("Live")}><Icon name="live" />Open live view</button>
+          ? <button className="primary" onClick={() => onNavigate("Alerts")}>{alerts.length === 1 ? t("Review {count}\u00a0alert", { count: 1 }) : t("Review {count}\u00a0alerts", { count: alerts.length })}</button>
+          : <button className="primary" onClick={() => onNavigate("Devices")}>{t("See your devices")}</button>}
+        <button onClick={() => onNavigate("Live")}><Icon name="live" />{t("Open live view")}</button>
       </div>
     </section>
 
-    <section className="summary" aria-label="Protection summary">
+    <section className="summary" aria-label={t("Protection summary")}>
       <div className="grade-cell">
         <GradeMark score={score} />
         <div>
-          <span className="label">Security grade</span>
+          <span className="label">{t("Security grade")}</span>
           <b>{gradeVerdict(grade)}</b>
-          <small>Score {score} of 100 · {plural(openAlerts, "open alert")}</small>
+          <small>{t("Score {score} of 100", { score })} · {openAlerts === 1 ? t("{count}\u00a0open alert", { count: 1 }) : t("{count}\u00a0open alerts", { count: openAlerts })}</small>
         </div>
       </div>
-      <div className="fact"><b>{deviceCount}</b><span>{deviceCount === 1 ? "device" : "devices"} protected</span></div>
-      <div className="fact"><b>{blocked}</b><span>{blocked === 1 ? "threat" : "threats"} blocked today</span></div>
-      <div className="fact"><b>$0</b><span>a month, no subscription</span></div>
-      {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />View report card</button>}
+      <div className="fact"><b>{deviceCount}</b><span>{deviceCount === 1 ? t("device protected") : t("devices protected")}</span></div>
+      <div className="fact"><b>{blocked}</b><span>{blocked === 1 ? t("threat blocked today") : t("threats blocked today")}</span></div>
+      <div className="fact"><b>$0</b><span>{t("a month, no subscription")}</span></div>
+      {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
     </section>
 
+    <div className="overview-columns even"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>
     <section className="overview-columns">
       <article className="panel attention">
-        <header><h2>Needs your attention</h2>{alerts.length > 0 && <button className="text-button" onClick={() => onNavigate("Alerts")}>See all</button>}</header>
+        <header><h2>{t("Needs your attention")}</h2>{alerts.length > 0 && <button className="text-button" onClick={() => onNavigate("Alerts")}>{t("See all")}</button>}</header>
         {alerts.slice(0, 3).map((alert) => {
           const severity = severityInfo(alert.severity);
           return <button key={alert.id} className={`attention-row${freshAlertIds.has(alert.id) ? " alert-new" : ""}`} onClick={() => onNavigate("Alerts")}>
@@ -65,14 +69,14 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
             <time>{timeAgo(alert.created_at)}</time>
           </button>;
         })}
-        {!alerts.length && <p className="empty">Nothing needs you. Your network is quiet.</p>}
-        {alerts.length > 3 && <p className="more-note">{plural(alerts.length - 3, "more alert")} on the Alerts page.</p>}
+        {!alerts.length && <p className="empty">{t("Nothing needs you. Your network is quiet.")}</p>}
+        {alerts.length > 3 && <p className="more-note">{alerts.length - 3 === 1 ? t("{count}\u00a0more alert on the Alerts page.", { count: 1 }) : t("{count}\u00a0more alerts on the Alerts page.", { count: alerts.length - 3 })}</p>}
       </article>
       <article className="panel activity">
-        <header><h2>Internet activity today</h2></header>
-        <p className="figure"><b>{traffic.queries || 0}</b> lookups · <b className="warn-text">{blocked}</b> blocked</p>
+        <header><h2>{t("Internet activity today")}</h2></header>
+        <p className="figure"><b>{traffic.queries || 0}</b> {t("lookups")} · <b className="warn-text">{blocked}</b> {t("blocked")}</p>
         <ActivityChart timeline={traffic.timeline} />
-        <p className="legend"><span><i className="key" />Requests</span><span><i className="key blocked" />Blocked</span></p>
+        <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{t("Blocked")}</span></p>
       </article>
     </section>
 
@@ -82,9 +86,9 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     </section>
 
     <article className="panel devices-panel">
-      <header><h2>Devices on your network</h2><button className="text-button" onClick={() => onNavigate("Devices")}>See all {devices.length}</button></header>
+      <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{t("See all {count}", { count: devices.length })}</button></header>
       {devices.slice(0, 6).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
-      {!devices.length && <p className="empty">No devices yet. Run a scan to find everything on your network.</p>}
+      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find everything on your network.")}</p>}
     </article>
   </div>;
 }

@@ -7,7 +7,7 @@ import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
-import { useLanguage } from "./lib/i18n";
+import { t, useLanguage } from "./lib/i18n";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
@@ -18,6 +18,7 @@ import { Overview } from "./pages/Overview";
 import { Privacy } from "./pages/Privacy";
 import { Protection } from "./pages/Protection";
 import { InternetHealth } from "./pages/InternetHealth";
+import { Timeline } from "./pages/Timeline";
 import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
 import { Settings } from "./pages/settings/Settings";
@@ -34,7 +35,7 @@ export default function App() {
 }
 
 function AppShell() {
-  useLanguage(); // re-render the whole dashboard when the interface language changes
+  const [language] = useLanguage(); // re-render the whole dashboard when the interface language changes
   const toast = useToast();
   const [page, setPage] = useState("Overview");
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
@@ -45,6 +46,7 @@ function AppShell() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
   const [scanMessage, setScanMessage] = useState("");
+  const [scanFailed, setScanFailed] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [demoStory, setDemoStory] = useState({ running: false, step: 0, message: "" });
   const [liveEvent, setLiveEvent] = useState(null);
@@ -61,8 +63,6 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-    const label = NAV.find((item) => item.id === page)?.label || page;
-    document.title = `${label} · Home Radar`;
     if (firstPage.current) { firstPage.current = false; return; }
     // Move focus to the new page's heading so keyboard and screen-reader users land on it.
     const heading = mainRef.current?.querySelector(".content h1");
@@ -71,6 +71,10 @@ function AppShell() {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [page]);
+  useEffect(() => {
+    const label = NAV.find((item) => item.id === page)?.label || page;
+    document.title = `${t(label)} · Home Radar`;
+  }, [page, language]);
   const markLoaded = () => setLoadState("ready");
   const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
     setLoadState((state) => (state === "ready" ? state : "unreachable"));
@@ -90,17 +94,21 @@ function AppShell() {
   const scan = async () => {
     setBusy(true);
     setScanMessage("");
+    setScanFailed(false);
     try {
       const result = await api("/scan", { method: "POST" });
       const count = result?.devices_found ?? 0;
-      setScanMessage(count > 0 ? `Scan complete. Found ${count} device${count === 1 ? "" : "s"}.` : "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.");
+      setScanMessage(count === 0
+        ? t("Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.")
+        : count === 1 ? t("Scan complete. Found {count} device.", { count }) : t("Scan complete. Found {count} devices.", { count }));
       // The top-bar message is hidden on phones, so confirm with a toast as well.
-      if (count > 0) toast.success(`Scan finished: ${count} device${count === 1 ? "" : "s"} found.`);
-      else toast.info("Scan finished, but no devices answered. Check that this computer is on your home network.");
+      if (count > 0) toast.success(count === 1 ? t("Scan finished: {count} device found.", { count }) : t("Scan finished: {count} devices found.", { count }));
+      else toast.info(t("Scan finished, but no devices answered. Check that this computer is on your home network."));
       await load();
     } catch (err) {
-      setScanMessage(`Scan failed: ${err.message}`);
-      toast.error(`Couldn't finish the scan. ${friendlyError(err)}`);
+      setScanMessage(t("Scan failed: {error}", { error: err.message }));
+      setScanFailed(true);
+      toast.error(t("Couldn't finish the scan. {error}", { error: friendlyError(err) }));
     } finally {
       setBusy(false);
     }
@@ -108,10 +116,10 @@ function AppShell() {
   const resolve = async (id) => {
     try {
       await api(`/alerts/${id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) });
-      toast.success("Alert marked as resolved.");
+      toast.success(t("Alert marked as resolved."));
       await load();
     } catch (err) {
-      toast.error(`Couldn't resolve that alert. ${friendlyError(err)}`);
+      toast.error(t("Couldn't resolve that alert. {error}", { error: friendlyError(err) }));
     }
   };
   // Rethrows so the calling card/panel can show its own inline error as well.
@@ -119,9 +127,9 @@ function AppShell() {
     try {
       await api(`/devices/${alert.device_id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
       await api(`/alerts/${alert.id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) });
-      toast.success(state === 2 ? "Device blocked and alert resolved." : "Device trusted and alert resolved.");
+      toast.success(state === 2 ? t("Device blocked and alert resolved.") : t("Device trusted and alert resolved."));
     } catch (err) {
-      toast.error(`That didn't work. ${friendlyError(err)}`);
+      toast.error(t("That didn't work. {error}", { error: friendlyError(err) }));
       throw err;
     } finally {
       await load();
@@ -138,8 +146,8 @@ function AppShell() {
       await load();
     } catch (err) {
       if (err.status === 404) setDemoKnownOff(true);
-      setLiveEvent({ id, kind, error: err.status === 404 ? "Demo mode isn't enabled on this appliance." : `That didn't work: ${friendlyError(err)}` });
-      toast.error(err.status === 404 ? "Demo mode is off on this appliance." : `The demo step didn't work. ${friendlyError(err)}`);
+      setLiveEvent({ id, kind, error: err.status === 404 ? t("Demo mode isn't enabled on this appliance.") : t("That didn't work: {error}", { error: friendlyError(err) }) });
+      toast.error(err.status === 404 ? t("Demo mode is off on this appliance.") : t("The demo step didn't work. {error}", { error: friendlyError(err) }));
       throw err;
     }
   };
@@ -160,8 +168,8 @@ function AppShell() {
         running: false,
         step: 0,
         message: err.status === 404
-          ? "Demo story stopped: demo mode isn't enabled on this appliance."
-          : `Demo story stopped: ${friendlyError(err)}`,
+          ? t("Demo story stopped: demo mode isn't enabled on this appliance.")
+          : t("Demo story stopped: {error}", { error: friendlyError(err) }),
       });
     }
   };
@@ -175,21 +183,21 @@ function AppShell() {
     if (next !== "Live") setLiveEvent(null);
   };
   return <>
-  <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
+  <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>{t("Skip to content")}</a>
   <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
   <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>Home Radar</strong></div>
-      <nav aria-label="Primary">{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> open</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
-      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? "Connected" : "Reconnecting…"}</span><small>{blocklistCount ? `Blocking ${blocklistCount.toLocaleString()} known bad domains` : "Loading blocklists…"}</small></div>
+      <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>{t("Home Radar")}</strong></div>
+      <nav aria-label={t("Primary")}>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{t(item.label)}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> {t("open")}</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
+      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><small>{blocklistCount ? t("Blocking {count} known bad domains", { count: blocklistCount.toLocaleString() }) : t("Loading blocklists…")}</small></div>
     </aside>
     <main id="main-content" ref={mainRef} tabIndex={-1}><header className="topbar">
-      <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>Home Radar</span>
+      <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>{t("Home Radar")}</span>
       <div className="topbar-actions">
-        {demoStory.running && <span className="story-chip">Demo story · {demoStory.step}/{DEMO_STORY.length} · simulated</span>}
-        {topbarMessage && <span className={`scan-result${topbarMessage.startsWith("Scan failed") || topbarMessage.startsWith("Demo story stopped") ? " danger-text" : ""}`} role="status">{topbarMessage}</span>}
-        <button className="report-button" onClick={() => setShowReport(true)} disabled={loadState !== "ready"} title={loadState === "ready" ? undefined : "Available once Home Radar has loaded your network"}>Report card</button>
-        <button className="scan-mini" onClick={scan} disabled={busy}><Icon name="scan" />{busy ? "Scanning…" : "Run scan"}</button>
+        {demoStory.running && <span className="story-chip">{t("Demo story · {step}/{total} · simulated", { step: demoStory.step, total: DEMO_STORY.length })}</span>}
+        {topbarMessage && <span className={`scan-result${demoStory.message || scanFailed ? " danger-text" : ""}`} role="status">{topbarMessage}</span>}
+        <button className="report-button" onClick={() => setShowReport(true)} disabled={loadState !== "ready"} title={loadState === "ready" ? undefined : t("Available once Home Radar has loaded your network")}>{t("Report card")}</button>
+        <button className="scan-mini" onClick={scan} disabled={busy}><Icon name="scan" />{busy ? t("Scanning…") : t("Run scan")}</button>
       </div>
     </header>
       <div className="content">
@@ -200,6 +208,7 @@ function AppShell() {
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
         {page === "Protection" && <Protection />}
         {page === "Health" && <InternetHealth />}
+        {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
+import { t } from "../../lib/i18n";
 
 // Shared save logic for the small settings forms. `keys` are the settings the form
 // edits; `settings` is the last saved copy, owned by Settings so every form shares it.
@@ -21,7 +22,7 @@ export function useSettingsForm(settings, setSettings, keys) {
   }, [settings]);
   const setField = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
   // save(payload, { beforeSave, savedMessage }). Old messages are cleared before anything else runs.
-  const save = async (payload = draft, { beforeSave, savedMessage = "Saved." } = {}) => {
+  const save = async (payload = draft, { beforeSave, savedMessage } = {}) => {
     setMessage("");
     setFieldErrors({});
     setFormError("");
@@ -30,12 +31,13 @@ export function useSettingsForm(settings, setSettings, keys) {
       if (beforeSave) await beforeSave();
       const saved = await api("/settings", { method: "PATCH", body: JSON.stringify(payload) });
       if (saved) setSettings(saved);
-      setMessage(typeof savedMessage === "function" ? savedMessage(saved) : savedMessage);
+      const done = savedMessage === undefined ? t("Saved.") : savedMessage;
+      setMessage(typeof done === "function" ? done(saved) : done);
       return true;
     } catch (err) {
       const fields = err?.fields || {};
       setFieldErrors(fields);
-      setFormError(Object.keys(fields).length ? "Fix the highlighted fields, then save again." : (err?.message || "Couldn't save. Try again."));
+      setFormError(Object.keys(fields).length ? t("Fix the highlighted fields, then save again.") : (err?.message || t("Couldn't save. Try again.")));
       return false;
     } finally {
       setBusy(false);
