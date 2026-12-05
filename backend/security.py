@@ -43,6 +43,7 @@ _PROTECTED_PREFIXES = (
     "/privacy",
     "/vulnerabilities",
     "/habits",
+    "/quarantine",  # Group C: family
 )
 
 # Public-demo mode (HOMERADAR_DEMO_MODE=true, e.g. the render.yaml deployment)
@@ -58,7 +59,10 @@ _DEMO_DENIED_REQUESTS = frozenset(
         ("POST", "/pair/regenerate"),
         ("POST", "/pair/start"),
         ("PATCH", "/settings"),
+        ("PUT", "/settings/quarantine"),  # Group C: family
         ("POST", "/digest/send"),
+        ("PUT", "/settings/email"),
+        ("POST", "/settings/email/test"),
         ("POST", "/blocklists/update"),
         ("POST", "/threat-intel/cisa-kev/update"),
     }

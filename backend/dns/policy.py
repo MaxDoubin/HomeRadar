@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.dns.blocklists import normalize_domain
@@ -116,20 +116,133 @@ def next_schedule_change(start: time, end: time, now: datetime) -> datetime:
     return candidate
 
 
+# -- Group C: family (timed pauses and weekly bedtimes) ----------------------
+# A timed pause is stored as a UTC instant (``paused_until``) and compared at
+# decision time, so it expires on its own with no background job. An
+# open-ended "until resumed" pause uses this far-future sentinel.
+PAUSE_FOREVER = "9999-12-31T23:59:59+00:00"
+
+# Night-of-week mapping for weekly bedtimes. A "night" is named for the
+# calendar day on which its window STARTS (so 02:00 Saturday belongs to
+# Friday night). Python weekday(): Mon=0 ... Sun=6.
+#   school nights  = Sun, Mon, Tue, Wed, Thu evenings (weekday 6, 0, 1, 2, 3)
+#   weekend nights = Fri, Sat evenings                (weekday 4, 5)
+WEEKEND_NIGHTS = frozenset({4, 5})
+
+
+def parse_instant(value: str | None) -> datetime | None:
+    """Parse a stored ISO timestamp into an aware UTC datetime."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def pause_active(policy: dict | None, now: datetime | None = None) -> bool:
+    """True while a timed pause (``paused_until``) is still in the future."""
+    until = parse_instant((policy or {}).get("paused_until"))
+    if until is None:
+        return False
+    return until > (now or household_now()).astimezone(timezone.utc)
+
+
+def has_weekly_schedule(policy: dict | None) -> bool:
+    policy = policy or {}
+    return any(policy.get(key) for key in ("school_start", "school_end", "weekend_start", "weekend_end"))
+
+
+def night_window(policy: dict | None, night: date) -> tuple[time, time] | None:
+    """The window that starts on ``night``'s evening, or None.
+
+    With weekly fields set, school-night and weekend pairs are used (a missing
+    or invalid pair falls back to the legacy single block_start/block_end).
+    Without them, every night uses the legacy window unchanged.
+    """
+    if not policy:
+        return None
+    legacy = schedule_window(policy)
+    if not has_weekly_schedule(policy):
+        return legacy
+    prefix = "weekend" if night.weekday() in WEEKEND_NIGHTS else "school"
+    start = _parse_time(policy.get(f"{prefix}_start"))
+    end = _parse_time(policy.get(f"{prefix}_end"))
+    if start is None or end is None:
+        return legacy
+    if start == end:
+        return None
+    return start, end
+
+
+def _span(night: date, window: tuple[time, time]) -> tuple[datetime, datetime]:
+    """Naive wall-clock [open, close) for the window that starts on ``night``."""
+    start, end = window
+    opens = datetime.combine(night, start)
+    closes = datetime.combine(night + timedelta(days=1 if end <= start else 0), end)
+    return opens, closes
+
+
+def active_span(policy: dict | None, now: datetime) -> tuple[datetime, datetime, tuple[time, time]] | None:
+    """The quiet-hours span containing ``now`` (naive wall-clock), if any."""
+    wall = now.replace(tzinfo=None)
+    for night in (wall.date() - timedelta(days=1), wall.date()):
+        window = night_window(policy, night)
+        if window:
+            opens, closes = _span(night, window)
+            if opens <= wall < closes:
+                return opens, closes, window
+    return None
+
+
+def next_window_change(policy: dict | None, now: datetime) -> datetime | None:
+    """When quiet hours next open or close (aware, in ``now``'s timezone)."""
+    wall = now.replace(tzinfo=None)
+    best: datetime | None = None
+    for offset in range(-1, 9):
+        night = wall.date() + timedelta(days=offset)
+        window = night_window(policy, night)
+        if not window:
+            continue
+        for boundary in _span(night, window):
+            if boundary > wall and (best is None or boundary < best):
+                best = boundary
+    if best is None:
+        return None
+    return best.replace(tzinfo=now.tzinfo)
+
+
+def upcoming_window(policy: dict | None, now: datetime) -> tuple[time, time] | None:
+    """The active window, else the next one that will open."""
+    span = active_span(policy, now)
+    if span:
+        return span[2]
+    wall = now.replace(tzinfo=None)
+    for offset in range(0, 9):
+        night = wall.date() + timedelta(days=offset)
+        window = night_window(policy, night)
+        if window and _span(night, window)[0] > wall:
+            return window
+    return None
+
+
 def evaluate_policy(policy: dict | None, domain: str, now: datetime | None = None) -> PolicyDecision:
     if not policy:
         return PolicyDecision(False)
     if not policy.get("internet_enabled", True):
+        return PolicyDecision(True, "internet paused for device")
+    if pause_active(policy, now):
         return PolicyDecision(True, "internet paused for device")
     if _domain_matches(domain, policy.get("allowed_domains", [])):
         return PolicyDecision(False)
     if _domain_matches(domain, policy.get("blocked_domains", [])):
         return PolicyDecision(True, "custom device domain rule")
 
-    window = schedule_window(policy)
-    if window:
-        start, end = window
-        current = (now or household_now()).time().replace(tzinfo=None)
-        if in_window(start, end, current):
-            return PolicyDecision(True, f"scheduled pause {start.isoformat()}-{end.isoformat()}")
+    span = active_span(policy, now or household_now())
+    if span:
+        start, end = span[2]
+        return PolicyDecision(True, f"scheduled pause {start.isoformat()}-{end.isoformat()}")
     return PolicyDecision(False)

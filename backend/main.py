@@ -12,12 +12,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, pairing, services
+from backend import config, pairing, quarantine, services
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
+from backend.alerts import digest_scheduler
 from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
@@ -84,11 +85,26 @@ async def _blocklist_loop():
         await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)
 
 
+async def _digest_loop():
+    while True:
+        try:
+            await asyncio.to_thread(_run_digest_tick)
+        except Exception:
+            logger.exception("Weekly digest check failed")
+        await asyncio.sleep(digest_scheduler.CHECK_INTERVAL_SECONDS)
+
+
+def _run_digest_tick() -> None:
+    with get_conn() as conn:
+        digest_scheduler.tick(conn)
+
+
 async def _maintenance_loop():
     while True:
         try:
             with get_conn() as conn:
                 cleanup_database(conn)
+                quarantine.expire_guest_passes(conn)  # Group C: family
             await asyncio.to_thread(backup_if_due)
         except Exception:
             logger.exception("Maintenance pass failed")
@@ -172,6 +188,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_trust_loop()),
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
+        asyncio.create_task(_digest_loop()),
     ]
     if config.HEALTH_CHECK_ENABLED:
         tasks.append(asyncio.create_task(_health_loop()))

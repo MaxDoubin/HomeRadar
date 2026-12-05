@@ -69,11 +69,52 @@ def init_db(db_path: str = config.DB_PATH) -> None:
             "CREATE INDEX IF NOT EXISTS idx_traffic_category_created "
             "ON traffic_logs(block_category, created_at)"
         )
+        # -- Group C: family (people, device assignment, weekly/timed policy) --
+        conn.executescript(_FAMILY_SCHEMA)
+        for table, columns in (
+            ("devices", _FAMILY_DEVICE_COLUMNS),
+            ("device_policies", _FAMILY_POLICY_COLUMNS),
+        ):
+            have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for column, definition in columns.items():
+                if column not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_devices_person ON devices(person_id)")
 
         from backend.dns import bypass  # decides new-install vs upgrade defaults once
 
         bypass.seed_defaults(conn)
 
+
+_FAMILY_SCHEMA = """
+-- Group C: family
+CREATE TABLE IF NOT EXISTS people (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT NOT NULL,
+    emoji           TEXT,
+    color           TEXT,
+    role            TEXT NOT NULL DEFAULT 'kid',   -- kid | teen | adult | guest
+    school_start    TEXT,                          -- Sun-Thu night bedtime start
+    school_end      TEXT,
+    weekend_start   TEXT,                          -- Fri-Sat night bedtime start
+    weekend_end     TEXT,
+    paused_until    TEXT,                          -- UTC instant; PAUSE_FOREVER = until resumed
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+"""
+
+# Additive columns for existing databases (guarded ALTER TABLE ADD COLUMN).
+_FAMILY_DEVICE_COLUMNS = {"person_id": "INTEGER REFERENCES people(id)"}
+_FAMILY_POLICY_COLUMNS = {
+    "school_start": "TEXT",
+    "school_end": "TEXT",
+    "weekend_start": "TEXT",
+    "weekend_end": "TEXT",
+    "paused_until": "TEXT",       # UTC instant, evaluated at decision time
+    "pause_source": "TEXT",       # 'device' | 'person'
+    "schedule_source": "TEXT",    # 'person' when weekly fields came from a profile
+}
 
 @contextmanager
 def get_conn(db_path: str = config.DB_PATH):
@@ -125,6 +166,8 @@ def upsert_device(
         )
         device_id = cur.lastrowid
         record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
+        from backend import quarantine  # Group C: family
+        quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         return device_id
 
     device_id = row["id"]
@@ -280,6 +323,8 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     if cur.rowcount:
         labels = {0: "pending", 1: "authorized", 2: "blocked"}
         record_event(conn, "authorization_changed", labels[state], device_id=device_id)
+        from backend import quarantine  # Group C: family
+        quarantine.on_authorization_changed(conn, device_id, state)  # Group C: family
     return cur.rowcount > 0
 
 
@@ -449,6 +494,13 @@ def get_device_policy(conn, device_id: int) -> dict:
             "block_end": None,
             "blocked_domains": [],
             "allowed_domains": [],
+            "school_start": None,
+            "school_end": None,
+            "weekend_start": None,
+            "weekend_end": None,
+            "paused_until": None,
+            "pause_source": None,
+            "schedule_source": None,
         }
     policy = dict(row)
     policy["internet_enabled"] = bool(policy["internet_enabled"])
