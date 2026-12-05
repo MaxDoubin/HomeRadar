@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { plural } from "../insights";
+import { t } from "../lib/i18n";
 import {
   confirmDeleteHistory, downloadExport, getPrivacyConnections, getRetention, requestDeleteHistory, saveRetention,
 } from "../lib/protectionApi";
@@ -14,26 +15,26 @@ export function Connections() {
     getPrivacyConnections().then((r) => { if (!cancelled) setData(r); }).catch(() => { if (!cancelled) setError(true); });
     return () => { cancelled = true; };
   }, []);
-  if (error) return <p className="subtle">Couldn't load the list of outside connections.</p>;
-  if (!data) return <p className="empty">Loading…</p>;
+  if (error) return <p className="subtle">{t("Couldn't load the list of outside connections.")}</p>;
+  if (!data) return <p className="empty">{t("Loading…")}</p>;
   const connections = data.connections || [];
   return <>
     {data.summary?.text && <p className="lead-small">{data.summary.text}</p>}
     <ul className="connection-list">{connections.map((c) => <li key={c.id} className={c.enabled ? "on" : "off"}>
       <div className="connection-head">
         <strong>{c.name}</strong>
-        <span className={`coverage-pill ${c.enabled ? "warn" : "good"}`}>{c.enabled ? "In use" : "Off"}</span>
+        <span className={`coverage-pill ${c.enabled ? "warn" : "good"}`}>{c.enabled ? t("In use") : t("Off")}</span>
       </div>
       <p>{c.purpose}</p>
       <dl>
-        {c.destination && <><dt>Talks to</dt><dd>{c.destination}</dd></>}
-        <dt>What it sends</dt><dd>{c.data_sent}</dd>
-        {c.enabled && <><dt>Last used</dt><dd>{c.last_used_at ? timeAgo(c.last_used_at) : "Not yet"}</dd></>}
+        {c.destination && <><dt>{t("Talks to")}</dt><dd>{c.destination}</dd></>}
+        <dt>{t("What it sends")}</dt><dd>{c.data_sent}</dd>
+        {c.enabled && <><dt>{t("Last used")}</dt><dd>{c.last_used_at ? timeAgo(c.last_used_at) : t("Not yet")}</dd></>}
       </dl>
-      {c.how_to_disable && <details><summary>How to turn it off</summary><p>{c.how_to_disable}</p></details>}
+      {c.how_to_disable && <details><summary>{t("How to turn it off")}</summary><p>{c.how_to_disable}</p></details>}
     </li>)}</ul>
     {data.never_sent?.length > 0 && <div className="never-sent">
-      <h4>Home Radar never sends</h4>
+      <h4>{t("Home Radar never sends")}</h4>
       <ul>{data.never_sent.map((item, i) => <li key={i}><Icon name="check" />{item}</li>)}</ul>
     </div>}
   </>;
@@ -56,14 +57,14 @@ export function RetentionControls() {
     getRetention().then((r) => { if (!cancelled) { setSaved(r); setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r[f.key])]))); } }).catch(() => { if (!cancelled) setLoadError(true); });
     return () => { cancelled = true; };
   }, []);
-  if (loadError) return <p className="subtle">Couldn't load your history settings.</p>;
-  if (!saved) return <p className="empty">Loading…</p>;
+  if (loadError) return <p className="subtle">{t("Couldn't load your history settings.")}</p>;
+  if (!saved) return <p className="empty">{t("Loading…")}</p>;
   const bounds = (f) => ({ min: saved.bounds?.[f.key]?.min ?? f.min, max: saved.bounds?.[f.key]?.max ?? f.max });
   const problems = {};
   FIELDS.forEach((f) => {
     const { min, max } = bounds(f);
     const n = Number(values[f.key]);
-    if (values[f.key] === "" || !Number.isInteger(n) || n < min || n > max) problems[f.key] = `Enter a whole number of days from ${min} to ${max}.`;
+    if (values[f.key] === "" || !Number.isInteger(n) || n < min || n > max) problems[f.key] = t("Enter a whole number of days from {min} to {max}.", { min, max });
   });
   const valid = Object.keys(problems).length === 0;
   const dirty = FIELDS.some((f) => String(saved[f.key]) !== String(values[f.key]));
@@ -76,9 +77,9 @@ export function RetentionControls() {
       const result = await saveRetention(Object.fromEntries(FIELDS.map((f) => [f.key, Number(values[f.key])])));
       setSaved(result);
       setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(result[f.key])])));
-      setStatus({ tone: "good", text: "Saved. Older history is cleared out automatically each night." });
+      setStatus({ tone: "good", text: t("Saved. Older history is cleared out automatically each night.") });
     } catch (err) {
-      setStatus({ tone: "bad", text: err.message ? `Couldn't save: ${err.message}` : "Couldn't save. Try again." });
+      setStatus({ tone: "bad", text: err.message ? t("Couldn't save: {message}", { message: err.message }) : t("Couldn't save. Try again.") });
     } finally { setBusy(false); }
   };
   const reset = () => { setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(saved.defaults?.[f.key] ?? saved[f.key])]))); setStatus({ tone: "", text: "" }); };
@@ -87,15 +88,15 @@ export function RetentionControls() {
       const { min, max } = bounds(f);
       const id = `retention-${f.key}`;
       return <div className="retention-field" key={f.key}>
-        <label htmlFor={id}>{f.label}</label>
-        <div className="retention-input"><input id={id} type="number" inputMode="numeric" min={min} max={max} value={values[f.key]} onChange={(e) => change(f.key, e.target.value)} aria-describedby={`${id}-hint`} aria-invalid={Boolean(problems[f.key])} /><span>days</span></div>
-        <small id={`${id}-hint`} className={problems[f.key] ? "field-error" : ""}>{problems[f.key] || `${f.hint} (${min} to ${max} days)`}</small>
+        <label htmlFor={id}>{t(f.label)}</label>
+        <div className="retention-input"><input id={id} type="number" inputMode="numeric" min={min} max={max} value={values[f.key]} onChange={(e) => change(f.key, e.target.value)} aria-describedby={`${id}-hint`} aria-invalid={Boolean(problems[f.key])} /><span>{t("days")}</span></div>
+        <small id={`${id}-hint`} className={problems[f.key] ? "field-error" : ""}>{problems[f.key] || t("{hint} ({min} to {max} days)", { hint: t(f.hint), min, max })}</small>
       </div>;
     })}
     <div className="row-end">
       <span className={`save-status ${status.tone}`} role="status" aria-live="polite">{status.text}</span>
-      <button type="button" onClick={reset} disabled={busy}>Use recommended</button>
-      <button className="primary" type="submit" disabled={busy || !valid || !dirty}>{busy ? "Saving…" : "Save"}</button>
+      <button type="button" onClick={reset} disabled={busy}>{t("Use recommended")}</button>
+      <button className="primary" type="submit" disabled={busy || !valid || !dirty}>{busy ? t("Saving…") : t("Save")}</button>
     </div>
   </form>;
 }
@@ -108,16 +109,16 @@ export function DownloadData() {
     setStatus({ tone: "", text: "" });
     try {
       const name = await downloadExport(format);
-      setStatus({ tone: "good", text: `Downloaded ${name}.` });
+      setStatus({ tone: "good", text: t("Downloaded {name}.", { name }) });
     } catch {
-      setStatus({ tone: "bad", text: "The download didn't work. Try again." });
+      setStatus({ tone: "bad", text: t("The download didn't work. Try again.") });
     } finally { setBusy(""); }
   };
   return <div>
-    <p className="subtle">Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.</p>
+    <p className="subtle">{t("Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.")}</p>
     <div className="hero-actions">
-      <button onClick={() => go("json")} disabled={Boolean(busy)}>{busy === "json" ? "Preparing…" : "Download as JSON"}</button>
-      <button onClick={() => go("csv")} disabled={Boolean(busy)}>{busy === "csv" ? "Preparing…" : "Download as spreadsheets (ZIP)"}</button>
+      <button onClick={() => go("json")} disabled={Boolean(busy)}>{busy === "json" ? t("Preparing…") : t("Download as JSON")}</button>
+      <button onClick={() => go("csv")} disabled={Boolean(busy)}>{busy === "csv" ? t("Preparing…") : t("Download as spreadsheets (ZIP)")}</button>
     </div>
     <p className={`save-status ${status.tone}`} role="status" aria-live="polite">{status.text}</p>
   </div>;
@@ -132,7 +133,7 @@ const SCOPES = [
 const TABLE_LABELS = {
   traffic_logs: "website lookups", alerts: "alerts", events: "device events", health_samples: "internet checks", health_outages: "outage records",
 };
-const tableLabel = (name) => TABLE_LABELS[name] || name.replace(/_/g, " ");
+const tableLabel = (name) => (TABLE_LABELS[name] ? t(TABLE_LABELS[name]) : name.replace(/_/g, " "));
 
 export function DeleteHistory() {
   const [scope, setScope] = useState([]);
@@ -148,41 +149,41 @@ export function DeleteHistory() {
     try {
       setPending(await requestDeleteHistory(scope));
     } catch (err) {
-      setStatus({ tone: "bad", text: err.message ? `Couldn't prepare the deletion: ${err.message}` : "Couldn't prepare the deletion. Try again." });
+      setStatus({ tone: "bad", text: err.message ? t("Couldn't prepare the deletion: {message}", { message: err.message }) : t("Couldn't prepare the deletion. Try again.") });
     } finally { setBusy(false); }
   };
-  const cancel = () => { setPending(null); setStatus({ tone: "", text: "Nothing was deleted." }); };
+  const cancel = () => { setPending(null); setStatus({ tone: "", text: t("Nothing was deleted.") }); };
   const confirm = async () => {
     setBusy(true);
     try {
       const result = await confirmDeleteHistory(pending.confirmation_token, pending.scope);
       const total = Object.values(result.deleted || {}).reduce((a, b) => a + Number(b || 0), 0);
-      setStatus({ tone: "good", text: `Deleted ${plural(total, "item")}. Your devices and settings were not touched.` });
+      setStatus({ tone: "good", text: t("Deleted {items}. Your devices and settings were not touched.", { items: plural(total, "item") }) });
       setPending(null);
       setScope([]);
     } catch (err) {
-      setStatus({ tone: "bad", text: err.status === 403 || err.status === 400 ? "That confirmation expired. Nothing was deleted. Review and confirm again." : "The deletion failed, so nothing may have been deleted. Try again." });
+      setStatus({ tone: "bad", text: err.status === 403 || err.status === 400 ? t("That confirmation expired. Nothing was deleted. Review and confirm again.") : t("The deletion failed, so nothing may have been deleted. Try again.") });
       setPending(null);
     } finally { setBusy(false); }
   };
   const counts = pending ? Object.entries(pending.will_delete || {}) : [];
   const totalCount = counts.reduce((a, [, n]) => a + Number(n || 0), 0);
   return <div>
-    <p className="subtle">Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.</p>
+    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.")}</p>
     {!pending && <>
-      <fieldset className="scope-picker"><legend>What should be deleted?</legend>
-        {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{s.label}</b><small>{s.hint}</small></span></label>)}
+      <fieldset className="scope-picker"><legend>{t("What should be deleted?")}</legend>
+        {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{t(s.label)}</b><small>{t(s.hint)}</small></span></label>)}
       </fieldset>
-      <button onClick={review} disabled={busy || !scope.length}>{busy ? "Checking…" : "Review what will be deleted"}</button>
+      <button onClick={review} disabled={busy || !scope.length}>{busy ? t("Checking…") : t("Review what will be deleted")}</button>
     </>}
     {pending && <div className="delete-confirm" role="alertdialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-desc">
-      <h4 id="delete-confirm-title" ref={confirmTitle} tabIndex={-1}>Delete this history for good?</h4>
-      <p id="delete-confirm-desc">{totalCount ? "This will permanently delete:" : "There's nothing stored in that history, so there's nothing to delete."}</p>
+      <h4 id="delete-confirm-title" ref={confirmTitle} tabIndex={-1}>{t("Delete this history for good?")}</h4>
+      <p id="delete-confirm-desc">{totalCount ? t("This will permanently delete:") : t("There's nothing stored in that history, so there's nothing to delete.")}</p>
       {totalCount > 0 && <ul>{counts.map(([name, n]) => <li key={name}><b>{Number(n).toLocaleString()}</b> {tableLabel(name)}</li>)}</ul>}
-      <p className="subtle">You have a few minutes to confirm. After that, you'll need to review again.</p>
+      <p className="subtle">{t("You have a few minutes to confirm. After that, you'll need to review again.")}</p>
       <div className="hero-actions">
-        <button className="danger-button" onClick={confirm} disabled={busy || !totalCount}>{busy ? "Deleting…" : "Delete permanently"}</button>
-        <button onClick={cancel} disabled={busy}>Keep my history</button>
+        <button className="danger-button" onClick={confirm} disabled={busy || !totalCount}>{busy ? t("Deleting…") : t("Delete permanently")}</button>
+        <button onClick={cancel} disabled={busy}>{t("Keep my history")}</button>
       </div>
     </div>}
     <p className={`save-status ${status.tone}`} role="status" aria-live="polite">{status.text}</p>
@@ -191,11 +192,11 @@ export function DeleteHistory() {
 
 export function YourData() {
   return <section className="your-data" aria-labelledby="your-data-title">
-    <h2 id="your-data-title">Your data</h2>
-    <p className="subtle">Home Radar keeps everything on this computer. Here's exactly what it contacts, how long it remembers things, and how to take it with you or erase it.</p>
-    <article className="panel"><header><h3>Outside connections</h3></header><Connections /></article>
-    <article className="panel"><header><h3>How long to keep history</h3></header><RetentionControls /></article>
-    <article className="panel"><header><h3>Download my data</h3></header><DownloadData /></article>
-    <article className="panel danger-zone"><header><h3>Delete history</h3></header><DeleteHistory /></article>
+    <h2 id="your-data-title">{t("Your data")}</h2>
+    <p className="subtle">{t("Home Radar keeps everything on this computer. Here's exactly what it contacts, how long it remembers things, and how to take it with you or erase it.")}</p>
+    <article className="panel"><header><h3>{t("Outside connections")}</h3></header><Connections /></article>
+    <article className="panel"><header><h3>{t("How long to keep history")}</h3></header><RetentionControls /></article>
+    <article className="panel"><header><h3>{t("Download my data")}</h3></header><DownloadData /></article>
+    <article className="panel danger-zone"><header><h3>{t("Delete history")}</h3></header><DeleteHistory /></article>
   </section>;
 }
