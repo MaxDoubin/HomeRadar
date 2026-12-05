@@ -1,6 +1,8 @@
 // Helpers for the friendly "names on your network" editor. The API still stores the
 // records as a JSON object string like {"printer.lan": "192.168.1.20"}.
 
+import { t } from "../../lib/i18n";
+
 let nextRowId = 1;
 export function newRow(name = "", ip = "") {
   return { id: nextRowId++, name, ip };
@@ -36,11 +38,11 @@ export function validateRows(rows) {
     const ip = row.ip.trim();
     if (!name && !ip) continue; // an untouched blank row is ignored
     const problems = {};
-    if (!name) problems.name = "Enter a name, like printer.lan.";
-    else if (!NAME_PATTERN.test(name)) problems.name = "Use letters, numbers, dots and dashes only, with no spaces.";
-    else if (seen.has(name.toLowerCase())) problems.name = "This name is already listed above.";
-    if (!ip) problems.ip = "Enter the IP address, like 192.168.1.20.";
-    else if (!isIpAddress(ip)) problems.ip = "That doesn't look like an IP address. Use something like 192.168.1.20.";
+    if (!name) problems.name = t("Enter a name, like printer.lan.");
+    else if (!NAME_PATTERN.test(name)) problems.name = t("Use letters, numbers, dots and dashes only, with no spaces.");
+    else if (seen.has(name.toLowerCase())) problems.name = t("This name is already listed above.");
+    if (!ip) problems.ip = t("Enter the IP address, like 192.168.1.20.");
+    else if (!isIpAddress(ip)) problems.ip = t("That doesn't look like an IP address. Use something like 192.168.1.20.");
     if (name) seen.set(name.toLowerCase(), true);
     if (Object.keys(problems).length) errors[row.id] = problems;
     else records[name] = ip;
