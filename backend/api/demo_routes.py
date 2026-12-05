@@ -12,6 +12,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.discovery.scan_runner import create_new_device_alert
 from backend.monitor import habits
+from backend.monitor.traffic_analyzer import deauth_description
 
 router = APIRouter()
 
@@ -76,17 +77,17 @@ def simulate_demo_attack(request: DemoAttackRequest):
                 ),
             )
         else:
-            fake_mac = device["mac"] if device else "aa:bb:cc:dd:ee:ff"
+            # Network-level: the transmitter address of a deauth frame is spoofable,
+            # so no single device is blamed.
             alert_id = models.create_alert(
                 conn,
-                device_id=device_id,
-                severity="critical",
-                title="Wi-Fi Deauthentication Attack Detected",
+                device_id=None,
+                severity="warning",
+                title="Many Wi-Fi disconnect frames seen",
                 description=(
-                    f"Detected 14 deauth frames from MAC {fake_mac}. This may be a "
-                    "Flipper Zero or similar tool attempting to disconnect devices. "
-                    "(Simulated for demonstration.)"
+                    f"{deauth_description(34, 34, True)} (Simulated for demonstration.)"
                 ),
+                alert_key="wifi-deauth",
             )
         alert = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         return {

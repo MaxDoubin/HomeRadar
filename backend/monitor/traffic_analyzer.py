@@ -8,9 +8,24 @@ from collections import defaultdict
 
 from backend import config
 from backend.db import get_conn, models
-from backend.monitor.threat_intel import check_ip
+from backend.monitor.threat_intel import check_ip, prefetch
 
 logger = logging.getLogger("homeradar.traffic")
+
+# Access points send a few deauthentication frames when devices roam or time
+# out, so only a sustained burst inside one flush window is worth mentioning.
+DEAUTH_FRAME_THRESHOLD = 30
+
+
+def deauth_description(frames: int, total: int, many_victims: bool) -> str:
+    scope = "aimed at many devices or broadcast to all of them" if many_victims else "from one source"
+    return (
+        f"Home Radar saw {frames} Wi-Fi disconnect (deauthentication) frames {scope} "
+        f"in a short window ({total} in all). This can be ordinary roaming or a router "
+        "restarting its Wi-Fi, but a sustained burst can also mean something is trying to "
+        "knock devices off the network. If devices keep dropping, restart the router and "
+        "check that its Wi-Fi password and firmware are up to date."
+    )
 
 
 def record_connection(
@@ -20,9 +35,11 @@ def record_connection(
     destination_ip: str,
     bytes_sent: int = 0,
     bytes_received: int = 0,
+    reputation=None,
 ) -> dict:
     device = models.find_device_by_ip(conn, source_ip)
-    reputation = check_ip(conn, destination_ip)
+    if reputation is None:
+        reputation = check_ip(conn, destination_ip)
     level = "critical" if reputation.malicious and reputation.confidence >= 90 else (
         "warning" if reputation.malicious else "none"
     )
@@ -41,6 +58,7 @@ def record_connection(
             device_id=device["id"] if device else None,
             severity=level,
             title=f"Suspicious connection: {destination_ip}",
+            alert_key=f"suspicious-connection:{destination_ip}",
             description=(
                 f"{source_ip} contacted {destination_ip}; "
                 f"{reputation.source} confidence {reputation.confidence}%."
@@ -61,6 +79,7 @@ class PassiveTrafficMonitor:
         self.interface = interface
         self._flows: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
         self._deauths: dict[str, int] = defaultdict(int)
+        self._deauth_victims: dict[str, set[str]] = defaultdict(set)
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -74,17 +93,23 @@ class PassiveTrafficMonitor:
                 if mac:
                     with self._lock:
                         self._deauths[mac] += 1
+                        if packet.addr1:
+                            self._deauth_victims[mac].add(str(packet.addr1).lower())
                 return
 
             if IP not in packet:
                 return
             source, destination = packet[IP].src, packet[IP].dst
-            if not ipaddress.ip_address(source).is_private:
-                return
-            if ipaddress.ip_address(destination).is_private:
+            source_private = ipaddress.ip_address(source).is_private
+            destination_private = ipaddress.ip_address(destination).is_private
+            if source_private == destination_private:
                 return
             with self._lock:
-                self._flows[(source, destination)][0] += len(packet)
+                if source_private:
+                    self._flows[(source, destination)][0] += len(packet)
+                else:
+                    # Inbound: attribute the bytes to the local device's flow.
+                    self._flows[(destination, source)][1] += len(packet)
         except (ValueError, TypeError, ImportError):
             return
 
@@ -92,23 +117,35 @@ class PassiveTrafficMonitor:
         with self._lock:
             flows, self._flows = self._flows, defaultdict(lambda: [0, 0])
             deauths, self._deauths = self._deauths, defaultdict(int)
+            victims, self._deauth_victims = self._deauth_victims, defaultdict(set)
 
         if not flows and not deauths:
             return
 
+        # Reputation lookups use the network, so run them before opening the
+        # write transaction below; record_connection then answers from the cache.
+        if flows:
+            try:
+                prefetch({destination for _, destination in flows}, get_conn)
+            except Exception:
+                logger.exception("Reputation prefetch failed")
+
         with get_conn() as conn:
-            for mac, count in deauths.items():
-                if count >= 10:
-                    device = conn.execute("SELECT id FROM devices WHERE mac = ?", (mac,)).fetchone()
-                    device_id = device["id"] if device else None
-                    models.create_alert_once(
-                        conn,
-                        device_id=device_id,
-                        severity="critical",
-                        title="Wi-Fi Deauthentication Attack Detected",
-                        description=f"Detected {count} deauth frames from MAC {mac}. This may be a Flipper Zero or similar tool attempting to disconnect devices.",
-                        window_minutes=60,
-                    )
+            total = sum(deauths.values())
+            noisy = {mac: count for mac, count in deauths.items() if count >= DEAUTH_FRAME_THRESHOLD}
+            if noisy:
+                many_victims = any(
+                    len(victims.get(mac, ())) > 1 or "ff:ff:ff:ff:ff:ff" in victims.get(mac, ())
+                    for mac in noisy
+                )
+                models.create_alert_once(
+                    conn,
+                    device_id=None,
+                    severity="warning",
+                    title="Many Wi-Fi disconnect frames seen",
+                    description=deauth_description(max(noisy.values()), total, many_victims),
+                    alert_key="wifi-deauth",
+                )
 
             if not flows:
                 return

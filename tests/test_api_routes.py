@@ -631,10 +631,11 @@ def test_demo_simulate_attack_deauth_creates_alert(client, auth_headers, device_
     with models.get_conn(db_path) as conn:
         alerts = models.list_alerts(conn)
     assert len(alerts) == 1
-    assert alerts[0]["title"] == "Wi-Fi Deauthentication Attack Detected"
-    assert alerts[0]["severity"] == "critical"
+    assert alerts[0]["title"] == "Many Wi-Fi disconnect frames seen"
+    assert alerts[0]["severity"] == "warning"
     assert "Simulated" in alerts[0]["description"]
-    assert alerts[0]["device_id"] == device_id
+    assert "Flipper" not in alerts[0]["description"]
+    assert alerts[0]["device_id"] is None  # network-level, not blamed on one device
 
 
 def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(

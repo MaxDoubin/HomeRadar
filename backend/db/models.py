@@ -1,6 +1,7 @@
 """Thin SQLite data-access layer. No ORM by design -- Home Radar's DB is meant
 to stay a single portable file a family never has to think about."""
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -29,6 +30,17 @@ _TRAFFIC_COLUMNS = {
     "block_category": "TEXT",
 }
 
+# Group A: scores
+_ALERT_COLUMNS = {
+    "alert_key": "TEXT",
+    "occurrence_count": "INTEGER NOT NULL DEFAULT 1",
+    "last_seen": "TEXT",
+}
+
+_HABIT_COLUMNS = {
+    "timezone": "TEXT",
+}
+
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
 
 
@@ -52,6 +64,14 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        for table, columns in (("alerts", _ALERT_COLUMNS), ("device_habits", _HABIT_COLUMNS)):
+            have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for column, definition in columns.items():
+                if column not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_alerts_key ON alerts(device_id, alert_key, is_resolved)"
+        )
 
 
 @contextmanager
@@ -212,11 +232,36 @@ def inventory_summary(conn) -> dict:
     return {"total": total, "by_type": by_type, "top_vendors": by_vendor}
 
 
-def create_alert(conn, device_id: int | None, severity: str, title: str, description: str = "") -> int:
+_ALERT_KEY_NOISE = re.compile(
+    r"\b\d{1,3}(?:\.\d{1,3}){3}\b"  # IPv4 addresses
+    r"|\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b"  # IPv6 addresses
+    r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b",  # domain names
+    re.IGNORECASE,
+)
+
+
+def derive_alert_key(title: str) -> str:
+    """A stable key for an alert title: embedded domains and IPs are removed so
+    "Blocked DNS request: a.example" and "...: b.example" share one key."""
+    stripped = _ALERT_KEY_NOISE.sub("", title or "")
+    return re.sub(r"[\s:;,\-]+", " ", stripped).strip().lower() or (title or "").strip().lower()
+
+
+def create_alert(
+    conn,
+    device_id: int | None,
+    severity: str,
+    title: str,
+    description: str = "",
+    *,
+    alert_key: str | None = None,
+) -> int:
+    now = _now()
     cur = conn.execute(
-        """INSERT INTO alerts (device_id, severity, title, description, created_at)
-           VALUES (?, ?, ?, ?, ?)""",
-        (device_id, severity, title, description, _now()),
+        """INSERT INTO alerts (device_id, severity, title, description, created_at,
+                               alert_key, occurrence_count, last_seen)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?)""",
+        (device_id, severity, title, description, now, alert_key or derive_alert_key(title), now),
     )
     return cur.lastrowid
 
@@ -229,26 +274,43 @@ def create_alert_once(
     description: str = "",
     *,
     window_minutes: int = 60,
+    alert_key: str | None = None,
 ) -> int | None:
-    """Create an alert unless an equivalent open alert was recently recorded."""
+    """Create an alert unless the same condition is already open.
+
+    Alerts dedupe on ``(device_id, alert_key)`` among unresolved alerts however
+    old they are; a repeat refreshes ``last_seen`` and ``occurrence_count`` and
+    returns None. Resolved alerts never block a new one. ``window_minutes`` is
+    kept for backward compatibility and no longer limits the dedupe.
+    """
+    key = alert_key or derive_alert_key(title)
     existing = conn.execute(
         """SELECT id FROM alerts
-           WHERE device_id IS ? AND title = ? AND is_resolved = 0
-             AND julianday(created_at) >= julianday('now', ?)
+           WHERE device_id IS ? AND is_resolved = 0
+             AND (alert_key = ? OR (alert_key IS NULL AND title = ?))
            ORDER BY created_at DESC LIMIT 1""",
-        (device_id, title, f"-{max(1, window_minutes)} minutes"),
+        (device_id, key, title),
     ).fetchone()
     if existing:
+        conn.execute(
+            """UPDATE alerts SET last_seen = ?, occurrence_count = COALESCE(occurrence_count, 1) + 1
+               WHERE id = ?""",
+            (_now(), existing["id"]),
+        )
         return None
-    return create_alert(conn, device_id, severity, title, description)
+    return create_alert(conn, device_id, severity, title, description, alert_key=key)
 
 
-def list_alerts(conn, unresolved_only: bool = False) -> list[dict]:
+def list_alerts(conn, unresolved_only: bool = False, limit: int | None = None) -> list[dict]:
     query = "SELECT * FROM alerts"
     if unresolved_only:
         query += " WHERE is_resolved = 0"
-    query += " ORDER BY created_at DESC"
-    return [dict(row) for row in conn.execute(query).fetchall()]
+    query += " ORDER BY created_at DESC, id DESC"
+    params: tuple = ()
+    if limit is not None:
+        query += " LIMIT ?"
+        params = (max(1, int(limit)),)
+    return [dict(row) for row in conn.execute(query, params).fetchall()]
 
 
 def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:

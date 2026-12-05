@@ -22,6 +22,7 @@ from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
+from backend.monitor.cisa_kev import refresh_catalog_if_stale
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
 from backend.security import ApplianceSecurityMiddleware
@@ -66,6 +67,22 @@ async def _blocklist_loop():
             except Exception:
                 logger.exception("Blocklist update failed")
         await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)
+
+
+def _refresh_kev() -> None:
+    with get_conn() as conn:
+        refresh_catalog_if_stale(conn)
+
+
+async def _kev_loop():
+    """Refresh CISA's catalog weekly; errors (e.g. offline) are logged, not raised."""
+    await asyncio.sleep(120)  # let startup finish first
+    while True:
+        try:
+            await asyncio.to_thread(_refresh_kev)
+        except Exception:
+            logger.exception("CISA KEV refresh failed")
+        await asyncio.sleep(6 * 3600)
 
 
 async def _maintenance_loop():
@@ -156,6 +173,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_trust_loop()),
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
+        asyncio.create_task(_kev_loop()),
     ]
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None

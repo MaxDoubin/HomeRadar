@@ -4,16 +4,30 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from backend import config
+from backend.db import models
 from backend.tls import https_context
 
 logger = logging.getLogger("homeradar.threat_intel")
 _ABUSEIPDB_ENDPOINT = "https://api.abuseipdb.com/api/v2/check"
+
+SOURCE = "abuseipdb"
+FAILURE_SOURCE = "abuseipdb-failure"  # negative-cache rows for failed lookups
+DAILY_QUOTA = 1000  # AbuseIPDB's free tier
+DAILY_LIMIT = 900  # stop here and keep some headroom
+FAILURE_CACHE_MINUTES = 15
+CLEAN_CACHE_HOURS = 24
+DEFAULT_RETRY_AFTER_SECONDS = 3600
+MAX_RETRY_AFTER_SECONDS = 24 * 3600
+_QUOTA_DAY = "abuseipdb_quota_day"
+_QUOTA_USED = "abuseipdb_quota_used"
+_BLOCKED_UNTIL = "abuseipdb_blocked_until"
 
 
 @dataclass(frozen=True)
@@ -24,6 +38,11 @@ class Reputation:
     confidence: int
     source: str
     detail: str = ""
+    # Added fields: ``checked`` is False when no reputation lookup actually
+    # happened (no key, quota spent, recent failure, private address), so the
+    # UI can say "not checked" instead of implying "clean".
+    checked: bool = True
+    state: str = "checked"  # checked | unchecked | local
 
 
 def _now() -> datetime:
@@ -63,9 +82,9 @@ def _cached(conn, indicator: str, indicator_type: str, source: str) -> Reputatio
     )
 
 
-def _store(conn, reputation: Reputation) -> None:
+def _store(conn, reputation: Reputation, ttl: timedelta | None = None) -> None:
     now = _now()
-    expires = now + timedelta(hours=config.THREAT_CACHE_HOURS)
+    expires = now + (ttl if ttl is not None else timedelta(hours=config.THREAT_CACHE_HOURS))
     conn.execute(
         """INSERT INTO threat_cache (
                indicator, indicator_type, is_malicious, confidence, source,
@@ -98,17 +117,70 @@ def _abuseipdb_url(ip: str) -> str:
     return f"{_ABUSEIPDB_ENDPOINT}?{query}"
 
 
-def check_ip(conn, ip: str) -> Reputation:
-    """Check a public IP. Without an API key, return a transparent neutral result."""
-    if not _is_public_ip(ip):
-        return Reputation(ip, "ip", False, 0, "local", "private or non-routable address")
-    source = "abuseipdb"
-    cached = _cached(conn, ip, "ip", source)
-    if cached:
-        return cached
-    if not config.ABUSEIPDB_API_KEY:
-        return Reputation(ip, "ip", False, 0, source, "API key not configured")
+def _unchecked(ip: str, detail: str) -> Reputation:
+    return Reputation(ip, "ip", False, 0, SOURCE, detail, checked=False, state="unchecked")
 
+
+def _today() -> str:
+    return _now().strftime("%Y-%m-%d")
+
+
+def quota_status(conn) -> dict:
+    """Today's AbuseIPDB request counter (UTC day), e.g. "N of 1000 used today"."""
+    used = 0
+    if models.get_setting(conn, _QUOTA_DAY) == _today():
+        try:
+            used = int(models.get_setting(conn, _QUOTA_USED, "0") or 0)
+        except ValueError:
+            used = 0
+    blocked_until = models.get_setting(conn, _BLOCKED_UNTIL)
+    if blocked_until:
+        try:
+            if datetime.fromisoformat(blocked_until) <= _now():
+                blocked_until = None
+        except ValueError:
+            blocked_until = None
+    return {
+        "used": used,
+        "limit": DAILY_QUOTA,
+        "stop_at": DAILY_LIMIT,
+        "remaining": max(0, DAILY_LIMIT - used),
+        "blocked_until": blocked_until,
+    }
+
+
+def _record_requests(conn, count: int) -> None:
+    if count <= 0:
+        return
+    used = quota_status(conn)["used"] + count
+    models.set_settings(conn, {_QUOTA_DAY: _today(), _QUOTA_USED: str(used)})
+
+
+def _block_until(conn, seconds: int) -> None:
+    seconds = max(1, min(seconds, MAX_RETRY_AFTER_SECONDS))
+    models.set_settings(conn, {_BLOCKED_UNTIL: (_now() + timedelta(seconds=seconds)).isoformat()})
+
+
+def _lookup_allowed(conn) -> str | None:
+    """None when a network lookup may go ahead, else the reason it may not."""
+    status = quota_status(conn)
+    if status["blocked_until"]:
+        return "AbuseIPDB asked us to slow down; reputation checks resume later"
+    if status["remaining"] <= 0:
+        return f"daily reputation-check budget used ({status['used']} of {DAILY_QUOTA})"
+    return None
+
+
+class LookupFailure(Exception):
+    def __init__(self, message: str, retry_after: int | None = None):
+        super().__init__(message)
+        self.message = message
+        self.retry_after = retry_after  # seconds, from a 429 response
+
+
+def fetch_abuseipdb(ip: str) -> tuple[Reputation, bool]:
+    """One network lookup. Touches no database; raises ``LookupFailure``.
+    Returns ``(reputation, daily_limit_reached)``."""
     request = urllib.request.Request(
         _abuseipdb_url(ip),
         headers={
@@ -120,25 +192,144 @@ def check_ip(conn, ip: str) -> Reputation:
     try:
         with urllib.request.urlopen(request, timeout=10, context=https_context()) as response:  # nosec B310: fixed HTTPS host
             data = json.load(response)["data"]
-        confidence = int(data.get("abuseConfidenceScore", 0))
-        detail = (
-            f"{data.get('totalReports', 0)} reports; "
-            f"country={data.get('countryCode') or 'unknown'}; "
-            f"usage={data.get('usageType') or 'unknown'}"
-        )
-        result = Reputation(
-            ip,
-            "ip",
-            confidence >= config.ABUSEIPDB_MIN_CONFIDENCE,
-            confidence,
-            source,
-            detail,
-        )
-        _store(conn, result)
-        return result
+            headers = getattr(response, "headers", None)
+        remaining = headers.get("X-RateLimit-Remaining") if headers is not None else None
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            raw = exc.headers.get("Retry-After") if exc.headers is not None else None
+            try:
+                retry = int(raw) if raw is not None else DEFAULT_RETRY_AFTER_SECONDS
+            except ValueError:
+                retry = DEFAULT_RETRY_AFTER_SECONDS
+            raise LookupFailure("rate limited (HTTP 429)", retry_after=retry) from exc
+        raise LookupFailure(f"HTTP {exc.code}") from exc
     except Exception as exc:
-        logger.warning("AbuseIPDB lookup failed for %s: %s", ip, exc)
-        return Reputation(ip, "ip", False, 0, source, f"lookup failed: {exc}")
+        raise LookupFailure(str(exc) or type(exc).__name__) from exc
+    confidence = int(data.get("abuseConfidenceScore", 0))
+    detail = (
+        f"{data.get('totalReports', 0)} reports; "
+        f"country={data.get('countryCode') or 'unknown'}; "
+        f"usage={data.get('usageType') or 'unknown'}"
+    )
+    result = Reputation(ip, "ip", confidence >= config.ABUSEIPDB_MIN_CONFIDENCE, confidence, SOURCE, detail)
+    # X-RateLimit-Remaining 0 means out of requests for the day, whatever our own counter says.
+    return result, remaining is not None and str(remaining).strip() == "0"
+
+
+def _store_result(conn, result: Reputation, exhausted: bool = False) -> None:
+    ttl = None if result.malicious else timedelta(hours=CLEAN_CACHE_HOURS)
+    _store(conn, result, ttl)
+    if exhausted:
+        _block_until(conn, _seconds_until_utc_midnight())
+
+
+def _seconds_until_utc_midnight() -> int:
+    now = _now()
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int((midnight - now).total_seconds())
+
+
+def _store_failure(conn, ip: str, failure: LookupFailure) -> Reputation:
+    """Remember a failed lookup for a few minutes so it isn't retried every flush."""
+    if failure.retry_after is not None:
+        _block_until(conn, failure.retry_after)
+    _store(
+        conn,
+        Reputation(ip, "ip", False, 0, FAILURE_SOURCE, f"lookup failed: {failure}"),
+        timedelta(minutes=FAILURE_CACHE_MINUTES),
+    )
+    return _unchecked(ip, f"lookup failed: {failure}")
+
+
+def _feed_hit(conn, ip: str) -> Reputation | None:
+    """A known-bad entry for this IP from any imported feed or earlier lookup."""
+    row = conn.execute(
+        """SELECT * FROM threat_cache
+           WHERE indicator = ? AND indicator_type = 'ip' AND is_malicious = 1
+             AND julianday(expires_at) > julianday(?)
+           ORDER BY confidence DESC LIMIT 1""",
+        (ip, _now().isoformat()),
+    ).fetchone()
+    if not row:
+        return None
+    return Reputation(
+        ip, "ip", True, row["confidence"], row["source"], row["detail"] or ""
+    )
+
+
+def cached_reputation(conn, ip: str) -> Reputation | None:
+    """Everything check_ip can answer without the network, or None if a lookup is needed."""
+    if not _is_public_ip(ip):
+        return Reputation(
+            ip, "ip", False, 0, "local", "private or non-routable address",
+            checked=False, state="local",
+        )
+    hit = _feed_hit(conn, ip)
+    if hit:
+        return hit
+    cached = _cached(conn, ip, "ip", SOURCE)
+    if cached:
+        return cached
+    failed = _cached(conn, ip, "ip", FAILURE_SOURCE)
+    if failed:
+        return _unchecked(ip, failed.detail)
+    if not config.ABUSEIPDB_API_KEY:
+        return _unchecked(ip, "API key not configured")
+    return None
+
+
+def check_ip(conn, ip: str) -> Reputation:
+    """Check a public IP. Without an API key, or once the daily budget is spent,
+    return a transparent *unchecked* result rather than pretending it is clean."""
+    answer = cached_reputation(conn, ip)
+    if answer is not None:
+        return answer
+    reason = _lookup_allowed(conn)
+    if reason:
+        return _unchecked(ip, reason)
+    try:
+        result, exhausted = fetch_abuseipdb(ip)
+    except LookupFailure as failure:
+        logger.warning("AbuseIPDB lookup failed for %s: %s", ip, failure)
+        _record_requests(conn, 1)
+        return _store_failure(conn, ip, failure)
+    _record_requests(conn, 1)
+    _store_result(conn, result, exhausted)
+    return result
+
+
+def prefetch(ips, conn_factory) -> dict[str, Reputation]:
+    """Look up many IPs with no database transaction open during the network calls.
+
+    Reads the cache and quota in one short connection, does the (bounded, at most
+    the remaining daily budget) lookups with none open, then writes everything in
+    a second short connection. Returns the fresh results by IP; check_ip then
+    answers from the cache.
+    """
+    with conn_factory() as conn:
+        todo = [ip for ip in sorted(set(ips)) if cached_reputation(conn, ip) is None]
+        if not todo or _lookup_allowed(conn):
+            return {}
+        todo = todo[: quota_status(conn)["remaining"]]
+    outcomes: list[tuple[str, tuple[Reputation, bool] | LookupFailure]] = []
+    for ip in todo:
+        try:
+            outcomes.append((ip, fetch_abuseipdb(ip)))
+        except LookupFailure as failure:
+            logger.warning("AbuseIPDB lookup failed for %s: %s", ip, failure)
+            outcomes.append((ip, failure))
+            if failure.retry_after is not None:
+                break  # rate limited: stop hammering the API
+    fresh: dict[str, Reputation] = {}
+    with conn_factory() as conn:
+        _record_requests(conn, len(outcomes))
+        for ip, outcome in outcomes:
+            if isinstance(outcome, LookupFailure):
+                fresh[ip] = _store_failure(conn, ip, outcome)
+            else:
+                _store_result(conn, *outcome)
+                fresh[ip] = outcome[0]
+    return fresh
 
 
 def cache_feed_indicators(

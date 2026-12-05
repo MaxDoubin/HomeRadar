@@ -17,8 +17,11 @@ def test_online_baseline_flags_large_positive_deviation():
                 hostname=None,
                 vendor=None,
             )
-            for value in (9, 10, 11, 10, 9, 10):
+            for value in (9, 10, 11, 10, 9, 10) * 8:  # 48 hourly samples
                 assert observe_metric(conn, device_id, "queries", value) is None
             anomaly = observe_metric(conn, device_id, "queries", 100)
+            row = conn.execute("SELECT samples FROM behavior_baselines").fetchone()
         assert anomaly is not None
         assert anomaly.z_score > 3
+        # The flagged hour is not folded into the baseline.
+        assert row["samples"] == 48
