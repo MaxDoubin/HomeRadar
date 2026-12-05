@@ -32,6 +32,7 @@ from backend.maintenance import (
 from backend.pairing import require_token
 from backend.services import blocklists
 from backend import services
+from backend import quarantine  # Group C: family
 
 logger = logging.getLogger("homeradar.api")
 
@@ -334,7 +335,7 @@ def get_inventory_summary():
 @router.get("/alerts")
 def get_alerts(unresolved_only: bool = False):
     with get_conn() as conn:
-        return models.list_alerts(conn, unresolved_only=unresolved_only)
+        return quarantine.decorate_alerts(conn, models.list_alerts(conn, unresolved_only=unresolved_only))  # Group C: family
 
 
 @router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])

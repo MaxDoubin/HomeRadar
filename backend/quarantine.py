@@ -1,0 +1,304 @@
+"""Approve-before-access quarantine and guest passes (Group C: family).
+
+``quarantine_mode`` is a household setting: ``off`` | ``block`` | ``guest_limited``.
+
+Why it defaults to OFF: a device that suddenly has no internet can lock a family
+out of their smart-home or work gear. Turning the mode on only affects devices
+first seen AFTER it is enabled. Devices already known, the appliance itself and
+the router/gateway are never quarantined, and switching the mode back to ``off``
+releases every quarantined device immediately.
+
+State lives in the additive ``device_quarantine`` table. A device is quarantined
+while ``quarantined = 1``; an unexpired ``guest_pass_until`` temporarily lifts it.
+Expiry is evaluated lazily at decision time and swept by ``expire_guest_passes``.
+All functions take an optional injectable ``now`` (timezone-aware datetime).
+"""
+from __future__ import annotations
+
+import ipaddress
+import socket
+from datetime import datetime, timedelta, timezone
+
+from backend.dns.policy import PolicyDecision, evaluate_policy
+
+MODES = ("off", "block", "guest_limited")
+MODE_KEY = "quarantine_mode"
+ACTIVATED_KEY = "quarantine_activated_at"
+QUARANTINE_CATEGORY = "QUARANTINE"
+WAITING_REASON = "waiting for approval"
+EXPLANATION = (
+    "Quarantine is off by default because a device that is suddenly offline can lock a "
+    "family out of smart-home or work equipment. When on, only devices first seen AFTER "
+    "it is enabled wait for your approval; devices already on your network, this "
+    "appliance and your router are never quarantined. Turning it off releases everyone."
+)
+ALERT_TITLE = "New device waiting for approval"
+MAX_GUEST_HOURS = 168
+
+
+class QuarantineDecision(PolicyDecision):
+    """A PolicyDecision that also carries the block category to log."""
+
+    block_category: str | None = None
+
+    def __init__(self, blocked: bool, reason: str | None = None, block_category: str | None = None):
+        super().__init__(blocked, reason)
+        object.__setattr__(self, "block_category", block_category)
+
+
+def _now(now: datetime | None = None) -> datetime:
+    return now or datetime.now(timezone.utc)
+
+
+def _parse(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _record_event(conn, device_id: int, event_type: str, detail: str, now: datetime) -> None:
+    conn.execute(
+        "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, ?, ?, ?)",
+        (device_id, event_type, detail, now.isoformat()),
+    )
+
+
+# ---- settings -------------------------------------------------------------
+
+def get_mode(conn) -> str:
+    from backend.db import models
+
+    mode = models.get_setting(conn, MODE_KEY, "off")
+    return mode if mode in MODES else "off"
+
+
+def set_mode(conn, mode: str, now: datetime | None = None) -> dict:
+    from backend.db import models
+
+    if mode not in MODES:
+        raise ValueError(f"quarantine_mode must be one of {', '.join(MODES)}")
+    previous = get_mode(conn)
+    values = {MODE_KEY: mode}
+    if previous == "off" and mode != "off":
+        values[ACTIVATED_KEY] = _now(now).isoformat()
+    models.set_settings(conn, values)
+    return get_settings(conn)
+
+
+def get_settings(conn) -> dict:
+    from backend.db import models
+
+    return {
+        "mode": get_mode(conn),
+        "modes": list(MODES),
+        "activated_at": models.get_setting(conn, ACTIVATED_KEY),
+        "explanation": EXPLANATION,
+    }
+
+
+# ---- infrastructure detection (self / gateway) ---------------------------
+
+def _gateway_ips() -> set[str]:
+    """Default-gateway IPv4 addresses from the kernel routing table (Linux)."""
+    found: set[str] = set()
+    try:
+        with open("/proc/net/route", encoding="ascii") as handle:
+            next(handle, None)
+            for line in handle:
+                fields = line.split()
+                if len(fields) > 2 and fields[1] == "00000000":
+                    raw = bytes.fromhex(fields[2])[::-1]
+                    found.add(str(ipaddress.IPv4Address(raw)))
+    except (OSError, ValueError):
+        pass
+    return found
+
+
+def _local_ips() -> set[str]:
+    """This appliance's own addresses. A UDP connect sends no packets."""
+    found = {"127.0.0.1"}
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 9))
+            found.add(sock.getsockname()[0])
+    except OSError:
+        pass
+    return found
+
+
+def is_infrastructure(ip: str | None, device_type: str | None) -> bool:
+    """True for the router/gateway or the appliance itself (never quarantined)."""
+    if device_type == "router":
+        return True
+    return bool(ip) and (ip in _gateway_ips() or ip in _local_ips())
+
+
+# ---- lifecycle ------------------------------------------------------------
+
+def on_new_device(conn, device_id: int, ip: str | None, device_type: str | None = None,
+                  now: datetime | None = None) -> bool:
+    """Called once when a brand-new device is inserted. Returns True if quarantined."""
+    if get_mode(conn) == "off" or is_infrastructure(ip, device_type):
+        return False
+    stamp = _now(now)
+    conn.execute(
+        """INSERT OR IGNORE INTO device_quarantine (device_id, quarantined, quarantined_at)
+           VALUES (?, 1, ?)""",
+        (device_id, stamp.isoformat()),
+    )
+    _record_event(conn, device_id, "device_quarantined", WAITING_REASON, stamp)
+    return True
+
+
+def on_authorization_changed(conn, device_id: int, state: int, now: datetime | None = None) -> None:
+    """Approving (state 1) lifts quarantine. Pending/blocked leave it untouched:
+    a blocked device stays blocked through ``is_authorized == 2``."""
+    if state != 1:
+        return
+    cur = conn.execute(
+        """UPDATE device_quarantine SET quarantined = 0, guest_pass_until = NULL
+           WHERE device_id = ? AND quarantined = 1""",
+        (device_id,),
+    )
+    if cur.rowcount:
+        _record_event(conn, device_id, "device_approved", "quarantine lifted", _now(now))
+
+
+def _row(conn, device_id: int):
+    return conn.execute(
+        "SELECT * FROM device_quarantine WHERE device_id = ?", (device_id,)
+    ).fetchone()
+
+
+def guest_pass_active(row, now: datetime) -> bool:
+    until = _parse(row["guest_pass_until"]) if row else None
+    return bool(until and until > now)
+
+
+def is_quarantined(conn, device_id: int | None, now: datetime | None = None) -> bool:
+    """True while the device waits for approval. Mode ``off`` never quarantines;
+    an active guest pass lifts it; an expired pass quarantines again."""
+    if device_id is None or get_mode(conn) == "off":
+        return False
+    row = _row(conn, device_id)
+    if row is None or not row["quarantined"]:
+        return False
+    return not guest_pass_active(row, _now(now))
+
+
+def expire_guest_passes(conn, now: datetime | None = None) -> list[int]:
+    """Sweep expired passes back to plain quarantine and record the events."""
+    stamp = _now(now)
+    expired = []
+    for row in conn.execute(
+        "SELECT device_id, guest_pass_until FROM device_quarantine WHERE guest_pass_until IS NOT NULL"
+    ).fetchall():
+        until = _parse(row["guest_pass_until"])
+        if until is None or until <= stamp:
+            conn.execute(
+                "UPDATE device_quarantine SET guest_pass_until = NULL WHERE device_id = ?",
+                (row["device_id"],),
+            )
+            _record_event(conn, row["device_id"], "guest_pass_expired", "returned to quarantine", stamp)
+            expired.append(row["device_id"])
+    return expired
+
+
+def start_guest_pass(conn, device_id: int, hours: int, now: datetime | None = None) -> str:
+    """Grant a pass for ``hours`` (1..168). Raises ValueError if the device is not waiting."""
+    if not 1 <= hours <= MAX_GUEST_HOURS:
+        raise ValueError(f"hours must be between 1 and {MAX_GUEST_HOURS}")
+    row = _row(conn, device_id)
+    device = conn.execute("SELECT is_authorized FROM devices WHERE id = ?", (device_id,)).fetchone()
+    if row is None or not row["quarantined"] or device is None or device["is_authorized"] == 2:
+        raise ValueError("device is not waiting for approval")
+    stamp = _now(now)
+    until = (stamp + timedelta(hours=hours)).isoformat()
+    conn.execute(
+        "UPDATE device_quarantine SET guest_pass_until = ? WHERE device_id = ?", (until, device_id)
+    )
+    _record_event(conn, device_id, "guest_pass_started", f"{hours} hour(s)", stamp)
+    return until
+
+
+def end_guest_pass(conn, device_id: int, now: datetime | None = None) -> bool:
+    row = _row(conn, device_id)
+    if row is None or not row["guest_pass_until"]:
+        return False
+    conn.execute("UPDATE device_quarantine SET guest_pass_until = NULL WHERE device_id = ?", (device_id,))
+    _record_event(conn, device_id, "guest_pass_expired", "ended early", _now(now))
+    return True
+
+
+def list_waiting(conn, now: datetime | None = None) -> list[dict]:
+    """Devices waiting for approval or on a guest pass, with remaining pass time."""
+    stamp = _now(now)
+    expire_guest_passes(conn, stamp)
+    items = []
+    rows = conn.execute(
+        """SELECT d.id, d.mac, d.ip, d.hostname, d.vendor, d.device_type, d.first_seen,
+                  d.is_authorized, q.quarantined_at, q.guest_pass_until
+           FROM device_quarantine q JOIN devices d ON d.id = q.device_id
+           WHERE q.quarantined = 1 AND d.is_authorized != 2
+           ORDER BY q.quarantined_at DESC"""
+    ).fetchall()
+    for row in rows:
+        until = _parse(row["guest_pass_until"])
+        active = bool(until and until > stamp)
+        item = dict(row)
+        item["status"] = "guest_pass" if active else "waiting"
+        item["guest_pass_remaining_seconds"] = int((until - stamp).total_seconds()) if until and active else None
+        items.append(item)
+    return items
+
+
+# ---- DNS / alert integration ---------------------------------------------
+
+def guest_limited_policy(conn, device_id: int, domain: str, now: datetime | None = None) -> PolicyDecision:
+    """Policy for a quarantined device in ``guest_limited`` mode.
+
+    Fans out to the device's own per-device policy (pauses, custom rules, quiet
+    hours) so it stays limited by whatever the family configured; group B's
+    category settings plug in here later.
+    """
+    from backend.db import models
+
+    return evaluate_policy(models.get_device_policy(conn, device_id), domain, now)
+
+
+def dns_decision(conn, device_id: int | None, domain: str, now: datetime | None = None) -> PolicyDecision | None:
+    """Decision for a quarantined device, or None when quarantine does not apply."""
+    if device_id is None or not is_quarantined(conn, device_id):
+        return None
+    if get_mode(conn) == "guest_limited":
+        return guest_limited_policy(conn, device_id, domain, now)
+    return QuarantineDecision(True, WAITING_REASON, QUARANTINE_CATEGORY)
+
+
+def new_device_alert_text(conn, device_id: int, label: str, default: str) -> tuple[str, str]:
+    """(title, description) for a new-device alert, explaining quarantine if it applies."""
+    if not is_quarantined(conn, device_id):
+        return "New device connected", default
+    access = (
+        "it has limited guest access until you approve it"
+        if get_mode(conn) == "guest_limited"
+        else "it has no internet until you approve it"
+    )
+    return ALERT_TITLE, f"{label} joined your network and is waiting for approval; {access}."
+
+
+def decorate_alerts(conn, alerts: list[dict]) -> list[dict]:
+    """Add Approve/Block ``actions`` (additive field) to quarantine alerts."""
+    for alert in alerts:
+        if alert.get("title") != ALERT_TITLE or alert.get("device_id") is None:
+            continue
+        path = f"/devices/{alert['device_id']}/authorization"
+        alert["actions"] = [
+            {"id": "approve", "label": "Approve", "method": "PATCH", "path": path, "body": {"state": 1}},
+            {"id": "block", "label": "Block", "method": "PATCH", "path": path, "body": {"state": 2}},
+        ]
+    return alerts

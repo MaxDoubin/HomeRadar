@@ -12,9 +12,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, pairing, services
+from backend import config, pairing, quarantine, services
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
+from backend.api.quarantine_routes import router as quarantine_router  # Group C: family
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
@@ -73,6 +74,7 @@ async def _maintenance_loop():
         try:
             with get_conn() as conn:
                 cleanup_database(conn)
+                quarantine.expire_guest_passes(conn)  # Group C: family
             await asyncio.to_thread(backup_if_due)
         except Exception:
             logger.exception("Maintenance pass failed")
@@ -219,6 +221,7 @@ app.add_middleware(ApplianceSecurityMiddleware)
 
 app.include_router(api_router)
 app.include_router(insights_router)
+app.include_router(quarantine_router)  # Group C: family
 app.include_router(websocket_router)
 
 kiosk_dir = config.BASE_DIR / "kiosk"

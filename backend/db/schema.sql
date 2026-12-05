@@ -140,6 +140,15 @@ CREATE TABLE IF NOT EXISTS device_habits (
     last_explanation TEXT
 );
 
+-- Group C: family
+CREATE TABLE IF NOT EXISTS device_quarantine (
+    device_id       INTEGER PRIMARY KEY REFERENCES devices(id),
+    quarantined     INTEGER NOT NULL DEFAULT 1,
+    quarantined_at  TEXT,
+    guest_pass_until TEXT
+);
+-- End Group C: family
+
 CREATE INDEX IF NOT EXISTS idx_events_device ON events(device_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_device ON alerts(device_id);
 CREATE INDEX IF NOT EXISTS idx_traffic_device ON traffic_logs(device_id);

@@ -24,6 +24,8 @@ _TRAFFIC_COLUMNS = {
     "query_type": "TEXT",
 }
 
+_TRAFFIC_COLUMNS["block_category"] = "TEXT"  # Group C: family
+
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
 
 
@@ -102,6 +104,8 @@ def upsert_device(
             "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'new_device', ?, ?)",
             (device_id, f"First seen at {ip}", now),
         )
+        from backend import quarantine  # Group C: family
+        quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         return device_id
 
     device_id = row["id"]
@@ -251,6 +255,8 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
                VALUES (?, 'authorization_changed', ?, ?)""",
             (device_id, labels[state], _now()),
         )
+        from backend import quarantine  # Group C: family
+        quarantine.on_authorization_changed(conn, device_id, state)  # Group C: family
     return cur.rowcount > 0
 
 
@@ -271,15 +277,16 @@ def log_traffic(
     query_type: str | None = None,
     bytes_sent: int = 0,
     bytes_received: int = 0,
+    block_category: str | None = None,
 ) -> int:
     cur = conn.execute(
         """INSERT INTO traffic_logs (
                device_id, domain, dest_ip, bytes_sent, bytes_received, was_blocked,
-               threat_level, threat_reason, query_type, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               threat_level, threat_reason, query_type, created_at, block_category
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             device_id, domain, dest_ip, bytes_sent, bytes_received, int(was_blocked),
-            threat_level, threat_reason, query_type, _now(),
+            threat_level, threat_reason, query_type, _now(), block_category,
         ),
     )
     return cur.lastrowid
