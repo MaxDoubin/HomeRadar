@@ -160,3 +160,29 @@ CREATE INDEX IF NOT EXISTS idx_traffic_blocked ON traffic_logs(was_blocked);
 CREATE INDEX IF NOT EXISTS idx_alerts_resolved_created ON alerts(is_resolved, created_at);
 CREATE INDEX IF NOT EXISTS idx_findings_device ON exposure_findings(device_id);
 CREATE INDEX IF NOT EXISTS idx_findings_open ON exposure_findings(is_resolved, severity);
+
+-- Group D: health
+CREATE TABLE IF NOT EXISTS health_samples (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at      TEXT NOT NULL,
+    gateway_ip      TEXT,
+    gateway_ok      INTEGER,            -- 1 reachable, 0 not, NULL not checked
+    gateway_ms      REAL,
+    dns_ok          INTEGER,            -- 1 if at least one upstream answered
+    dns_ms          REAL,               -- best upstream latency
+    dns_detail      TEXT,               -- JSON: [{"upstream": "1.1.1.1", "ok": true, "ms": 12.3}]
+    https_ok        INTEGER,            -- NULL when the probe is disabled
+    https_ms        REAL
+);
+CREATE INDEX IF NOT EXISTS idx_health_samples_created ON health_samples(created_at);
+
+CREATE TABLE IF NOT EXISTS health_outages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT NOT NULL DEFAULT 'outage',   -- outage | slowdown
+    cause           TEXT NOT NULL,                    -- gateway | isp | dns | slow
+    started_at      TEXT NOT NULL,
+    ended_at        TEXT,
+    detail          TEXT,
+    alert_id        INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_health_outages_started ON health_outages(started_at);

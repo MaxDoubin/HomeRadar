@@ -106,21 +106,84 @@ def prune_backups(
     return removed
 
 
+RETENTION_BOUNDS = {
+    "traffic_days": (1, 365),
+    "alert_days": (7, 730),
+    "health_days": (1, 90),
+}
+_RETENTION_KEYS = {
+    "traffic_days": "retention_traffic_days",
+    "alert_days": "retention_alert_days",
+    "health_days": "retention_health_days",
+}
+
+
+def retention_defaults() -> dict:
+    return {
+        "traffic_days": config.TRAFFIC_RETENTION_DAYS,
+        "alert_days": config.ALERT_RETENTION_DAYS,
+        "health_days": config.HEALTH_RETENTION_DAYS,
+    }
+
+
+def get_retention(conn) -> dict:
+    """Effective retention in days: saved settings first, then config defaults."""
+    result = {}
+    for name, default in retention_defaults().items():
+        low, high = RETENTION_BOUNDS[name]
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = ?", (_RETENTION_KEYS[name],)
+        ).fetchone()
+        try:
+            value = int(row[0]) if row and row[0] is not None else int(default)
+        except (TypeError, ValueError):
+            value = int(default)
+        result[name] = max(low, min(high, value)) if row else max(1, value)
+    return result
+
+
+def _table_exists(conn, name: str) -> bool:
+    return bool(
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+        ).fetchone()
+    )
+
+
 def cleanup_database(conn) -> dict:
+    retention = get_retention(conn)
     traffic = conn.execute(
         """DELETE FROM traffic_logs
            WHERE julianday(created_at) < julianday('now', ?)""",
-        (f"-{max(1, config.TRAFFIC_RETENTION_DAYS)} days",),
+        (f"-{retention['traffic_days']} days",),
     ).rowcount
     alerts = conn.execute(
         """DELETE FROM alerts
            WHERE is_resolved = 1 AND julianday(created_at) < julianday('now', ?)""",
-        (f"-{max(1, config.ALERT_RETENTION_DAYS)} days",),
+        (f"-{retention['alert_days']} days",),
     ).rowcount
     cache = conn.execute(
         "DELETE FROM threat_cache WHERE julianday(expires_at) < julianday('now')"
     ).rowcount
-    return {"traffic_removed": traffic, "alerts_removed": alerts, "cache_removed": cache}
+    health = 0
+    if _table_exists(conn, "health_samples"):
+        health += conn.execute(
+            "DELETE FROM health_samples WHERE julianday(created_at) < julianday('now', ?)",
+            (f"-{retention['health_days']} days",),
+        ).rowcount
+    if _table_exists(conn, "health_outages"):
+        health += conn.execute(
+            """DELETE FROM health_outages
+               WHERE ended_at IS NOT NULL
+                 AND julianday(started_at) < julianday('now', ?)""",
+            (f"-{retention['alert_days']} days",),
+        ).rowcount
+    return {
+        "traffic_removed": traffic,
+        "alerts_removed": alerts,
+        "cache_removed": cache,
+        "health_removed": health,
+    }
 
 
 def backup_if_due(

@@ -23,6 +23,10 @@ from backend.api import (
     dns_routes,
     pairing_routes,
     scores_routes,
+    privacy_routes,
+    protection_status_routes,
+    health_routes,
+    router_checkup_routes,
     scan_routes,
     settings_routes,
     system_routes,
@@ -47,3 +51,7 @@ router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
 router.include_router(scores_routes.router)  # /scores/household
+router.include_router(protection_status_routes.router)  # /protection/...
+router.include_router(health_routes.router)  # /internet-health/...
+router.include_router(router_checkup_routes.router)  # /router-checkup
+router.include_router(privacy_routes.router)  # /privacy/...
