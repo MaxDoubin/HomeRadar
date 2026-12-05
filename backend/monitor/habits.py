@@ -342,13 +342,12 @@ def score_hour(conn, device_id: int, bucket_start: datetime, *, seed: int | None
 
 
 def device_label(device: dict) -> str:
-    return (
-        device.get("hostname")
-        or device.get("model")
-        or (f"{device['vendor']} device" if device.get("vendor") else None)
-        or device.get("ip")
-        or "a device"
-    )
+    from backend.insights.naming import UNKNOWN_NAME, compute_display_name
+
+    name = compute_display_name(device)
+    if name == UNKNOWN_NAME:
+        return device.get("ip") or "a device"
+    return name
 
 
 def describe(device: dict, result: HabitResult) -> str:

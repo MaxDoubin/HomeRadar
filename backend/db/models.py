@@ -271,6 +271,21 @@ def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
     return cur.rowcount > 0
 
 
+def set_device_custom_name(conn, device_id: int, name: str | None) -> bool:
+    """Set (or clear, with None/empty) the user-chosen device name."""
+    cur = conn.execute(
+        "UPDATE devices SET custom_name = ? WHERE id = ?",
+        (name or None, device_id),
+    )
+    if cur.rowcount:
+        conn.execute(
+            """INSERT INTO events (device_id, event_type, detail, created_at)
+               VALUES (?, 'renamed', ?, ?)""",
+            (device_id, name or "reverted to automatic name", _now()),
+        )
+    return cur.rowcount > 0
+
+
 def set_device_authorization(conn, device_id: int, state: int) -> bool:
     if state not in {0, 1, 2}:
         raise ValueError("authorization state must be 0, 1, or 2")
@@ -328,7 +343,8 @@ def list_traffic(
 ) -> list[dict]:
     limit = max(1, min(limit, 1000))
     query = """
-        SELECT traffic_logs.*, devices.hostname, devices.vendor
+        SELECT traffic_logs.*, devices.hostname, devices.vendor, devices.model,
+               devices.device_type, devices.custom_name, devices.mac
         FROM traffic_logs
         LEFT JOIN devices ON devices.id = traffic_logs.device_id
     """
@@ -338,7 +354,14 @@ def list_traffic(
         params.append(device_id)
     query += " ORDER BY traffic_logs.created_at DESC LIMIT ?"
     params.append(limit)
-    return [dict(row) for row in conn.execute(query, params).fetchall()]
+    from backend.insights.naming import compute_display_name
+
+    rows = []
+    for row in conn.execute(query, params).fetchall():
+        item = dict(row)
+        item["device_name"] = compute_display_name(item) if item.get("device_id") else None
+        rows.append(item)
+    return rows
 
 
 def traffic_summary(conn, hours: int = 24) -> dict:

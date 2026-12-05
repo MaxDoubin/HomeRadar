@@ -181,7 +181,7 @@ def test_privacy_report_aggregates_by_device_and_company(patched_db, db_path):
     _log(db_path, tv, "googleads.g.doubleclick.net", 1)
     with models.get_conn(db_path) as conn:
         report = build_privacy_report(conn, 24)
-    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon"]
+    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon device"]
     tv_report = report["devices"][0]
     assert tv_report["tracker_requests"] == 8 and tv_report["blocked_requests"] == 2
     assert tv_report["dns_queries"] == 18
