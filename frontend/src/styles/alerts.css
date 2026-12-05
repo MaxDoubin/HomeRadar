@@ -1,0 +1,21 @@
+/* Alerts */
+.alert-list { display: grid; gap: 12px; }
+.alert-card { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 16px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.alert-card.danger { border-color: var(--danger-line); }
+.alert-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 2px; font-size: 13px; }
+.alert-meta > span { font-weight: 600; }
+.alert-meta .sim-tag { margin-left: 0; }
+.alert-guide p { max-width: 72ch; margin: 8px 0 0; color: var(--text-2); }
+.alert-guide b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+.alert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.alert-detail { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.alert-detail summary, .advanced summary, .notice summary { cursor: pointer; }
+.alert-detail p { margin-top: 4px; overflow-wrap: anywhere; }
+.alert-card .resolve { align-self: start; }
+.empty-state { padding: 48px 24px; text-align: center; }
+.empty-state .icon { width: 36px; height: 36px; margin-bottom: 8px; color: var(--accent); }
+
+@media (max-width: 900px) {
+  .alert-card { grid-template-columns: 10px minmax(0, 1fr); padding: 16px; }
+  .alert-card .resolve { grid-column: 2; justify-self: start; }
+}

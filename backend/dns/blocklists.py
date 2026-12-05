@@ -143,6 +143,11 @@ class BlocklistManager:
         with self._lock:
             return len(self._domains)
 
+    def sample_domains(self, limit: int = 3) -> list[str]:
+        """A few listed domains (stable order), for self-tests."""
+        with self._lock:
+            return sorted(self._domains)[:limit]
+
     def load(self) -> int:
         if not self.path.exists():
             return 0

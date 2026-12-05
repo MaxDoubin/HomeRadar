@@ -22,6 +22,7 @@ from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
+from backend.monitor.internet_health import run_health_check
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
 from backend.security import ApplianceSecurityMiddleware
@@ -54,6 +55,21 @@ async def _trust_loop():
         except Exception:
             logger.exception("Trust score recalculation failed")
         await asyncio.sleep(config.TRUST_SCORE_INTERVAL_SECONDS)
+
+
+def _run_health() -> None:
+    with get_conn() as conn:
+        run_health_check(conn)
+
+
+async def _health_loop():
+    # Sleep first so short-lived app startups (and tests) never probe the network.
+    while True:
+        await asyncio.sleep(max(10, config.HEALTH_CHECK_INTERVAL_SECONDS))
+        try:
+            await asyncio.to_thread(_run_health)
+        except Exception:
+            logger.exception("Internet health check failed")
 
 
 async def _blocklist_loop():
@@ -157,6 +173,8 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
     ]
+    if config.HEALTH_CHECK_ENABLED:
+        tasks.append(asyncio.create_task(_health_loop()))
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None
     traffic_monitor: PassiveTrafficMonitor | None = None

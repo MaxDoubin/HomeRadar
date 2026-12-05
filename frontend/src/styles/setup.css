@@ -1,0 +1,10 @@
+/* Setup */
+.setup-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; overflow: auto; background: var(--bg); }
+.setup { width: min(560px, 100%); padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.setup-top { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font-weight: 650; }
+.step-count { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--muted); }
+.setup h1 { font-size: 26px; }
+.setup > .subtle { margin-bottom: 22px; font-size: 16px; }
+.setup-checks { margin: 14px 0 18px; padding-left: 20px; color: var(--text-2); }
+.setup-checks li { margin: 8px 0; }
+.setup footer { display: flex; justify-content: space-between; margin-top: 24px; }

@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { api } from "./api";
-import { DeviceIcon, Icon } from "./icons";
-import { deviceName, deviceTypeLabel, explainAlert, plural, vendorHint } from "./insights";
+import { api } from "../api";
+import { DeviceIcon, Icon } from "../icons";
+import { deviceName, deviceTypeLabel, explainAlert, plural, vendorHint } from "../insights";
+import { HabitProfile } from "../components/HabitProfile";
+import { timeAgo } from "../lib/time";
+
+// Kept as named exports of the Live view for existing importers.
+export { HabitProfile, timeAgo };
 
 export const SCENARIOS = [
   { kind: "new_device", label: "Unknown device joins", icon: "devices" },
@@ -11,36 +16,10 @@ export const SCENARIOS = [
 // Offered only when the appliance supports learned habits (feature-detected).
 const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", icon: "live" };
 
-function hourLabel(hour) {
-  if (hour === 0) return "12 AM";
-  if (hour === 12) return "12 PM";
-  return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
-}
-
-export function HabitProfile({ hours = [], highlightHour = null }) {
-  const values = hours.length === 24 ? hours : Array(24).fill(0);
-  const max = Math.max(1e-9, ...values);
-  return <div className="habit-profile">
-    <div className="habit-bars" role="img" aria-label="Typical activity by hour of day">
-      {values.map((value, hour) => <span key={hour} className={hour === highlightHour ? "now" : ""} style={{ height: `${Math.max(4, (value / max) * 100)}%` }} title={hourLabel(hour)} />)}
-    </div>
-    <div className="habit-axis"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>
-  </div>;
-}
-
 const MAX_MAP_DEVICES = 13;
 const INTERNET = { x: 50, y: 7 };
 const ROUTER = { x: 50, y: 30 };
 const RADAR = { x: 22, y: 12 };
-
-export function timeAgo(value) {
-  if (!value) return "never";
-  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
-}
 
 const TOP_Y = 56;
 const BOTTOM_Y = 84;
