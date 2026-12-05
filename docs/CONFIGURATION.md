@@ -55,6 +55,13 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_SMTP_FROM` | (empty) | str | Digest sender address. |
 | `HOMERADAR_SMTP_TO` | (empty) | str | Digest recipient address. |
 | `HOMERADAR_SMTP_USE_TLS` | `true` | bool | Use STARTTLS for SMTP. |
+| `HOMERADAR_HEALTH_CHECK_ENABLED` | `true` | bool | (undocumented) |
+| `HOMERADAR_HEALTH_CHECK_INTERVAL` | `60` | int | (undocumented) |
+| `HOMERADAR_HEALTH_PROBE_URL` | `https://www.gstatic.com/generate_204` | str | (undocumented) |
+| `HOMERADAR_HEALTH_PROBE_ENABLED` | `true` | bool | (undocumented) |
+| `HOMERADAR_HEALTH_RETENTION_DAYS` | `14` | int | (undocumented) |
+| `HOMERADAR_HEALTH_SLOW_DNS_MS` | `500` | float | (undocumented) |
+| `HOMERADAR_HEALTH_SLOW_HTTPS_MS` | `2000` | float | (undocumented) |
 | `HOMERADAR_TIMEZONE` | (unset) | str | IANA timezone (for example `America/Los_Angeles`) used for quiet hours and bedtimes when no household timezone is saved. Falls back to `TZ`, then the system clock. Read in `backend/dns/policy.py`, not `config.py`. |
 
-50 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
+57 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
