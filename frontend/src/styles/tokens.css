@@ -1,12 +1,13 @@
-/* Design tokens: light theme, then dark (system preference or explicit data-theme). */
+/* Design tokens: light theme, then dark (OS preference when no data-theme is set, or an explicit data-theme of light or dark set by lib/theme.js). */
 
 :root {
   color-scheme: light;
   --bg: #f6f5f1;
   --surface: #ffffff;
   --surface-2: #f0efea;
-  --line: #e5e3dc;
-  --line-strong: #d2d0c8;
+  --line: #dcdad2;
+  --line-strong: #c4c2b9;
+  --control-border: #85847c; /* 3.4:1 or more on every light surface (WCAG 1.4.11) */
   --text: #1b1c19;
   --text-2: #3c3d38;
   --muted: #6a6b64;
@@ -22,7 +23,9 @@
   --danger-line: #efc2bd;
   --on-danger: #ffffff;
   --info: #66707a;
-  --chart: #c5d5ca;
+  --chart: #5f8a72; /* 3.9:1 on --surface */
+  --accent-shadow: 0 1px 2px rgba(18, 60, 38, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --good-glow: #d4e8dc;
   --shadow: 0 1px 2px rgba(25, 24, 18, 0.04), 0 1px 6px rgba(25, 24, 18, 0.04);
   --radius: 12px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -37,8 +40,9 @@
     --bg: #141513;
     --surface: #1c1d1a;
     --surface-2: #252622;
-    --line: #2f302b;
-    --line-strong: #3d3e38;
+    --line: #383933;
+    --line-strong: #4a4b44;
+    --control-border: #7a7970; /* 3.9:1 on --surface */
     --text: #ecebe6;
     --text-2: #cfcec7;
     --muted: #9c9b93;
@@ -54,8 +58,10 @@
     --danger-line: #5d322c;
     --on-danger: #2a0d0a;
     --info: #a4acb4;
-    --chart: #3a4b40;
-    --shadow: none;
+    --chart: #5a8a6c; /* 4.3:1 on --surface */
+    --accent-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --good-glow: #263a2e;
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 2px 8px rgba(0, 0, 0, 0.32);
   }
 }
 
@@ -64,8 +70,9 @@
   --bg: #141513;
   --surface: #1c1d1a;
   --surface-2: #252622;
-  --line: #2f302b;
-  --line-strong: #3d3e38;
+  --line: #383933;
+  --line-strong: #4a4b44;
+  --control-border: #7a7970; /* 3.9:1 on --surface */
   --text: #ecebe6;
   --text-2: #cfcec7;
   --muted: #9c9b93;
@@ -81,6 +88,8 @@
   --danger-line: #5d322c;
   --on-danger: #2a0d0a;
   --info: #a4acb4;
-  --chart: #3a4b40;
-  --shadow: none;
+  --chart: #5a8a6c; /* 4.3:1 on --surface */
+  --accent-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --good-glow: #263a2e;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 2px 8px rgba(0, 0, 0, 0.32);
 }
