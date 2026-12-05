@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { deviceName, deviceTypeLabel, explainAlert, plural, vendorHint } from "../insights";
-import { HabitProfile } from "../components/HabitProfile";
-import { timeAgo } from "../lib/time";
+import { DeviceRow } from "../components/DeviceRow";
+import { HabitProfile, hourLabel } from "../components/HabitProfile";
+import { parseTimestamp, timeAgo } from "../lib/time";
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
@@ -17,6 +18,7 @@ export const SCENARIOS = [
 const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", icon: "live" };
 
 const MAX_MAP_DEVICES = 13;
+const NEW_DEVICE_WINDOW_MS = 24 * 3600 * 1000;
 const INTERNET = { x: 50, y: 7 };
 const ROUTER = { x: 50, y: 30 };
 const RADAR = { x: 22, y: 12 };
@@ -71,15 +73,51 @@ function deviceState(device) {
   return "trusted";
 }
 
+const STATE_WORDS = { blocked: "blocked", pending: "needs review", trusted: "trusted" };
+
+// Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
+export function nodeDescription(device) {
+  const state = deviceState(device);
+  return `${deviceName(device)}, ${deviceTypeLabel(device.device_type)}, ${STATE_WORDS[state]}${device.ip ? `, ${device.ip}` : ""}`;
+}
+
+// The devices the map has no room for, in the same order layoutDevices drops them.
+export function hiddenDevices(devices) {
+  return devices.filter((device) => !["router", "access_point"].includes(device.device_type)).slice(MAX_MAP_DEVICES);
+}
+
+function HiddenDevices({ devices, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (!devices.length) return null;
+  return <div className="map-more-wrap">
+    <button type="button" ref={toggle} className="map-more" aria-expanded={open} aria-controls="map-hidden-devices" onClick={() => setOpen((value) => !value)}>
+      +{plural(devices.length, "more device")}
+    </button>
+    {open && <div id="map-hidden-devices" className="map-more-list" role="group" aria-label="Devices not shown on the map">
+      {devices.map((device) => <button type="button" key={device.id} title={nodeDescription(device)} onClick={() => { setOpen(false); onSelect(device); }}>
+        <span className={`device-avatar ${deviceState(device)}`}><DeviceIcon type={device.device_type} /></span>
+        <span className="map-more-name">{deviceName(device)}</span>
+      </button>)}
+    </div>}
+  </div>;
+}
+
 function LiveMap({ devices, event, onSelect }) {
   const placed = useMemo(() => layoutDevices(devices), [devices]);
   const router = routerDevice(devices);
-  const hidden = Math.max(0, devices.length - (router ? 1 : 0) - placed.length);
+  const hidden = useMemo(() => hiddenDevices(devices), [devices]);
   const focusId = event?.device?.id;
   const kind = event?.kind;
   const focus = placed.find((item) => item.device.id === focusId);
   const blockedTarget = kind === "malicious_dns" ? (event.alert?.title || "").split(": ").pop() : "";
-  return <div className="live-map" aria-label="Map of your home network">
+  return <div className="live-map" role="group" aria-label="Map of your home network">
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
       <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className="link-radar" />
@@ -105,7 +143,8 @@ function LiveMap({ devices, event, onSelect }) {
       const isFocus = device.id === focusId;
       return <button key={device.id} type="button"
         className={`map-node ${state}${isFocus ? ` focus ${kind}` : ""}`}
-        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}>
+        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
+        aria-label={nodeDescription(device)} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>
         <span className="node-meta">{state === "blocked" ? "Blocked" : state === "pending" ? "Needs review" : device.ip}</span>
@@ -114,8 +153,18 @@ function LiveMap({ devices, event, onSelect }) {
     {kind === "malicious_dns" && focus && <span key={event.id} className="packet" aria-hidden="true" style={{
       "--x0": `${focus.x}%`, "--y0": `${focus.y}%`, "--x1": `${ROUTER.x}%`, "--y1": `${ROUTER.y}%`, "--x2": `${RADAR.x}%`, "--y2": `${RADAR.y}%`,
     }} />}
-    {hidden > 0 && <span className="map-more">+{plural(hidden, "more device")}</span>}
+    <HiddenDevices devices={hidden} onSelect={onSelect} />
   </div>;
+}
+
+// Phones: the map shows icons only, so every device is also listed by name below it.
+function LiveDeviceList({ devices, onSelect }) {
+  const list = devices.filter((device) => !["router", "access_point"].includes(device.device_type));
+  if (!list.length) return null;
+  return <section className="live-device-list" aria-label="Devices on your network">
+    <h2>Devices on your network</h2>
+    <div className="panel">{list.map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}</div>
+  </section>;
 }
 
 function useReveal(key, steps) {
@@ -141,12 +190,16 @@ function Investigation({ event, device, onAct }) {
   }, [device?.id, event.id]);
   const score = trust?.score ?? device.trust_score;
   const hint = vendorHint(device.vendor);
+  const firstSeen = parseTimestamp(device.first_seen);
+  const isNew = !firstSeen || Date.now() - firstSeen.getTime() < NEW_DEVICE_WINDOW_MS;
+  const confidence = Math.round((device.fingerprint_confidence || 0) * 100);
+  const approved = device.is_authorized === 1;
   const steps = [
     { label: "Manufacturer", value: device.vendor || "Unknown", detail: [device.mac ? `Its hardware address starts with ${device.mac.slice(0, 8)}.` : "", hint].filter(Boolean).join(" ") },
     { label: "Name", value: device.hostname || "No name broadcast", detail: device.hostname ? "It announced this name on the network." : "Many cheap smart-home gadgets don't announce a name." },
-    { label: "First seen", value: timeAgo(device.first_seen), detail: "It hasn't been on this network before." },
-    { label: "Looks like", value: deviceTypeLabel(device.device_type), detail: `${Math.round((device.fingerprint_confidence || 0) * 100)}% confident, based on its manufacturer and how it behaves.` },
-    { label: "Trust score", value: score != null ? `${score} / 100` : "Calculating…", detail: "New devices stay low until your family approves them." },
+    { label: "First seen", value: timeAgo(device.first_seen), detail: isNew ? "It hasn't been on this network before." : `Home Radar has known about it since ${firstSeen.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.` },
+    { label: "Looks like", value: deviceTypeLabel(device.device_type), detail: confidence > 0 ? `${confidence}% confident, based on its manufacturer and how it behaves.` : "Home Radar can't tell what this is from its manufacturer and behavior." },
+    { label: "Trust score", value: score != null ? `${score} / 100` : "Calculating…", detail: approved ? "Your family has approved this device." : "Devices stay lower until your family approves them." },
   ];
   // Keep the panel screen-height: explain the manufacturer (the interesting
   // finding) and whichever step was just revealed; the rest show just the value.
@@ -215,15 +268,25 @@ function WifiAttack({ event }) {
   </div>;
 }
 
+// The hour the event happened, for highlighting its bar. The appliance's own
+// hour wins when it reports one (habit bars are in the household's time);
+// otherwise the hour of the event's timestamp, never of the current time.
+export function eventHour(event) {
+  const reported = event?.habits?.local_hour ?? event?.habits?.hour;
+  if (Number.isInteger(reported) && reported >= 0 && reported < 24) return reported;
+  const when = parseTimestamp(event?.alert?.created_at);
+  return when ? when.getHours() : null;
+}
+
 function NightActivity({ event, device }) {
   const habits = event.habits || {};
-  const hour = new Date(event.alert?.created_at || Date.now()).getHours();
+  const hour = eventHour(event);
   return <div className="investigation" aria-live="polite">
     <p className="panel-kicker">Unusual for this device</p>
     <h2>{device ? deviceName(device) : "A device"} is active at an odd hour</h2>
     <p className="subtle">{habits.explanation || explainAlert(event.alert).meaning}</p>
     <HabitProfile hours={habits.typical_active_hours} highlightHour={hour} />
-    <p className="small-note subtle">Bars show when this device is normally active. The highlighted bar is now.</p>
+    <p className="small-note subtle">Bars show when this device is normally active.{hour != null && ` The highlighted bar is ${hourLabel(hour)}, when this happened.`}</p>
     {habits.score != null && <dl className="facts"><div><dt>How unusual</dt><dd>{Math.round(habits.score * 100)} / 100</dd></div></dl>}
     <div className="verdict"><b>What to do</b><p>{explainAlert(event.alert).action}</p></div>
   </div>;
@@ -275,5 +338,6 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
       <LiveMap devices={devices} event={event?.error ? null : event} onSelect={onSelect} />
       <aside className="live-panel">{panel}</aside>
     </div>
+    <LiveDeviceList devices={devices} onSelect={onSelect} />
   </section>;
 }

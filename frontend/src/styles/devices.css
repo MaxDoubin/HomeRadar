@@ -16,7 +16,7 @@
 .device-avatar.large { width: 52px; height: 52px; border-radius: 12px; }
 .device-avatar.large .icon { width: 26px; height: 26px; }
 .device-main { min-width: 0; }
-.device-main strong { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.device-main strong { display: -webkit-box; overflow: hidden; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .device-main small { display: block; overflow: hidden; font-size: 13px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .status { justify-self: start; padding: 0 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 13px; font-weight: 550; line-height: 24px; white-space: nowrap; }
 .status.trusted { background: var(--accent-soft); color: var(--accent); }
