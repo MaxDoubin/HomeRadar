@@ -3,6 +3,7 @@ import { api } from "../../api";
 import { t } from "../../lib/i18n";
 import { friendlyError } from "../../insights";
 import { Notice } from "../../components/Notice";
+import { EmailSettings } from "../../components/EmailSettings";
 import { SettingsGroup } from "./SettingsGroup";
 import { SaveStatus } from "./SaveStatus";
 import { useSettingsForm } from "./useSettingsForm";
@@ -55,5 +56,6 @@ export function WeeklyEmailSection({ settings, setSettings }) {
       <Notice {...(digestNotice || {})} />
       {digestPreview && <div className="email-preview"><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
     </div>
+    <div className="panel"><EmailSettings /></div>
   </SettingsGroup>;
 }
