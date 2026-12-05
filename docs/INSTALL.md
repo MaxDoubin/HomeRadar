@@ -93,9 +93,12 @@ docker run -d \
   --security-opt no-new-privileges:true \
   --read-only \
   --tmpfs /tmp:size=64m,mode=1777 \
+  -e TZ=America/New_York \
   -v homeradar-data:/data \
   ghcr.io/maxdoubin/homeradar:latest
 ```
+
+**Set your timezone**: replace `America/New_York` in `-e TZ=...` with your own IANA zone (for example `Europe/London`). Bedtime and quiet hours follow this clock, and the default is UTC. With Compose, set `TZ=` in `.env` (see `docker/.env.example`).
 
 Host networking only works on Linux. On Docker Desktop (Mac or Windows), or to try
 Home Radar quickly anywhere, publish the ports instead:
@@ -115,6 +118,7 @@ docker run -d \
   --security-opt no-new-privileges:true \
   --read-only \
   --tmpfs /tmp:size=64m,mode=1777 \
+  -e TZ=America/New_York \
   -v homeradar-data:/data \
   ghcr.io/maxdoubin/homeradar:latest
 ```
@@ -125,7 +129,7 @@ host networking on Linux for a full appliance.
 
 ## Native Debian service
 
-On Debian 12 or newer:
+On Debian or Ubuntu (Debian 13 ships a suitable Node.js; the installer needs Node.js 20+ to build the dashboard and stops with a message if it is older, so on Debian 12 or Ubuntu install a current Node.js first):
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
@@ -182,7 +186,7 @@ cd iso
 sudo ./build-iso.sh
 ```
 
-The script creates a Debian Bookworm hybrid image for amd64 only (i386 is not built: the Python dependencies publish no 32-bit wheels). It packages only git-tracked files and refuses to run if a `.env` file is present. The image still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
+The script creates a Debian Bookworm hybrid image for amd64 only (i386 is not built: the Python dependencies publish no 32-bit wheels). It packages only git-tracked files and refuses to run if a `.env` file is present. The image still requires physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
 
 ## Safety and privacy
 

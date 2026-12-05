@@ -29,10 +29,13 @@ if ! git -C "${repo_root}" rev-parse --git-dir >/dev/null 2>&1; then
   exit 1
 fi
 
+# Start from an empty tree: with --files-from, rsync --delete cannot prune files
+# left over from an earlier build (for example a since-removed .env).
+rm -rf config/includes.chroot/opt/homeradar
 mkdir -p config/package-lists config/includes.chroot/opt/homeradar
 # Package only git-tracked files, minus the ISO config itself and non-runtime
 # trees, so caches, previous ISOs, local databases and build output stay out.
-rsync -a --delete --delete-excluded \
+rsync -a \
   --files-from=<(git -C "${repo_root}" ls-files -z \
       | grep -zEv '^(iso|desktop|mobile|tests|docs|\.github)/' ) --from0 \
   "${repo_root}/" config/includes.chroot/opt/homeradar/

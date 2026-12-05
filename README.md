@@ -93,9 +93,12 @@ docker run -d \
   --security-opt no-new-privileges:true \
   --read-only \
   --tmpfs /tmp:size=64m,mode=1777 \
+  -e TZ=America/New_York \
   -v homeradar-data:/data \
   ghcr.io/maxdoubin/homeradar:latest
 ```
+
+**Set your timezone**: change `TZ` above to your IANA zone; bedtime and quiet hours follow it (default UTC). With Compose, set `TZ=` in `.env`.
 
 The container switches to an unprivileged user at startup and keeps only `NET_BIND_SERVICE` and `NET_RAW`; the other three capabilities are used for that switch and then dropped. Host networking is Linux-only. On Docker Desktop (Mac/Windows), replace `--network host` with `-p 8000:8000 -p 53:53/udp -p 53:53/tcp`. The dashboard and DNS filtering work the same, but LAN discovery is limited to the container's network (see the [install guide](docs/INSTALL.md#published-docker-image)).
 

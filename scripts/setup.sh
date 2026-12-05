@@ -55,6 +55,14 @@ fi
 install -d -m 0755 -o root -g root "${install_root}" "${config_root}"
 install -d -m 0750 -o "${service_user}" -g "${service_group}" "${data_root}"
 
+restore_on_failure() {
+  local rc=$?
+  if [[ ${rc} -ne 0 ]]; then
+    echo "Upgrade failed; restarting the previous service." >&2
+    systemctl start homeradar.service || true
+  fi
+}
+
 was_active=false
 if systemctl is-active --quiet homeradar.service 2>/dev/null; then
   was_active=true
@@ -64,6 +72,8 @@ fi
 # aside before any new code runs against it.
 if [[ "${was_active}" == true ]]; then
   systemctl stop homeradar.service
+  # If anything below fails, bring the previous version back up.
+  trap restore_on_failure EXIT
 fi
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
@@ -141,10 +151,11 @@ install -m 0644 "${install_root}/deploy/homeradar-blocklists.timer" /etc/systemd
 systemctl daemon-reload
 
 # Fetch blocklists once before the first start so DNS blocking works at once.
-# Best effort: a network hiccup must not abort the install.
+# Run the real (hardened) oneshot unit rather than sourcing the env file in a
+# shell: systemd's EnvironmentFile syntax allows unquoted spaces that a shell
+# would misparse. Best effort: a network hiccup must not abort the install.
 echo "Downloading blocklists (one-time, may take a minute)..."
-if ! runuser -u "${service_user}" -- \
-    bash -c "set -a; . '${env_file}'; set +a; cd '${install_root}' && timeout 300 .venv/bin/python scripts/update_blocklists.py"; then
+if ! systemctl start homeradar-blocklists.service; then
   echo "Blocklist download failed; the daily timer will retry."
 fi
 
