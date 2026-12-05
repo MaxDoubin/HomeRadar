@@ -112,6 +112,10 @@ _FAMILY_POLICY_COLUMNS = {
     "schedule_source": "TEXT",    # 'person' when weekly fields came from a profile
 }
 
+        from backend.dns import bypass  # decides new-install vs upgrade defaults once
+
+        bypass.seed_defaults(conn)
+
 
 @contextmanager
 def get_conn(db_path: str = config.DB_PATH):

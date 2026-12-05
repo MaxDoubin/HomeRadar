@@ -1,0 +1,41 @@
+/* Device drawer */
+.drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: flex-end; background: rgba(20, 20, 15, 0.28); animation: fade 0.2s; }
+.drawer { position: relative; width: min(480px, 100vw); height: 100%; overflow: auto; padding: 28px; border-left: 1px solid var(--line); background: var(--surface); animation: slide-in 0.22s ease-out; }
+.drawer .close { position: absolute; top: -8px; right: -10px; width: 40px; min-height: 40px; padding: 0; border: 0; background: none; }
+.drawer-top { position: sticky; top: -28px; z-index: 2; margin: -28px -28px 16px; padding: 24px 28px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.drawer-head { position: relative; display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding-right: 34px; }
+.drawer-head h2 { margin: 0; overflow-wrap: anywhere; }
+.drawer-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.drawer-trust { font-size: 14px; font-weight: 600; }
+.drawer-decision { padding: 0 0 4px; }
+.drawer-decision .small-note { margin: 10px 0 0; }
+.drawer-decision [role="status"]:empty { display: none; }
+.drawer-decision [role="status"] { margin: 8px 0 0; font-size: 14px; }
+.drawer-group { padding-top: 22px; }
+.drawer-group-title { margin: 0 0 4px; font-size: 13px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.drawer-group h4 { margin: 16px 0 6px; font-size: 15px; }
+.tech-details { margin: 0 0 6px; }
+.tech-details summary { cursor: pointer; font-size: 14px; font-weight: 550; color: var(--text-2); }
+.tech-details .facts { margin: 10px 0 0; padding: 12px 0; border-bottom: 0; }
+.drawer-head .subtle { font-size: 14px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 0 0 14px; padding: 4px 0 8px; }
+.facts dt { font-size: 13px; color: var(--muted); }
+.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-weight: 550; }
+.drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.drawer section { padding: 12px 0 4px; }
+.drawer .drawer-group { padding-top: 22px; border-top: 1px solid var(--line); margin-top: 18px; }
+.drawer .drawer-decision { padding-top: 0; }
+.reasons { margin: 0; padding-left: 18px; color: var(--text-2); }
+.reasons li { margin: 4px 0; }
+.policy-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.policy-times label { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
+.finding { margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+.finding p { font-size: 14px; color: var(--text-2); }
+.finding small { font-size: 13px; color: var(--muted); }
+.traffic-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+@media (max-width: 900px) {
+  .drawer { padding: 24px 18px; }
+  .drawer-top { top: -24px; margin: -24px -18px 14px; padding: 20px 18px 12px; }
+  .drawer-actions button { flex: 1 1 auto; min-height: 44px; }
+}

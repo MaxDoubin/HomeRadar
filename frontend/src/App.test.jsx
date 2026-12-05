@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   dashboardSocket: vi.fn(),
   setStoredToken: vi.fn(),
+  reauthenticate: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
   api: mocks.api,
   dashboardSocket: mocks.dashboardSocket,
   setStoredToken: mocks.setStoredToken,
+  reauthenticate: mocks.reauthenticate,
 }));
 
 import App from "./App";
@@ -302,9 +304,9 @@ describe("Device drawer authorize/block/reset actions", () => {
     const panel = container.querySelector(".devices-panel.full");
     await user.click(within(panel).getByText("unknown-iot"));
 
-    await screen.findByRole("button", { name: /^authorize$/i });
+    await screen.findByRole("button", { name: /^trust this device$/i });
 
-    await user.click(screen.getByRole("button", { name: /^authorize$/i }));
+    await user.click(screen.getByRole("button", { name: /^trust this device$/i }));
     await waitFor(() => {
       const call = mocks.api.mock.calls.find((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(call).toBeTruthy();
@@ -312,13 +314,13 @@ describe("Device drawer authorize/block/reset actions", () => {
       expect(JSON.parse(call[1].body)).toEqual({ state: 1 });
     });
 
-    await user.click(screen.getByRole("button", { name: /^block$/i }));
+    await user.click(screen.getByRole("button", { name: /^block this device$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 2)).toBe(true);
     });
 
-    await user.click(screen.getByRole("button", { name: /^reset$/i }));
+    await user.click(screen.getByRole("button", { name: /^reset decision$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 0)).toBe(true);
@@ -395,6 +397,7 @@ describe("Alert browser-notification diffing", () => {
     // is unambiguously "genuinely new", not pre-existing data from the initial load.
     mocks.api.mockImplementation((path, options = {}) => {
       if (path === "/dashboard") return Promise.resolve({ status: {}, devices: [], alerts: [], traffic: {} });
+      if (path === "/settings") return Promise.resolve({ ...clone(settingsFixture), notifications_enabled: true });
       return defaultApiImpl(path, options);
     });
 
@@ -456,13 +459,15 @@ describe("Settings pairing panel", () => {
     expect(await screen.findByText("123456")).toBeInTheDocument();
   });
 
-  it("regenerates the token via POST /pair/regenerate and stores the new token", async () => {
+  it("signs out every phone after a confirmation, via POST /pair/regenerate and stores the new token", async () => {
     await renderApp();
     const user = userEvent.setup();
     await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /settings/i }));
     await screen.findByRole("button", { name: /save settings/i });
 
-    await user.click(screen.getByRole("button", { name: /regenerate token/i }));
+    await user.click(screen.getByRole("button", { name: /^sign out every phone$/i }));
+    expect(mocks.api.mock.calls.some((c) => c[0] === "/pair/regenerate")).toBe(false);
+    await user.click(screen.getByRole("button", { name: /yes, sign them all out/i }));
 
     await waitFor(() => {
       const call = mocks.api.mock.calls.find((c) => c[0] === "/pair/regenerate");
@@ -1010,9 +1015,9 @@ describe("Settings validation and demo household", () => {
   it("shows the server's message next to the field it applies to", async () => {
     withHousehold([["/settings", (path, options) => {
       if (options.method === "PATCH") {
-        const error = new Error("Enter a valid email address.");
+        const error = new Error("Household name can't be empty.");
         error.status = 422;
-        error.fields = { digest_email: "Enter a valid email address." };
+        error.fields = { household_name: "Household name can't be empty." };
         return Promise.reject(error);
       }
       return Promise.resolve(clone(settingsFixture));
@@ -1021,7 +1026,7 @@ describe("Settings validation and demo household", () => {
     const user = userEvent.setup();
     await openSettings(user);
     await user.click(screen.getByRole("button", { name: /save settings/i }));
-    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(await screen.findByText("Household name can't be empty.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(/fix the highlighted fields/i);
   });
 

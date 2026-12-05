@@ -18,12 +18,19 @@ from backend.api import (
     alert_routes,
     quarantine_routes,
     backup_routes,
+    bypass_routes,
     demo_routes,
     device_routes,
     digest_routes,
     family_routes,
     dns_routes,
     pairing_routes,
+    privacy_routes,
+    protection_status_routes,
+    health_routes,
+    router_checkup_routes,
+    safesearch_routes,
+    protection_routes,
     scan_routes,
     settings_routes,
     system_routes,
@@ -48,6 +55,13 @@ router.include_router(digest_routes.router)  # /digest
 router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
+router.include_router(protection_status_routes.router)  # /protection/...
+router.include_router(health_routes.router)  # /internet-health/...
+router.include_router(router_checkup_routes.router)  # /router-checkup
+router.include_router(privacy_routes.router)  # /privacy/...
+router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id}/dns/safesearch
+router.include_router(bypass_routes.router)  # /dns/bypass
+router.include_router(protection_routes.router)  # /dns/check, /dns/allow
 router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
 router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes
 

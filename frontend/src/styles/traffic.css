@@ -1,0 +1,6 @@
+/* Traffic */
+.ranking { margin: 0; padding: 0; list-style: none; }
+.ranking li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ranking li:first-child { border-top: 0; }
+.ranking b { font-variant-numeric: tabular-nums; }
+.ranking li { border-top-color: var(--line-strong); }

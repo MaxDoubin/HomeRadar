@@ -1,0 +1,63 @@
+/* Report card: always printed paper, so it keeps light values in every theme. */
+.report-list { margin: 0; padding-left: 20px; }
+.report-list li { margin: 6px 0; }
+.report-backdrop { position: fixed; inset: 0; z-index: 50; padding: 32px 16px; overflow: auto; background: rgba(20, 20, 15, 0.4); }
+.report {
+  --surface: #ffffff; --surface-2: #f0efea; --line: #e5e3dc; --line-strong: #d2d0c8;
+  --text: #1b1c19; --text-2: #3c3d38; --muted: #6a6b64; --accent: #1e6b47; --accent-hover: #175a3b;
+  --on-accent: #ffffff; --warn: #935700; --danger: #b3261e;
+  max-width: 780px; margin: 0 auto; padding: 40px 44px; border-radius: 14px; background: #ffffff; color: var(--text); color-scheme: light;
+}
+.report-actions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.report-head { display: flex; align-items: center; gap: 14px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.report-head h1 { margin: 2px 0; }
+.kicker { font-size: 13px; color: var(--muted); }
+.report-grade { display: flex; align-items: center; gap: 22px; padding: 24px 0; }
+.report-grade strong { font-size: 64px; font-weight: 700; line-height: 1; }
+.report-grade p { color: var(--muted); }
+.report-stats { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 10px; }
+.report-stats div { padding: 14px 16px; }
+.report-stats div + div { border-left: 1px solid var(--line); }
+.report-stats strong { display: block; font-size: 24px; }
+.report-stats span { font-size: 13px; color: var(--muted); }
+.report-section { padding-top: 24px; }
+.report-section ol { margin: 0; padding-left: 20px; }
+.report-section li { margin: 6px 0; }
+.report-alert { padding: 10px 0; border-top: 1px solid var(--line); }
+.report-alert p { margin: 4px 0; color: var(--text-2); }
+.report-count { display: inline-block; white-space: nowrap; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.report-more { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.report-table { table-layout: auto; }
+.report-section > .subtle { margin: 2px 0 8px; font-size: 14px; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.report-table th, .report-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.report-table th { font-size: 13px; font-weight: 600; color: var(--muted); }
+.report-foot { margin-top: 28px; font-size: 13px; color: var(--muted); }
+
+@media print {
+  @page { margin: 16mm 14mm; }
+  .shell { display: none !important; }
+  body.modal-open > *:not(.report-backdrop) { display: none !important; }
+  html, body { background: #ffffff !important; }
+  .report-backdrop { position: static; inset: auto; padding: 0; overflow: visible; background: none !important; animation: none; }
+  .report { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; font-size: 11pt; line-height: 1.45; }
+  .report-actions { display: none; }
+  .report-grade strong, .report * { color: #000000 !important; }
+  .report .subtle, .report .kicker, .report-stats span, .report-foot { color: #444444 !important; }
+  .report .brand-mark { background: none; border: 1px solid #000000; }
+  .report-stats, .report-head, .report-table th, .report-table td, .report-alert { border-color: #999999; }
+  .report-count { border: 1px solid #777777; background: none; }
+  .report-section { padding-top: 16pt; break-inside: avoid-page; }
+  .report-section > h3 { break-after: avoid; }
+  .report-devices { break-before: page; break-inside: auto; }
+  .report-table { font-size: 10pt; }
+  .report-table thead { display: table-header-group; }
+  .report-table tr, .report-alert, .report-stats, .report-grade { break-inside: avoid; }
+}
+
+@media (max-width: 900px) {
+  .report { padding: 24px 20px; }
+  .report-stats { grid-template-columns: 1fr 1fr; }
+  .report-stats div:nth-child(3) { border-left: 0; }
+  .report-stats div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
