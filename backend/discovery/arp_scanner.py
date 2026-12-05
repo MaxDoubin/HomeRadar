@@ -9,6 +9,7 @@ special capabilities.
 from __future__ import annotations
 
 import ipaddress
+import itertools
 import logging
 import re
 import socket
@@ -21,22 +22,59 @@ from backend.discovery.neighbor_scanner import scan as neighbor_scan
 logger = logging.getLogger("homeradar.arp_scanner")
 
 
-def detect_local_subnet() -> str | None:
-    """Detect the primary IPv4 subnet, preserving the interface prefix on Linux."""
+_EXCLUDED_IFACE_PREFIXES = ("docker", "br-", "veth", "tun", "tailscale", "wg", "virbr", "lo")
+MAX_SWEEP_ADDRESSES = 1024
+
+
+def _run_ip(*args: str) -> str | None:
     try:
         completed = subprocess.run(
-            ("ip", "-o", "-4", "addr", "show", "scope", "global"),
-            capture_output=True,
-            text=True,
-            timeout=2,
-            check=False,
+            ("ip", *args), capture_output=True, text=True, timeout=2, check=False
         )
-        if completed.returncode == 0:
-            candidates = re.findall(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", completed.stdout)
-            if candidates:
-                return str(ipaddress.ip_interface(candidates[0]).network)
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
-        pass
+        return None
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def _default_route_source() -> str | None:
+    out = _run_ip("-o", "-4", "route", "get", "1.1.1.1")
+    if not out:
+        return None
+    match = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)", out)
+    return match.group(1) if match else None
+
+
+def default_route_iface() -> str | None:
+    """Name of the interface used to reach the internet, if discoverable."""
+    out = _run_ip("-o", "-4", "route", "get", "1.1.1.1")
+    match = re.search(r"\bdev\s+(\S+)", out or "")
+    return match.group(1) if match else None
+
+
+def detect_local_subnet() -> str | None:
+    """Detect the primary IPv4 subnet, preferring the default-route interface."""
+    addr_out = _run_ip("-o", "-4", "addr", "show", "scope", "global")
+    if addr_out:
+        entries = re.findall(
+            r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+/\d+)", addr_out, re.MULTILINE
+        )
+        if not entries:
+            entries = [
+                ("", cidr) for cidr in re.findall(r"\binet\s+(\d+\.\d+\.\d+\.\d+/\d+)", addr_out)
+            ]
+        try:
+            src = _default_route_source()
+            if src:
+                for _iface, cidr in entries:
+                    if cidr.split("/")[0] == src:
+                        return str(ipaddress.ip_interface(cidr).network)
+            for iface, cidr in entries:
+                if not iface.startswith(_EXCLUDED_IFACE_PREFIXES):
+                    return str(ipaddress.ip_interface(cidr).network)
+            if entries:
+                return str(ipaddress.ip_interface(entries[0][1]).network)
+        except ValueError:
+            pass
 
     # UDP connect performs a routing-table lookup without transmitting payload.
     try:
@@ -64,7 +102,9 @@ def _probe_host(address: str) -> None:
 
 
 def _active_neighbor_scan(network: ipaddress.IPv4Network, timeout: float) -> list[dict]:
-    addresses = [str(address) for address in network.hosts()]
+    addresses = [str(address) for address in itertools.islice(network.hosts(), MAX_SWEEP_ADDRESSES)]
+    if network.num_addresses - 2 > MAX_SWEEP_ADDRESSES:
+        logger.info("Active sweep capped at the first %d hosts of %s", MAX_SWEEP_ADDRESSES, network)
     if addresses:
         with ThreadPoolExecutor(max_workers=min(64, len(addresses))) as pool:
             list(pool.map(_probe_host, addresses))
@@ -89,9 +129,10 @@ def _active_neighbor_scan(network: ipaddress.IPv4Network, timeout: float) -> lis
     return list(devices.values())
 
 
-def _raw_arp_scan(network: ipaddress.IPv4Network, timeout: float) -> list[dict]:
+def _raw_arp_scan(
+    network: ipaddress.IPv4Network, timeout: float, iface: str | None = None
+) -> list[dict]:
     try:
-        from scapy.error import Scapy_Exception
         from scapy.layers.l2 import ARP, Ether
         from scapy.sendrecv import srp
     except ImportError:
@@ -103,8 +144,10 @@ def _raw_arp_scan(network: ipaddress.IPv4Network, timeout: float) -> list[dict]:
             Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=str(network)),
             timeout=timeout,
             verbose=False,
+            retry=2,
+            **({"iface": iface} if iface else {}),  # type: ignore[arg-type]
         )
-    except (PermissionError, OSError, Scapy_Exception) as exc:
+    except Exception as exc:  # scapy can raise nearly anything without privileges
         logger.info("Raw ARP discovery unavailable (%s); using neighbor-cache fallback", exc)
         return []
 
@@ -120,7 +163,7 @@ def _raw_arp_scan(network: ipaddress.IPv4Network, timeout: float) -> list[dict]:
     return list(devices.values())
 
 
-def scan(subnet: str | None = None, timeout: float = 1.0) -> list[dict]:
+def scan(subnet: str | None = None, timeout: float = 1.0, iface: str | None = None) -> list[dict]:
     """Discover IPv4 devices using raw ARP plus a no-root neighbor fallback."""
     target_subnet = subnet or detect_local_subnet()
     if not target_subnet:
@@ -146,6 +189,11 @@ def scan(subnet: str | None = None, timeout: float = 1.0) -> list[dict]:
     for device in _active_neighbor_scan(parsed, timeout):
         merged[device["mac"]] = device
     # Prefer direct ARP observations when both paths find the same device.
-    for device in _raw_arp_scan(parsed, timeout):
+    try:
+        raw_devices = _raw_arp_scan(parsed, timeout, iface) if iface else _raw_arp_scan(parsed, timeout)
+    except Exception:
+        logger.info("Raw ARP scan failed; using active neighbor results", exc_info=True)
+        raw_devices = []
+    for device in raw_devices:
         merged[device["mac"]] = device
     return sorted(merged.values(), key=lambda item: ipaddress.ip_address(item["ip"]))
