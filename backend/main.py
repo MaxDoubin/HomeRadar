@@ -245,6 +245,19 @@ app.add_middleware(
 )
 app.add_middleware(ApplianceSecurityMiddleware)
 
+
+@app.middleware("http")
+async def _refresh_dns_policy_after_changes(request, call_next):
+    """A settings, policy, allowlist or device change takes effect on the next lookup
+    instead of waiting for the DNS policy snapshot to expire."""
+    response = await call_next(request)
+    if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400:
+        proxy = services.dns_proxy
+        if proxy is not None:
+            proxy.invalidate_snapshot()
+    return response
+
+
 app.include_router(api_router)
 app.include_router(insights_router)
 app.include_router(websocket_router)

@@ -42,6 +42,10 @@ def get_health():
         report["dns"]["listening"] = False
     elif config.DNS_ENABLED and proxy is not None:
         report["dns"]["listening"] = True
+    status = getattr(proxy, "listener_status", None)
+    if config.DNS_ENABLED and callable(status):
+        # udp/tcp: "listening" | "retrying" | "stopped", plus how often it re-bound.
+        report["dns"]["listener"] = status()
     return report
 
 

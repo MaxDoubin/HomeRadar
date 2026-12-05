@@ -302,6 +302,7 @@ class _Snapshot:
     modes: dict
     custom: dict
     expires: float = 0.0
+    invalidated: bool = False
 
 
 @dataclass
@@ -423,6 +424,11 @@ class DNSProxy:
         sock_type = socket.SOCK_DGRAM if kind == "udp" else socket.SOCK_STREAM
         with socket.socket(socket.AF_INET, sock_type) as server:
             server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if kind == "udp":
+                try:  # absorb bursts in the kernel while workers catch up
+                    server.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+                except OSError:
+                    pass
             server.bind(self.address)
             server.settimeout(0.5)
             if kind == "tcp":
@@ -549,7 +555,20 @@ class DNSProxy:
         """Make the next lookup re-read settings, policies and devices."""
         snapshot = self._snapshot
         if snapshot is not None:
+            snapshot.invalidated = True
             snapshot.expires = 0.0
+
+    def _refresh_snapshot_quietly(self) -> None:
+        try:
+            self._snapshot = self._load_snapshot()
+        except Exception:
+            self._count("snapshot_errors")
+            logger.warning("Could not refresh DNS policy; using the last known copy",
+                           exc_info=True)
+            if self._snapshot is not None:
+                self._snapshot.expires = time.monotonic() + 1.0
+        finally:
+            self._snapshot_lock.release()
 
     def _load_snapshot(self) -> _Snapshot:
         with get_conn() as conn:
@@ -577,6 +596,13 @@ class DNSProxy:
         if snapshot is not None:
             if not self._snapshot_lock.acquire(blocking=False):
                 return snapshot  # another thread is refreshing; the stale copy is fine
+            if not snapshot.invalidated and config.DNS_SNAPSHOT_TTL_SECONDS > 0:
+                # Plain expiry: refresh off the answer path so a busy database can
+                # never delay an answer; this lookup uses the copy it already has.
+                threading.Thread(
+                    target=self._refresh_snapshot_quietly, daemon=True, name="dns-snapshot"
+                ).start()
+                return snapshot
         else:
             self._snapshot_lock.acquire()
         try:
@@ -675,7 +701,7 @@ class DNSProxy:
             or question is None
             or (str(question.qname).lower(), question.qtype, question.qclass) != expect
         ):
-            raise UpstreamError("reply does not match the question")
+            return None  # right ID, wrong content: a forgery attempt; keep waiting for the real one
         return reply
 
     def _forward_tcp(self, payload: bytes, upstream: tuple[str, int]) -> bytes:
@@ -694,6 +720,7 @@ class DNSProxy:
         outgoing = upstream_id.to_bytes(2, "big") + payload[2:]
         family = socket.AF_INET6 if ":" in upstream[0] else socket.AF_INET
         deadline = time.monotonic() + timeout
+        reply: DNSRecord | None = None
         with socket.socket(family, socket.SOCK_DGRAM) as sock:
             sock.connect(upstream)  # the kernel then drops datagrams from anyone else
             sock.send(outgoing)
@@ -708,6 +735,7 @@ class DNSProxy:
                     self._count("spoofed_replies")  # wrong transaction ID: keep waiting
                     continue
                 break
+        assert reply is not None
         if reply.header.tc:
             data = self._forward_tcp(outgoing, upstream)
             reply = self._validate_reply(data, upstream_id, expect)
@@ -916,7 +944,7 @@ class DNSProxy:
             try:
                 response = self._resolve(payload)
             except Exception as exc:
-                logger.warning(
+                logger.debug(  # the per-upstream failure line is already logged (throttled)
                     "DNS upstream resolution failed for %s: %s",
                     pending.query.domain, str(exc) or type(exc).__name__,
                 )
