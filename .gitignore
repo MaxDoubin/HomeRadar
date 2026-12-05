@@ -50,3 +50,5 @@ desktop/resources/
 # Local run logs
 *.log
 mutants/
+frontend/.stryker-tmp/
+frontend/reports/
