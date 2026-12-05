@@ -18,8 +18,12 @@
 .grade-mark.danger { color: var(--danger); }
 .grade-mark svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .grade-mark circle { fill: none; stroke-width: 4; }
-.grade-mark .track { stroke: var(--surface-2); }
+.grade-mark .track { stroke: var(--line-strong); }
 .grade-mark .value { stroke: currentColor; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease-out; }
+.grade-mark.good { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 22%, transparent)); }
+.grade-mark.good .track { stroke: var(--good-glow); }
+.grade-check { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.grade-check .icon { width: 14px; height: 14px; stroke-width: 2.4; }
 .grade-mark strong { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 650; color: var(--text); }
 .fact b { display: block; font-size: 26px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .fact span { font-size: 14px; color: var(--muted); }
@@ -36,12 +40,25 @@
 .figure b { font-size: 20px; font-weight: 650; color: var(--text); }
 .figure b.warn-text { color: var(--warn); }
 .activity-chart { display: block; width: 100%; height: 120px; }
+.activity-chart { overflow: visible; }
+.activity-chart .baseline { stroke: var(--control-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .activity-chart .bar { fill: var(--chart); }
-.activity-chart .bar.blocked { fill: var(--warn); }
+.activity-chart .bar.blocked { fill: var(--warn); stroke: var(--surface); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart-empty { padding: 20px 0; font-size: 14px; color: var(--muted); }
 .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--chart); vertical-align: -1px; }
-.key.blocked { background: var(--warn); }
+.key.blocked { background: var(--warn); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+/* Calm, positive states: shown when nothing needs the household. */
+.overview-hero:has(.headline.good) { position: relative; max-width: none; margin-bottom: 20px; padding: 24px 28px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(135deg, var(--accent-soft), var(--surface) 70%); box-shadow: var(--shadow); }
+.headline.good { display: flex; align-items: flex-start; gap: 14px; }
+.headline.good::before { content: ""; flex: none; width: 36px; height: 36px; margin-top: -2px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E") center / 22px no-repeat; box-shadow: var(--accent-shadow); }
+.attention > .empty { display: flex; align-items: center; gap: 12px; padding: 18px 0 8px; color: var(--text-2); }
+.attention > .empty::before { content: ""; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e6b47' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E") center / 16px no-repeat; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .attention > .empty::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2372c094' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E"); }
+}
+:root[data-theme="dark"] .attention > .empty::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2372c094' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E"); }
 
 @media (max-width: 1100px) {
   .summary { grid-template-columns: 1fr 1fr 1fr; }
@@ -51,6 +68,8 @@
 
 @media (max-width: 900px) {
   .headline { font-size: 27px; }
+  .overview-hero:has(.headline.good) { padding: 18px 16px; }
+  .headline.good::before { width: 30px; height: 30px; background-size: 18px; }
   .lead { font-size: 16px; }
   .summary > * { padding: 14px 16px; }
   .fact b { font-size: 22px; }

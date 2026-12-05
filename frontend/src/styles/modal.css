@@ -1,0 +1,11 @@
+/* Shared modal behaviour (components/Modal.jsx): scroll lock and the focus target. */
+body.modal-open { overflow: hidden; }
+.drawer-backdrop, .setup-backdrop, .report-backdrop { overscroll-behavior: contain; }
+/* Headings and dialog panels take programmatic focus only; they aren't controls, so no ring. */
+[data-modal-initial]:focus,
+[role="dialog"]:focus,
+.setup h1:focus { outline: none; }
+
+@media print {
+  body.modal-open { overflow: visible !important; }
+}

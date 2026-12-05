@@ -203,3 +203,23 @@ CREATE TABLE IF NOT EXISTS health_outages (
     alert_id        INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_health_outages_started ON health_outages(started_at);
+-- Group B: protection (safesearch)
+CREATE TABLE IF NOT EXISTS device_safesearch_overrides (
+    device_id          INTEGER PRIMARY KEY REFERENCES devices(id),
+    safesearch         INTEGER,   -- NULL = follow the household setting
+    youtube_restricted TEXT       -- NULL = follow the household; off | moderate | strict
+);
+-- Group B: protection (B1 allowlists)
+CREATE TABLE IF NOT EXISTS dns_allowlist (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain           TEXT NOT NULL,
+    scope            TEXT NOT NULL CHECK (scope IN ('device', 'household')),
+    device_id        INTEGER REFERENCES devices(id),
+    expires_at       TEXT,
+    threat_confirmed INTEGER NOT NULL DEFAULT 0,
+    note             TEXT,
+    created_at       TEXT NOT NULL,
+    UNIQUE(domain, scope, device_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_dns_allowlist_household
+    ON dns_allowlist(domain) WHERE scope = 'household';

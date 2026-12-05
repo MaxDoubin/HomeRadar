@@ -7,9 +7,28 @@ import { ProtectionSection } from "./ProtectionSection";
 import { ThisComputerSection } from "./ThisComputerSection";
 import { WeeklyEmailSection } from "./WeeklyEmailSection";
 
-// The Settings page: one component per section, in page order. Health, backups and
-// blocklists are loaded here because "Create backup" refreshes all three.
+const SECTIONS = [
+  { id: "household", label: "Household" },
+  { id: "protection", label: "Protection" },
+  { id: "email", label: "Weekly email" },
+  { id: "phones", label: "Phones & tablets" },
+  { id: "computer", label: "This computer" },
+  { id: "presentation", label: "Presentation mode" },
+];
+
+function jumpTo(event, id) {
+  event.preventDefault();
+  const heading = document.getElementById(`settings-${id}-title`);
+  const section = document.getElementById(`settings-${id}`);
+  section?.scrollIntoView?.({ block: "start" });
+  heading?.focus({ preventScroll: true });
+}
+
+// The Settings page: one component per section, in page order. Settings, health, backups
+// and blocklists are loaded here because several sections share (and refresh) them.
 export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }) {
+  const [settings, setSettings] = useState(null);
+  const [settingsError, setSettingsError] = useState("");
   const [health, setHealth] = useState(null);
   const [backups, setBackups] = useState([]);
   const [blocklists, setBlocklists] = useState(null);
@@ -18,16 +37,23 @@ export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }
     api("/backups").then((result) => setBackups(result?.backups || [])).catch(() => {});
     api("/blocklists").then(setBlocklists).catch(() => {});
   };
-  useEffect(() => { refreshSystem(); }, []);
+  useEffect(() => {
+    refreshSystem();
+    api("/settings").then(setSettings).catch(() => setSettingsError("Couldn't load your saved settings. What you see below may not be up to date."));
+  }, []);
 
   return <section className="settings">
     <div className="page-heading"><div><h1>Settings</h1><p className="subtle">Your household, protection, and this computer.</p></div></div>
 
-    <HouseholdSection />
+    <div className="settings-index" role="group" aria-label="Jump to a section">
+      {SECTIONS.map((section) => <a key={section.id} href={`#settings-${section.id}`} onClick={(event) => jumpTo(event, section.id)}>{section.label}</a>)}
+    </div>
 
-    <ProtectionSection blocklists={blocklists} setBlocklists={setBlocklists} />
+    <HouseholdSection settings={settings} setSettings={setSettings} settingsError={settingsError} />
 
-    <WeeklyEmailSection />
+    <ProtectionSection blocklists={blocklists} setBlocklists={setBlocklists} settings={settings} setSettings={setSettings} />
+
+    <WeeklyEmailSection settings={settings} setSettings={setSettings} />
 
     <PhonesSection />
 

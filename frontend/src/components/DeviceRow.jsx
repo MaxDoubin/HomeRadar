@@ -17,7 +17,7 @@ export function DeviceRow({ device, onSelect, showBandwidth }) {
       .catch(() => { if (!cancelled) setBandwidth([]); });
     return () => { cancelled = true; };
   }, [device.id, showBandwidth]);
-  return <button className={`device-row${showBandwidth ? " wide" : ""}`} onClick={() => onSelect(device)}>
+  return <button className={`device-row${showBandwidth ? " wide" : ""}`} title={deviceName(device)} onClick={() => onSelect(device)}>
     <span className={`device-avatar ${state.key}`}><DeviceIcon type={device.device_type} /></span>
     <span className="device-main"><strong>{deviceName(device)}</strong><small>{deviceTypeLabel(device.device_type)} · {device.vendor || "Unknown maker"} · <span className="mono">{device.ip}</span></small></span>
     <span className={`status ${state.key}`}>{state.label}</span>
