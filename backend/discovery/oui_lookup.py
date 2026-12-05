@@ -9,7 +9,14 @@ dependencies and zero network calls.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 import re
+
+# IEEE OUI list vendored with the source so frozen (PyInstaller) builds do not
+# depend on mac-vendor-lookup's cache file, which lives outside its package.
+# Resolved relative to this module, which also works inside a frozen bundle
+# (--add-data places it under backend/discovery/oui_data).
+VENDORED_OUI_PATH = Path(__file__).resolve().parent / "oui_data" / "mac-vendors.txt"
 
 _FALLBACK_OUI = {
     "F0:18:98": "Apple",
@@ -51,9 +58,12 @@ def _get_backend():
     global _mac_lookup
     if _mac_lookup is None:
         try:
-            from mac_vendor_lookup import MacLookup
+            from mac_vendor_lookup import BaseMacLookup, MacLookup
+            if VENDORED_OUI_PATH.is_file():
+                BaseMacLookup.cache_path = str(VENDORED_OUI_PATH)
+            # Otherwise MacLookup falls back to its own installed list.
             _mac_lookup = MacLookup()
-        except ImportError:
+        except Exception:
             _mac_lookup = False
     return _mac_lookup
 
