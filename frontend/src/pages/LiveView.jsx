@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName, deviceTypeLabel, explainAlert, vendorHint } from "../insights";
+import { deviceMaker, deviceName, deviceTypeLabel, explainAlert, usesPrivateAddress, vendorHint } from "../insights";
 import { DeviceRow } from "../components/DeviceRow";
 import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
@@ -193,13 +193,13 @@ function Investigation({ event, device, onAct }) {
     return () => { cancelled = true; };
   }, [device?.id, event.id]);
   const score = trust?.score ?? device.trust_score;
-  const hint = vendorHint(device.vendor);
+  const hint = usesPrivateAddress(device) && !deviceMaker(device) ? t("Uses a private Wi-Fi address") : vendorHint(deviceMaker(device));
   const firstSeen = parseTimestamp(device.first_seen);
   const isNew = !firstSeen || Date.now() - firstSeen.getTime() < NEW_DEVICE_WINDOW_MS;
   const confidence = Math.round((device.fingerprint_confidence || 0) * 100);
   const approved = device.is_authorized === 1;
   const steps = [
-    { label: t("Manufacturer"), value: device.vendor || t("Unknown"), detail: [device.mac ? t("Its hardware address starts with {prefix}.", { prefix: device.mac.slice(0, 8) }) : "", hint].filter(Boolean).join(" ") },
+    { label: t("Manufacturer"), value: deviceMaker(device) || t("Unknown"), detail: [device.mac ? t("Its hardware address starts with {prefix}.", { prefix: device.mac.slice(0, 8) }) : "", hint].filter(Boolean).join(" ") },
     { label: t("Name"), value: device.hostname || t("No name broadcast"), detail: device.hostname ? t("It announced this name on the network.") : t("Many cheap smart-home gadgets don't announce a name.") },
     { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(dateLocale(), { month: "long", day: "numeric", year: "numeric" }) }) },
     { label: t("Looks like"), value: deviceTypeLabel(device.device_type), detail: confidence > 0 ? t("{confidence}% confident, based on its manufacturer and how it behaves.", { confidence }) : t("Home Radar can't tell what this is from its manufacturer and behavior.") },
