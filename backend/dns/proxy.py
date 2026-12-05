@@ -428,7 +428,9 @@ class DNSProxy:
 
     def _answer_rewrite(self, payload: bytes, decision: Decision, ctx: QueryContext) -> bytes | None:
         """Answer a lookup the pipeline asked to rewrite (SafeSearch). None = resolve normally."""
-        return None
+        from backend.dns import safesearch
+
+        return safesearch.answer(self, payload, decision)
 
     def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
         """Log the lookup honestly: only THREAT blocks are 'threats' and raise alerts."""

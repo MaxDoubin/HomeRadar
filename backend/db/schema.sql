@@ -179,3 +179,9 @@ CREATE TABLE IF NOT EXISTS health_outages (
     alert_id        INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_health_outages_started ON health_outages(started_at);
+-- Group B: protection (safesearch)
+CREATE TABLE IF NOT EXISTS device_safesearch_overrides (
+    device_id          INTEGER PRIMARY KEY REFERENCES devices(id),
+    safesearch         INTEGER,   -- NULL = follow the household setting
+    youtube_restricted TEXT       -- NULL = follow the household; off | moderate | strict
+);
