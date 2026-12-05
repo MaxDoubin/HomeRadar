@@ -192,7 +192,6 @@ def test_filters(conn):
 
 
 def test_person_filter_uses_device_column_when_present(conn):
-    conn.execute("ALTER TABLE devices ADD COLUMN person_id INTEGER")
     a, b = add_device(conn, 1), add_device(conn, 2)
     conn.execute("UPDATE devices SET person_id = 3 WHERE id = ?", (a,))
     add_threats(conn, a, 2, ts(hours=1))
