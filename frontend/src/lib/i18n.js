@@ -68,6 +68,16 @@ export function t(text, vars) {
   return out;
 }
 
+// For an English word that needs different Spanish in different places ("blocked"
+// is "bloqueado" for a device but "bloqueadas" for requests). The dictionary key is
+// "English [context]"; without one it falls back to the plain translation.
+export function tc(context, text, vars) {
+  const dictionary = current === "en" ? null : DICTIONARIES[current];
+  const specific = dictionary && dictionary[`${text} [${context}]`];
+  if (!specific) return t(text, vars);
+  return vars ? specific.replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key]) : match)) : specific;
+}
+
 // Re-renders the calling component (the app shell) when the language changes,
 // which re-renders everything below it with the new strings.
 export function useLanguage() {
