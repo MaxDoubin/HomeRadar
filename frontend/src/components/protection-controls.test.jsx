@@ -1,0 +1,183 @@
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("../api", () => ({ api: vi.fn() }));
+import { api } from "../api";
+import { WebsiteCheck } from "./WebsiteCheck";
+import { DeviceProtection, AllowedWebsites } from "./DeviceProtection";
+import { SafeSearchSettings, BypassSettings } from "../pages/settings/ProtectionControls";
+import { Traffic } from "../pages/Traffic";
+import es from "../i18n/es/protection-controls";
+
+const err = (status, message) => Object.assign(new Error(message), { status });
+const blockedAds = { domain: "ads.example.com", blocked: true, category: "ads_trackers", reason: "x", matched_rule: "ads.example.com", overridable: true, needs_confirm: false };
+const threat = { ...blockedAds, domain: "evil.test", category: "threat", needs_confirm: true };
+let routes;
+beforeEach(() => {
+  api.mockReset();
+  routes = {};
+  api.mockImplementation(async (path, options = {}) => {
+    const key = `${options.method || "GET"} ${path.split("?")[0]}`;
+    const handler = routes[key];
+    if (!handler) throw err(404, "Not Found");
+    return typeof handler === "function" ? handler(path, options) : handler;
+  });
+});
+const calls = (key) => api.mock.calls.filter(([p, o]) => `${o?.method || "GET"} ${p.split("?")[0]}` === key);
+
+describe("WebsiteCheck", () => {
+  it("rejects bad input without calling the API", async () => {
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "not a domain");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(screen.getByText(/doesn't look like a website address/)).toBeInTheDocument();
+    expect(api).not.toHaveBeenCalled();
+  });
+  it("explains a block and allows it for the household", async () => {
+    routes["GET /dns/check"] = blockedAds;
+    routes["GET /devices"] = [{ id: 3, hostname: "kid-tablet" }];
+    routes["POST /dns/allow"] = { id: 1 };
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "ads.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("would be blocked")).toBeInTheDocument();
+    expect(screen.getByText(/an ad and tracker list/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Allow this website" }));
+    await waitFor(() => expect(calls("POST /dns/allow")).toHaveLength(1));
+    expect(JSON.parse(calls("POST /dns/allow")[0][1].body)).toMatchObject({ domain: "ads.example.com", scope: "household", confirm_threat: false });
+    expect(await screen.findByText(/Allowed\. It may take a moment/)).toBeInTheDocument();
+  });
+  it("requires an explicit confirmation step for threat sites", async () => {
+    routes["GET /dns/check"] = threat;
+    routes["GET /devices"] = [];
+    routes["POST /dns/allow"] = { id: 2 };
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "evil.test");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow this website" }));
+    expect(calls("POST /dns/allow")).toHaveLength(0);
+    expect(screen.getByText(/Careful: this site may be dangerous/)).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Allow anyway" });
+    expect(confirm).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(confirm);
+    await waitFor(() => expect(JSON.parse(calls("POST /dns/allow")[0][1].body).confirm_threat).toBe(true));
+  });
+  it("offers no allow button when the block can't be overridden", async () => {
+    routes["GET /dns/check"] = { ...blockedAds, overridable: false, explanation: "This device is paused." };
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "a.com");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("This device is paused.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow this website" })).toBeNull();
+  });
+  it("hides itself when the endpoint is missing", async () => {
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "a.com");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(screen.queryByLabelText("Website to check")).toBeNull());
+  });
+});
+
+describe("Traffic page", () => {
+  it("shows Allow only beside blocked domains and checks first", async () => {
+    routes["GET /dns/check"] = blockedAds;
+    routes["GET /devices"] = [];
+    render(<Traffic traffic={{ top_domains: [{ domain: "ads.example.com", count: 5, blocked: 5 }, { domain: "fine.com", count: 9, blocked: 0 }], timeline: [] }} />);
+    expect(screen.getAllByRole("button", { name: /^Allow / })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Allow ads.example.com" }));
+    expect(await screen.findByText("would be blocked")).toBeInTheDocument();
+    expect(calls("GET /dns/check")[0][0]).toContain("domain=ads.example.com");
+  });
+});
+
+describe("Settings controls", () => {
+  it("saves safe search and YouTube level, and shows errors", async () => {
+    routes["GET /dns/safesearch"] = { enabled: false, youtube_restricted: "off", devices: [] };
+    routes["PUT /dns/safesearch"] = (p, o) => ({ enabled: false, youtube_restricted: "off", devices: [], ...JSON.parse(o.body) });
+    render(<SafeSearchSettings />);
+    const box = await screen.findByRole("checkbox", { name: /Safe search for search engines/ });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    await userEvent.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    await userEvent.click(screen.getByRole("radio", { name: /Strict/ }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Strict/ })).toBeChecked());
+    routes["PUT /dns/safesearch"] = () => { throw err(500, "Boom"); };
+    await userEvent.click(screen.getByRole("radio", { name: /Moderate/ }));
+    expect(await screen.findByText("Boom")).toBeInTheDocument();
+  });
+  it("renders nothing when safe search or bypass endpoints are missing", async () => {
+    const { container } = render(<><SafeSearchSettings /><BypassSettings /></>);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+  it("toggles bypass protections with honest explanations", async () => {
+    routes["GET /dns/bypass"] = { block_canaries: false, block_public_doh: false, detect_encrypted_dns: true, devices_detected: [{ device_id: 1, name: "iPad" }] };
+    routes["PUT /dns/bypass"] = (p, o) => ({ block_canaries: false, block_public_doh: true, detect_encrypted_dns: true, devices_detected: [], ...JSON.parse(o.body) });
+    render(<BypassSettings />);
+    expect(await screen.findByText(/VPNs that use those services may stop working/)).toBeInTheDocument();
+    expect(screen.getByText("iPad")).toBeInTheDocument();
+    const box = screen.getByRole("checkbox", { name: /Block outside private DNS services/ });
+    await userEvent.click(box);
+    await waitFor(() => expect(JSON.parse(calls("PUT /dns/bypass")[0][1].body)).toEqual({ block_public_doh: true }));
+    await waitFor(() => expect(box).toBeChecked());
+  });
+});
+
+describe("AllowedWebsites", () => {
+  const entry = { id: 1, domain: "good.com", scope: "household", device_id: null, remaining_seconds: null, threat_confirmed: false };
+  it("lists, validates, adds and removes", async () => {
+    let list = { household: [entry], devices: [] };
+    routes["GET /dns/allow"] = () => list;
+    routes["POST /dns/allow"] = (p, o) => { list = { household: [...list.household, { ...entry, id: 2, domain: JSON.parse(o.body).domain }], devices: [] }; return {}; };
+    routes["DELETE /dns/allow/good.com"] = () => { list = { household: list.household.filter((e) => e.domain !== "good.com"), devices: [] }; return { removed: true }; };
+    render(<AllowedWebsites />);
+    expect(await screen.findByText("good.com")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Website to always allow"), "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Always allow" }));
+    expect(await screen.findByText(/doesn't look like a website address/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Website to always allow"));
+    await userEvent.type(screen.getByLabelText("Website to always allow"), "new.org");
+    await userEvent.selectOptions(screen.getByLabelText("For how long"), "60");
+    await userEvent.click(screen.getByRole("button", { name: "Always allow" }));
+    expect(await screen.findByText("new.org")).toBeInTheDocument();
+    expect(JSON.parse(calls("POST /dns/allow")[0][1].body)).toMatchObject({ scope: "household", minutes: 60 });
+    await userEvent.click(screen.getByRole("button", { name: "Remove good.com" }));
+    await waitFor(() => expect(screen.queryByText("good.com")).toBeNull());
+  });
+});
+
+describe("DeviceProtection", () => {
+  it("saves a per-device override and lists only that device's allowed sites", async () => {
+    routes["GET /dns/safesearch"] = { enabled: true, youtube_restricted: "moderate", devices: [] };
+    routes["PUT /devices/7/dns/safesearch"] = (p, o) => ({ device_id: 7, safesearch: null, youtube_restricted: null, ...JSON.parse(o.body) });
+    routes["DELETE /devices/7/dns/safesearch"] = { device_id: 7 };
+    routes["GET /dns/allow"] = { household: [], devices: [{ id: 5, domain: "mine.com", scope: "device", device_id: 7, remaining_seconds: 7200 }, { id: 6, domain: "other.com", scope: "device", device_id: 8, remaining_seconds: null }] };
+    render(<DeviceProtection deviceId={7} />);
+    expect(await screen.findByText("mine.com")).toBeInTheDocument();
+    expect(screen.queryByText("other.com")).toBeNull();
+    expect(screen.getByText("2 hours left")).toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: /YouTube Restricted Mode/ });
+    await waitFor(() => expect(select).not.toBeDisabled());
+    await userEvent.selectOptions(select, "strict");
+    await waitFor(() => expect(JSON.parse(calls("PUT /devices/7/dns/safesearch")[0][1].body)).toEqual({ youtube_restricted: "strict" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use household settings" }));
+    await waitFor(() => expect(calls("DELETE /devices/7/dns/safesearch")).toHaveLength(1));
+  });
+  it("renders nothing when the backend has neither feature", async () => {
+    const { container } = render(<DeviceProtection deviceId={1} />);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+});
+
+describe("Spanish strings", () => {
+  it("has the required translations", () => {
+    expect(es["Safe search"]).toBe("Búsqueda segura");
+    expect(es["Always allowed websites"]).toBe("Sitios siempre permitidos");
+    expect(es["Check a website"]).toBe("Revisar un sitio web");
+    expect(es["Allow"]).toBe("Permitir");
+  });
+});
