@@ -1,0 +1,10 @@
+       stage   target_qps     sent_qps     recv_qps     loss_pct       p50_ms       p95_ms       p99_ms worst_p99_ms       max_ms  app_cpu_pct       rss_mb  dash_p95_ms health_ms_ma
+        warm           14         16.7         16.7          0.0         2.94         6.67         7.71        18.05        18.05         None         None         None         None
+         q50           50         52.6         52.6         0.06         2.63         5.98        12.25         18.8        20.89         10.1        209.9         None         None
+        q100          100        100.0        100.0        -0.03         2.51         6.62        11.01         16.2        32.66         19.1        211.8         None         None
+        q200          200        194.0        194.0          0.0         2.81        10.25        17.19        21.95        30.34         31.5        217.5         None         None
+        q400          400        400.7        323.6        19.23      3122.62      3512.82      3891.23      6274.42      6962.22        180.5        239.5         None         None
+        q600          600        587.1          0.0        100.0         None         None         None         None            0        179.3        251.9         None         None
+        q800          800        807.1          0.0        100.0         None         None         None         None            0        177.1        279.1         None         None
+       q1000         1000       1012.1          0.0        100.0         None         None         None         None            0        176.9        362.4         None         None
+       q1500         1500       1509.6          0.0        100.0         None         None         None         None            0        170.7        435.7         None         None
