@@ -61,6 +61,8 @@ _DEMO_DENIED_REQUESTS = frozenset(
         ("PATCH", "/settings"),
         ("PUT", "/settings/quarantine"),  # Group C: family
         ("POST", "/digest/send"),
+        ("PUT", "/settings/email"),
+        ("POST", "/settings/email/test"),
         ("POST", "/blocklists/update"),
         ("POST", "/threat-intel/cisa-kev/update"),
     }
