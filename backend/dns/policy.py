@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from backend.dns.blocklists import normalize_domain
+from backend.dns.blocklists import normalize_domain, query_suffixes
 
 logger = logging.getLogger("homeradar.policy")
 
@@ -18,13 +18,23 @@ class PolicyDecision:
     reason: str | None = None
 
 
-def _domain_matches(domain: str, entries: list[str]) -> bool:
-    normalized = normalize_domain(domain)
-    if not normalized:
-        return False
-    labels = normalized.split(".")
-    parents = {".".join(labels[index:]) for index in range(len(labels) - 1)}
-    return any(normalize_domain(entry) in parents for entry in entries)
+def _entry_set(entries: list[str]) -> set[str]:
+    return {entry for entry in (normalize_domain(e) for e in entries) if entry}
+
+
+def _domain_matches(domain: str, entries: list[str], lenient: bool = False) -> bool:
+    """Does ``domain`` equal or sit under any of ``entries``?
+
+    The default is strict (used for allow lists): a name with an unusable label never
+    matches, so a malformed query cannot be allowed. ``lenient=True`` (block rules)
+    ignores unusable leading labels so ``x y.evil.com`` is still caught by ``evil.com``.
+    """
+    suffixes = query_suffixes(domain, strict=not lenient)
+    return bool(suffixes) and not _entry_set(entries).isdisjoint(suffixes)
+
+
+def _blocked_match(domain: str, entries: list[str]) -> bool:
+    return _domain_matches(domain, entries, lenient=True)
 
 
 def _parse_time(value: str | None) -> time | None:
@@ -123,7 +133,7 @@ def evaluate_policy(policy: dict | None, domain: str, now: datetime | None = Non
         return PolicyDecision(True, "internet paused for device")
     if _domain_matches(domain, policy.get("allowed_domains", [])):
         return PolicyDecision(False)
-    if _domain_matches(domain, policy.get("blocked_domains", [])):
+    if _blocked_match(domain, policy.get("blocked_domains", [])):
         return PolicyDecision(True, "custom device domain rule")
 
     window = schedule_window(policy)

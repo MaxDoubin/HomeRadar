@@ -67,8 +67,8 @@ from backend.dns.blocklists import (
     UpdateResult,
     _validated_https_url,
     friendly_update_error,
-    normalize_domain,
     parse_blocklist,
+    query_suffixes,
 )
 from backend.tls import https_context as _https_context
 
@@ -341,14 +341,9 @@ class CategoryManager:
 
     # -- matching
     def matched_rule(self, category: str, domain: str) -> str | None:
-        normalized = normalize_domain(domain)
-        if not normalized:
-            return None
-        labels = normalized.split(".")
         with self._lock:
             domains = self._domains.get(category, frozenset())
-        for index in range(len(labels) - 1):
-            candidate = ".".join(labels[index:])
+        for candidate in query_suffixes(domain):
             if candidate in domains:
                 return candidate
         return None

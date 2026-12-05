@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import os
+import re
 import tempfile
 import threading
 import urllib.error
@@ -26,26 +27,94 @@ _HOSTS_FILE_ADDRESSES = {
 }
 
 
+_FAST_NAME = re.compile(r"[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})+")
+_LABEL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-_")
+_MAX_NAME = 253
+_MAX_QUERY_LABELS = 127
+
+
+def _canon_label(label: str) -> str | None:
+    """Canonical (lowercase, punycode) form of one DNS label, or None if unusable."""
+    label = label.lower()
+    if not label or len(label) > 63:
+        return None
+    if not label.isascii():
+        try:
+            label = label.encode("idna").decode("ascii").lower()
+        except (UnicodeError, ValueError):
+            return None
+        if not label or len(label) > 63:
+            return None
+    if set(label) - _LABEL_CHARS:
+        return None
+    return label
+
+
 def normalize_domain(value: str) -> str | None:
+    """Strict canonical form of a list entry or admin-typed domain, else None.
+
+    Lowercases, drops a trailing dot, punycode-encodes non-ASCII labels. Anything
+    with an unusable label is rejected outright (use ``query_suffixes`` for names
+    seen on the wire, which must fail closed instead).
+    """
     domain = value.strip().lower().rstrip(".")
     if not domain or domain.startswith(("#", "!", "[")):
         return None
-    if "://" in domain:
+    if "://" in domain or len(domain) > 4 * _MAX_NAME:
+        return None
+    if _FAST_NAME.fullmatch(domain) is None:
+        labels = [_canon_label(label) for label in domain.split(".")]
+        if any(label is None for label in labels):
+            return None
+        domain = ".".join(labels)  # type: ignore[arg-type]
+    if len(domain) > _MAX_NAME:
         return None
     try:
         ipaddress.ip_address(domain)
         return None
     except ValueError:
         pass
-    if domain in _IGNORED_HOSTS or " " in domain or "." not in domain:
-        return None
-    labels = domain.split(".")
-    if any(not label or len(label) > 63 for label in labels):
-        return None
-    allowed = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
-    if any(set(label) - allowed for label in labels):
+    if domain in _IGNORED_HOSTS or "." not in domain:
         return None
     return domain
+
+
+def query_suffixes(name: str, strict: bool = False) -> list[str]:
+    """Every parent suffix of a queried name, longest first, for blocklist matching.
+
+    Fail-closed: labels that cannot appear in a listed domain (spaces, ``*``, empty
+    labels, over-long labels, odd bytes) are ignored rather than making the whole
+    name "not blocked", so ``x y.evil.com`` and ``*.evil.com`` still match
+    ``evil.com``. Case, a trailing dot and non-ASCII (IDNA) labels are normalised.
+    A suffix is only ever built from clean labels to the right of the last bad one.
+
+    With ``strict=True`` (used for allow-list matching) any unusable label makes the
+    result empty, so a malformed name can never be allowed.
+    """
+    domain = name.strip().lower().rstrip(".")
+    if _FAST_NAME.fullmatch(domain) is not None:
+        labels = domain.split(".")
+    else:
+        raw = domain.split(".")[-_MAX_QUERY_LABELS:]
+        labels = []
+        for raw_label in raw:
+            label = _canon_label(raw_label)
+            if label is None:
+                if strict:
+                    return []
+                labels = []  # drop everything left of an unusable label
+            else:
+                labels.append(label)
+    if len(labels) < 2:
+        return []
+    if labels[-1].isdigit():  # a numeric "TLD" means an IP literal, not a hostname
+        return []
+    suffixes: list[str] = []
+    for index in range(len(labels) - 1):
+        candidate = ".".join(labels[index:])
+        if len(candidate) <= _MAX_NAME:
+            suffixes.append(candidate)
+    return suffixes
 
 
 def parse_blocklist(text: str) -> set[str]:
@@ -161,13 +230,9 @@ class BlocklistManager:
 
     def matched_rule(self, domain: str) -> str | None:
         """The listed domain (the name itself or a parent) that matches, if any."""
-        normalized = normalize_domain(domain)
-        if not normalized:
-            return None
-        labels = normalized.split(".")
+        suffixes = query_suffixes(domain)
         with self._lock:
-            for index in range(len(labels) - 1):
-                candidate = ".".join(labels[index:])
+            for candidate in suffixes:
                 if candidate in self._domains:
                     return candidate
         return None
