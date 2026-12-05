@@ -75,4 +75,21 @@ describe("Modal", () => {
     expect(inner).toHaveBeenCalledTimes(1);
     expect(outer).not.toHaveBeenCalled();
   });
+
+  it("leaves the keyboard alone while the pairing screen is on top", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Modal label="Under" onClose={onClose}><button>A</button></Modal>);
+    const gate = document.createElement("div");
+    gate.className = "hr-pairing-gate";
+    gate.innerHTML = '<input aria-label="Code" /><button>Pair</button>';
+    document.body.appendChild(gate);
+    const code = screen.getByLabelText("Code");
+    code.focus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Pair" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    gate.remove();
+  });
 });

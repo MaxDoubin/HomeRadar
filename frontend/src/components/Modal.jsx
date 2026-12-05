@@ -47,6 +47,8 @@ export function Modal({
 
     const onKeyDown = (event) => {
       if (stack[stack.length - 1] !== token || event.isComposing) return;
+      // The pairing screen sits above every dialog and owns the keyboard while it is up.
+      if (event.target instanceof Element && event.target.closest(".hr-pairing-gate")) return;
       if (event.key === "Escape" && latest.current.closeOnEscape && !event.defaultPrevented) {
         event.preventDefault();
         latest.current.onClose?.();
