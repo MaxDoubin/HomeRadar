@@ -1,4 +1,7 @@
+import { t } from "./i18n";
+
 // Plain-English, one-sentence definitions for the technical words Settings uses.
+// The English text is the i18n key: components call glossaryEntry(term) to get translated text.
 // Keep each definition to a single short sentence a parent could repeat to a child.
 export const GLOSSARY = {
   dns: {
@@ -42,3 +45,9 @@ export const GLOSSARY = {
     definition: "A backup is a saved copy of Home Radar's information that you can keep safe in case this computer has a problem.",
   },
 };
+
+// Returns { label, definition } for a term, translated into the current language.
+export function glossaryEntry(term) {
+  const entry = GLOSSARY[term];
+  return entry ? { label: t(entry.label), definition: t(entry.definition) } : null;
+}

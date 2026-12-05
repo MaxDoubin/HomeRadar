@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
+import { t } from "../../lib/i18n";
 import { HouseholdSection } from "./HouseholdSection";
 import { PhonesSection } from "./PhonesSection";
 import { PresentationSection } from "./PresentationSection";
@@ -39,14 +40,14 @@ export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }
   };
   useEffect(() => {
     refreshSystem();
-    api("/settings").then(setSettings).catch(() => setSettingsError("Couldn't load your saved settings. What you see below may not be up to date."));
+    api("/settings").then(setSettings).catch(() => setSettingsError(t("Couldn't load your saved settings. What you see below may not be up to date.")));
   }, []);
 
   return <section className="settings">
-    <div className="page-heading"><div><h1>Settings</h1><p className="subtle">Your household, protection, and this computer.</p></div></div>
+    <div className="page-heading"><div><h1>{t("Settings")}</h1><p className="subtle">{t("Your household, protection, and this computer.")}</p></div></div>
 
-    <div className="settings-index" role="group" aria-label="Jump to a section">
-      {SECTIONS.map((section) => <a key={section.id} href={`#settings-${section.id}`} onClick={(event) => jumpTo(event, section.id)}>{section.label}</a>)}
+    <div className="settings-index" role="group" aria-label={t("Jump to a section")}>
+      {SECTIONS.map((section) => <a key={section.id} href={`#settings-${section.id}`} onClick={(event) => jumpTo(event, section.id)}>{t(section.label)}</a>)}
     </div>
 
     <HouseholdSection settings={settings} setSettings={setSettings} settingsError={settingsError} />

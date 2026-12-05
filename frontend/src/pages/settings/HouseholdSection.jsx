@@ -1,6 +1,7 @@
 import React from "react";
 import { Notice } from "../../components/Notice";
 import { ThemeToggle } from "../../components/ThemeToggle";
+import { t } from "../../lib/i18n";
 import { LanguagePicker } from "../../components/LanguagePicker";
 import { SettingsGroup } from "./SettingsGroup";
 import { SaveStatus } from "./SaveStatus";
@@ -25,18 +26,18 @@ export function HouseholdSection({ settings, setSettings, settingsError }) {
       {
         beforeSave: draft.notifications_enabled ? askForNotificationPermission : undefined,
         savedMessage: () => (draft.notifications_enabled && "Notification" in window && Notification.permission === "denied"
-          ? "Saved. Your browser is blocking notifications, so allow them for this site in the browser's settings."
-          : "Saved."),
+          ? t("Saved. Your browser is blocking notifications, so allow them for this site in the browser's settings.")
+          : t("Saved.")),
       },
     );
   };
-  return <SettingsGroup id="household" title="Household" intro="The name your family sees on reports, and whether this page may pop up alerts.">
+  return <SettingsGroup id="household" title={t("Household")} intro={t("The name your family sees on reports, and whether this page may pop up alerts.")}>
     {settingsError && <Notice tone="warn" text={settingsError} />}
     <form className="panel settings-form" onSubmit={submit}>
-      <label className="field"><span>Household name</span><input aria-invalid={!!fieldErrors.household_name} aria-describedby={fieldErrors.household_name ? "household-name-error" : undefined} value={draft.household_name || ""} onChange={(e) => setField("household_name", e.target.value)} />{fieldErrors.household_name && <small id="household-name-error" className="field-error">{fieldErrors.household_name}</small>}</label>
-      <label className="toggle-row"><span><b>Browser notifications</b><small>Show alerts while this page is open.</small></span><input type="checkbox" checked={!!draft.notifications_enabled} onChange={(e) => setField("notifications_enabled", e.target.checked)} /></label>
-      <div className="row-end"><SaveStatus formError={formError} message={message} /><button className="primary" disabled={busy}>{busy ? "Saving…" : "Save settings"}</button></div>
+      <label className="field"><span>{t("Household name")}</span><input aria-invalid={!!fieldErrors.household_name} aria-describedby={fieldErrors.household_name ? "household-name-error" : undefined} value={draft.household_name || ""} onChange={(e) => setField("household_name", e.target.value)} />{fieldErrors.household_name && <small id="household-name-error" className="field-error">{fieldErrors.household_name}</small>}</label>
+      <label className="toggle-row"><span><b>{t("Browser notifications")}</b><small>{t("Show alerts while this page is open.")}</small></span><input type="checkbox" checked={!!draft.notifications_enabled} onChange={(e) => setField("notifications_enabled", e.target.checked)} /></label>
+      <div className="row-end"><SaveStatus formError={formError} message={message} /><button className="primary" disabled={busy}>{busy ? t("Saving…") : t("Save settings")}</button></div>
     </form>
-    <div className="panel settings-appearance"><ThemeToggle /><LanguagePicker id="settings-language" /><small className="subtle">Changes right away on this device.</small></div>
+    <div className="panel settings-appearance"><ThemeToggle /><LanguagePicker id="settings-language" /><small className="subtle">{t("Changes right away on this device.")}</small></div>
   </SettingsGroup>;
 }
