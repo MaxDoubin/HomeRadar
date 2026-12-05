@@ -4,6 +4,8 @@ import com.homeradar.core.model.Alert
 import com.homeradar.core.model.AlertResolveResult
 import com.homeradar.core.model.Dashboard
 import com.homeradar.core.model.Device
+import com.homeradar.core.model.DevicePolicy
+import com.homeradar.core.model.Health
 import com.homeradar.core.model.HomeRadarJson
 import com.homeradar.core.model.PairClaimResult
 import com.homeradar.core.model.Settings
@@ -11,6 +13,7 @@ import com.homeradar.core.model.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -118,6 +121,31 @@ class HomeRadarClient(
             .patch(body)
             .attachAuth()
             .build()
+        return HomeRadarJson.decodeFromString(executeForBody(request))
+    }
+
+    /** GET /health: appliance health card on the Overview. */
+    suspend fun getHealth(): Health {
+        val request = Request.Builder().url(url("/health")).attachAuth().build()
+        return HomeRadarJson.decodeFromString(executeForBody(request))
+    }
+
+    suspend fun getDevicePolicy(id: Int): DevicePolicy {
+        val request = Request.Builder().url(url("/devices/$id/policy")).attachAuth().build()
+        return HomeRadarJson.decodeFromString(executeForBody(request))
+    }
+
+    /** PUT /devices/{id}/policy replaces the whole policy, so callers pass back what they read. */
+    suspend fun putDevicePolicy(id: Int, policy: DevicePolicy): DevicePolicy {
+        val payload = buildJsonObject {
+            put("internet_enabled", policy.internet_enabled)
+            put("block_start", policy.block_start?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("block_end", policy.block_end?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("blocked_domains", JsonArray(policy.blocked_domains.map { JsonPrimitive(it) }))
+            put("allowed_domains", JsonArray(policy.allowed_domains.map { JsonPrimitive(it) }))
+        }
+        val body = HomeRadarJson.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
+        val request = Request.Builder().url(url("/devices/$id/policy")).put(body).attachAuth().build()
         return HomeRadarJson.decodeFromString(executeForBody(request))
     }
 
