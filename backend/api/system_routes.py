@@ -7,6 +7,7 @@ from backend import config
 from backend import services
 from backend.db import get_conn, models
 from backend.maintenance import health_report
+from backend.monitor.blocklist_status import blocklist_status
 from backend.monitor.trust_scoring import household_score
 from backend.services import blocklists
 
@@ -53,6 +54,7 @@ def get_dashboard():
         traffic = models.traffic_summary(conn, hours=24)
         score = household_score(conn)
         inventory = models.inventory_summary(conn)
+        blocklist_state = blocklist_status(conn)
     return {
         "status": {
             "device_count": len(devices),
@@ -60,7 +62,12 @@ def get_dashboard():
             "security_score": score["score"],
             "dns_enabled": config.DNS_ENABLED,
             "blocklist_domains": blocklists.count,
+            "blocklist_status": blocklist_state["state"],
+            "threats_blocked": traffic["threats_blocked"],
+            "trackers_blocked": traffic["trackers_blocked"],
+            "other_blocked": traffic["other_blocked"],
         },
+        "blocklists": blocklist_state,
         "devices": devices,
         "alerts": alerts[:25],
         "traffic": traffic,

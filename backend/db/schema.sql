@@ -87,7 +87,9 @@ CREATE TABLE IF NOT EXISTS blocklist_metadata (
     domain_count    INTEGER NOT NULL DEFAULT 0,
     status          TEXT NOT NULL,
     error           TEXT,
-    updated_at      TEXT NOT NULL
+    updated_at      TEXT NOT NULL,
+    -- Group A: scores
+    last_success_at TEXT                -- last successful download of this source
 );
 
 CREATE TABLE IF NOT EXISTS cisa_kev (
