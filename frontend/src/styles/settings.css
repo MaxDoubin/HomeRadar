@@ -70,3 +70,6 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .settings-index { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .settings-index a { flex: none; }
 }
+
+.settings-appearance { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 12px; }
+.settings-appearance .theme-toggle { flex: 1 1 260px; max-width: 360px; }

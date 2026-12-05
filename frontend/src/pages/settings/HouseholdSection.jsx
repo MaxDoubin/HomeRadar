@@ -1,5 +1,6 @@
 import React from "react";
 import { Notice } from "../../components/Notice";
+import { ThemeToggle } from "../../components/ThemeToggle";
 import { SettingsGroup } from "./SettingsGroup";
 import { SaveStatus } from "./SaveStatus";
 import { useSettingsForm } from "./useSettingsForm";
@@ -35,5 +36,6 @@ export function HouseholdSection({ settings, setSettings, settingsError }) {
       <label className="toggle-row"><span><b>Browser notifications</b><small>Show alerts while this page is open.</small></span><input type="checkbox" checked={!!draft.notifications_enabled} onChange={(e) => setField("notifications_enabled", e.target.checked)} /></label>
       <div className="row-end"><SaveStatus formError={formError} message={message} /><button className="primary" disabled={busy}>{busy ? "Saving…" : "Save settings"}</button></div>
     </form>
+    <div className="panel settings-appearance"><ThemeToggle /><small className="subtle">Changes right away on this device.</small></div>
   </SettingsGroup>;
 }
