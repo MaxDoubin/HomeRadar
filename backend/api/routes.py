@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from backend.api import (
     alert_routes,
     backup_routes,
+    category_routes,
     demo_routes,
     device_routes,
     digest_routes,
@@ -45,3 +46,4 @@ router.include_router(digest_routes.router)  # /digest
 router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
+router.include_router(category_routes.router)  # /dns/categories, /devices/{id}/dns/categories

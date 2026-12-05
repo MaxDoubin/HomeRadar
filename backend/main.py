@@ -65,6 +65,15 @@ async def _blocklist_loop():
                     record_update_results(conn, results)
             except Exception:
                 logger.exception("Blocklist update failed")
+        if config.BLOCKLIST_AUTO_UPDATE:
+            try:
+                with get_conn() as conn:
+                    wanted = services.categories.wanted(conn)
+                results = await asyncio.to_thread(services.categories.update, wanted)
+                with get_conn() as conn:
+                    record_update_results(conn, results)
+            except Exception:
+                logger.exception("Category list update failed")
         await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)
 
 
@@ -163,6 +172,7 @@ async def lifespan(app: FastAPI):
     traffic_thread: threading.Thread | None = None
     if config.DNS_ENABLED:
         dns_proxy = DNSProxy(blocklists)
+        dns_proxy.categories = services.categories
         services.dns_proxy = dns_proxy
         dns_thread = threading.Thread(
             target=dns_proxy.serve_forever,
