@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Icon } from "../icons";
-import { deviceName, deviceTypeLabel, plural } from "../insights";
+import { deviceName, deviceTypeLabel } from "../insights";
+import { t } from "../lib/i18n";
+import { deviceCount, resultCount } from "../components/counts";
 import { stateLabel } from "../lib/status";
 import { DeviceRow } from "../components/DeviceRow";
 
@@ -31,14 +33,14 @@ export function Devices({ devices, onSelect, onScan, busy }) {
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   return <section>
     <div className="page-heading">
-      <div><h1>Devices</h1><p className="subtle">{plural(devices.length, "device")} on your network{pending ? `, ${pending} waiting for your review` : ""}.</p></div>
-      <button className="primary" onClick={onScan} disabled={busy}><Icon name="scan" />{busy ? "Scanning…" : "Scan network"}</button>
+      <div><h1>{t("Devices")}</h1><p className="subtle">{pending ? t("{devices} on your network, {pending} waiting for your review.", { devices: deviceCount(devices.length), pending }) : t("{devices} on your network.", { devices: deviceCount(devices.length) })}</p></div>
+      <button className="primary" onClick={onScan} disabled={busy}><Icon name="scan" />{busy ? t("Scanning…") : t("Scan network")}</button>
     </div>
-    <div className="search"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, IP, MAC, vendor, or type…" aria-label="Search devices" /><span>{plural(filtered.length, "result")}</span></div>
+    <div className="search"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search name, IP, MAC, vendor, or type…")} aria-label={t("Search devices")} /><span>{resultCount(filtered.length)}</span></div>
     <article className="panel devices-panel full">
-      <div className="list-head wide"><span>Device</span><span>Status</span><span>Trust</span><span>Last seen</span><span>Data, 24h</span></div>
+      <div className="list-head wide"><span>{t("Device")}</span><span>{t("Status")}</span><span>{t("Trust")}</span><span>{t("Last seen")}</span><span>{t("Data, 24h")}</span></div>
       {filtered.map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} showBandwidth />)}
-      {!filtered.length && <div className="empty search-empty" role="status"><p>No devices match “{query.trim()}”.</p><p className="small-note">You can search by name, IP address, MAC address, maker, type, or status such as “trusted”.</p><button onClick={() => setQuery("")}>Clear search</button></div>}
+      {!filtered.length && <div className="empty search-empty" role="status"><p>{t("No devices match “{query}”.", { query: query.trim() })}</p><p className="small-note">{t("You can search by name, IP address, MAC address, maker, type, or status such as “trusted”.")}</p><button onClick={() => setQuery("")}>{t("Clear search")}</button></div>}
     </article>
   </section>;
 }
