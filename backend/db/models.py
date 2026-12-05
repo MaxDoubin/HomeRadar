@@ -22,6 +22,7 @@ _TRAFFIC_COLUMNS = {
     "threat_level": "TEXT DEFAULT 'none'",
     "threat_reason": "TEXT",
     "query_type": "TEXT",
+    "block_category": "TEXT",
 }
 
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
@@ -47,6 +48,18 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        # -- Group C: family (additive) ------------------------------------
+        events_existing = {
+            row[1] for row in conn.execute("PRAGMA table_info(events)").fetchall()
+        }
+        if "meta" not in events_existing:
+            conn.execute("ALTER TABLE events ADD COLUMN meta TEXT")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(event_type, created_at)"
+        )
 
 
 @contextmanager
@@ -271,15 +284,16 @@ def log_traffic(
     query_type: str | None = None,
     bytes_sent: int = 0,
     bytes_received: int = 0,
+    block_category: str | None = None,
 ) -> int:
     cur = conn.execute(
         """INSERT INTO traffic_logs (
                device_id, domain, dest_ip, bytes_sent, bytes_received, was_blocked,
-               threat_level, threat_reason, query_type, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               threat_level, threat_reason, query_type, block_category, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             device_id, domain, dest_ip, bytes_sent, bytes_received, int(was_blocked),
-            threat_level, threat_reason, query_type, _now(),
+            threat_level, threat_reason, query_type, block_category, _now(),
         ),
     )
     return cur.lastrowid

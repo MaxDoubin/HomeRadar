@@ -13,6 +13,7 @@ import logging
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 
+from backend.activity import record_event
 from backend.alerts import smtp_settings
 from backend.alerts.email_digest import send_digest
 from backend.db import models
@@ -216,6 +217,7 @@ def tick(
             digest_last_error_at=_iso(local),
             digest_status="failed",
         )
+        record_event(conn, "digest_failed", f"Weekly digest could not be sent: {message}")
         conn.commit()
         return {"action": "failed", "error": message}
     _set(
@@ -225,5 +227,6 @@ def tick(
         digest_last_error_at="",
         digest_status="sent",
     )
+    record_event(conn, "digest_sent", "Weekly digest emailed")
     conn.commit()
     return {"action": "sent", "due": due.isoformat()}

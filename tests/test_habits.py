@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.api import routes as api_routes
+from backend import config
 from backend.db import models
 from backend.monitor import habits
 from backend.monitor.trust_scoring import score_device
@@ -231,13 +231,13 @@ def test_habits_summary_is_open_and_counts(client, db_path):
 
 
 def test_night_upload_demo_404_when_disabled(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", False)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", False)
     response = client.post("/demo/simulate-attack", json={"kind": "night_upload"}, headers=auth_headers)
     assert response.status_code == 404
 
 
 def test_night_upload_demo_runs_the_real_model(client, auth_headers, monkeypatch, db_path):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post("/demo/simulate-attack", json={"kind": "night_upload"}, headers=auth_headers)
     assert response.status_code == 200
     body = response.json()

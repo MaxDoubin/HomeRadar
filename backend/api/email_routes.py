@@ -12,17 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.alerts.email_digest import EmailSendError, build_message, deliver
 from backend.dns.policy import is_valid_clock
-from backend.pairing import require_token
+from backend.api.deps import require_token
+from backend.db import get_conn
 
 router = APIRouter()
 
-
-def get_conn():
-    # Resolved at call time through routes so every API module shares one
-    # (patchable) connection factory.
-    from backend.api import routes
-
-    return routes.get_conn()
 
 
 class EmailSettingsUpdate(BaseModel):
