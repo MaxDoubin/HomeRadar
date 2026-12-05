@@ -173,7 +173,9 @@ def test_check_ip_network_failure_returns_neutral_without_raising(monkeypatch, d
         assert result.malicious is False
         assert result.confidence == 0
         assert "lookup failed" in result.detail
-        assert _cache_rows(conn, "5.6.7.8") == []
+        assert result.checked is False
+        # Only a short-lived negative-cache row is kept, never a "clean" result.
+        assert [row["source"] for row in _cache_rows(conn, "5.6.7.8")] == ["abuseipdb-failure"]
 
     def _raise_url_error(request, timeout=10):
         raise urllib.error.URLError("network down")

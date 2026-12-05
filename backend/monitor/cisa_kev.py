@@ -7,12 +7,20 @@ be correlated against it as fingerprinting becomes more version-specific.
 from __future__ import annotations
 
 import json
+import logging
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from backend import config
+from backend.db import models
 from backend.tls import https_context
+
+logger = logging.getLogger("homeradar.cisa_kev")
+
+REFRESH_DAYS = 7
+RETRY_HOURS = 6  # after a failed refresh (offline, CISA down), wait this long
+_LAST_ATTEMPT = "cisa_kev_last_attempt"
 
 
 def parse_catalog(payload: dict) -> list[dict]:
@@ -81,7 +89,52 @@ def update_catalog(conn, url: str = config.CISA_KEV_URL, timeout: float = 30) ->
             for item in records
         ],
     )
+    # A real download replaces the demo sample.
+    models.set_settings(conn, {"cisa_kev_demo_sample": "false", "cisa_kev_catalog_is_sample": "false"})
     return len(records)
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+    if moment is not None and moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment
+
+
+def catalog_is_stale(conn, now: datetime | None = None) -> bool:
+    """True when the catalog is empty, is only the demo sample, or is over a week old."""
+    now = now or datetime.now(timezone.utc)
+    row = conn.execute("SELECT COUNT(*) AS size, MAX(updated_at) AS updated FROM cisa_kev").fetchone()
+    if not row["size"] or models.get_setting(conn, "cisa_kev_catalog_is_sample") == "true":
+        return True
+    updated = _parse_time(row["updated"])
+    return updated is None or now - updated > timedelta(days=REFRESH_DAYS)
+
+
+def refresh_catalog_if_stale(
+    conn, url: str = config.CISA_KEV_URL, now: datetime | None = None, timeout: float = 30
+) -> int | None:
+    """Weekly refresh. Returns the record count, or None when nothing was done.
+
+    Safe to call on a timer: it does nothing while the catalog is fresh or after a
+    recent failed attempt, and a network error is logged, not raised, so an
+    offline household never sees a failure.
+    """
+    now = now or datetime.now(timezone.utc)
+    if not catalog_is_stale(conn, now):
+        return None
+    last = _parse_time(models.get_setting(conn, _LAST_ATTEMPT))
+    if last is not None and now - last < timedelta(hours=RETRY_HOURS):
+        return None
+    try:
+        return update_catalog(conn, url, timeout=timeout)
+    except Exception as exc:
+        logger.warning("CISA KEV refresh skipped: %s", exc)
+        models.set_settings(conn, {_LAST_ATTEMPT: now.isoformat()})
+        return None
 
 
 def search_catalog(conn, query: str = "", limit: int = 100) -> list[dict]:

@@ -148,6 +148,23 @@ CREATE TABLE IF NOT EXISTS device_habits (
     last_explanation TEXT
 );
 
+-- Group A: scores
+-- Every domain a device has ever contacted. Not purged by retention, so an old
+-- domain never looks "new" again after traffic_logs is trimmed.
+CREATE TABLE IF NOT EXISTS seen_domains (
+    device_id       INTEGER NOT NULL REFERENCES devices(id),
+    domain          TEXT NOT NULL,
+    first_seen      TEXT NOT NULL,
+    PRIMARY KEY (device_id, domain)
+);
+
+-- Hours the habit model flagged; excluded from later training.
+CREATE TABLE IF NOT EXISTS habit_flagged_hours (
+    device_id       INTEGER NOT NULL REFERENCES devices(id),
+    bucket_start    TEXT NOT NULL,
+    PRIMARY KEY (device_id, bucket_start)
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_device ON events(device_id);
 CREATE INDEX IF NOT EXISTS idx_alerts_device ON alerts(device_id);
 CREATE INDEX IF NOT EXISTS idx_traffic_device ON traffic_logs(device_id);

@@ -27,6 +27,14 @@ ANALYTICS = "Analytics"
 TELEMETRY = "Device telemetry"
 TV_VIEWING = "TV viewing data"
 SOCIAL = "Social media tracking"
+NEEDED_FOR_APP = "Needed for the app to work"
+
+# Hosts that look like telemetry but carry an app's own functionality. Blocking
+# them breaks the app, so they are *not* counted as tracking. host -> (company, category)
+APP_HOSTS: dict[str, tuple[str, str]] = {
+    "graph.facebook.com": ("Meta", NEEDED_FOR_APP),  # the Facebook / Instagram app API
+    "ichnaea.netflix.com": ("Netflix", NEEDED_FOR_APP),  # playback reporting
+}
 
 # domain suffix -> (company, category)
 TRACKERS: dict[str, tuple[str, str]] = {
@@ -46,7 +54,6 @@ TRACKERS: dict[str, tuple[str, str]] = {
     "crashlytics.com": ("Google", TELEMETRY),
     # Meta
     "facebook.net": ("Meta", SOCIAL),
-    "graph.facebook.com": ("Meta", SOCIAL),
     "an.facebook.com": ("Meta", ADVERTISING),
     "pixel.facebook.com": ("Meta", ADVERTISING),
     # Amazon
@@ -76,7 +83,6 @@ TRACKERS: dict[str, tuple[str, str]] = {
     "samba.tv": ("Samba TV", TV_VIEWING),
     "ads.roku.com": ("Roku", ADVERTISING),
     "logs.roku.com": ("Roku", TELEMETRY),
-    "ichnaea.netflix.com": ("Netflix", TELEMETRY),
     # Phone and tablet makers
     "tracking.miui.com": ("Xiaomi", TELEMETRY),
     "mistat.xiaomi.com": ("Xiaomi", TELEMETRY),
@@ -94,21 +100,31 @@ TRACKERS: dict[str, tuple[str, str]] = {
     # Yahoo
     "ads.yahoo.com": ("Yahoo", ADVERTISING),
     "analytics.yahoo.com": ("Yahoo", ANALYTICS),
-    "flurry.com": ("Yahoo (Flurry)", ANALYTICS),
+    "data.flurry.com": ("Yahoo (Flurry)", ANALYTICS),
+    "proton.flurry.com": ("Yahoo (Flurry)", ANALYTICS),
     # Ad exchanges and ad tech
     "adsrvr.org": ("The Trade Desk", ADVERTISING),
     "rubiconproject.com": ("Magnite", ADVERTISING),
-    "pubmatic.com": ("PubMatic", ADVERTISING),
+    "ads.pubmatic.com": ("PubMatic", ADVERTISING),
+    "image2.pubmatic.com": ("PubMatic", ADVERTISING),
+    "simage2.pubmatic.com": ("PubMatic", ADVERTISING),
     "openx.net": ("OpenX", ADVERTISING),
     "casalemedia.com": ("Index Exchange", ADVERTISING),
-    "criteo.com": ("Criteo", ADVERTISING),
+    "gum.criteo.com": ("Criteo", ADVERTISING),
+    "bidder.criteo.com": ("Criteo", ADVERTISING),
+    "sslwidget.criteo.com": ("Criteo", ADVERTISING),
     "criteo.net": ("Criteo", ADVERTISING),
-    "taboola.com": ("Taboola", ADVERTISING),
-    "outbrain.com": ("Outbrain", ADVERTISING),
+    "trc.taboola.com": ("Taboola", ADVERTISING),
+    "cdn.taboola.com": ("Taboola", ADVERTISING),
+    "api.taboola.com": ("Taboola", ADVERTISING),
+    "widgets.outbrain.com": ("Outbrain", ADVERTISING),
+    "log.outbrain.com": ("Outbrain", ADVERTISING),
+    "tr.outbrain.com": ("Outbrain", ADVERTISING),
     "bidswitch.net": ("Bidswitch", ADVERTISING),
     "moatads.com": ("Oracle (Moat)", ADVERTISING),
     "bluekai.com": ("Oracle (BlueKai)", ADVERTISING),
-    "doubleverify.com": ("DoubleVerify", ADVERTISING),
+    "cdn.doubleverify.com": ("DoubleVerify", ADVERTISING),
+    "tps.doubleverify.com": ("DoubleVerify", ADVERTISING),
     "adsafeprotected.com": ("Integral Ad Science", ADVERTISING),
     "crwdcntrl.net": ("Lotame", ADVERTISING),
     "rlcdn.com": ("LiveRamp", ADVERTISING),
@@ -119,31 +135,66 @@ TRACKERS: dict[str, tuple[str, str]] = {
     "quantserve.com": ("Quantcast", ADVERTISING),
     "quantcount.com": ("Quantcast", ANALYTICS),
     # In-app ad networks (common in kids' games)
-    "applovin.com": ("AppLovin", ADVERTISING),
+    "a.applovin.com": ("AppLovin", ADVERTISING),
+    "d.applovin.com": ("AppLovin", ADVERTISING),
+    "rt.applovin.com": ("AppLovin", ADVERTISING),
+    "ms.applovin.com": ("AppLovin", ADVERTISING),
     "applvn.com": ("AppLovin", ADVERTISING),
     "mopub.com": ("MoPub", ADVERTISING),
     "unityads.unity3d.com": ("Unity Ads", ADVERTISING),
     "supersonicads.com": ("ironSource", ADVERTISING),
-    "vungle.com": ("Vungle", ADVERTISING),
-    "chartboost.com": ("Chartboost", ADVERTISING),
-    "inmobi.com": ("InMobi", ADVERTISING),
+    "api.vungle.com": ("Vungle", ADVERTISING),
+    "ads.api.vungle.com": ("Vungle", ADVERTISING),
+    "live.chartboost.com": ("Chartboost", ADVERTISING),
+    "da.chartboost.com": ("Chartboost", ADVERTISING),
+    "ads.inmobi.com": ("InMobi", ADVERTISING),
+    "i.l.inmobicdn.net": ("InMobi", ADVERTISING),
     "smaato.net": ("Smaato", ADVERTISING),
     # Mobile attribution and product analytics
-    "appsflyer.com": ("AppsFlyer", ANALYTICS),
+    "t.appsflyer.com": ("AppsFlyer", ANALYTICS),
+    "launches.appsflyer.com": ("AppsFlyer", ANALYTICS),
+    "register.appsflyer.com": ("AppsFlyer", ANALYTICS),
+    "events.appsflyer.com": ("AppsFlyer", ANALYTICS),
+    "sdk-services.appsflyer.com": ("AppsFlyer", ANALYTICS),
     "appsflyersdk.com": ("AppsFlyer", ANALYTICS),
-    "branch.io": ("Branch", ANALYTICS),
-    "adjust.com": ("Adjust", ANALYTICS),
-    "kochava.com": ("Kochava", ANALYTICS),
-    "braze.com": ("Braze", ANALYTICS),
-    "mixpanel.com": ("Mixpanel", ANALYTICS),
+    "api.branch.io": ("Branch", ANALYTICS),
+    "api2.branch.io": ("Branch", ANALYTICS),
+    "app.adjust.com": ("Adjust", ANALYTICS),
+    "app.adjust.io": ("Adjust", ANALYTICS),
+    "control.kochava.com": ("Kochava", ANALYTICS),
+    "kvinit-prod.api.kochava.com": ("Kochava", ANALYTICS),
+    "sdk.iad-01.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-02.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-03.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-05.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-06.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-07.braze.com": ("Braze", ANALYTICS),
+    "sdk.iad-08.braze.com": ("Braze", ANALYTICS),
+    "sdk.fra-01.braze.eu": ("Braze", ANALYTICS),
+    "sdk.fra-02.braze.eu": ("Braze", ANALYTICS),
+    "api.mixpanel.com": ("Mixpanel", ANALYTICS),
+    "api-js.mixpanel.com": ("Mixpanel", ANALYTICS),
+    "api-eu.mixpanel.com": ("Mixpanel", ANALYTICS),
+    "decide.mixpanel.com": ("Mixpanel", ANALYTICS),
     "segment.io": ("Segment", ANALYTICS),
-    "amplitude.com": ("Amplitude", ANALYTICS),
-    "heapanalytics.com": ("Heap", ANALYTICS),
-    "hotjar.com": ("Hotjar", ANALYTICS),
-    "fullstory.com": ("FullStory", ANALYTICS),
-    "crazyegg.com": ("Crazy Egg", ANALYTICS),
-    "optimizely.com": ("Optimizely", ANALYTICS),
-    "chartbeat.com": ("Chartbeat", ANALYTICS),
+    "api.amplitude.com": ("Amplitude", ANALYTICS),
+    "api2.amplitude.com": ("Amplitude", ANALYTICS),
+    "api.eu.amplitude.com": ("Amplitude", ANALYTICS),
+    "regionconfig.amplitude.com": ("Amplitude", ANALYTICS),
+    "cdn.heapanalytics.com": ("Heap", ANALYTICS),
+    "script.hotjar.com": ("Hotjar", ANALYTICS),
+    "static.hotjar.com": ("Hotjar", ANALYTICS),
+    "in.hotjar.com": ("Hotjar", ANALYTICS),
+    "vars.hotjar.com": ("Hotjar", ANALYTICS),
+    "insights.hotjar.com": ("Hotjar", ANALYTICS),
+    "hotjar.io": ("Hotjar", ANALYTICS),
+    "rs.fullstory.com": ("FullStory", ANALYTICS),
+    "edge.fullstory.com": ("FullStory", ANALYTICS),
+    "script.crazyegg.com": ("Crazy Egg", ANALYTICS),
+    "trk.crazyegg.com": ("Crazy Egg", ANALYTICS),
+    "logx.optimizely.com": ("Optimizely", ANALYTICS),
+    "cdn.optimizely.com": ("Optimizely", ANALYTICS),
+    "static.chartbeat.com": ("Chartbeat", ANALYTICS),
     "chartbeat.net": ("Chartbeat", ANALYTICS),
     "tiqcdn.com": ("Tealium", ANALYTICS),
     "go-mpulse.net": ("Akamai", ANALYTICS),
@@ -153,8 +204,9 @@ TRACKERS: dict[str, tuple[str, str]] = {
     "hm.baidu.com": ("Baidu", ANALYTICS),
     # Crash and performance reporting
     "nr-data.net": ("New Relic", TELEMETRY),
-    "sentry.io": ("Sentry", TELEMETRY),
-    "bugsnag.com": ("Bugsnag", TELEMETRY),
+    "ingest.sentry.io": ("Sentry", TELEMETRY),
+    "notify.bugsnag.com": ("Bugsnag", TELEMETRY),
+    "sessions.bugsnag.com": ("Bugsnag", TELEMETRY),
 }
 
 
@@ -170,13 +222,30 @@ def match_tracker(domain: str | None) -> tuple[str, str] | None:
     return None
 
 
+def match_app_host(domain: str | None) -> tuple[str, str] | None:
+    """Return ``(company, NEEDED_FOR_APP)`` for a functional app host, else None."""
+    if not domain:
+        return None
+    labels = domain.strip().strip(".").lower().split(".")
+    for index in range(len(labels) - 1):
+        hit = APP_HOSTS.get(".".join(labels[index:]))
+        if hit:
+            return hit
+    return None
+
+
 def _clamp_hours(hours: int) -> int:
     return max(1, min(int(hours), 24 * 30))
 
 
 def _domain_counts(conn, hours: int, device_id: int | None = None) -> list[dict]:
+    # ``ad_blocked`` counts ad/tracker blocks only (legacy rows have no category);
+    # bedtime, paused-internet and similar policy blocks are not ad blocks.
     query = """SELECT device_id, domain, COUNT(*) AS requests,
-                      COALESCE(SUM(was_blocked), 0) AS blocked
+                      COALESCE(SUM(was_blocked), 0) AS blocked,
+                      COALESCE(SUM(CASE WHEN was_blocked = 1
+                                        AND (block_category IS NULL OR block_category = 'ads_trackers')
+                                        THEN 1 ELSE 0 END), 0) AS ad_blocked
                FROM traffic_logs
                WHERE domain IS NOT NULL
                  AND julianday(created_at) >= julianday('now', ?)"""
@@ -192,10 +261,18 @@ def _summarize(rows: list[dict]) -> dict:
     """Fold per-domain counts into per-company totals for one device."""
     companies: dict[str, dict] = {}
     tracker_requests = blocked = dns_queries = 0
+    other_blocked_requests = needed_for_app = 0
+    other_blocked_domains: set[str] = set()
     for row in rows:
         dns_queries += row["requests"]
         hit = match_tracker(row["domain"])
         if not hit:
+            if match_app_host(row["domain"]):
+                needed_for_app += row["requests"]
+            elif row.get("ad_blocked"):
+                # Blocked by a blocklist but not in the curated company table.
+                other_blocked_requests += row["ad_blocked"]
+                other_blocked_domains.add(row["domain"])
             continue
         company, category = hit
         entry = companies.setdefault(
@@ -220,6 +297,9 @@ def _summarize(rows: list[dict]) -> dict:
         "tracker_requests": tracker_requests,
         "blocked_requests": blocked,
         "companies": ordered,
+        "other_blocked_requests": other_blocked_requests,
+        "other_blocked_domains": len(other_blocked_domains),
+        "needed_for_app_requests": needed_for_app,
     }
 
 
@@ -233,10 +313,22 @@ def build_privacy_report(conn, hours: int = 24) -> dict:
     for row in _domain_counts(conn, hours):
         by_device[row["device_id"]].append(row)
     devices = _devices_by_id(conn)
+    other_domains = {
+        row["domain"]
+        for rows in by_device.values()
+        for row in rows
+        if row["ad_blocked"] and match_tracker(row["domain"]) is None and match_app_host(row["domain"]) is None
+    }
 
     device_reports = []
     company_totals: dict[str, dict] = {}
-    totals = {"dns_queries": 0, "tracker_requests": 0, "blocked_requests": 0}
+    totals = {
+        "dns_queries": 0,
+        "tracker_requests": 0,
+        "blocked_requests": 0,
+        "other_blocked_requests": 0,
+        "needed_for_app_requests": 0,
+    }
     for device_id, rows in by_device.items():
         summary = _summarize(rows)
         for key in totals:
@@ -277,6 +369,7 @@ def build_privacy_report(conn, hours: int = 24) -> dict:
         "totals": {
             **totals,
             "companies": len(company_totals),
+            "other_blocked_domains": len(other_domains),
             "devices_tracked": len(device_reports),
         },
     }

@@ -15,10 +15,12 @@ plug or laptop often names the Wi-Fi chip's maker rather than the product's.
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 
 from backend.db import models
 from backend.insights import device_display_name
-from backend.insights.kev_sample import KEV_SAMPLE
+
+SAMPLE_FLAG = "cisa_kev_catalog_is_sample"
 
 # brand key -> (display name, device-vendor prefixes, catalog vendor names)
 BRANDS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
@@ -107,15 +109,93 @@ def brand_for_catalog_vendor(vendor_project: str | None) -> str | None:
     return _CATALOG_VENDOR_TO_BRAND.get(normalize_vendor(vendor_project))
 
 
+# Only these kinds of devices are checked: they are the ones whose own firmware
+# CISA's list is about. Phones, laptops, consoles and unknown devices are not.
+RECENT_MONTHS = 24
+
+# device_type (as the fingerprinter names it) -> (category, plural-ready label)
+_TYPE_CATEGORY = {
+    "router": "router",
+    "access_point": "router",
+    "iot_camera": "camera",
+    "camera": "camera",
+    "doorbell": "camera",
+    "nas": "nas",
+    "smart_tv": "tv",
+    "tv": "tv",
+    "streaming_device": "tv",
+    "printer": "printer",
+}
+_CATEGORY_LABEL = {
+    "router": "router",
+    "camera": "camera",
+    "nas": "NAS",
+    "tv": "TV or streaming-device",
+    "printer": "printer",
+}
+
+# Product / vulnerability-name words that tie a catalog entry to a device kind.
+_CATEGORY_KEYWORDS = {
+    "router": r"routers?|gateways?|modems?|wireless|wi-?fi|access points?|firewalls?|vpn|multiple devices"
+    r"|multiple routers|\bdir-\w+|\brt-\w+|\btl-\w+|\bwr\d+|\bar\d+",
+    "camera": r"cameras?|ipc|nvr|dvr|video|surveillance|webcam|ip cam",
+    "nas": r"nas|diskstation|dsm|qts|quts|storage|photo station|file station",
+    "tv": r"tv|tizen|webos|roku|streaming|android tv|fire os|set-top",
+    "printer": r"printers?|mfp|laserjet|officejet|multifunction|print",
+}
+
+# Brands whose products are essentially all one device kind, so any catalog
+# entry for them is relevant to that kind. Everyone else must match by keyword
+# (a Samsung TV is not a Galaxy phone).
+_SPECIALIST_BRANDS = {
+    "tplink": "router", "netgear": "router", "dlink": "router", "zyxel": "router",
+    "linksys": "router", "ubiquiti": "router", "mikrotik": "router", "draytek": "router",
+    "tenda": "router", "synology": "nas", "qnap": "nas", "hikvision": "camera",
+    "dahua": "camera", "reolink": "camera", "geovision": "camera", "roku": "tv",
+}
+
+
+def device_category(device_type: str | None) -> str | None:
+    return _TYPE_CATEGORY.get((device_type or "").strip().lower())
+
+
+def _entry_matches_category(entry: dict, category: str, brand_key: str) -> bool:
+    if _SPECIALIST_BRANDS.get(brand_key) == category:
+        return True
+    text = f"{entry.get('product') or ''} {entry.get('vulnerability_name') or ''}".lower()
+    return re.search(rf"(?<![a-z0-9])(?:{_CATEGORY_KEYWORDS[category]})(?![a-z0-9])", text) is not None
+
+
+def _is_recent(entry: dict, today: date) -> bool:
+    if (entry.get("ransomware_use") or "").lower() == "known":
+        return True
+    try:
+        added = date.fromisoformat(str(entry.get("date_added"))[:10])
+    except ValueError:
+        return False
+    return added >= today - timedelta(days=round(RECENT_MONTHS * 30.44))
+
+
+def relevant_entries(entries: list[dict], category: str, brand_key: str, today: date | None = None) -> list[dict]:
+    today = today or date.today()
+    return [
+        item for item in entries
+        if _entry_matches_category(item, category, brand_key) and _is_recent(item, today)
+    ]
+
+
 def catalog_meta(conn) -> dict:
     row = conn.execute("SELECT COUNT(*) AS size, MAX(updated_at) AS updated FROM cisa_kev").fetchone()
     size = int(row["size"] or 0)
-    is_sample = (
-        size > 0
-        and size <= len(KEV_SAMPLE)
-        and models.get_setting(conn, "cisa_kev_demo_sample") == "true"
-    )
-    return {"catalog_size": size, "catalog_updated_at": row["updated"], "catalog_is_sample": is_sample}
+    # An explicit flag written when the demo sample is seeded (and cleared by a
+    # real download), never inferred from the catalog's size.
+    is_sample = size > 0 and models.get_setting(conn, SAMPLE_FLAG) == "true"
+    return {
+        "catalog_size": size,
+        "catalog_updated_at": row["updated"],
+        "last_updated": row["updated"],
+        "catalog_is_sample": is_sample,
+    }
 
 
 def _catalog_by_brand(conn) -> dict[str, list[dict]]:
@@ -133,11 +213,16 @@ def _catalog_by_brand(conn) -> dict[str, list[dict]]:
     return grouped
 
 
-def _device_entry(device: dict, catalog: dict[str, list[dict]], is_sample: bool = False) -> dict:
+def _device_entry(
+    device: dict, catalog: dict[str, list[dict]], is_sample: bool = False, today: date | None = None
+) -> dict:
     vendor = device.get("vendor")
     brand_key = brand_for_vendor(vendor)
-    entries = catalog.get(brand_key, []) if brand_key else []
+    brand_entries = catalog.get(brand_key, []) if brand_key else []
     brand = BRANDS[brand_key][0] if brand_key else None
+    category = device_category(device.get("device_type"))
+    entries: list[dict] = []
+    action = None
     if not vendor:
         status, advice = "no_vendor", "Home Radar doesn't know who made this device yet."
     elif is_chip_maker(vendor):
@@ -148,30 +233,43 @@ def _device_entry(device: dict, catalog: dict[str, list[dict]], is_sample: bool 
         )
     elif not brand_key:
         status, advice = "unknown_brand", "Home Radar couldn't match this maker to the CISA catalog."
-    elif entries:
-        status = "catalog_matches"
-        noun = "vulnerability" if len(entries) == 1 else "vulnerabilities"
-        source = "A sample of CISA's catalog lists" if is_sample else "CISA lists"
+    elif category is None:
+        status = "nothing_relevant"
         advice = (
-            f"{source} {len(entries)} actively exploited {noun} in products from {brand}. "
-            "That doesn't mean this device is affected, but make sure its software is up to date."
-        )
-    elif is_sample:
-        status = "not_in_sample"
-        advice = (
-            f"The demo sample of CISA's catalog doesn't cover {brand}. "
-            "Download the full catalog from Settings for a real check."
+            "Nothing relevant to check for this device. Home Radar only matches CISA's list of "
+            "actively exploited vulnerabilities against routers, cameras, NAS drives, TVs and printers."
         )
     else:
-        status = "no_known"
-        advice = f"CISA lists no actively exploited vulnerabilities in products from {brand}."
+        label = _CATEGORY_LABEL[category]
+        entries = relevant_entries(brand_entries, category, brand_key, today)
+        if entries:
+            status = "catalog_matches"
+            noun = "issue" if len(entries) == 1 else "issues"
+            source = "From a demo sample of CISA's catalog: " if is_sample else ""
+            advice = (
+                f"{source}{len(entries)} recent actively-exploited {label} {noun} from {brand}. "
+                "That doesn't mean this device is affected, but check for firmware updates."
+            )
+            action = "Check for firmware updates"
+        elif is_sample and not brand_entries:
+            status = "not_in_sample"
+            advice = (
+                f"The demo sample of CISA's catalog doesn't cover {brand}. "
+                "Download the full catalog from Settings for a real check."
+            )
+        else:
+            status = "no_known"
+            advice = f"CISA lists no recent actively exploited {label} issues from {brand}."
     return {
         "device_id": device["id"],
         "name": device_display_name(device),
         "vendor": vendor,
         "brand": brand,
+        "device_category": category,
         "status": status,
         "kev_count": len(entries),
+        "total_brand_entries": len(brand_entries),
+        "action": action,
         "recent": [
             {
                 "cve_id": item["cve_id"],
