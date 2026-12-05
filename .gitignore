@@ -49,3 +49,4 @@ desktop/resources/
 
 # Local run logs
 *.log
+.build-venv/
