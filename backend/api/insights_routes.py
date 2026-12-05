@@ -8,7 +8,7 @@ from backend import config
 from backend.db import get_conn, models
 from backend.dns.policy import resolve_timezone
 from backend.insights.bedtime import list_bedtimes
-from backend.insights.demo_household import seed_household_activity
+from backend.insights.demo_household import seed_household_activity, seed_household_allowlist
 from backend.insights.trackers import build_device_privacy, build_privacy_report
 from backend.insights.vulnerabilities import check_device, check_household
 from backend.pairing import require_token
@@ -75,4 +75,7 @@ def seed_demo_household_activity():
     if not config.DEMO_MODE_ENABLED:
         raise HTTPException(status_code=404, detail="Not found")
     with get_conn() as conn:
-        return seed_household_activity(conn)
+        result = seed_household_activity(conn)
+    # After the commit: the allowlist module opens its own connection.
+    result["allowlist"] = seed_household_allowlist()
+    return result
