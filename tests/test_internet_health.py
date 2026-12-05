@@ -193,3 +193,20 @@ def test_endpoints(client, auth_headers, db_path, monkeypatch):
     h = client.get("/internet-health/history?range=7d").json()
     assert h["range"] == "7d" and h["buckets"]
     assert client.get("/internet-health/history?range=1y").status_code == 422
+
+
+def test_gap_in_samples_does_not_count_as_consecutive(conn):
+    step(conn, 0, dns=False, https=False)
+    step(conn, 600, dns=False, https=False)  # app was off for hours in between
+    assert outages(conn) == []
+    step(conn, 601, dns=False, https=False)
+    assert len(outages(conn)) == 1
+
+
+def test_probe_crash_or_no_upstreams_is_not_an_outage(conn):
+    bad = probes()
+    bad["dns"] = lambda ups: (_ for _ in ()).throw(RuntimeError("boom"))
+    for i in range(3):
+        ih.run_health_check(conn, bad, now=T0 + timedelta(minutes=i))
+    assert outages(conn) == []
+    assert ih.current_status(conn)["status"] == "online"

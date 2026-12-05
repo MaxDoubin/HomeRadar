@@ -210,7 +210,21 @@ def outage_summary(row: dict, now: datetime | None = None) -> str:
 # ---------------------------------------------------------------- the check
 
 def _recent(conn, count: int) -> list:
-    return conn.execute("SELECT * FROM health_samples ORDER BY id DESC LIMIT ?", (count,)).fetchall()
+    """Newest-first samples that form one unbroken run.
+
+    If Home Radar was switched off for a while (a power cut, say), samples from
+    before the gap must not be counted together with samples after it, or one
+    bad reading after a restart would instantly look like a long outage.
+    """
+    rows = conn.execute("SELECT * FROM health_samples ORDER BY id DESC LIMIT ?", (count,)).fetchall()
+    max_gap = max(300, 3 * config.HEALTH_CHECK_INTERVAL_SECONDS)
+    run = rows[:1]
+    for row in rows[1:]:
+        gap = (_parse(run[-1]["created_at"]) - _parse(row["created_at"])).total_seconds()
+        if gap < 0 or gap > max_gap:
+            break
+        run.append(row)
+    return run
 
 
 def _open_row(conn, kind: str):
@@ -257,14 +271,22 @@ def run_health_check(conn, probes: dict | None = None, now: datetime | None = No
     now = now or datetime.now(timezone.utc)
     probes = probes or default_probes()
 
-    gw = probes["gateway"]() or {}
+    try:
+        gw = probes["gateway"]() or {}
+    except Exception:
+        logger.exception("Router probe failed")
+        gw = {}
     try:
         dns_results = probes["dns"](configured_upstreams(conn)) or []
     except Exception:
         logger.exception("DNS probe failed")
         dns_results = []
     if config.HEALTH_HTTPS_PROBE_ENABLED:
-        https_ok_raw, https_ms = probes["https"]()
+        try:
+            https_ok_raw, https_ms = probes["https"]()
+        except Exception:
+            logger.exception("Web probe failed")
+            https_ok_raw, https_ms = None, None
         https_ok = None if https_ok_raw is None else int(bool(https_ok_raw))
     else:
         https_ok, https_ms = None, None
@@ -278,7 +300,7 @@ def run_health_check(conn, probes: dict | None = None, now: datetime | None = No
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             now.isoformat(), gw.get("ip"), None if gw_ok is None else int(bool(gw_ok)), gw.get("ms"),
-            int(bool(answering)), dns_ms, json.dumps(dns_results),
+            int(bool(answering)) if dns_results else None, dns_ms, json.dumps(dns_results),
             https_ok, https_ms,
         ),
     )
