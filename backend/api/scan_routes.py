@@ -1,0 +1,18 @@
+"""On-demand network discovery scans."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from backend.api.deps import require_token
+from backend.db import get_conn
+from backend.discovery.scan_runner import run_discovery_scan
+
+router = APIRouter()
+
+
+@router.post("/scan", dependencies=[Depends(require_token)])
+def trigger_scan():
+    """Manually trigger a discovery pass (ARP scan + fingerprinting)."""
+    with get_conn() as conn:
+        found = run_discovery_scan(conn)
+    return {"devices_found": len(found), "devices": found}
