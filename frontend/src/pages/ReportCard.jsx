@@ -9,6 +9,24 @@ import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
 
 const MAX_ALERT_GROUPS = 8;
+// "This week" tiles, in order; zero counts are left out so the printed page stays short.
+const WEEK_STATS = [
+  ["threats_stopped", "Threats stopped"],
+  ["trackers_blocked", "Trackers blocked"],
+  ["new_devices", "New devices"],
+  ["alerts_raised", "Alerts raised"],
+  ["alerts_resolved", "Alerts handled"],
+  ["pauses", "Internet pauses"],
+];
+const IMPACT_STATS = [
+  ["threats_stopped", "Threats stopped"],
+  ["trackers_blocked", "Trackers blocked"],
+  ["devices_protected", "Devices protected"],
+  ["days_protected", "Days protected"],
+];
+const MAX_HIGHLIGHTS = 5;
+// /impact sends { value, label } per number; accept a bare number too.
+const impactValue = (entry) => { const value = Number(entry && typeof entry === "object" ? entry.value : entry); return Number.isFinite(value) ? value : null; };
 const SEVERITY_ORDER = { critical: 0, high: 1, warning: 1, medium: 2, low: 3, info: 4 };
 
 // Alerts of the same kind ("Suspicious connection: 1.2.3.4", "Suspicious connection: 5.6.7.8")
@@ -37,7 +55,7 @@ export function ReportCard({ data, onClose }) {
   useEffect(() => {
     let cancelled = false;
     api("/settings").then((result) => { if (!cancelled) setHousehold(result?.household_name || ""); }).catch(() => {});
-    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime" };
+    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime", week: "/timeline/weekly-summary", impact: "/impact" };
     Promise.allSettled(Object.values(sources).map((path) => api(path))).then((results) => {
       if (cancelled) return;
       const loaded = {};
@@ -54,7 +72,15 @@ export function ReportCard({ data, onClose }) {
   const topCompany = extras.privacy?.top_companies?.[0]?.company;
   const vulnerable = (extras.vulnerabilities?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   const bedtimes = extras.bedtime?.devices || [];
-  const today = new Date().toLocaleDateString(getLanguage() === "es" ? "es-US" : "en-US", { year: "numeric", month: "long", day: "numeric" });
+  const locale = getLanguage() === "es" ? "es-US" : "en-US";
+  const weekCounts = extras.week?.counts || {};
+  const weekStats = WEEK_STATS.map(([key, label]) => [key, label, Number(weekCounts[key])]).filter(([, , value]) => value > 0);
+  const weekHighlights = Array.isArray(extras.week?.highlights) ? extras.week.highlights.filter((line) => typeof line === "string" && line.trim()).slice(0, MAX_HIGHLIGHTS) : [];
+  const showWeek = Boolean(extras.week?.counts) || weekHighlights.length > 0;
+  const impactStats = IMPACT_STATS.map(([key, label]) => [key, label, impactValue(extras.impact?.[key])]).filter(([, , value]) => value !== null);
+  const sinceDate = extras.impact?.since ? new Date(extras.impact.since) : null;
+  const sinceLabel = sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" }) : "";
+  const today = new Date().toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" });
   const groups = groupAlerts(alerts, devices);
   const shownGroups = groups.slice(0, MAX_ALERT_GROUPS);
   const hiddenGroups = groups.slice(MAX_ALERT_GROUPS);
@@ -111,6 +137,22 @@ export function ReportCard({ data, onClose }) {
         <div><strong>{traffic.blocked || 0}</strong><span>{t("Threats blocked today")}</span></div>
         <div><strong>{alerts.length}</strong><span>{t("Open alerts")}</span></div>
       </section>
+      {showWeek && <section className="report-section report-week" data-testid="report-week">
+        <h3>{t("This week")}</h3>
+        <p className="subtle">{t("The last 7 days on your network.")}</p>
+        {weekStats.length > 0
+          ? <dl className="report-tiles">{weekStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+          : <p>{t("A quiet week. Nothing needed your attention.")}</p>}
+        {weekHighlights.length > 0 && <>
+          <h4>{t("Highlights")}</h4>
+          <ul className="report-list">{weekHighlights.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
+        </>}
+      </section>}
+      {impactStats.length > 0 && <section className="report-section report-impact" data-testid="report-impact">
+        <h3>{t("Since you started")}</h3>
+        <p className="subtle">{sinceLabel ? t("Everything Home Radar has done for your home since {date}.", { date: sinceLabel }) : t("Everything Home Radar has done for your home so far.")}</p>
+        <dl className="report-tiles">{impactStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+      </section>}
       {wins.length > 0 && <section className="report-section" data-testid="report-wins">
         <h3>{t("What went well")}</h3>
         <ul className="report-list">{wins.map((win) => <li key={win}>{win}</li>)}</ul>
