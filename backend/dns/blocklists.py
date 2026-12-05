@@ -24,6 +24,7 @@ _HOSTS_FILE_ADDRESSES = {
     str(ipaddress.IPv4Address(0)),
     str(ipaddress.IPv4Address(0x7F000001)),
     str(ipaddress.IPv6Address(0)),
+    "::1",
 }
 
 
@@ -117,23 +118,73 @@ def query_suffixes(name: str, strict: bool = False) -> list[str]:
     return suffixes
 
 
-def parse_blocklist(text: str) -> set[str]:
-    domains: set[str] = set()
+_MAX_LINE = 2048
+_INLINE_COMMENT = re.compile(r"\s#.*$")
+_ADBLOCK_RULE = re.compile(r"\|\|([^/^$|*?\s]+)(?:\^)?(?:\$([a-z,~-]+))?")
+# Pure "block this domain" options only. Anything else ($third-party, $script,
+# $domain=..., $removeparam ...) limits a rule to some requests, so applying it to
+# the whole domain would over-block.
+_SAFE_OPTIONS = {"important", "all"}
+
+
+def parse_blocklist_rules(text: str) -> tuple[set[str], set[str]]:
+    """Parse a downloaded list into ``(blocked, exceptions)``.
+
+    Accepted: hosts lines (``0.0.0.0 ads.example``), plain domain lines, wildcard
+    ``*.domain`` and adblock ``||domain^`` (optionally ``$important`` / ``$all``).
+    ``@@||domain^`` exception rules are returned separately and apply to that exact
+    domain only. Ignored on purpose: comments (``#`` after whitespace, ``!``, ``[``
+    headers), cosmetic rules (``##``, ``#@#``, ``#?#``, ``domain##sel``), regex and
+    URL-path rules, other option-limited rules, over-long lines, and lines of
+    several words that are not a hosts entry (they are prose, not domains).
+    """
+    blocked: set[str] = set()
+    exceptions: set[str] = set()
     for raw_line in text.splitlines():
-        line = raw_line.split("#", 1)[0].strip()
-        if not line:
+        if len(raw_line) > _MAX_LINE:
+            continue
+        line = _INLINE_COMMENT.sub("", raw_line).strip()
+        if not line or line[0] in "#![;/":
+            continue
+        if "#" in line:  # cosmetic rule such as example.com##.banner
+            continue
+        exception = line.startswith("@@")
+        if exception:
+            line = line[2:]
+            if not line.startswith("||"):
+                continue
+        if line.startswith("||"):
+            match = _ADBLOCK_RULE.fullmatch(line)
+            if not match:
+                continue
+            options = match.group(2)
+            if options and not set(options.split(",")) <= _SAFE_OPTIONS:
+                continue
+            domain = normalize_domain(match.group(1))
+            if domain:
+                (exceptions if exception else blocked).add(domain)
+            continue
+        if "$" in line:
             continue
         fields = line.split()
-        candidates = fields[1:] if fields and fields[0] in _HOSTS_FILE_ADDRESSES else fields
+        if fields[0] in _HOSTS_FILE_ADDRESSES:
+            candidates = fields[1:]
+        elif len(fields) == 1:
+            candidates = fields
+        else:
+            continue
         for candidate in candidates:
-            if candidate.startswith("||"):
-                candidate = candidate[2:].split("^", 1)[0]
             if candidate.startswith("*."):
                 candidate = candidate[2:]
             domain = normalize_domain(candidate)
             if domain:
-                domains.add(domain)
-    return domains
+                blocked.add(domain)
+    return blocked, exceptions
+
+
+def parse_blocklist(text: str) -> set[str]:
+    blocked, exceptions = parse_blocklist_rules(text)
+    return blocked - exceptions
 
 
 @dataclass(frozen=True)

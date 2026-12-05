@@ -51,7 +51,8 @@ def _enable(db_path, category, on=True):
 
 def test_parse_hosts_adblock_and_domain_list():
     assert parse_blocklist(HOSTS) == {"bad.example", "worse.example"}
-    assert parse_blocklist(ADBLOCK) == {"ads.example", "tracker.example"}
+    # $third-party limits a rule to some requests; DNS cannot honour that, so it is skipped
+    assert parse_blocklist(ADBLOCK) == {"ads.example"}
     assert parse_blocklist(PLAIN) == {"plain.example", "wild.example"}
 
 
