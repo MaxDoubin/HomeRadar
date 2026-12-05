@@ -152,3 +152,11 @@ CREATE INDEX IF NOT EXISTS idx_traffic_blocked ON traffic_logs(was_blocked);
 CREATE INDEX IF NOT EXISTS idx_alerts_resolved_created ON alerts(is_resolved, created_at);
 CREATE INDEX IF NOT EXISTS idx_findings_device ON exposure_findings(device_id);
 CREATE INDEX IF NOT EXISTS idx_findings_open ON exposure_findings(is_resolved, severity);
+
+-- Group F: hardening (additive; CREATE IF NOT EXISTS runs on every init_db, so
+-- existing databases pick these up on upgrade).
+CREATE INDEX IF NOT EXISTS idx_traffic_device_created ON traffic_logs(device_id, created_at);
+-- Covering index for the dashboard summary (one-time build cost on large DBs):
+CREATE INDEX IF NOT EXISTS idx_traffic_created_cover ON traffic_logs(created_at, domain, was_blocked, device_id, bytes_sent, bytes_received);
+CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
+CREATE INDEX IF NOT EXISTS idx_events_device_created ON events(device_id, created_at);

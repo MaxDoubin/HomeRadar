@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from backend.db import models
+from backend.db.timeutil import cutoff_iso
 
 WINDOW_HOURS = 7 * 24
 SAMPLES_NEEDED = 48
@@ -184,7 +185,7 @@ def hourly_buckets(conn, device_id: int, end: datetime) -> list[HourBucket]:
         """SELECT domain, bytes_sent + bytes_received AS bytes, was_blocked, created_at
            FROM traffic_logs
            WHERE device_id = ?
-             AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
+             AND created_at >= ? AND created_at < ?""",
         (device_id, start.isoformat(), end.isoformat()),
     ).fetchall()
     for row in rows:
@@ -457,8 +458,8 @@ def summary(conn, now: datetime | None = None) -> dict:
             learning += 1
     anomalies = conn.execute(
         """SELECT COUNT(*) FROM alerts
-           WHERE title LIKE ? AND julianday(created_at) >= julianday('now', '-24 hours')""",
-        (f"{ALERT_TITLE_PREFIX}%",),
+           WHERE title LIKE ? AND created_at >= ?""",
+        (f"{ALERT_TITLE_PREFIX}%", cutoff_iso(hours=24)),
     ).fetchone()[0]
     return {"devices_learning": learning, "devices_ready": ready, "anomalies_24h": anomalies}
 
@@ -467,8 +468,8 @@ def unresolved_habit_alerts(conn, device_id: int) -> int:
     return conn.execute(
         """SELECT COUNT(*) FROM alerts
            WHERE device_id = ? AND is_resolved = 0 AND title LIKE ?
-             AND julianday(created_at) >= julianday('now', '-24 hours')""",
-        (device_id, f"{ALERT_TITLE_PREFIX}%"),
+             AND created_at >= ?""",
+        (device_id, f"{ALERT_TITLE_PREFIX}%", cutoff_iso(hours=24)),
     ).fetchone()[0]
 
 

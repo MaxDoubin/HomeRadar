@@ -6,6 +6,7 @@ import contextlib
 import logging
 import socket
 import threading
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -45,14 +46,38 @@ def _run_discovery() -> None:
         run_discovery_scan(conn)
 
 
+# Group F: last_run / last_error per background loop (plain dict; exposed for diagnostics).
+loop_status: dict[str, dict] = {}
+
+
+def _record_loop(name: str, error: Exception | None = None) -> None:
+    status = loop_status.setdefault(name, {"last_run": None, "last_error": None})
+    status["last_run"] = datetime.now(timezone.utc).isoformat()
+    status["last_error"] = None if error is None else f"{type(error).__name__}: {error}"
+
+
+def _trust_pass() -> None:
+    # The connection is opened inside the worker thread (sqlite3 objects are
+    # thread-bound) so the event loop is never blocked by scoring work.
+    with get_conn() as conn:
+        audit_all(conn)
+        recalculate_all(conn)
+
+
+def _maintenance_pass() -> None:
+    with get_conn() as conn:
+        cleanup_database(conn)
+    backup_if_due()
+
+
 async def _trust_loop():
     while True:
         try:
-            with get_conn() as conn:
-                audit_all(conn)
-                recalculate_all(conn)
-        except Exception:
+            await asyncio.to_thread(_trust_pass)
+            _record_loop("trust")
+        except Exception as exc:
             logger.exception("Trust score recalculation failed")
+            _record_loop("trust", exc)
         await asyncio.sleep(config.TRUST_SCORE_INTERVAL_SECONDS)
 
 
@@ -71,11 +96,11 @@ async def _blocklist_loop():
 async def _maintenance_loop():
     while True:
         try:
-            with get_conn() as conn:
-                cleanup_database(conn)
-            await asyncio.to_thread(backup_if_due)
-        except Exception:
+            await asyncio.to_thread(_maintenance_pass)
+            _record_loop("maintenance")
+        except Exception as exc:
             logger.exception("Maintenance pass failed")
+            _record_loop("maintenance", exc)
         await asyncio.sleep(max(300, config.MAINTENANCE_INTERVAL_SECONDS))
 
 

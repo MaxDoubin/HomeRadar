@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.timeutil import cutoff_iso
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -34,6 +35,10 @@ def _now() -> str:
 def init_db(db_path: str = config.DB_PATH) -> None:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
+            # Group F: only a brand-new file can switch auto_vacuum (it must be
+            # set before the first table). Existing databases are left alone.
+            conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
         conn.executescript(SCHEMA_PATH.read_text())
         existing = {
             row[1] for row in conn.execute("PRAGMA table_info(devices)").fetchall()
@@ -212,9 +217,9 @@ def create_alert_once(
     existing = conn.execute(
         """SELECT id FROM alerts
            WHERE device_id IS ? AND title = ? AND is_resolved = 0
-             AND julianday(created_at) >= julianday('now', ?)
+             AND created_at >= ?
            ORDER BY created_at DESC LIMIT 1""",
-        (device_id, title, f"-{max(1, window_minutes)} minutes"),
+        (device_id, title, cutoff_iso(minutes=max(1, window_minutes))),
     ).fetchone()
     if existing:
         return None
@@ -306,37 +311,63 @@ def list_traffic(
     return [dict(row) for row in conn.execute(query, params).fetchall()]
 
 
+def _add_nullable(current: int | None, value: int | None) -> int | None:
+    """SUM() semantics: NULL only when every addend was NULL."""
+    if value is None:
+        return current
+    return value if current is None else current + value
+
+
 def traffic_summary(conn, hours: int = 24) -> dict:
     hours = max(1, min(hours, 24 * 30))
-    modifier = f"-{hours} hours"
-    totals = conn.execute(
-        """SELECT COUNT(*) AS queries,
-                  COALESCE(SUM(was_blocked), 0) AS blocked,
+    # One sargable range scan (created_at >= cutoff) folded in Python, instead
+    # of three separate scans of the window.
+    rows = conn.execute(
+        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket,
+                  domain,
+                  COUNT(*) AS queries,
+                  SUM(was_blocked) AS blocked,
                   COALESCE(SUM(bytes_sent), 0) AS bytes_sent,
                   COALESCE(SUM(bytes_received), 0) AS bytes_received
-           FROM traffic_logs WHERE julianday(created_at) >= julianday('now', ?)""",
-        (modifier,),
-    ).fetchone()
+           FROM traffic_logs WHERE created_at >= ?
+           GROUP BY bucket, +domain""",
+        (cutoff_iso(hours=hours),),
+    ).fetchall()
+    queries = bytes_sent = bytes_received = 0
+    blocked_total = 0
+    domains: dict[str, list] = {}
+    buckets: dict[str, list] = {}
+    for bucket, domain, count, blocked, sent, received in rows:
+        queries += count
+        blocked_total += blocked or 0
+        bytes_sent += sent
+        bytes_received += received
+        entry = buckets.setdefault(bucket, [0, None])
+        entry[0] += count
+        entry[1] = _add_nullable(entry[1], blocked)
+        if domain is not None:
+            dom = domains.setdefault(domain, [0, None])
+            dom[0] += count
+            dom[1] = _add_nullable(dom[1], blocked)
     top_domains = [
-        dict(row) for row in conn.execute(
-            """SELECT domain, COUNT(*) AS count, SUM(was_blocked) AS blocked
-               FROM traffic_logs
-               WHERE julianday(created_at) >= julianday('now', ?) AND domain IS NOT NULL
-               GROUP BY domain ORDER BY count DESC LIMIT 12""",
-            (modifier,),
-        ).fetchall()
+        {"domain": domain, "count": count, "blocked": blocked}
+        for domain, (count, blocked) in sorted(
+            domains.items(), key=lambda item: (-item[1][0], item[0])
+        )[:12]
     ]
     timeline = [
-        dict(row) for row in conn.execute(
-            """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket,
-                      COUNT(*) AS queries, SUM(was_blocked) AS blocked
-               FROM traffic_logs
-               WHERE julianday(created_at) >= julianday('now', ?)
-               GROUP BY bucket ORDER BY bucket""",
-            (modifier,),
-        ).fetchall()
+        {"bucket": bucket, "queries": count, "blocked": blocked}
+        for bucket, (count, blocked) in sorted(buckets.items(), key=lambda item: (item[0] is None, item[0]))
     ]
-    return {**dict(totals), "top_domains": top_domains, "timeline": timeline, "hours": hours}
+    return {
+        "queries": queries,
+        "blocked": blocked_total,
+        "bytes_sent": bytes_sent,
+        "bytes_received": bytes_received,
+        "top_domains": top_domains,
+        "timeline": timeline,
+        "hours": hours,
+    }
 
 
 def device_bandwidth_timeseries(conn, device_id: int, hours: int = 24) -> list[dict]:
@@ -349,9 +380,9 @@ def device_bandwidth_timeseries(conn, device_id: int, hours: int = 24) -> list[d
                       COALESCE(SUM(bytes_sent), 0) AS bytes_sent,
                       COALESCE(SUM(bytes_received), 0) AS bytes_received
                FROM traffic_logs
-               WHERE device_id = ? AND julianday(created_at) >= julianday('now', ?)
+               WHERE device_id = ? AND created_at >= ?
                GROUP BY bucket ORDER BY bucket""",
-            (device_id, f"-{hours} hours"),
+            (device_id, cutoff_iso(hours=hours)),
         ).fetchall()
     ]
 

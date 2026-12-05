@@ -4,10 +4,12 @@ from __future__ import annotations
 import re
 import shutil
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.timeutil import cutoff_iso
 
 _BACKUP_NAME = re.compile(r"^homeradar-\d{8}T\d{6}(?:\d{6})?Z\.db$")
 _SECRET_SETTING_KEYS = (
@@ -106,20 +108,61 @@ def prune_backups(
     return removed
 
 
+# Retention deletes run in short transactions so DNS workers logging traffic
+# (busy_timeout 30 s) are never stuck behind one huge write lock.
+DELETE_BATCH_ROWS = 5000
+DELETE_BATCH_PAUSE_SECONDS = 0.01
+_VACUUM_PAGES_PER_STEP = 2000
+
+
+def _delete_in_batches(conn, table: str, where: str, params: tuple) -> int:
+    """Delete rows matching ``where`` ``DELETE_BATCH_ROWS`` at a time, committing
+    after each batch. ``table``/``where`` are trusted constants, never user input."""
+    total = 0
+    while True:
+        removed = conn.execute(
+            f"DELETE FROM {table} WHERE id IN "  # noqa: S608 # nosec B608
+            f"(SELECT id FROM {table} WHERE {where} LIMIT {DELETE_BATCH_ROWS})",
+            params,
+        ).rowcount
+        conn.commit()
+        total += removed
+        if removed < DELETE_BATCH_ROWS:
+            return total
+        time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+
+
+def _reclaim_space(conn) -> None:
+    """Truncate the WAL and, only for databases created with
+    auto_vacuum=INCREMENTAL, hand freed pages back to the filesystem. Existing
+    databases are never VACUUMed."""
+    conn.commit()
+    if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
+        while conn.execute("PRAGMA freelist_count").fetchone()[0] > 0:
+            conn.execute(f"PRAGMA incremental_vacuum({_VACUUM_PAGES_PER_STEP})").fetchall()
+            conn.commit()
+            time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+
 def cleanup_database(conn) -> dict:
-    traffic = conn.execute(
-        """DELETE FROM traffic_logs
-           WHERE julianday(created_at) < julianday('now', ?)""",
-        (f"-{max(1, config.TRAFFIC_RETENTION_DAYS)} days",),
-    ).rowcount
-    alerts = conn.execute(
-        """DELETE FROM alerts
-           WHERE is_resolved = 1 AND julianday(created_at) < julianday('now', ?)""",
-        (f"-{max(1, config.ALERT_RETENTION_DAYS)} days",),
-    ).rowcount
+    traffic = _delete_in_batches(
+        conn,
+        "traffic_logs",
+        "created_at < ?",
+        (cutoff_iso(days=max(1, config.TRAFFIC_RETENTION_DAYS)),),
+    )
+    alerts = _delete_in_batches(
+        conn,
+        "alerts",
+        "is_resolved = 1 AND created_at < ?",
+        (cutoff_iso(days=max(1, config.ALERT_RETENTION_DAYS)),),
+    )
     cache = conn.execute(
         "DELETE FROM threat_cache WHERE julianday(expires_at) < julianday('now')"
     ).rowcount
+    if traffic or alerts or cache:
+        _reclaim_space(conn)
     return {"traffic_removed": traffic, "alerts_removed": alerts, "cache_removed": cache}
 
 

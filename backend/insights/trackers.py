@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
 
 ADVERTISING = "Advertising"
@@ -179,8 +180,8 @@ def _domain_counts(conn, hours: int, device_id: int | None = None) -> list[dict]
                       COALESCE(SUM(was_blocked), 0) AS blocked
                FROM traffic_logs
                WHERE domain IS NOT NULL
-                 AND julianday(created_at) >= julianday('now', ?)"""
-    params: list = [f"-{_clamp_hours(hours)} hours"]
+                 AND created_at >= ?"""
+    params: list = [cutoff_iso(hours=_clamp_hours(hours))]
     if device_id is not None:
         query += " AND device_id = ?"
         params.append(device_id)
