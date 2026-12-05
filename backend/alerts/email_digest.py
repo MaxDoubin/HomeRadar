@@ -7,6 +7,7 @@ from email.message import EmailMessage
 
 from backend import config
 from backend.db import models
+from backend.db.timeutil import cutoff_iso
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
 
@@ -30,8 +31,9 @@ def build_digest(conn) -> tuple[str, str]:
     traffic = models.traffic_summary(conn, hours=24 * 7)
     alerts = conn.execute(
         """SELECT severity, title, description FROM alerts
-           WHERE julianday(created_at) >= julianday('now', '-7 days')
-           ORDER BY created_at DESC LIMIT 20"""
+           WHERE created_at >= ?
+           ORDER BY created_at DESC LIMIT 20""",
+        (cutoff_iso(days=7),),
     ).fetchall()
     subject = f"{_clean_header(household_name or '')} Home Radar digest: security score {score['score']}"
     lines = [

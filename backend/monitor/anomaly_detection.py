@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from backend.db import models
+from backend.db.timeutil import cutoff_iso
 from backend.monitor import habits
 
 
@@ -62,8 +63,8 @@ def analyze_device(conn, device_id: int) -> list[Anomaly]:
                   COALESCE(SUM(bytes_sent + bytes_received), 0) AS bytes
            FROM traffic_logs
            WHERE device_id = ?
-             AND julianday(created_at) >= julianday('now', '-1 hour')""",
-        (device_id,),
+             AND created_at >= ?""",
+        (device_id, cutoff_iso(hours=1)),
     ).fetchone()
 
     habits.analyze_device_habits(conn, device_id)

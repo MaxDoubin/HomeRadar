@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.timeutil import cutoff_iso
 
 logger = logging.getLogger("homeradar.maintenance")
 
@@ -222,35 +223,85 @@ def prune_group_f(conn) -> dict:
     return stats
 
 
+# Retention deletes run in short transactions so DNS workers logging traffic
+# (default 5 s busy timeout) are never stuck behind one huge write lock.
+DELETE_BATCH_ROWS = 5000
+DELETE_BATCH_PAUSE_SECONDS = 0.01
+_VACUUM_PAGES_PER_STEP = 2000
+
+
+def _delete_in_batches(conn, table: str, where: str, params: tuple) -> int:
+    """Delete rows matching ``where`` ``DELETE_BATCH_ROWS`` at a time, committing
+    after each batch. ``table``/``where`` are trusted constants, never user input."""
+    total = 0
+    while True:
+        removed = conn.execute(
+            f"DELETE FROM {table} WHERE id IN "  # noqa: S608 # nosec B608
+            f"(SELECT id FROM {table} WHERE {where} LIMIT {DELETE_BATCH_ROWS})",
+            params,
+        ).rowcount
+        conn.commit()
+        total += removed
+        if removed < DELETE_BATCH_ROWS:
+            return total
+        time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+
+
+def _reclaim_space(conn) -> None:
+    """Truncate the WAL and, only for databases created with
+    auto_vacuum=INCREMENTAL, hand freed pages back to the filesystem. Existing
+    databases are never VACUUMed."""
+    conn.commit()
+    if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        while free > 0:
+            conn.execute(f"PRAGMA incremental_vacuum({_VACUUM_PAGES_PER_STEP})").fetchall()
+            conn.commit()
+            now_free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+            if now_free >= free:  # no progress; never spin
+                break
+            free = now_free
+            time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+    # TRUNCATE blocks writers while it waits for readers; give up quickly
+    # rather than stalling DNS logging for the connection's whole busy timeout.
+    original_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute("PRAGMA busy_timeout = 500")
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {int(original_timeout)}")
+
+
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
-    traffic = conn.execute(
-        """DELETE FROM traffic_logs
-           WHERE julianday(created_at) < julianday('now', ?)""",
-        (f"-{retention['traffic_days']} days",),
-    ).rowcount
-    alerts = conn.execute(
-        """DELETE FROM alerts
-           WHERE is_resolved = 1 AND julianday(created_at) < julianday('now', ?)""",
-        (f"-{retention['alert_days']} days",),
-    ).rowcount
+    traffic = _delete_in_batches(
+        conn, "traffic_logs", "created_at < ?", (cutoff_iso(days=retention["traffic_days"]),)
+    )
+    alerts = _delete_in_batches(
+        conn,
+        "alerts",
+        "is_resolved = 1 AND created_at < ?",
+        (cutoff_iso(days=retention["alert_days"]),),
+    )
     cache = conn.execute(
         "DELETE FROM threat_cache WHERE julianday(expires_at) < julianday('now')"
     ).rowcount
     health = 0
     if _table_exists(conn, "health_samples"):
         health += conn.execute(
-            "DELETE FROM health_samples WHERE julianday(created_at) < julianday('now', ?)",
-            (f"-{retention['health_days']} days",),
+            "DELETE FROM health_samples WHERE created_at < ?",
+            (cutoff_iso(days=retention["health_days"]),),
         ).rowcount
     if _table_exists(conn, "health_outages"):
         health += conn.execute(
             """DELETE FROM health_outages
-               WHERE ended_at IS NOT NULL
-                 AND julianday(started_at) < julianday('now', ?)""",
-            (f"-{retention['alert_days']} days",),
+               WHERE ended_at IS NOT NULL AND started_at < ?""",
+            (cutoff_iso(days=retention["alert_days"]),),
         ).rowcount
     prune_group_f(conn)  # Group F: events / trust history / findings / stale info alerts
+    conn.commit()
+    if traffic or alerts or cache or health:
+        _reclaim_space(conn)
     return {
         "traffic_removed": traffic,
         "alerts_removed": alerts,
