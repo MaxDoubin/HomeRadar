@@ -181,12 +181,12 @@ function AppShell() {
       <div className="topbar-actions">
         {demoStory.running && <span className="story-chip">Demo story · {demoStory.step}/{DEMO_STORY.length} · simulated</span>}
         {topbarMessage && <span className={`scan-result${topbarMessage.startsWith("Scan failed") || topbarMessage.startsWith("Demo story stopped") ? " danger-text" : ""}`} role="status">{topbarMessage}</span>}
-        <button className="report-button" onClick={() => setShowReport(true)}>Report card</button>
+        <button className="report-button" onClick={() => setShowReport(true)} disabled={loadState !== "ready"} title={loadState === "ready" ? undefined : "Available once Home Radar has loaded your network"}>Report card</button>
         <button className="scan-mini" onClick={scan} disabled={busy}><Icon name="scan" />{busy ? "Scanning…" : "Run scan"}</button>
       </div>
     </header>
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
+        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
@@ -198,6 +198,6 @@ function AppShell() {
     <DeviceDrawer device={selected} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
   </div>
-  {showReport && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   </>;
 }
