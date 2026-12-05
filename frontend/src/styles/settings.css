@@ -37,3 +37,36 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
   .pairing-code-block { text-align: left; }
   .inline-form { flex-wrap: wrap; }
 }
+
+/* Section index, group intros and helpers */
+.settings-index { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.settings-index a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 14px; text-decoration: none; }
+.settings-index a:hover { background: var(--surface-2); color: var(--text); }
+.settings-group { scroll-margin-top: 16px; }
+.settings-group > h2:focus { outline: none; }
+.settings-group > h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.group-intro { margin: -4px 0 12px; font-size: 14px; }
+.settings-group > .panel + .panel { margin-top: 14px; }
+.dns-form .field { margin-bottom: 14px; }
+.dns-form select { width: 100%; max-width: 420px; }
+.dns-records { margin: 0 0 14px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
+.dns-records legend { padding: 0; font-weight: 600; }
+.dns-records p { margin: 4px 0 10px; font-size: 14px; }
+.dns-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: start; margin-bottom: 10px; }
+.dns-row .field { margin: 0; }
+.dns-row .field > label { font-size: 14px; font-weight: 550; color: var(--text-2); }
+.dns-row .dns-remove { margin-top: 24px; }
+.confirm-box { margin: 4px 0 12px; padding: 12px 14px; border: 1px solid var(--danger-line, var(--danger)); border-radius: 8px; background: var(--surface-2); }
+.confirm-box p { margin: 0 0 10px; font-size: 14px; }
+
+/* InfoTip: the small "?" definition button */
+.infotip { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
+.infotip-button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; font-size: 13px; font-weight: 700; line-height: 1; color: var(--text-2); background: var(--surface-2); }
+.infotip-body:not([hidden]) { display: block; margin-top: 6px; padding: 10px 12px; max-width: 360px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.45; }
+
+@media (max-width: 900px) {
+  .dns-row { grid-template-columns: 1fr; }
+  .dns-row .dns-remove { margin-top: 0; justify-self: start; }
+  .settings-index { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .settings-index a { flex: none; }
+}

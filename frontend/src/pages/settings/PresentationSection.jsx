@@ -3,6 +3,7 @@ import { api } from "../../api";
 import { Icon } from "../../icons";
 import { formatClock, plural } from "../../insights";
 import { Notice } from "../../components/Notice";
+import { SettingsGroup } from "./SettingsGroup";
 
 export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoStory }) {
   const [demoBusy, setDemoBusy] = useState("");
@@ -47,8 +48,7 @@ export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoS
       setDemoBusy("");
     }
   };
-  return <div className="settings-group">
-    <h2>Presentation mode</h2>
+  return <SettingsGroup id="presentation" title="Presentation mode" intro="For showing Home Radar to others. These buttons add clearly labeled pretend activity, never real attacks.">
     <div className="panel">
       <div className="setting-row stacked">
         <div><b>Demo scenarios</b><p className="subtle">Show how Home Radar reacts without real attack traffic. Every simulated event is labeled as simulated.</p></div>
@@ -63,5 +63,5 @@ export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoS
         {demoStory.message && <Notice tone="warn" text={demoStory.message} />}
       </div>
     </div>
-  </div>;
+  </SettingsGroup>;
 }
