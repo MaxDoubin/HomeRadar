@@ -4,14 +4,14 @@
 
 ### Turn an old computer into a private home-network security appliance.
 
-Device discovery, DNS threat blocking, trust scores, real-time alerts, family controls, and a polished local dashboard. No subscription. No cloud account. Open source.
+Device discovery, DNS threat blocking, trust scores, real-time alerts, family controls, and a local dashboard in English and Spanish. No subscription. No cloud account. Open source.
 
 [![Tests](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml)
 [![Downloads](https://github.com/MaxDoubin/HomeRadar/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/MaxDoubin/HomeRadar/actions/workflows/desktop.yml)
 [![Latest release](https://img.shields.io/github/v/release/MaxDoubin/HomeRadar?include_prereleases&label=latest)](https://github.com/MaxDoubin/HomeRadar/releases/tag/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-39e6a2)](LICENSE)
 
-**Built for the 2026 Congressional App Challenge, Nevada District 3.**
+**Third place, 2026 Congressional App Challenge, Nevada District 3.** Version 2.0 is the post-competition overhaul.
 
 <img src="docs/images/dashboard.jpg" alt="The Home Radar dashboard showing an A security grade, 10 protected devices, and no open alerts" width="860">
 
@@ -38,6 +38,32 @@ Open <http://127.0.0.1:8000>, then go to **Settings, Presentation mode** and cli
 No Docker? [`render.yaml`](render.yaml) deploys the same demo to Render's free tier. **Cold start:** the free plan sleeps when idle, so the first load can take about a minute.
 
 New here? The [evaluator quick start](docs/EVALUATOR_QUICKSTART.md) lists what to click, what is real versus simulated, and where the tests are.
+
+---
+
+## What's new in 2.0
+
+After the competition the whole project was audited ([audit record](docs/overhaul/README.md)) and rebuilt around what a household actually needs to know. 2.0 has not been released yet; see the [changelog](CHANGELOG.md).
+
+**In the dashboard**
+
+- **Spanish interface.** A language picker switches the whole dashboard between English and Spanish.
+- **Am I protected?** The Protection page says which devices are really using Home Radar for DNS, runs a self-test, and includes a step-by-step DNS setup guide.
+- **Internet health and router checkup.** A new page tracks whether the connection is up, keeps an outage history (24 hours or 7 days), and runs a read-only checkup of the router.
+- **What happened.** An activity timeline of everything Home Radar saw and did, a weekly summary card on Home, and a weekly email you can preview and send from Settings (its send day and time are set through the API for now).
+- **SafeSearch and YouTube Restricted Mode.** One household switch, with per-device overrides. YouTube can be off, moderate, or strict.
+- **Allowlists and Check a website.** Type in a site to see whether it would be blocked and why, then allow it for the household or for one device, permanently or for a limited time.
+- **Bypass detection.** Optionally blocks browser "use our own DNS" canaries and well-known public encrypted-DNS services, and lists devices seen reaching for them in the last seven days.
+- **Privacy controls.** Choose how long traffic, alert, and health history is kept, export everything as JSON or CSV, and delete history behind a confirmation step.
+- **Dark mode.** Automatic (follows the system), light, or dark.
+- **Accessibility.** Visible keyboard focus, reduced-motion support, and a five-tab phone layout with the rest under **More**.
+
+**In the appliance API (dashboard screens not yet built)**
+
+- **Family profiles.** People (kid, teen, adult, guest) with their devices assigned to them, and a per-person summary.
+- **Timed pause.** Pause a person or a single device for 15 minutes, an hour, until tomorrow, or until resumed.
+- **School-night schedules.** Separate bedtime windows per person for school nights (Sunday to Thursday) and weekends (Friday and Saturday).
+- **Approve before access and guest passes.** An optional mode, off by default, that holds devices first seen after it is turned on until someone approves them. A guest pass lifts the hold for 1 to 168 hours. Devices already known, the appliance, and the router are never held.
 
 ---
 
@@ -146,7 +172,7 @@ Home Radar combines ARP discovery, the operating system neighbor cache, mDNS/DNS
 
 ### Block dangerous domains
 
-The local DNS proxy supports UDP and TCP, upstream failover, caching, community blocklists, custom DNS records, device-level pauses, quiet hours, allowlists, and blocklists. Requests to blocked malware, phishing, and tracking domains are denied and recorded as local security metadata.
+The local DNS proxy supports UDP and TCP, upstream failover, caching, community blocklists, custom DNS records, device-level pauses, quiet hours, allowlists, blocklists, SafeSearch, and YouTube Restricted Mode. Requests to blocked malware, phishing, and tracking domains are denied and recorded as local security metadata. **Check a website** explains why a given site is or is not blocked.
 
 ### Explain risk instead of producing mystery scores
 
@@ -160,7 +186,17 @@ Network history and device inventory stay in the appliance's local SQLite databa
 
 ## Included features
 
-- Responsive React dashboard with Home (household report card), Live view, Devices, Alerts, Privacy, Traffic, and Settings pages, plus backups, pairing, and first-run setup
+- Responsive React dashboard with Home (household report card), Live view, Devices, Alerts, What happened, Protection, Privacy, Traffic, Internet health, and Settings pages, plus backups, pairing, and first-run setup
+- English and Spanish interface, automatic/light/dark theme, visible keyboard focus, and reduced-motion support
+- Protection page showing which devices are covered, with a DNS self-test and setup guide
+- Internet health monitoring with outage history, and a read-only router checkup
+- Activity timeline, weekly summary, and lifetime impact numbers
+- SafeSearch and YouTube Restricted Mode for the household, with per-device overrides
+- Check a website, and household or per-device allowlists that can expire
+- Bypass protection: optional blocking of DNS canaries and public encrypted DNS, with a list of devices that tried
+- Data controls: history retention settings, JSON or CSV export, and confirmed history deletion
+- Family API: people profiles with assigned devices, timed pauses, and school-night and weekend schedules (no dashboard screen yet)
+- Approve-before-access quarantine mode and guest passes, off by default (API only, no dashboard screen yet)
 - Privacy page showing which tracking companies each device contacts, built from its DNS lookups
 - Bedtime schedules per device, and a vulnerability check that matches device makers against CISA's Known Exploited Vulnerabilities catalog (phrased as "products from this maker", never "this device is vulnerable")
 - Installable Progressive Web App served directly by the appliance — browser-only install with no certificates or app stores, plus offline app-shell caching
@@ -170,7 +206,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Explainable device trust scores and a household security score
 - New-device, malicious-destination, DNS-block, anomaly, and service-exposure alerts
 - Per-device internet pause, quiet-hour schedules, custom allowlists, and blocklists
-- Weekly email digest, browser notifications, mobile notifications, and real-time WebSockets
+- Weekly email digest with preview and a configurable schedule, browser notifications, mobile notifications, and real-time WebSockets
 - Optional AbuseIPDB reputation checks and local CISA Known Exploited Vulnerabilities catalog
 - Per-device habit model (a local Isolation Forest that learns each device's normal hourly rhythm and explains out-of-character hours in plain English) alongside statistical baselines, plus optional passive traffic observation and per-device bandwidth sparklines on the Devices page
 - Daily integrity-checked SQLite backups, retention cleanup, and health diagnostics
@@ -265,7 +301,11 @@ Every pull request runs backend tests on Python 3.11 and 3.12, frontend tests an
 
 ## Project status
 
-The integrated software foundation is implemented, including discovery, DNS filtering, dashboard, pairing, trust scoring, alerts, backups, mobile clients, desktop packaging, Docker publishing, and release automation.
+Home Radar is at version 2.0.0, which is still unreleased: the 2.0 overhaul is in progress on top of the version that placed third in the 2026 Congressional App Challenge (Nevada District 3).
+
+The integrated software foundation is implemented, including discovery, DNS filtering, dashboard, pairing, trust scoring, alerts, backups, mobile clients, desktop packaging, Docker publishing, and release automation. The 2.0 work adds the Spanish interface, the Protection, What happened, and Internet health pages, SafeSearch, allowlists, bypass protection, and privacy controls.
+
+Family profiles, timed pauses, school-night schedules, approve-before-access, and guest passes exist in the appliance API but do not have dashboard screens yet.
 
 Before Home Radar is described as production-ready, it still needs documented real-network validation on multiple old machines, physical ISO boot testing, DNS-failure drills, and at least one uninterrupted week-long household reliability test.
 
@@ -280,6 +320,7 @@ Before Home Radar is described as production-ready, it still needs documented re
 - [Configuration reference (every environment variable)](docs/CONFIGURATION.md)
 - [How the trust score is calculated](docs/TRUST_SCORE.md)
 - [Changelog](CHANGELOG.md)
+- [2.0 overhaul audit record](docs/overhaul/README.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Device fingerprinting](docs/DEVICE_FINGERPRINTING.md)
 - [Security pipeline](docs/SECURITY_PIPELINE.md)
