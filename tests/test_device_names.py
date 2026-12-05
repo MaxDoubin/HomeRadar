@@ -134,3 +134,29 @@ def test_traffic_rows_have_device_name(db_path):
     assert rows["example.com"]["device_name"] == "Netgear router"
     assert rows["orphan.example"]["device_name"] is None
     assert rows["example.com"]["vendor"] == "Netgear"
+
+
+def test_hostname_and_model_are_sanitised():
+    assert name(hostname="Evil‮\x07name\n.local") == "Evilname"
+    assert name(hostname="​ㅤ", vendor="Acme") == "Acme device"
+    assert name(hostname="h" * 300) == "h" * 64
+    assert name(model="Pix\x00el 7") == "Pixel 7"
+    assert name(hostname="x\ud800y") == "xy"
+
+
+def test_custom_name_blank_fillers_and_nfc():
+    from backend.insights.naming import clean_custom_name
+
+    assert clean_custom_name("ㅤ⠀ ​") == ""
+    assert clean_custom_name("Café") == "Café"
+    assert clean_custom_name("a b") == "a b"
+
+
+def test_rename_lone_surrogate_and_invisible_only(client, db_path, auth_headers):
+    did = _add(db_path)
+    r = client.patch(f"/devices/{did}/name", content='{"name": "ab\\ud800c"}',
+                     headers={**auth_headers, "content-type": "application/json"})
+    assert r.status_code == 200 and r.json()["custom_name"] == "abc"
+    r = client.patch(f"/devices/{did}/name", json={"name": "ㅤ​"}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["custom_name"] is None
+    assert client.patch(f"/devices/{did}/name", json={"name": 5}, headers=auth_headers).status_code == 422

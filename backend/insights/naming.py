@@ -70,7 +70,7 @@ def uses_private_address(device: dict) -> bool:
 
 def clean_hostname(value) -> str | None:
     """Return a presentable hostname, or None when it is junk."""
-    name = _s(value)
+    name = clean_custom_name(_s(value))
     if not name:
         return None
     name = _HOST_SUFFIX.sub("", name).strip()
@@ -86,7 +86,7 @@ def clean_hostname(value) -> str | None:
     match = _APPLE_NAME.match(name)
     if match:
         name = name.replace("-", " ")
-    return name
+    return name[:MAX_PRESENTED_NAME].strip() or None
 
 
 def _vendor_label(vendor) -> str | None:
@@ -115,13 +115,21 @@ def _vendor_type_name(device: dict) -> str | None:
     return None
 
 
+# Characters that render as blank but are not whitespace or control characters.
+_BLANK_FILLERS = {"\u115f", "\u1160", "\u3164", "\uffa0", "\u2800", "\u180e"}
+MAX_PRESENTED_NAME = 64
+
+
 def clean_custom_name(value) -> str:
-    """Strip control/format characters and collapse whitespace."""
-    text = "".join(
-        " " if ch.isspace() else ch
-        for ch in str(value or "")
-        if ch.isspace() or not unicodedata.category(ch).startswith("C")
-    )
+    """NFC-normalise, strip control/format characters, collapse whitespace."""
+    text = unicodedata.normalize("NFC", str(value or ""))
+    out = []
+    for ch in text:
+        if ch.isspace() or ch in _BLANK_FILLERS:
+            out.append(" ")
+        elif not unicodedata.category(ch).startswith("C"):
+            out.append(ch)
+    text = "".join(out)
     return re.sub(r" +", " ", text).strip()
 
 
@@ -132,8 +140,8 @@ def compute_display_name(device: dict) -> str:
     host = clean_hostname(device.get("hostname"))
     if host:
         return host
-    model = _s(device.get("model"))
-    if model and clean_hostname(model):
+    model = clean_hostname(device.get("model"))
+    if model:
         return model
     return _vendor_type_name(device) or UNKNOWN_NAME
 

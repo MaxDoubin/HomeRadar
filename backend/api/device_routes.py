@@ -2,6 +2,8 @@
 policy, and findings, plus the household habit and inventory summaries."""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -21,10 +23,13 @@ class AuthorizationUpdate(BaseModel):
 
 
 class DeviceNameUpdate(BaseModel):
-    name: str | None = Field(default=None, max_length=64)
+    # Typed loosely on purpose: pydantic echoes invalid strings (e.g. lone
+    # surrogates) back in its 422 body, which crashes the JSON encoder.
+    name: Any = None
 
 
 MAX_DEVICE_NAME = 40
+MAX_RAW_NAME = 256
 
 
 class DevicePolicyUpdate(BaseModel):
@@ -69,6 +74,10 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
 @router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])
 def update_device_name(device_id: int, update: DeviceNameUpdate):
     """Rename a device; a null or blank name reverts to the automatic one."""
+    if update.name is not None and not isinstance(update.name, str):
+        raise HTTPException(status_code=422, detail="name must be a string or null")
+    if update.name is not None and len(update.name) > MAX_RAW_NAME:
+        raise HTTPException(status_code=422, detail="Device name is too long.")
     name = clean_custom_name(update.name)
     if len(name) > MAX_DEVICE_NAME:
         raise HTTPException(
