@@ -127,7 +127,10 @@ class FakeUpstream:
                 continue
             except OSError:
                 return
-            delay, reply, alt = self.respond(data)
+            try:
+                delay, reply, alt = self.respond(data)
+            except Exception:
+                self._count("respond_errors"); continue
             if reply is None:
                 continue
             sock = self._alt if alt else self._udp
@@ -168,7 +171,10 @@ class FakeUpstream:
                     c = conn.recv(n - len(data))
                     if not c: return
                     data += c
-                delay, reply, _ = self.respond(data, tcp=True)
+                try:
+                    delay, reply, _ = self.respond(data, tcp=True)
+                except Exception:
+                    return
                 if reply is not None:
                     time.sleep(delay)
                     conn.sendall(len(reply).to_bytes(2, "big") + reply)
