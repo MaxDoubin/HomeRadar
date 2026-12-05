@@ -40,9 +40,9 @@ def unprotected(monkeypatch):
     monkeypatch.setattr(type(services.blocklists), "count", property(lambda self: 0))
 
 
-def _dev(conn, n, authorized=1, hostname=None, vendor=None):
+def _dev(conn, n, authorized=1, hostname=None, vendor=None, device_type="unknown"):
     did = models.upsert_device(conn, mac=f"AA:BB:CC:00:00:{n:02d}", ip=f"192.168.1.{n}",
-                               hostname=hostname, vendor=vendor)
+                               hostname=hostname, vendor=vendor, device_type=device_type)
     models.set_device_authorization(conn, did, authorized)
     return did
 
@@ -148,10 +148,10 @@ def test_exposure_findings(conn):
 
 
 def test_kev_matches(conn):
-    _dev(conn, 1, vendor="TP-Link Technologies")
+    _dev(conn, 1, vendor="TP-Link Technologies", device_type="router")
     conn.execute(
         """INSERT INTO cisa_kev (cve_id, vendor_project, product, vulnerability_name, date_added, ransomware_use, updated_at)
-           VALUES ('CVE-1', 'TP-Link', 'Router', 'Bug', '2024-01-01', 'Unknown', 'n')"""
+           VALUES ('CVE-1', 'TP-Link', 'Router', 'Bug', date('now', '-30 days'), 'Unknown', 'n')"""
     )
     grade = household_grade(conn)
     assert _comp(grade, "vulnerabilities")["points"] == 7
@@ -292,10 +292,10 @@ def test_gains_exact_with_awkward_device_counts(conn):
 def test_gains_exact_with_vulnerable_devices_and_stale_catalog(conn, monkeypatch):
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     for n in range(1, 6):
-        _dev(conn, n, vendor="TP-Link Technologies")
+        _dev(conn, n, vendor="TP-Link Technologies", device_type="router")
     conn.execute(
         """INSERT INTO cisa_kev (cve_id, vendor_project, product, vulnerability_name, date_added, ransomware_use, updated_at)
-           VALUES ('CVE-1', 'TP-Link', 'Router', 'Bug', '2024-01-01', 'Unknown', '2020-01-01T00:00:00+00:00')"""
+           VALUES ('CVE-1', 'TP-Link', 'Router', 'Bug', date('now', '-30 days'), 'Unknown', '2020-01-01T00:00:00+00:00')"""
     )
     grade = household_grade(conn)
     assert _comp(grade, "vulnerabilities")["points"] == 0
