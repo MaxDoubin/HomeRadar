@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { plural } from "../insights";
 import {
@@ -139,6 +139,8 @@ export function DeleteHistory() {
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState({ tone: "", text: "" });
+  const confirmTitle = useRef(null);
+  useEffect(() => { if (pending) confirmTitle.current?.focus(); }, [pending]);
   const toggle = (key) => { setScope((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key])); setStatus({ tone: "", text: "" }); };
   const review = async () => {
     setBusy(true);
@@ -174,7 +176,7 @@ export function DeleteHistory() {
       <button onClick={review} disabled={busy || !scope.length}>{busy ? "Checking…" : "Review what will be deleted"}</button>
     </>}
     {pending && <div className="delete-confirm" role="alertdialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-desc">
-      <h4 id="delete-confirm-title">Delete this history for good?</h4>
+      <h4 id="delete-confirm-title" ref={confirmTitle} tabIndex={-1}>Delete this history for good?</h4>
       <p id="delete-confirm-desc">{totalCount ? "This will permanently delete:" : "There's nothing stored in that history, so there's nothing to delete."}</p>
       {totalCount > 0 && <ul>{counts.map(([name, n]) => <li key={name}><b>{Number(n).toLocaleString()}</b> {tableLabel(name)}</li>)}</ul>}
       <p className="subtle">You have a few minutes to confirm. After that, you'll need to review again.</p>

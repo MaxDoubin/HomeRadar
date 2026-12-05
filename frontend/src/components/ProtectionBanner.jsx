@@ -27,6 +27,6 @@ export function ProtectionBanner({ onNavigate, status: provided }) {
   return <aside className={`protection-banner ${status.level}`} aria-label="Protection status" data-testid="protection-banner">
     <Icon name="shield" />
     <p>{bannerMessage(status)}</p>
-    <button className="primary" onClick={() => onNavigate?.("Protection")}>Finish setup</button>
+    <button className="primary" onClick={() => onNavigate?.("Protection")}>{status.level === "off" ? "Review protection" : "Finish setup"}</button>
   </aside>;
 }
