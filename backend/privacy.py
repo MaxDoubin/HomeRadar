@@ -8,6 +8,7 @@ import io
 import json
 import secrets
 import zipfile
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -197,7 +198,7 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def count_scope(conn, scope: list[str]) -> dict:
+def count_scope(conn, scope: Sequence[str]) -> dict:
     counts = {}
     for name in scope:
         for table in DELETE_SCOPES[name]:
@@ -208,7 +209,7 @@ def count_scope(conn, scope: list[str]) -> dict:
     return counts
 
 
-def issue_delete_token(conn, scope: list[str]) -> dict:
+def issue_delete_token(conn, scope: Sequence[str]) -> dict:
     token = secrets.token_urlsafe(16)
     expires = _now() + timedelta(seconds=TOKEN_TTL_SECONDS)
     models.set_settings(conn, {TOKEN_SETTING: json.dumps({
@@ -231,7 +232,7 @@ class DeleteRefused(Exception):
         self.message = message
 
 
-def consume_delete_token(conn, token: str, scope: list[str]) -> None:
+def consume_delete_token(conn, token: str, scope: Sequence[str]) -> None:
     raw = models.get_setting(conn, TOKEN_SETTING)
     if not raw:
         raise DeleteRefused(403, "That confirmation code isn't valid. Ask for a new one and try again.")
@@ -251,7 +252,7 @@ def consume_delete_token(conn, token: str, scope: list[str]) -> None:
     conn.execute("DELETE FROM settings WHERE key = ?", (TOKEN_SETTING,))
 
 
-def delete_history(conn, scope: list[str]) -> dict:
+def delete_history(conn, scope: Sequence[str]) -> dict:
     counts = {}
     for name in scope:
         for table in DELETE_SCOPES[name]:
@@ -282,7 +283,7 @@ def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
         (EXPORT_ROW_CAP,),
     )
     columns = [c[0] for c in cur.description]
-    return columns, [dict(zip(columns, row)) for row in cur.fetchall()]
+    return columns, [dict(zip(columns, row, strict=False)) for row in cur.fetchall()]
 
 
 def safe_settings(conn) -> dict:

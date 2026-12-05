@@ -22,8 +22,8 @@ class RetentionUpdate(BaseModel):
     health_days: int | None = Field(default=None, ge=1, le=90)
 
 
-class DeleteRequest(BaseModel):
-    scope: list[Scope] = Field(default_factory=lambda: ["traffic"], min_length=1)
+class DeleteRequest(BaseModel):  # noqa
+    scope: list[Scope] = Field(default_factory=lambda: ["traffic"], min_length=1)  # type: ignore[arg-type]
 
 
 class DeleteConfirm(DeleteRequest):
