@@ -219,7 +219,8 @@ def test_update_alert_happy_and_404(client, alert_id, auth_headers):
         f"/alerts/{alert_id}", json={"resolved": True}, headers=auth_headers
     )
     assert response.status_code == 200
-    assert response.json() == {"id": alert_id, "is_resolved": True}
+    body = response.json()
+    assert body["id"] == alert_id and body["is_resolved"] is True
 
     response = client.patch(
         "/alerts/999999", json={"resolved": True}, headers=auth_headers

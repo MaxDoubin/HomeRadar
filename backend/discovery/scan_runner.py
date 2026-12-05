@@ -13,6 +13,7 @@ from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
 from backend.insights.naming import device_name_fields
+from backend.monitor.trust_scoring import refresh_device_trust
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -157,6 +158,7 @@ def run_discovery_scan(conn) -> list[dict]:
             fingerprint=info["fingerprint"],
         )
         info["id"] = device_id
+        refresh_device_trust(conn, device_id)
 
         if is_new:
             create_new_device_alert(conn, device_id, info)
