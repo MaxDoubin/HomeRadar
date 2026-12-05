@@ -47,6 +47,18 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        # -- Group C: family (additive) ------------------------------------
+        events_existing = {
+            row[1] for row in conn.execute("PRAGMA table_info(events)").fetchall()
+        }
+        if "meta" not in events_existing:
+            conn.execute("ALTER TABLE events ADD COLUMN meta TEXT")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(event_type, created_at)"
+        )
 
 
 @contextmanager

@@ -120,3 +120,20 @@ def test_init_db_migrates_original_phase_one_database():
             "discovery_sources",
             "fingerprint",
         } <= columns
+
+
+def test_group_c_record_event_writes_meta(tmp_path):
+    import json
+    import sqlite3
+
+    from backend.activity import record_event
+    from backend.db import models as m
+
+    db = str(tmp_path / "a.db")
+    m.init_db(db)
+    m.init_db(db)  # idempotent migration
+    with sqlite3.connect(db) as conn:
+        eid = record_event(conn, "person_paused", "Sam's internet paused", meta={"person_id": 3})
+        row = conn.execute("SELECT event_type, detail, meta FROM events WHERE id=?", (eid,)).fetchone()
+    assert row[0] == "person_paused"
+    assert json.loads(row[2]) == {"person_id": 3}
