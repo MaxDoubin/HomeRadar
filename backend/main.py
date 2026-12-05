@@ -219,7 +219,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Home Radar",
-    version="0.3.0",
+    version="2.0.0",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
