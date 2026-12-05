@@ -93,7 +93,7 @@ describe("Settings layout", () => {
   it("labels the upstream DNS field in plain English and offers presets", async () => {
     await openSettings();
     expect(screen.getByText(/internet address book \(upstream dns\)/i)).toBeInTheDocument();
-    expect(screen.getByRole("combobox")).toHaveValue("1.1.1.1");
+    expect(screen.getByRole("combobox", { name: /internet address book/i })).toHaveValue("1.1.1.1");
   });
 });
 
