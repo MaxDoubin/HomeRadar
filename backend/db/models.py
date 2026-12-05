@@ -18,6 +18,16 @@ _DEVICE_COLUMNS = {
     "fingerprint": "TEXT",
 }
 
+# -- Group E: discovery (additive columns; filled by backend/discovery/scan_runner.py)
+_DEVICE_COLUMNS.update({
+    "friendly_name": "TEXT",          # best discovered name (Cast/SSDP/mDNS/hostname)
+    "name_source": "TEXT",            # where friendly_name came from
+    "mac_randomized": "INTEGER DEFAULT 0",  # 1 = private/locally-administered MAC
+    "brand": "TEXT",
+    "product_family": "TEXT",
+    "last_fingerprinted_at": "TEXT",  # last full (port-scanning) fingerprint pass
+})
+
 _TRAFFIC_COLUMNS = {
     "threat_level": "TEXT DEFAULT 'none'",
     "threat_reason": "TEXT",

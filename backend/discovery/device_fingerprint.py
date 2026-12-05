@@ -9,9 +9,13 @@ from __future__ import annotations
 import re
 import socket
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Iterable
 
-from backend.discovery.oui_lookup import lookup_vendor
+from backend import config
+from backend.discovery.naming import best_friendly_name, is_junk_hostname
+from backend.discovery.oui_lookup import is_randomized_mac, lookup_vendor
 from backend.discovery.port_scanner import scan_ports
 
 _VENDOR_RULES = (
@@ -101,11 +105,26 @@ _PORT_RULES: dict[int, tuple[str, int, str]] = {
 _MODEL_KEYS = ("model", "modelname", "md", "am", "ty", "product")
 
 
-def lookup_hostname(ip: str) -> str | None:
+# Reverse DNS cannot be interrupted, so it runs in a small shared pool and the
+# caller only waits a bounded time; a slow resolver can no longer stall a scan.
+_RDNS_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="homeradar-rdns")
+RDNS_TIMEOUT_SECONDS = 1.5
+
+
+def _reverse_lookup(ip: str) -> str | None:
     try:
         return socket.gethostbyaddr(ip)[0]
     except (socket.herror, socket.gaierror, OSError):
         return None
+
+
+def lookup_hostname(ip: str) -> str | None:
+    """Reverse-DNS name for ``ip`` within a short deadline; junk names are dropped."""
+    try:
+        name = _RDNS_POOL.submit(_reverse_lookup, ip).result(timeout=RDNS_TIMEOUT_SECONDS)
+    except FutureTimeout:
+        return None
+    return None if is_junk_hostname(name) else name
 
 
 def _normalized_text(values: Iterable[str | None]) -> str:
@@ -222,41 +241,88 @@ def _advertised_model(observation: dict) -> str | None:
     for key in _MODEL_KEYS:
         if properties.get(key):
             return str(properties[key])[:160]
-    server = observation.get("server")
-    return str(server)[:160] if server else None
+    return None
+
+
+def _stable_classification(prior: dict, classification: dict) -> dict:
+    """Keep a known type unless the new evidence is clearly stronger (no flapping)."""
+    prior_type = prior.get("device_type")
+    prior_conf = float(prior.get("confidence") or 0.0)
+    new_type = classification["device_type"]
+    if not prior_type or prior_type == "unknown" or new_type == prior_type:
+        return classification
+    if new_type == "unknown" or classification["confidence"] >= prior_conf + 0.1:
+        if new_type == "unknown":
+            return {**classification, "device_type": prior_type, "confidence": prior_conf}
+        return classification
+    return {
+        **classification,
+        "device_type": prior_type,
+        "confidence": prior_conf,
+        "evidence": [*classification["evidence"], f"kept earlier type {prior_type}"],
+    }
 
 
 def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> dict:
-    """Run active and advertised fingerprinting signals for one discovered host."""
+    """Run active and advertised fingerprinting signals for one discovered host.
+
+    ``observation["prior"]`` (stored device row fields) and
+    ``observation["full_scan"]`` (default True) let the scan runner skip the
+    expensive port scan for already-known devices and accumulate evidence
+    across scans instead of replacing it.
+    """
     observation = observation or {}
+    prior = observation.get("prior") or {}
+    full_scan = bool(observation.get("full_scan", True))
     vendor = lookup_vendor(mac)
-    hostname = lookup_hostname(ip)
+    randomized = is_randomized_mac(mac)
+
+    if full_scan or not prior.get("hostname"):
+        hostname = lookup_hostname(ip)
+    else:
+        hostname = None  # stored hostname is kept by the upsert's COALESCE
+    known_hostname = hostname or prior.get("hostname")
+
     service_names = [_clean_service_name(name) for name in observation.get("service_names", [])]
     model = _advertised_model(observation)
-    open_ports = scan_ports(ip)
+    prior_ports = [int(port) for port in prior.get("open_ports") or []]
+    if full_scan and config.PORT_SCAN_ENABLED:
+        open_ports = scan_ports(ip) or prior_ports  # a sleeping device keeps its ports
+    else:
+        open_ports = prior_ports
+    mdns_services = sorted(set(observation.get("mdns_services", [])) | set(prior.get("services") or []))
+    ssdp_types = observation.get("ssdp_types", [])
+    friendly_name, name_source = best_friendly_name(observation, known_hostname)
+
     classification = classify_details(
         vendor,
-        hostname,
+        known_hostname,
         open_ports,
-        mdns_services=observation.get("mdns_services", []),
+        mdns_services=[value for value in mdns_services if value.startswith("_")],
         service_names=service_names,
-        ssdp_types=observation.get("ssdp_types", []),
+        ssdp_types=ssdp_types,
         ssdp_server=observation.get("server"),
         model=model,
+        **_extra_classifier_kwargs(observation, friendly_name, randomized),
     )
-    services = sorted(
-        set(observation.get("mdns_services", []))
-        | set(observation.get("ssdp_types", []))
-    )
+    classification = _stable_classification(prior, classification)
+    services = sorted(set(mdns_services) | set(ssdp_types))
+    sources = sorted(set(observation.get("sources", ["arp"])) | set(prior.get("discovery_sources") or []))
     return {
         "ip": ip,
         "mac": mac.upper(),
         "vendor": vendor,
         "hostname": hostname,
         "model": model,
+        "friendly_name": friendly_name,
+        "name_source": name_source,
+        "mac_randomized": randomized,
+        "brand": classification.get("brand"),
+        "product_family": classification.get("product_family"),
+        "full_scan": full_scan,
         "open_ports": open_ports,
         "services": services,
-        "discovery_sources": sorted(set(observation.get("sources", ["arp"]))),
+        "discovery_sources": sources,
         "device_type": classification["device_type"],
         "confidence": classification["confidence"],
         "fingerprint": {
@@ -265,5 +331,23 @@ def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> di
             "service_names": service_names,
             "ssdp_server": observation.get("server"),
             "ssdp_usn": observation.get("usn"),
+            "randomized_mac": randomized,
+            "friendly_name": friendly_name,
         },
     }
+
+
+def _extra_classifier_kwargs(observation: dict, friendly_name: str | None, randomized: bool) -> dict:
+    """Optional classifier inputs; only passed when classify_details accepts them."""
+    if not _CLASSIFIER_ACCEPTS_EXTRAS:
+        return {}
+    return {
+        "friendly_name": friendly_name,
+        "ssdp_model": observation.get("model_name"),
+        "ssdp_manufacturer": observation.get("manufacturer"),
+        "ssdp_device_type": observation.get("device_type"),
+        "randomized_mac": randomized,
+    }
+
+
+_CLASSIFIER_ACCEPTS_EXTRAS = "randomized_mac" in classify_details.__code__.co_varnames
