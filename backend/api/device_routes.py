@@ -1,0 +1,139 @@
+"""Device inventory: per-device detail, authorization, traffic, habits, trust,
+policy, and findings, plus the household habit and inventory summaries."""
+from __future__ import annotations
+
+from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from backend.api.deps import require_token
+from backend.db import get_conn, models
+from backend.dns.policy import is_valid_clock
+from backend.monitor import habits
+from backend.monitor.exposure_audit import audit_device
+from backend.monitor.trust_scoring import score_device
+
+router = APIRouter()
+
+
+class AuthorizationUpdate(BaseModel):
+    state: int = Field(ge=0, le=2)
+
+
+class DevicePolicyUpdate(BaseModel):
+    internet_enabled: bool = True
+    block_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}(:\d{2})?$")
+    block_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}(:\d{2})?$")
+    blocked_domains: list[str] = Field(default_factory=list, max_length=500)
+    allowed_domains: list[str] = Field(default_factory=list, max_length=500)
+
+    @field_validator("block_start", "block_end")
+    @classmethod
+    def _valid_clock(cls, value: str | None) -> str | None:
+        if value is not None and not is_valid_clock(value):
+            raise ValueError("Use a 24-hour time like 21:00.")
+        return value
+
+
+@router.get("/devices")
+def get_devices():
+    with get_conn() as conn:
+        return models.list_devices(conn)
+
+
+@router.get("/devices/{device_id}")
+def get_device(device_id: int):
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return device
+
+
+@router.patch("/devices/{device_id}/authorization", dependencies=[Depends(require_token)])
+def update_device_authorization(device_id: int, update: AuthorizationUpdate):
+    with get_conn() as conn:
+        if not models.set_device_authorization(conn, device_id, update.state):
+            raise HTTPException(status_code=404, detail="Device not found")
+        device = models.get_device(conn, device_id)
+    return device
+
+
+@router.get("/devices/{device_id}/traffic")
+def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.list_traffic(conn, device_id=device_id, limit=limit)
+
+
+@router.get("/devices/{device_id}/traffic/timeseries")
+def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, le=24 * 30)):
+    """Hourly bandwidth buckets for the Devices page sparkline."""
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return {"hours": hours, "buckets": models.device_bandwidth_timeseries(conn, device_id, hours=hours)}
+
+
+@router.get("/devices/{device_id}/habits")
+def get_device_habits(device_id: int):
+    """What the habit model has learned about one device's normal rhythm."""
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return habits.profile(conn, device_id)
+
+
+@router.get("/habits/summary")
+def get_habits_summary():
+    with get_conn() as conn:
+        return habits.summary(conn)
+
+
+@router.get("/devices/{device_id}/trust")
+def get_device_trust(device_id: int):
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        result = score_device(conn, device)
+        history = models.trust_history(conn, device_id)
+    return {
+        "score": result.score,
+        "reasons": result.reasons,
+        "factors": result.factors,
+        "history": history,
+    }
+
+
+@router.get("/devices/{device_id}/policy")
+def get_device_policy(device_id: int):
+    with get_conn() as conn:
+        if models.get_device(conn, device_id) is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.get_device_policy(conn, device_id)
+
+
+@router.put("/devices/{device_id}/policy", dependencies=[Depends(require_token)])
+def update_device_policy(device_id: int, update: DevicePolicyUpdate):
+    try:
+        with get_conn() as conn:
+            return models.set_device_policy(conn, device_id, **update.model_dump())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Device not found") from exc
+
+
+@router.get("/devices/{device_id}/findings")
+def get_device_findings(device_id: int):
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return audit_device(conn, device)
+
+
+@router.get("/inventory/summary")
+def get_inventory_summary():
+    """Counts by device type and top vendor for dashboard visualizations."""
+    with get_conn() as conn:
+        return models.inventory_summary(conn)
