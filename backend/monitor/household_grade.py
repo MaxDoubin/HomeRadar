@@ -14,9 +14,10 @@ always add up to the score.
     vulnerabilities   10  10 - 3 per device whose maker has actively exploited
                           vulnerabilities in the CISA catalog (never for a demo
                           sample catalog, an empty catalog or chip makers).
-    dns_filtering     12  12 when DNS filtering is enabled and answering (the
-                          proxy is running or logged a query in the last 15
-                          minutes); 4 when enabled but silent; 0 when off.
+    dns_filtering     12  12 when DNS filtering is enabled and answering (a query was
+                          logged in the last 15 minutes, or the proxy is running
+                          without a startup failure and logged one in the last 24
+                          hours); 4 when enabled but silent; 0 when off.
     blocklists         8  4 when a blocklist is loaded, plus 4 when it was
                           successfully updated within the last 14 days.
 
@@ -34,8 +35,16 @@ below its maximum: ``{label, points (negative), count}``.
 Never counted as threat alerts: info alerts, simulated/demo alerts (text
 containing "Simulated"), "New device connected" alerts (a request to review the
 device, scored under devices_reviewed), and blocked-DNS alerts for known
-ad/tracker domains. Ad and tracker blocks never lower the grade, and block
-counts are never read.
+ad/tracker domains. A blocked domain is a threat only when its logged
+``block_category`` is ``threat`` (see ``backend.db.blockstats``); with no log
+row, a domain on the tracker table is not a threat. Ad and tracker blocks never
+lower the grade, and block counts are never read.
+
+``actions`` are ranked by ``points_gain``. Gains are exact differences of the
+component formulas, so applying every action reaches 100. At most 8 are
+returned; if more apply, the smallest are merged into one "more improvements"
+entry (always last), so the gains still add up. Each carries ``target.screen`` and, when it
+concerns a single device, ``target.device_id``.
 
 State and letter: ``getting_started`` (letter None) while no device has been
 reviewed and there are no open threat alerts or findings; otherwise ``graded``
@@ -48,7 +57,7 @@ from datetime import datetime, timezone
 from backend import config, services
 from backend.db import models
 from backend.insights import device_display_name
-from backend.insights.trackers import match_tracker
+from backend.db.blockstats import THREAT, classify_block
 from backend.insights.vulnerabilities import check_household
 
 MAX_POINTS = {
@@ -67,6 +76,7 @@ WARNING_FINDING_COST = 2
 WARNING_FINDING_CAP = 8
 VULNERABLE_DEVICE_COST = 3
 DNS_RECENT_MINUTES = 15
+DNS_QUIET_HOURS = 24
 KEV_STALE_DAYS = 30
 STALE_KEV_COST = 2
 ATTENTION_DEVICE_COST = 2
@@ -75,11 +85,17 @@ BLOCKLIST_FRESH_DAYS = 14
 MAX_ACTIONS = 8
 # Findings that only mean "review this device"; counted under devices_reviewed.
 REVIEW_FINDING_KEYS = {"pending-authorization", "unknown-device"}
+BLOCKED_DNS_PREFIX = "Blocked DNS request:"
 ACTION_SCREENS = ("devices", "alerts", "findings", "vulnerabilities", "dns", "blocklists", "settings")
 
 
-def is_threat_alert(alert: dict) -> bool:
-    """True for an open alert that signals a real threat (critical or warning)."""
+def is_threat_alert(alert: dict, threat_domains: set[str] | None = None) -> bool:
+    """True for an open alert that signals a real threat (critical or warning).
+
+    ``threat_domains`` (from :func:`_threat_domains`) says which blocked domains
+    in "Blocked DNS request" alerts were real threats; without it the domain is
+    classified from its name alone.
+    """
     if alert.get("severity") not in ("critical", "warning"):
         return False
     title = alert.get("title") or ""
@@ -88,11 +104,43 @@ def is_threat_alert(alert: dict) -> bool:
         return False
     if title.startswith("New device connected"):
         return False
-    if title.startswith("Blocked DNS request:"):
-        domain = title.split(":", 1)[1].strip()
-        if match_tracker(domain) is not None:
-            return False
+    if title.startswith(BLOCKED_DNS_PREFIX):
+        domain = _blocked_domain(title)
+        if threat_domains is not None:
+            return domain in threat_domains
+        return classify_block(None, domain) == THREAT
     return True
+
+
+def _blocked_domain(title: str) -> str:
+    return title.split(":", 1)[1].strip().lower()
+
+
+def _threat_domains(conn, alerts: list[dict]) -> set[str]:
+    """Domains of open "Blocked DNS request" alerts that were real threats.
+
+    Uses the reason recorded in ``traffic_logs.block_category`` (one indexed query
+    per 500 domains, none when there are no such alerts). A domain with no log
+    row is classified from its name: known trackers are not threats.
+    """
+    domains = sorted({_blocked_domain(a["title"]) for a in alerts if (a.get("title") or "").startswith(BLOCKED_DNS_PREFIX)})
+    threats: set[str] = set()
+    seen: set[str] = set()
+    for i in range(0, len(domains), 500):
+        chunk = domains[i:i + 500]
+        marks = ",".join("?" * len(chunk))
+        rows = conn.execute(
+            f"""SELECT DISTINCT domain, block_category FROM traffic_logs
+                WHERE was_blocked = 1 AND domain IN ({marks})""",  # nosec B608 - placeholders only
+            chunk,
+        ).fetchall()
+        for row in rows:
+            domain = row["domain"].lower()
+            seen.add(domain)
+            if classify_block(row["block_category"], domain) == THREAT:
+                threats.add(domain)
+    threats |= {d for d in domains if d not in seen and classify_block(None, d) == THREAT}
+    return threats
 
 
 def _alert_penalty(critical: int, warning: int) -> int:
@@ -129,14 +177,22 @@ def _parse_time(value: str | None) -> datetime | None:
 
 
 def _dns_answering(conn) -> bool:
-    if services.dns_proxy is not None:
+    """True when DNS filtering is demonstrably handling queries.
+
+    A query logged in the last 15 minutes always counts. A running proxy that
+    bound its port also counts when it answered anything in the last 24 hours, so
+    a quiet house overnight is not reported as silent. A proxy that failed to
+    start (``failure`` set) or has never logged a query does not count.
+    """
+    row = conn.execute("SELECT created_at FROM traffic_logs ORDER BY id DESC LIMIT 1").fetchone()
+    last = _parse_time(row[0] if row else None)
+    if last is None:
+        return False
+    age = datetime.now(timezone.utc) - last
+    if age.total_seconds() <= DNS_RECENT_MINUTES * 60:
         return True
-    row = conn.execute(
-        """SELECT 1 FROM traffic_logs
-           WHERE julianday(created_at) >= julianday('now', ?) LIMIT 1""",
-        (f"-{DNS_RECENT_MINUTES} minutes",),
-    ).fetchone()
-    return row is not None
+    proxy = services.dns_proxy
+    return proxy is not None and not getattr(proxy, "failure", None) and age.total_seconds() <= DNS_QUIET_HOURS * 3600
 
 
 def _blocklist_fresh(conn) -> bool:
@@ -154,17 +210,27 @@ def _letter(score: int) -> str:
     return "F"
 
 
-def household_grade(conn) -> dict:
-    devices = models.list_devices(conn)
+def household_grade(conn, devices: list[dict] | None = None) -> dict:
+    """Compute the grade. Pass ``devices`` when already loaded to save a query."""
+    if devices is None:
+        devices = models.list_devices(conn)
     total = len(devices)
     pending = [d for d in devices if int(d.get("is_authorized") or 0) == 0]
     blocked_ids = {d["id"] for d in devices if int(d.get("is_authorized") or 0) == 2}
     reviewed = total - len(pending)
 
     # --- counted alerts and findings (blocked devices excluded)
+    open_alerts = [
+        dict(row) for row in conn.execute(
+            """SELECT id, device_id, severity, title, description FROM alerts
+               WHERE is_resolved = 0 AND severity IN ('critical', 'warning')
+               ORDER BY created_at DESC"""
+        ).fetchall()
+    ]
+    threat_domains = _threat_domains(conn, open_alerts)
     alerts = [
-        a for a in models.list_alerts(conn, unresolved_only=True)
-        if is_threat_alert(a) and a.get("device_id") not in blocked_ids
+        a for a in open_alerts
+        if is_threat_alert(a, threat_domains) and a.get("device_id") not in blocked_ids
     ]
     findings = [
         f for f in models.list_findings(conn, unresolved_only=True)
@@ -180,11 +246,12 @@ def household_grade(conn) -> dict:
 
     # --- devices reviewed
     if total == 0:
+        base_points = 0
         dev_points, dev_status = MAX_POINTS["devices_reviewed"], "unknown"
         dev_reason = "No devices have been discovered yet."
     else:
-        dev_points = round(MAX_POINTS["devices_reviewed"] * reviewed / total)
-        dev_points -= attention_cost
+        base_points = round(MAX_POINTS["devices_reviewed"] * reviewed / total)
+        dev_points = max(0, base_points - attention_cost)
         if attention_cost:
             dev_status = "attention"
             dev_reason = f"{_plural(attention_cost // ATTENTION_DEVICE_COST, 'device')} flagged as needing attention."
@@ -227,8 +294,9 @@ def household_grade(conn) -> dict:
         f_reason = f"{' and '.join(parts)} open."
 
     # --- known exploited vulnerabilities
-    kev = check_household(conn)
+    kev = check_household(conn, devices)
     vulnerable: list[dict] = []
+    stale = False
     if kev.get("status") != "ok":
         v_points, v_status = MAX_POINTS["vulnerabilities"], "unknown"
         v_reason = "The CISA catalog hasn't been downloaded yet, so devices can't be checked."
@@ -306,8 +374,8 @@ def household_grade(conn) -> dict:
         }[letter]
 
     actions = _actions(
-        devices, pending, crit_alerts, warn_alerts, crit_f, warn_f, vulnerable,
-        dns_points, bl_points, loaded, fresh,
+        pending, attention, base_points, dev_points, crit_alerts, warn_alerts, crit_f, warn_f,
+        vulnerable, stale, v_points, dns_points, bl_points, loaded, fresh,
     )
     return {
         "state": state,
@@ -332,8 +400,14 @@ def _deductions(components, pending, alerts, findings, vulnerable) -> list[dict]
     ]
 
 
-def _actions(devices, pending, crit_alerts, warn_alerts, crit_f, warn_f, vulnerable,
-             dns_points, bl_points, loaded, fresh) -> list[dict]:
+def _actions(pending, attention, base_points, dev_points, crit_alerts, warn_alerts, crit_f, warn_f,
+             vulnerable, stale, v_points, dns_points, bl_points, loaded, fresh) -> list[dict]:
+    """Ranked improvements. Gains are exact: applying every action reaches 100.
+
+    Gains of actions on the same component are differences of the component's
+    own penalty function, so they add up to the points the component has lost.
+    When more than MAX_ACTIONS apply, the smallest are merged into one entry.
+    """
     actions: list[dict] = []
 
     def add(action_id, title, detail, gain, screen, device_id=None):
@@ -343,37 +417,57 @@ def _actions(devices, pending, crit_alerts, warn_alerts, crit_f, warn_f, vulnera
                 "target": {"screen": screen, "device_id": device_id},
             })
 
-    if devices and pending:
-        gain = max(1, round(MAX_POINTS["devices_reviewed"] / len(devices)))
-        for device in pending:
+    # devices reviewed: spread the lost points across the pending devices exactly
+    if pending:
+        lost = MAX_POINTS["devices_reviewed"] - base_points
+        share, extra = divmod(lost, len(pending))
+        for index, device in enumerate(pending):
             name = device.get("display_name") or device_display_name(device)
             add(f"review-device-{device['id']}", f"Review {name}",
                 "Authorize it if it's yours, or block it if you don't recognize it.",
-                gain, "devices", device["id"])
+                share + (1 if index < extra else 0), "devices", device["id"])
+    if attention:
+        gain = min(base_points, len(attention) * ATTENTION_DEVICE_COST, ATTENTION_DEVICE_CAP)
+        only = attention[0]["id"] if len(attention) == 1 else None
+        add("check-attention-devices", f"Check {_plural(len(attention), 'device')} that need attention",
+            "Open each device and follow its health advice.", gain, "devices", only)
 
     n_crit, n_warn = len(crit_alerts), len(warn_alerts)
     if crit_alerts:
-        gain = _alert_penalty(n_crit, n_warn) - _alert_penalty(n_crit - 1, n_warn)
+        gain = _alert_penalty(n_crit, n_warn) - _alert_penalty(0, n_warn)
         first = crit_alerts[0]
-        add("resolve-critical-alert", "Resolve critical alert",
-            f"{first['title']}: investigate, then mark it resolved.", gain, "alerts", first.get("device_id"))
+        add("resolve-critical-alerts", f"Resolve {_plural(n_crit, 'critical alert')}",
+            f"{first['title']}: investigate, then mark it resolved.", gain, "alerts",
+            first.get("device_id") if n_crit == 1 else None)
     if warn_alerts:
-        gain = _alert_penalty(n_crit, n_warn) - _alert_penalty(n_crit, 0)
         add("resolve-warning-alerts", f"Review {_plural(n_warn, 'warning alert')}",
-            "Check each warning and resolve the ones that are expected.", gain, "alerts")
+            "Check each warning and resolve the ones that are expected.",
+            _alert_penalty(0, n_warn), "alerts")
     if crit_f:
-        gain = _finding_penalty(len(crit_f), len(warn_f)) - _finding_penalty(len(crit_f) - 1, len(warn_f))
+        gain = _finding_penalty(len(crit_f), len(warn_f)) - _finding_penalty(0, len(warn_f))
         first_f = crit_f[0]
-        add("fix-critical-finding", "Fix critical exposure finding",
-            f"{first_f['title']}: {first_f['recommendation']}", gain, "findings", first_f.get("device_id"))
+        add("fix-critical-findings", f"Fix {_plural(len(crit_f), 'critical exposure finding')}",
+            f"{first_f['title']}: {first_f['recommendation']}", gain, "findings",
+            first_f.get("device_id") if len(crit_f) == 1 else None)
     if warn_f:
-        gain = _finding_penalty(len(crit_f), len(warn_f)) - _finding_penalty(len(crit_f), 0)
         add("fix-warning-findings", f"Fix {_plural(len(warn_f), 'exposure warning')}",
-            "Follow the recommendation on each finding.", gain, "findings")
+            "Follow the recommendation on each finding.", _finding_penalty(0, len(warn_f)), "findings")
+
+    # vulnerabilities: 3 points per device until the component's 10 are used up
+    budget = min(MAX_POINTS["vulnerabilities"], len(vulnerable) * VULNERABLE_DEVICE_COST)
     for item in vulnerable:
+        gain = min(VULNERABLE_DEVICE_COST, budget)
+        budget -= gain
         add(f"update-device-{item['device_id']}", f"Update {item['name']}",
             "Its maker has actively exploited vulnerabilities; install the latest software updates.",
-            VULNERABLE_DEVICE_COST, "vulnerabilities", item["device_id"])
+            gain, "vulnerabilities", item["device_id"])
+    if stale:
+        add("update-cisa-catalog", "Refresh the CISA catalog",
+            "The list of actively exploited vulnerabilities is over 30 days old; update it.",
+            MAX_POINTS["vulnerabilities"] - v_points - min(
+                MAX_POINTS["vulnerabilities"], len(vulnerable) * VULNERABLE_DEVICE_COST),
+            "vulnerabilities")
+
     if not config.DNS_ENABLED:
         add("enable-dns", "Turn on DNS filtering", "Enable DNS filtering so bad domains are blocked.",
             MAX_POINTS["dns_filtering"] - dns_points, "settings")
@@ -389,7 +483,17 @@ def _actions(devices, pending, crit_alerts, warn_alerts, crit_f, warn_f, vulnera
             MAX_POINTS["blocklists"] - bl_points, "blocklists")
 
     actions.sort(key=lambda a: -a["points_gain"])
-    return actions[:MAX_ACTIONS]
+    if len(actions) > MAX_ACTIONS:
+        tail = actions[MAX_ACTIONS - 1:]
+        actions = actions[:MAX_ACTIONS - 1]
+        actions.append({
+            "id": "more-improvements",
+            "title": f"{len(tail)} more improvements",
+            "detail": "Smaller fixes: " + "; ".join(a["title"] for a in tail[:3]) + ("..." if len(tail) > 3 else ""),
+            "points_gain": sum(a["points_gain"] for a in tail),
+            "target": {"screen": tail[0]["target"]["screen"], "device_id": None},
+        })
+    return actions
 
 
 def summary(grade: dict) -> dict:

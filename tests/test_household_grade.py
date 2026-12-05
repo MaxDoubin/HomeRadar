@@ -19,6 +19,7 @@ def protected(monkeypatch, conn):
     """DNS on and answering, blocklist loaded and fresh."""
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     monkeypatch.setattr(services, "dns_proxy", object())
+    models.log_traffic(conn, device_id=None, domain="example.com")
     monkeypatch.setattr(type(services.blocklists), "count", property(lambda self: 1000))
     conn.execute(
         "INSERT INTO blocklist_metadata (source, domain_count, status, updated_at) "
@@ -136,7 +137,7 @@ def test_exposure_findings(conn):
     )
     grade = household_grade(conn)
     assert _comp(grade, "exposure_findings")["points"] == 9  # only the real one counts
-    action = next(a for a in grade["actions"] if a["id"] == "fix-critical-finding")
+    action = next(a for a in grade["actions"] if a["id"] == "fix-critical-findings")
     assert action["target"] == {"screen": "findings", "device_id": did}
     assert action["points_gain"] == 6
 
@@ -195,10 +196,10 @@ def test_actions_ranked_and_capped(conn):
         _dev(conn, n, authorized=0, hostname=f"dev{n}")
     models.create_alert(conn, None, "critical", "Bad thing", "x")
     actions = household_grade(conn)["actions"]
-    gains = [a["points_gain"] for a in actions]
+    gains = [a["points_gain"] for a in actions if a["id"] != "more-improvements"]
     assert gains == sorted(gains, reverse=True)
     assert len(actions) <= 8
-    assert actions[0]["id"] == "resolve-critical-alert"
+    assert actions[0]["id"] == "resolve-critical-alerts"
     assert actions[0]["target"]["screen"] == "alerts"
 
 
@@ -257,3 +258,117 @@ def test_stale_kev_catalog_small_penalty(conn):
            VALUES ('CVE-9', 'Nobody', 'X', 'Bug', '2020-01-01', 'Unknown', '2020-01-01T00:00:00+00:00')"""
     )
     assert _comp(household_grade(conn), "vulnerabilities")["points"] == 8
+
+
+def _apply_all_gains(grade):
+    return grade["score"] + sum(a["points_gain"] for a in grade["actions"])
+
+
+def test_applying_all_actions_reaches_100(conn):
+    for n in range(1, 15):
+        _dev(conn, n, authorized=0, hostname=f"dev{n}")
+    _dev(conn, 20, vendor="TP-Link")
+    for i in range(3):
+        models.create_alert(conn, None, "critical", f"Bad {i}", "x")
+    for i in range(6):
+        models.create_alert(conn, None, "warning", f"Odd {i}", "x")
+    for i in range(3):
+        conn.execute(
+            """INSERT INTO exposure_findings (device_id, finding_key, severity, title, description,
+               recommendation, first_seen, last_seen) VALUES (?, ?, 'critical', 'T', 'd', 'fix', 'n', 'n')""",
+            (20, f"k{i}"),
+        )
+    grade = household_grade(conn)
+    assert len(grade["actions"]) <= 8
+    assert grade["actions"][-1]["id"] == "more-improvements"
+    assert _apply_all_gains(grade) == 100
+
+
+def test_gains_exact_with_awkward_device_counts(conn):
+    for n in range(1, 8):
+        _dev(conn, n, authorized=0)
+    grade = household_grade(conn)
+    assert _apply_all_gains(grade) == 100
+
+
+def test_gains_exact_with_vulnerable_devices_and_stale_catalog(conn, monkeypatch):
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    for n in range(1, 6):
+        _dev(conn, n, vendor="TP-Link Technologies")
+    conn.execute(
+        """INSERT INTO cisa_kev (cve_id, vendor_project, product, vulnerability_name, date_added, ransomware_use, updated_at)
+           VALUES ('CVE-1', 'TP-Link', 'Router', 'Bug', '2024-01-01', 'Unknown', '2020-01-01T00:00:00+00:00')"""
+    )
+    grade = household_grade(conn)
+    assert _comp(grade, "vulnerabilities")["points"] == 0
+    assert _apply_all_gains(grade) == 100
+
+
+def test_all_devices_blocked(conn, protected):
+    for n in (1, 2, 3):
+        _dev(conn, n, authorized=2)
+        models.create_alert(conn, n, "critical", "Suspicious connection: 6.6.6.6", "bad")
+    grade = household_grade(conn)
+    assert grade["state"] == "graded" and grade["score"] == 100
+
+
+def test_only_simulated_alerts_is_still_getting_started(conn):
+    models.create_alert(conn, None, "critical", "Simulated attack", "Simulated for demonstration")
+    grade = household_grade(conn)
+    assert grade["state"] == "getting_started"
+    assert _comp(grade, "threat_alerts")["points"] == 25
+
+
+def test_many_info_alerts_do_not_matter(conn, protected):
+    _dev(conn, 1)
+    for i in range(200):
+        models.create_alert(conn, None, "info", f"FYI {i}", "")
+    assert household_grade(conn)["score"] == 100
+
+
+def test_ad_block_alerts_by_logged_category_are_ignored(conn, protected):
+    did = _dev(conn, 1)
+    for i in range(20):
+        domain = f"ads{i}.example"
+        models.log_traffic(conn, device_id=did, domain=domain, was_blocked=True, block_category="ads_trackers")
+        models.create_alert(conn, did, "warning", f"Blocked DNS request: {domain}", "x")
+    assert household_grade(conn)["score"] == 100
+
+
+def test_logged_threat_block_alert_counts(conn, protected):
+    did = _dev(conn, 1)
+    models.log_traffic(conn, device_id=did, domain="evil.example", was_blocked=True, block_category="threat")
+    models.create_alert(conn, did, "warning", "Blocked DNS request: evil.example", "x")
+    assert _comp(household_grade(conn), "threat_alerts")["points"] == 22
+
+
+def test_failed_dns_proxy_is_not_answering(conn, monkeypatch):
+    class Failed:
+        failure = "port in use"
+
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    monkeypatch.setattr(services, "dns_proxy", Failed())
+    conn.execute(
+        "INSERT INTO traffic_logs (domain, was_blocked, created_at) VALUES ('a.com', 0, '2020-01-01T00:00:00+00:00')"
+    )
+    assert _comp(household_grade(conn), "dns_filtering")["points"] == 4
+
+
+def test_running_proxy_quiet_for_hours_still_answering(conn, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    monkeypatch.setattr(services, "dns_proxy", object())
+    when = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
+    conn.execute("INSERT INTO traffic_logs (domain, was_blocked, created_at) VALUES ('a.com', 0, ?)", (when,))
+    assert _comp(household_grade(conn), "dns_filtering")["points"] == 12
+    monkeypatch.setattr(services, "dns_proxy", None)
+    assert _comp(household_grade(conn), "dns_filtering")["points"] == 4
+
+
+@pytest.mark.parametrize("score,letter", [(100, "A+"), (97, "A+"), (96, "A"), (90, "A"), (89, "B"),
+                                           (80, "B"), (79, "C"), (70, "C"), (69, "D"), (60, "D"), (59, "F"), (0, "F")])
+def test_letter_thresholds(score, letter):
+    from backend.monitor.household_grade import _letter
+
+    assert _letter(score) == letter

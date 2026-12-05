@@ -120,7 +120,7 @@ def household_score(conn) -> dict:
     device_average = (
         round(sum(device["trust_score"] for device in devices) / len(devices)) if devices else 100
     )
-    grade = household_grade(conn)
+    grade = household_grade(conn, devices)
     return {
         "score": grade["score"],
         "device_average": device_average,
