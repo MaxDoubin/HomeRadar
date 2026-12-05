@@ -38,6 +38,13 @@ final class DashboardSocketReconnectTests: XCTestCase {
         XCTAssertEqual(interval, 15, "repeated calls at the cap must remain stable, not drift")
     }
 
+    func testStalenessWatchdogThreshold() {
+        let last = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(isSocketStale(lastFrame: last, now: last.addingTimeInterval(9.9), threshold: 10))
+        XCTAssertFalse(isSocketStale(lastFrame: last, now: last.addingTimeInterval(10), threshold: 10))
+        XCTAssertTrue(isSocketStale(lastFrame: last, now: last.addingTimeInterval(10.1), threshold: 10))
+    }
+
     func testResettingToZeroAfterCapReturnsToBaseDelay() {
         // Simulates: connection was retried up to the 15s cap, then a
         // snapshot succeeded and `DashboardSocket` resets its tracked

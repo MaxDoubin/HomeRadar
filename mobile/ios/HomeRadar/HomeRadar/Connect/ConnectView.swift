@@ -23,6 +23,9 @@ struct ConnectView: View {
     @State private var code: String = ""
     @State private var errorMessage: String?
     @State private var isBusy = false
+    @State private var showPublicHostWarning = false
+    /// The address the person already confirmed despite the warning.
+    @State private var confirmedPublicAddress: String?
 
     var body: some View {
         NavigationStack {
@@ -32,6 +35,20 @@ struct ConnectView: View {
                 case .code: codeStep
                 case .success: successStep
                 }
+            }
+            .confirmationDialog(
+                "This doesn't look like a home network address",
+                isPresented: $showPublicHostWarning,
+                titleVisibility: .visible
+            ) {
+                Button("Pair anyway", role: .destructive) {
+                    confirmedPublicAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                    errorMessage = nil
+                    step = .code
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("HomeRadar talks to your appliance without encryption, which is only safe on your own home Wi-Fi. Only continue if you're sure this address is your appliance.")
             }
             .navigationTitle("Connect to HomeRadar")
             .navigationBarTitleDisplayMode(.inline)
@@ -110,7 +127,12 @@ struct ConnectView: View {
                 Button("Continue") {
                     errorMessage = nil
                     discovery.stop()
-                    step = .code
+                    let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if needsPublicHostConfirmation(trimmed) && confirmedPublicAddress != trimmed {
+                        showPublicHostWarning = true
+                    } else {
+                        step = .code
+                    }
                 }
                 .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -196,7 +218,7 @@ struct ConnectView: View {
                 step = .success
             } catch {
                 isBusy = false
-                errorMessage = "Couldn't pair: check the code and try again."
+                errorMessage = FriendlyError.message(for: error, context: .pairing)
             }
         }
     }
