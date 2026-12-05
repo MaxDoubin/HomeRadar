@@ -61,7 +61,14 @@ async def _blocklist_loop():
         if config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS:
             try:
                 with blocklist_status.updating():
-                    results = await asyncio.to_thread(blocklists.update)
+                    try:
+                        results = await asyncio.to_thread(blocklists.update)
+                    except Exception as exc:
+                        with get_conn() as conn:
+                            blocklist_status.record_failure(
+                                conn, list(config.BLOCKLIST_URLS), exc
+                            )
+                        raise
                     with get_conn() as conn:
                         blocklist_status.record_results(conn, results)
             except Exception:

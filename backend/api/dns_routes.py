@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend import services
+from backend import config, services
 from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.dns.blocklists import summarize_update
@@ -48,7 +48,12 @@ def clear_dns_cache():
 @router.post("/blocklists/update", dependencies=[Depends(require_token)])
 def update_blocklists():
     with bl_status.updating():
-        results = blocklists.update()
+        try:
+            results = blocklists.update()
+        except Exception as exc:
+            with get_conn() as conn:
+                bl_status.record_failure(conn, list(config.BLOCKLIST_URLS), exc)
+            raise
         with get_conn() as conn:
             results = bl_status.record_results(conn, results)
     with get_conn() as conn:

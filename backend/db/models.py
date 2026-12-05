@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
-from backend.db.blockstats import block_counts, classify_block
+from backend.db.blockstats import classify_block
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -371,7 +371,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
             (modifier,),
         ).fetchall()
     ]
-    split = block_counts(conn, window_modifier=modifier)
+    split = {"threat": 0, "tracker": 0, "other": 0}
     buckets: dict[str, dict[str, int]] = {}
     for row in conn.execute(
         """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket, domain,
@@ -382,7 +382,9 @@ def traffic_summary(conn, hours: int = 24) -> dict:
         (modifier,),
     ).fetchall():
         counts = buckets.setdefault(row["bucket"], {"threat": 0, "tracker": 0, "other": 0})
-        counts[classify_block(row["block_category"], row["domain"])] += int(row["n"])
+        kind = classify_block(row["block_category"], row["domain"])
+        counts[kind] += int(row["n"])
+        split[kind] += int(row["n"])
     for item in timeline:
         counts = buckets.get(item["bucket"], {"threat": 0, "tracker": 0, "other": 0})
         item["threats"] = counts["threat"]

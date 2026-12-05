@@ -142,3 +142,33 @@ def test_update_endpoint_keeps_legacy_fields(client, patched_blocklists, auth_he
     assert source["source"] == source["url"] and source["status"] == "ok" and source["ok"] is True
     assert body["status"]["state"] == "ready"
     assert not bs.is_updating()
+
+
+def test_updating_flag_cleared_after_exception():
+    with pytest.raises(RuntimeError):
+        with bs.updating():
+            raise RuntimeError("boom")
+    assert not bs.is_updating()
+
+
+def test_update_crash_recorded_as_failed(client, patched_blocklists, auth_headers, monkeypatch, db_path):
+    monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://example.test/hosts"])
+
+    def crash(urls=None, timeout=30):
+        raise OSError("disk full at /var/lib/homeradar/blocklist.txt")
+
+    monkeypatch.setattr(patched_blocklists, "update", crash)
+    try:
+        client.post("/blocklists/update", headers=auth_headers)
+    except OSError:
+        pass
+    assert not bs.is_updating()
+    with models.get_conn(db_path) as conn:
+        status = bs.blocklist_status(conn, domain_count=0)
+    assert status["state"] == "failed"
+    assert "/var/lib" not in json.dumps(status)
+
+
+def test_sanitize_schemeless_query_and_tokens():
+    out = bs.sanitize_error("bad lists.example.test/hosts?token=abc123 Authorization: Bearer s3cr3t")
+    assert "abc123" not in out and "s3cr3t" not in out

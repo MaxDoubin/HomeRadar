@@ -65,6 +65,12 @@ def sanitize_error(message: str | None) -> str | None:
         text = "The update failed unexpectedly."
     text = text.splitlines()[0] if text else text
     text = _URL_RE.sub(_url_host, text)
+    text = re.sub(r"\?\S*", "", text)  # query strings on scheme-less URLs (tokens)
+    text = re.sub(
+        r"(?i)\b(authorization|bearer|token|api[_-]?key|secret|password)\b\s*[:=]?\s*(?:(?:bearer|basic)\s+)?\S+",
+        r"\1 <hidden>",
+        text,
+    )
     text = _CREDENTIAL_RE.sub("", text)
     text = _PATH_RE.sub("<path>", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -83,6 +89,14 @@ def _safe_source(source: str) -> str:
     except ValueError:
         pass
     return sanitize_error(source) or "unknown source"
+
+
+def record_failure(conn, sources: list[str], exc: BaseException) -> None:
+    """Record that an update crashed outside per-source handling (e.g. disk write)."""
+    message = "The blocklist update failed unexpectedly. We'll try again later."
+    record_results(
+        conn, [UpdateResult(source, 0, "error", message, message) for source in sources]
+    )
 
 
 def record_results(conn, results: list[UpdateResult]) -> list[UpdateResult]:
