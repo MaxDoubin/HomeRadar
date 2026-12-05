@@ -129,6 +129,9 @@ def _validated_https_url(value: str) -> str:
 class BlocklistManager:
     """Thread-safe exact and parent-domain matcher."""
 
+    category = "ads_trackers"
+    source_name = "community blocklist"
+
     def __init__(self, path: Path = config.BLOCKLIST_PATH):
         self.path = Path(path)
         self._domains: set[str] = set()
@@ -149,12 +152,34 @@ class BlocklistManager:
         return len(domains)
 
     def is_blocked(self, domain: str) -> bool:
+        return self.matched_rule(domain) is not None
+
+    def matched_rule(self, domain: str) -> str | None:
+        """The listed domain (the name itself or a parent) that matches, if any."""
         normalized = normalize_domain(domain)
         if not normalized:
-            return False
+            return None
         labels = normalized.split(".")
         with self._lock:
-            return any(".".join(labels[index:]) in self._domains for index in range(len(labels) - 1))
+            for index in range(len(labels) - 1):
+                candidate = ".".join(labels[index:])
+                if candidate in self._domains:
+                    return candidate
+        return None
+
+    def match(self, domain: str):
+        """Describe a hit as a decision-pipeline BlockMatch (None when not listed).
+
+        The merged community list is mostly advertising and tracker domains, so a hit
+        is ADS_TRACKERS unless a dedicated threat list says otherwise (see the
+        category lists). Tracker-catalog matches are always ADS_TRACKERS.
+        """
+        from backend.dns.decision import BlockMatch
+
+        rule = self.matched_rule(domain)
+        if rule is None:
+            return None
+        return BlockMatch(self.category, self.source_name, rule)
 
     def replace(self, domains: set[str]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
