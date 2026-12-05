@@ -54,9 +54,11 @@ def test_status_no_auth(client):
         "device_count",
         "open_alert_count",
         "security_score",
+        "security_grade",
         "dns_enabled",
         "blocklist_domains",
     }
+    assert set(body["security_grade"]) == {"state", "letter", "score", "headline"}
 
 
 def test_health(client):

@@ -113,15 +113,20 @@ def recalculate_all(conn) -> list[dict]:
 
 
 def household_score(conn) -> dict:
+    """Fair household grade (see backend.monitor.household_grade) plus legacy fields."""
+    from backend.monitor.household_grade import household_grade
+
     devices = models.list_devices(conn)
-    if not devices:
-        return {"score": 100, "device_average": 100, "alert_penalty": 0}
-    device_average = round(sum(device["trust_score"] for device in devices) / len(devices))
-    open_alerts = models.list_alerts(conn, unresolved_only=True)
-    severity_weights = {"info": 1, "warning": 4, "critical": 10}
-    alert_penalty = min(35, sum(severity_weights.get(alert["severity"], 2) for alert in open_alerts))
+    device_average = (
+        round(sum(device["trust_score"] for device in devices) / len(devices)) if devices else 100
+    )
+    grade = household_grade(conn)
     return {
-        "score": max(0, min(100, device_average - alert_penalty)),
+        "score": grade["score"],
         "device_average": device_average,
-        "alert_penalty": alert_penalty,
+        "alert_penalty": grade["alert_penalty"],
+        "letter": grade["letter"],
+        "state": grade["state"],
+        "headline": grade["headline"],
+        "grade": grade,
     }

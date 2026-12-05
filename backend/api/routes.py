@@ -22,6 +22,7 @@ from backend.api import (
     digest_routes,
     dns_routes,
     pairing_routes,
+    scores_routes,
     scan_routes,
     settings_routes,
     system_routes,
@@ -45,3 +46,4 @@ router.include_router(digest_routes.router)  # /digest
 router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
+router.include_router(scores_routes.router)  # /scores/household

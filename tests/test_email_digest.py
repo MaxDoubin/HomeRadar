@@ -46,9 +46,9 @@ def test_build_digest_with_nothing_seeded_uses_fallback_text(db_path):
     assert lines[new_devices_idx + 2] == "- None"
     alerts_idx = lines.index("Recent alerts")
     assert lines[alerts_idx + 2] == "- None"
-    # Healthy network (no alerts, no devices) -> perfect score, "keep updated" message.
-    assert "security score 100" in subject
-    assert "Your network looks healthy" in body
+    # Nothing wrong, but DNS filtering and blocklists are off (20 points): 80.
+    assert "security score 80" in subject
+    assert "Review pending devices and resolve open alerts." in body
 
 
 def test_send_digest_raises_when_smtp_unconfigured(monkeypatch, db_path):
