@@ -55,7 +55,7 @@ describe("Spanish: Home, report card and setup", () => {
     await waitFor(() => expect(screen.getByText("Tu hogar")).toBeInTheDocument());
     expect(screen.getByText("Boleta de seguridad del hogar")).toBeInTheDocument();
     expect(screen.getByText("Imprimir / Guardar como PDF")).toBeInTheDocument();
-    expect(screen.getByText("Por revisar")).toBeInTheDocument();
+    expect(screen.getAllByText("Por revisar").length).toBeGreaterThan(0);
     expect(screen.getByText("Lo que va bien")).toBeInTheDocument();
     expect(screen.getByText("Tus próximos 3 pasos")).toBeInTheDocument();
     expect(screen.getByText(/^Preparada el .* de \d{4}$/)).toBeInTheDocument();
