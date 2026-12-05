@@ -184,6 +184,15 @@ sudo ./build-iso.sh
 
 The script creates Debian Bookworm hybrid images for amd64 and i386. These images still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
 
+## Reverse proxies and host names
+
+Home Radar only answers to its own names: `localhost`, loopback and LAN addresses, `homeradar.local`, this
+machine's hostname and the host in `HOMERADAR_PUBLIC_URL`. Add more with `HOMERADAR_ALLOWED_HOSTS`
+(comma-separated); other `Host` headers get HTTP 421. Forwarded headers (`X-Forwarded-*`, `Forwarded`, `Via`)
+are ignored by default, and a loopback request carrying any of them is not trusted as "the appliance itself", so
+a same-host reverse proxy cannot give remote users a no-token session. Behind a proxy, clients must pair. Set
+`HOMERADAR_TRUST_PROXY=1` only if the proxy overwrites `X-Forwarded-For`.
+
 ## Safety and privacy
 
 - Home Radar stores network metadata locally in SQLite.

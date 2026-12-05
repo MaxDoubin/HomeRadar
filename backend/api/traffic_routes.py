@@ -29,7 +29,7 @@ class ConnectionObservation(BaseModel):
 
 
 @router.get("/traffic")
-def get_traffic(device_id: int | None = None, limit: int = Query(200, ge=1, le=1000)):
+def get_traffic(device_id: int | None = Query(None, ge=1, le=2**31 - 1), limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         return models.list_traffic(conn, device_id=device_id, limit=limit)
 

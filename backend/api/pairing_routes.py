@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from backend import pairing
 from backend.api.deps import require_token
@@ -12,7 +12,7 @@ router = APIRouter()
 
 
 class PairClaimRequest(BaseModel):
-    code: str = Field(min_length=1, max_length=16)
+    code: str = Field(min_length=1, max_length=16, pattern=r"^[0-9]+$")
 
 
 @router.post("/pair/start")
@@ -30,9 +30,10 @@ def get_pairing_status():
 
 
 @router.post("/pair/claim")
-def claim_pairing(request: PairClaimRequest):
+def claim_pairing(request: PairClaimRequest, http_request: Request):
+    client_ip = http_request.client.host if http_request.client else None
     with get_conn() as conn:
-        token = pairing.redeem_pairing_code(conn, request.code)
+        token = pairing.redeem_pairing_code(conn, request.code, client_ip)
     if token is None:
         raise HTTPException(status_code=400, detail="Invalid, expired, or locked-out pairing code")
     return {"token": token}

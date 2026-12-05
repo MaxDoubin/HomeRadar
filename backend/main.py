@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import socket
 import threading
 from contextlib import asynccontextmanager
@@ -24,11 +25,12 @@ from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
-from backend.security import ApplianceSecurityMiddleware
+from backend.security import ApplianceSecurityMiddleware, install_access_log_redaction
 from backend.services import blocklists
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("homeradar.main")
+install_access_log_redaction()
 
 
 async def _discovery_loop():
@@ -204,6 +206,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
+    openapi_url=None,
 )
 
 # Cross-origin access is disabled by default. The dashboard is served from this
@@ -236,4 +239,11 @@ if __name__ == "__main__":
     # Pass the already-imported ASGI object. A string such as
     # ``backend.main:app`` asks Uvicorn to import this source module again, which
     # is unreliable once PyInstaller freezes this file as ``__main__``.
-    uvicorn.run(app, host=config.API_HOST, port=config.API_PORT, reload=False)
+    # Forwarded headers are ignored unless the operator opts in (see INSTALL.md).
+    uvicorn.run(
+        app,
+        host=config.API_HOST,
+        port=config.API_PORT,
+        reload=False,
+        proxy_headers=bool(os.environ.get("HOMERADAR_TRUST_PROXY")),
+    )

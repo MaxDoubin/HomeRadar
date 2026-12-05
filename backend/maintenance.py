@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import time
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -137,8 +138,25 @@ def backup_if_due(
     return result
 
 
+_QUICK_CHECK_TTL_SECONDS = 600
+_quick_check_cache: dict[str, tuple[float, str]] = {}
+
+
+def _cached_quick_check(conn) -> str:
+    """Run PRAGMA quick_check at most once per ~10 minutes per database."""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    key = str(row[2]) if row else ""
+    cached = _quick_check_cache.get(key)
+    now = time.monotonic()
+    if cached and now - cached[0] < _QUICK_CHECK_TTL_SECONDS:
+        return cached[1]
+    result = conn.execute("PRAGMA quick_check").fetchone()[0]
+    _quick_check_cache[key] = (now, result)
+    return result
+
+
 def health_report(conn) -> dict:
-    database_check = conn.execute("PRAGMA quick_check").fetchone()[0]
+    database_check = _cached_quick_check(conn)
     data_path = Path(config.DB_PATH).parent
     data_path.mkdir(parents=True, exist_ok=True)
     disk = shutil.disk_usage(data_path)

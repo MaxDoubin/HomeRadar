@@ -1,7 +1,7 @@
 """Appliance status, health, and the dashboard overview."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from backend import config
 from backend import services
@@ -14,7 +14,10 @@ router = APIRouter()
 
 
 @router.get("/status")
-def get_status():
+def get_status(request: Request):
+    if not getattr(request.state, "homeradar_trusted", False):
+        # Unpaired remote callers learn liveness, not household details.
+        return {"status": "ok", "dns_enabled": config.DNS_ENABLED}
     with get_conn() as conn:
         devices = models.list_devices(conn)
         open_alerts = models.list_alerts(conn, unresolved_only=True)
@@ -29,7 +32,7 @@ def get_status():
 
 
 @router.get("/health")
-def get_health():
+def get_health(request: Request):
     with get_conn() as conn:
         report = health_report(conn)
     proxy = services.dns_proxy
@@ -42,6 +45,12 @@ def get_health():
         report["dns"]["listening"] = False
     elif config.DNS_ENABLED and proxy is not None:
         report["dns"]["listening"] = True
+    if not getattr(request.state, "homeradar_trusted", False):
+        return {
+            "status": report["status"],
+            "database": report["database"],
+            "dns": {"enabled": report["dns"]["enabled"], "listening": report["dns"].get("listening")},
+        }
     return report
 
 

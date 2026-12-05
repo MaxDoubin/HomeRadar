@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
 from backend.monitor import habits
@@ -41,7 +41,7 @@ def get_devices():
 
 
 @router.get("/devices/{device_id}")
-def get_device(device_id: int):
+def get_device(device_id: PathId):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
     if device is None:
@@ -50,7 +50,7 @@ def get_device(device_id: int):
 
 
 @router.patch("/devices/{device_id}/authorization", dependencies=[Depends(require_token)])
-def update_device_authorization(device_id: int, update: AuthorizationUpdate):
+def update_device_authorization(device_id: PathId, update: AuthorizationUpdate):
     with get_conn() as conn:
         if not models.set_device_authorization(conn, device_id, update.state):
             raise HTTPException(status_code=404, detail="Device not found")
@@ -59,7 +59,7 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
 
 
 @router.get("/devices/{device_id}/traffic")
-def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
+def get_device_traffic(device_id: PathId, limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -67,7 +67,7 @@ def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
 
 
 @router.get("/devices/{device_id}/traffic/timeseries")
-def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, le=24 * 30)):
+def get_device_traffic_timeseries(device_id: PathId, hours: int = Query(24, ge=1, le=24 * 30)):
     """Hourly bandwidth buckets for the Devices page sparkline."""
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -76,7 +76,7 @@ def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, l
 
 
 @router.get("/devices/{device_id}/habits")
-def get_device_habits(device_id: int):
+def get_device_habits(device_id: PathId):
     """What the habit model has learned about one device's normal rhythm."""
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -91,7 +91,7 @@ def get_habits_summary():
 
 
 @router.get("/devices/{device_id}/trust")
-def get_device_trust(device_id: int):
+def get_device_trust(device_id: PathId):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
         if device is None:
@@ -107,7 +107,7 @@ def get_device_trust(device_id: int):
 
 
 @router.get("/devices/{device_id}/policy")
-def get_device_policy(device_id: int):
+def get_device_policy(device_id: PathId):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -115,7 +115,7 @@ def get_device_policy(device_id: int):
 
 
 @router.put("/devices/{device_id}/policy", dependencies=[Depends(require_token)])
-def update_device_policy(device_id: int, update: DevicePolicyUpdate):
+def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
     try:
         with get_conn() as conn:
             return models.set_device_policy(conn, device_id, **update.model_dump())
@@ -124,7 +124,7 @@ def update_device_policy(device_id: int, update: DevicePolicyUpdate):
 
 
 @router.get("/devices/{device_id}/findings")
-def get_device_findings(device_id: int):
+def get_device_findings(device_id: PathId):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
         if device is None:
