@@ -1,9 +1,10 @@
 import React from "react";
+import { t } from "../lib/i18n";
 
 export function BandwidthSparkline({ buckets }) {
   if (!buckets) return <small className="subtle">…</small>;
   let totals = buckets.map((b) => (b.bytes_sent || 0) + (b.bytes_received || 0));
-  if (!totals.some((value) => value > 0)) return <small className="subtle">No traffic</small>;
+  if (!totals.some((value) => value > 0)) return <small className="subtle">{t("No traffic")}</small>;
   // A single hourly bucket can't draw a line on its own -- lead in from zero
   // so the one real data point still renders as a visible rise, not nothing.
   if (totals.length === 1) totals = [0, ...totals];
