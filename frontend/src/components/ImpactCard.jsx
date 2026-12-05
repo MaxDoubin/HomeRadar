@@ -1,0 +1,44 @@
+import React, { useEffect, useState } from "react";
+import { t, getLanguage } from "../lib/i18n";
+import { fetchImpact } from "../lib/timelineApi";
+
+const ITEMS = [
+  ["threats_stopped", "threat stopped", "threats stopped", "Dangerous connections stopped before they reached your devices"],
+  ["trackers_blocked", "tracker blocked", "trackers blocked", "Ad and tracking requests kept out to protect your privacy"],
+  ["devices_protected", "device protected", "devices protected", "Devices Home Radar is watching over"],
+  ["days_protected", "day of protection", "days of protection", "How long Home Radar has been looking after your network"],
+];
+
+const asNumber = (entry) => {
+  const value = Number(entry && typeof entry === "object" ? entry.value : entry);
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+};
+
+export function ImpactCard() {
+  const [impact, setImpact] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    fetchImpact().then((data) => { if (live) setImpact(data || {}); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, []);
+
+  if (failed) return null; // optional extra; the rest of Home stays calm without it
+  const format = new Intl.NumberFormat(getLanguage() === "es" ? "es-US" : undefined);
+
+  return <section className="panel impact-card" aria-labelledby="impact-title">
+    <header><h2 id="impact-title">{t("Your impact so far")}</h2></header>
+    <p className="subtle">{t("Since Home Radar started looking after your network:")}</p>
+    {!impact ? <p className="subtle" role="status">{t("Loading…")}</p> : <dl className="impact-grid">
+      {ITEMS.map(([key, one, many, help]) => {
+        const value = asNumber(impact[key]);
+        return <div key={key} className="impact-item">
+          <dd>{format.format(value)}</dd>
+          <dt>{t(value === 1 ? one : many)}</dt>
+          <dd className="impact-help subtle">{t(help)}</dd>
+        </div>;
+      })}
+    </dl>}
+  </section>;
+}
