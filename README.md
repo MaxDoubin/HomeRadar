@@ -52,7 +52,7 @@ The links below always point to the newest successful build from `main`.
 | **Mac, Intel processor** | **[Download for Intel Mac](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-macOS-Intel.dmg)** | Native x86_64 build. |
 | **Linux, portable** | **[Download AppImage](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-Linux-x86_64.AppImage)** | Works across most modern 64-bit desktop distributions. |
 | **Ubuntu or Debian** | **[Download DEB package](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-Linux-amd64.deb)** | Installs through the system package manager. |
-| **Android 8 or newer** | **[Download Android APK](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-Android.apk)** | Companion application. Pair it with a running appliance. |
+| **Android 8 or newer** | **[Download Android APK](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-Android.apk)** | Companion application. This is a **debug build** (not a store release). Pair it with a running appliance. |
 | **iPhone or iPad developers** | **[Download Xcode source](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/HomeRadar-iOS-Xcode-Source.tar.gz)** | Apple requires signing for direct device installation. Open and sign in Xcode. |
 | **Checksums** | **[Download SHA-256 checksums](https://github.com/MaxDoubin/HomeRadar/releases/download/latest/SHA256SUMS.txt)** | Verify every application download. |
 
@@ -259,7 +259,7 @@ cd mobile/android
 gradle :core:test :app:assembleDebug
 ```
 
-Every pull request runs backend tests on Python 3.11 and 3.12, frontend tests and production build, Electron syntax validation, Android tests and APK compilation, iOS static analysis and a simulator build, and a complete Docker build — plus a separate security/quality pipeline covering CodeQL, Ruff, Mypy, Bandit, `pip-audit`/`npm audit`, ESLint, and shell/Dockerfile/secret scanning. A third workflow packages full, installable desktop builds for Windows, macOS (Intel and Apple Silicon), and Linux on every pull request too, ahead of publishing them from `main`.
+Every pull request runs backend tests on Python 3.11 and 3.12, frontend tests and production build, Electron syntax validation, Android tests and APK compilation, iOS static analysis and a simulator build, and a complete Docker build. Ruff, Mypy and Bandit run as part of the main test workflow (`tests.yml`); a separate audit workflow covers CodeQL, `pip-audit`/`npm audit`, ESLint, and shell/Dockerfile/secret scanning. A third workflow packages full, installable desktop builds for Windows, macOS (Intel and Apple Silicon), and Linux on every pull request too, ahead of publishing them from `main`.
 
 ---
 
