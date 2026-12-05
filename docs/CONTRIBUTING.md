@@ -6,8 +6,8 @@ Challenge 2026. Contributions, bug reports, and ideas are welcome.
 ## Development setup
 
 ```bash
-git clone https://github.com/maxdoubin/homeradar.git
-cd homeradar
+git clone https://github.com/MaxDoubin/HomeRadar.git
+cd HomeRadar
 
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements-dev.txt
@@ -45,6 +45,19 @@ the backend serve the built dashboard from the same origin (its default behavior
   `npm run build` in `frontend/`, and `npx eslint .` for JavaScript changes. The
   `deep-audit.yml` workflow additionally runs Ruff, Mypy, Bandit, `pip-audit`/
   `npm audit`, CodeQL, and shell/Dockerfile/secret scanning on every pull request.
+
+## Versioning and generated docs
+
+- The root `VERSION` file is the single source of truth for the release version. The
+  desktop and frontend `package.json` (and lockfiles), the FastAPI `version=` in
+  `backend/main.py`, Android `versionName` and iOS `MARKETING_VERSION` must match it. To
+  bump a release, change all of them and run `python3 scripts/check_version.py`, which
+  prints each identifier and exits non-zero on any mismatch. It is not wired into CI yet;
+  run it before tagging a release. Also add a section to `CHANGELOG.md`.
+- `docs/CONFIGURATION.md` is generated from `backend/config.py`. After adding or changing a
+  `HOMERADAR_*` variable, add its meaning to `MEANINGS` in `scripts/gen_config_docs.py`, run
+  `python3 scripts/gen_config_docs.py`, and commit both. `--check` exits non-zero if the
+  file is stale.
 
 ## Reporting issues
 
