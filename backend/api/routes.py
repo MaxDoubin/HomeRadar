@@ -16,6 +16,7 @@ from fastapi import APIRouter
 
 from backend.api import (
     alert_routes,
+    quarantine_routes,
     backup_routes,
     demo_routes,
     device_routes,
@@ -47,3 +48,4 @@ router.include_router(scan_routes.router)  # /scan
 router.include_router(pairing_routes.router)  # /pair
 router.include_router(demo_routes.router)  # /demo/simulate-attack
 router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
+router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes

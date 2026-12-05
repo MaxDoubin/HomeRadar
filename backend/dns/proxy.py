@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from dnslib import A, AAAA, DNSHeader, DNSRecord, QTYPE, RCODE, RR
 
-from backend import config
+from backend import config, quarantine
 from backend.db import get_conn, models
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import DNSCache, cache_key
@@ -369,11 +369,13 @@ class DNSProxy:
                 policy = models.get_device_policy(conn, device["id"]) if device else None
                 custom_dns_records = models.get_setting(conn, "custom_dns_records")
                 timezone_name = models.get_setting(conn, "household_timezone")
+                quarantine_decision = quarantine.dns_decision(conn, device["id"] if device else None, decision.domain)  # Group C: family
         except Exception:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
 
         policy_decision = evaluate_policy(policy, decision.domain, household_now(timezone_name))
+        policy_decision = quarantine_decision or policy_decision  # Group C: family
         household_blocked = bool(device and device["is_authorized"] == 2)
         policy_blocked = household_blocked or policy_decision.blocked
 
@@ -414,6 +416,7 @@ class DNSProxy:
                     query_type=decision.query_type,
                     bytes_sent=len(payload),
                     bytes_received=len(response),
+                    block_category=getattr(policy_decision, "block_category", None),  # Group C: family
                 )
                 if decision.blocked:
                     models.create_alert_once(

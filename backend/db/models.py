@@ -121,6 +121,8 @@ def upsert_device(
         )
         device_id = cur.lastrowid
         record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
+        from backend import quarantine  # Group C: family
+        quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         return device_id
 
     device_id = row["id"]
@@ -276,6 +278,8 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     if cur.rowcount:
         labels = {0: "pending", 1: "authorized", 2: "blocked"}
         record_event(conn, "authorization_changed", labels[state], device_id=device_id)
+        from backend import quarantine  # Group C: family
+        quarantine.on_authorization_changed(conn, device_id, state)  # Group C: family
     return cur.rowcount > 0
 
 
