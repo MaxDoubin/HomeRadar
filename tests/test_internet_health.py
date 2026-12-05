@@ -1,0 +1,195 @@
+"""Internet health: outage detection, history, endpoints. All probes mocked."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from backend import config
+from backend.db import models
+from backend.monitor import internet_health as ih
+
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+
+def probes(gw=True, dns=True, https=True, dns_ms=20.0, https_ms=100.0):
+    return {
+        "gateway": lambda: {"ip": "192.168.1.1", "ok": gw, "ms": 2.0 if gw else None},
+        "dns": lambda ups: [{"upstream": u, "ok": dns, "ms": dns_ms if dns else None} for u in ups],
+        "https": lambda: (https, https_ms if https else None),
+    }
+
+
+@pytest.fixture
+def conn(db_path):
+    with models.get_conn(db_path) as c:
+        yield c
+
+
+def step(conn, minutes, **kw):
+    return ih.run_health_check(conn, probes(**kw), now=T0 + timedelta(minutes=minutes))
+
+
+def outages(conn):
+    return conn.execute("SELECT * FROM health_outages ORDER BY id").fetchall()
+
+
+def alerts(conn):
+    return conn.execute("SELECT * FROM alerts").fetchall()
+
+
+def test_outage_start_end_duration_and_single_alert(conn):
+    step(conn, 0)
+    step(conn, 1, dns=False, https=False)
+    assert outages(conn) == []  # one bad sample is not an outage
+    step(conn, 2, dns=False, https=False)
+    (o,) = outages(conn)
+    assert o["cause"] == "isp" and o["ended_at"] is None
+    assert o["started_at"] == (T0 + timedelta(minutes=1)).isoformat()
+    step(conn, 3, dns=False, https=False)
+    assert len(outages(conn)) == 1 and alerts(conn) == []
+    step(conn, 13)
+    (o,) = outages(conn)
+    assert o["ended_at"] == (T0 + timedelta(minutes=13)).isoformat()
+    (a,) = alerts(conn)
+    assert a["severity"] == "info" and "12 minutes" in a["title"]
+    assert "internet provider" in a["description"]
+    assert o["alert_id"] == a["id"]
+    step(conn, 14)
+    step(conn, 15)
+    assert len(alerts(conn)) == 1
+
+
+def test_cause_gateway(conn):
+    step(conn, 0, gw=False, dns=False, https=False)
+    step(conn, 1, gw=False, dns=False, https=False)
+    assert outages(conn)[0]["cause"] == "gateway"
+    step(conn, 2)
+    assert "router" in alerts(conn)[0]["description"]
+
+
+def test_cause_dns(conn):
+    step(conn, 0, dns=False)
+    step(conn, 1, dns=False)
+    assert outages(conn)[0]["cause"] == "dns"
+    step(conn, 2)
+    assert "DNS" in alerts(conn)[0]["description"]
+
+
+def test_https_disabled_dns_failure_is_outage(conn, monkeypatch):
+    monkeypatch.setattr(config, "HEALTH_HTTPS_PROBE_ENABLED", False)
+    called = []
+    p = probes(dns=False)
+    p["https"] = lambda: called.append(1) or (True, 1.0)
+    ih.run_health_check(conn, p, now=T0)
+    ih.run_health_check(conn, p, now=T0 + timedelta(minutes=1))
+    assert not called
+    row = conn.execute("SELECT https_ok, https_ms FROM health_samples").fetchone()
+    assert row["https_ok"] is None and row["https_ms"] is None
+    assert outages(conn)[0]["cause"] == "isp"
+
+
+def test_flap_suppression(conn):
+    for i in range(6):
+        step(conn, i, dns=bool(i % 2), https=bool(i % 2))
+    assert outages(conn) == [] and alerts(conn) == []
+
+
+def test_slowdown_long_gets_alert_short_does_not(conn):
+    for i in range(3):
+        step(conn, i, dns_ms=900.0)
+    (o,) = outages(conn)
+    assert o["kind"] == "slowdown" and o["cause"] == "slow"
+    step(conn, 5)  # lasted 3 minutes (from first slow sample): no alert
+    assert outages(conn)[0]["ended_at"] and alerts(conn) == []
+    for i in range(10, 13):
+        step(conn, i, https_ms=5000.0)
+    step(conn, 30)
+    assert len(alerts(conn)) == 1 and "slow" in alerts(conn)[0]["title"]
+
+
+def test_two_slow_samples_not_enough(conn):
+    step(conn, 0, dns_ms=900.0)
+    step(conn, 1, dns_ms=900.0)
+    step(conn, 2)
+    assert outages(conn) == []
+
+
+def test_retention(conn, monkeypatch):
+    monkeypatch.setattr(config, "HEALTH_RETENTION_DAYS", 2)
+    step(conn, 0)
+    ih.run_health_check(conn, probes(), now=T0 + timedelta(days=3))
+    assert conn.execute("SELECT COUNT(*) c FROM health_samples").fetchone()["c"] == 1
+
+
+def test_upstreams_from_settings(conn):
+    models.set_settings(conn, {"dns_upstream": "9.9.9.9, 8.8.8.8"})
+    step(conn, 0)
+    import json
+    detail = json.loads(conn.execute("SELECT dns_detail FROM health_samples").fetchone()[0])
+    assert [d["upstream"] for d in detail] == ["9.9.9.9", "8.8.8.8"]
+
+
+def test_history_downsampling(conn):
+    for i in range(300):
+        step(conn, -i * 4, dns=i % 10 != 0, https=i % 10 != 0)  # 20h of 4-minute samples
+    now = T0
+    h = ih.history(conn, "24h", now=now)
+    assert 0 < len(h["buckets"]) <= 144
+    assert sum(b["samples"] for b in h["buckets"]) == 300
+    b = h["buckets"][-1]
+    assert {"dns_ms_avg", "dns_ms_min", "dns_ms_max", "availability_pct"} <= b.keys()
+    assert any(x["availability_pct"] < 100 for x in h["buckets"])
+    assert len(ih.history(conn, "7d", now=now)["buckets"]) <= 144
+
+
+def test_probe_dns_and_gateway_helpers(monkeypatch):
+    import struct
+
+    txid, q = ih.build_dns_query()
+    assert q[:2] == struct.pack(">H", txid)
+
+    class FakeSock:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def settimeout(self, t): pass
+        def sendto(self, d, addr): self.d = d
+        def recvfrom(self, n): return self.d[:2] + b"\x81\x80" + b"\x00" * 8, ("x", 53)
+
+    monkeypatch.setattr(ih.socket, "socket", FakeSock)
+    ok, ms = ih.probe_dns_upstream("1.1.1.1")
+    assert ok and ms is not None
+
+    def refused(*a, **k):
+        raise ConnectionRefusedError
+    monkeypatch.setattr(ih.socket, "create_connection", refused)
+    assert ih.probe_gateway("192.168.1.1")[0] is True
+
+    def timeout(*a, **k):
+        raise TimeoutError
+    monkeypatch.setattr(ih.socket, "create_connection", timeout)
+    assert ih.probe_gateway("192.168.1.1") == (False, None)
+
+
+def test_endpoints(client, auth_headers, db_path, monkeypatch):
+    assert client.get("/internet-health/status").json()["status"] == "unknown"
+    assert client.post("/internet-health/check").status_code in (401, 403)
+
+    monkeypatch.setattr(ih, "default_probes", lambda: probes(gw=False, dns=False, https=False))
+    r = client.post("/internet-health/check", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["status"] == "degraded"
+    r = client.post("/internet-health/check", headers=auth_headers).json()
+    assert r["status"] == "offline" and r["open_outage"]["cause"] == "gateway"
+    assert "router" in r["headline"]
+
+    monkeypatch.setattr(ih, "default_probes", lambda: probes())
+    client.post("/internet-health/check", headers=auth_headers)
+    s = client.get("/internet-health/status").json()
+    assert s["status"] == "online" and s["dns"]["ok"] is True and s["open_outage"] is None
+
+    (o,) = client.get("/internet-health/outages?limit=5").json()
+    assert o["cause"] == "gateway" and "duration_seconds" in o and "was down for" in o["summary"]
+    h = client.get("/internet-health/history?range=7d").json()
+    assert h["range"] == "7d" and h["buckets"]
+    assert client.get("/internet-health/history?range=1y").status_code == 422
