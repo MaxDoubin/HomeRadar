@@ -10,10 +10,10 @@ from backend.maintenance import health_report
 from backend.monitor.trust_scoring import household_score
 from backend.services import blocklists
 
-router = APIRouter()
+router = APIRouter(tags=["System"])
 
 
-@router.get("/status")
+@router.get("/status", summary="Device, alert and security-score overview (public)")
 def get_status():
     with get_conn() as conn:
         devices = models.list_devices(conn)
@@ -28,7 +28,7 @@ def get_status():
     }
 
 
-@router.get("/health")
+@router.get("/health", summary="Minimal health probe for uptime monitors")
 def get_health():
     with get_conn() as conn:
         report = health_report(conn)
@@ -45,7 +45,7 @@ def get_health():
     return report
 
 
-@router.get("/dashboard")
+@router.get("/dashboard", summary="Aggregated home-screen payload for the dashboard")
 def get_dashboard():
     with get_conn() as conn:
         devices = models.list_devices(conn)

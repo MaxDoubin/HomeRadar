@@ -12,7 +12,7 @@ from backend.monitor import habits
 from backend.monitor.exposure_audit import audit_device
 from backend.monitor.trust_scoring import score_device
 
-router = APIRouter()
+router = APIRouter(tags=["Devices"])
 
 
 class AuthorizationUpdate(BaseModel):
@@ -34,13 +34,13 @@ class DevicePolicyUpdate(BaseModel):
         return value
 
 
-@router.get("/devices")
+@router.get("/devices", summary="List every device seen on the network")
 def get_devices():
     with get_conn() as conn:
         return models.list_devices(conn)
 
 
-@router.get("/devices/{device_id}")
+@router.get("/devices/{device_id}", summary="Get one device with its details")
 def get_device(device_id: int):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
@@ -49,7 +49,11 @@ def get_device(device_id: int):
     return device
 
 
-@router.patch("/devices/{device_id}/authorization", dependencies=[Depends(require_token)])
+@router.patch(
+    "/devices/{device_id}/authorization",
+    summary="Set the authorization state of one device",
+    dependencies=[Depends(require_token)],
+)
 def update_device_authorization(device_id: int, update: AuthorizationUpdate):
     with get_conn() as conn:
         if not models.set_device_authorization(conn, device_id, update.state):
@@ -58,7 +62,7 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
     return device
 
 
-@router.get("/devices/{device_id}/traffic")
+@router.get("/devices/{device_id}/traffic", summary="Recent connections for one device")
 def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -66,7 +70,7 @@ def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
         return models.list_traffic(conn, device_id=device_id, limit=limit)
 
 
-@router.get("/devices/{device_id}/traffic/timeseries")
+@router.get("/devices/{device_id}/traffic/timeseries", summary="Hourly bandwidth buckets for one device")
 def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, le=24 * 30)):
     """Hourly bandwidth buckets for the Devices page sparkline."""
     with get_conn() as conn:
@@ -75,7 +79,7 @@ def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, l
         return {"hours": hours, "buckets": models.device_bandwidth_timeseries(conn, device_id, hours=hours)}
 
 
-@router.get("/devices/{device_id}/habits")
+@router.get("/devices/{device_id}/habits", summary="Learned normal activity rhythm for one device")
 def get_device_habits(device_id: int):
     """What the habit model has learned about one device's normal rhythm."""
     with get_conn() as conn:
@@ -84,13 +88,13 @@ def get_device_habits(device_id: int):
         return habits.profile(conn, device_id)
 
 
-@router.get("/habits/summary")
+@router.get("/habits/summary", summary="Habit-learning summary across all devices")
 def get_habits_summary():
     with get_conn() as conn:
         return habits.summary(conn)
 
 
-@router.get("/devices/{device_id}/trust")
+@router.get("/devices/{device_id}/trust", summary="Trust score and its contributing factors for one device")
 def get_device_trust(device_id: int):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
@@ -106,7 +110,7 @@ def get_device_trust(device_id: int):
     }
 
 
-@router.get("/devices/{device_id}/policy")
+@router.get("/devices/{device_id}/policy", summary="Get the protection policy applied to one device")
 def get_device_policy(device_id: int):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -114,7 +118,11 @@ def get_device_policy(device_id: int):
         return models.get_device_policy(conn, device_id)
 
 
-@router.put("/devices/{device_id}/policy", dependencies=[Depends(require_token)])
+@router.put(
+    "/devices/{device_id}/policy",
+    summary="Replace the protection policy for one device",
+    dependencies=[Depends(require_token)],
+)
 def update_device_policy(device_id: int, update: DevicePolicyUpdate):
     try:
         with get_conn() as conn:
@@ -123,7 +131,7 @@ def update_device_policy(device_id: int, update: DevicePolicyUpdate):
         raise HTTPException(status_code=404, detail="Device not found") from exc
 
 
-@router.get("/devices/{device_id}/findings")
+@router.get("/devices/{device_id}/findings", summary="Security findings for one device")
 def get_device_findings(device_id: int):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
@@ -132,7 +140,7 @@ def get_device_findings(device_id: int):
         return audit_device(conn, device)
 
 
-@router.get("/inventory/summary")
+@router.get("/inventory/summary", summary="Device counts by type and top vendor")
 def get_inventory_summary():
     """Counts by device type and top vendor for dashboard visualizations."""
     with get_conn() as conn:

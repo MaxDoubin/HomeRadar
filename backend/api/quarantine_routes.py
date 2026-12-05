@@ -8,7 +8,7 @@ from backend import quarantine
 from backend.db import get_conn, models
 from backend.pairing import require_token
 
-router = APIRouter()
+router = APIRouter(tags=["Family"])
 
 
 class QuarantineUpdate(BaseModel):
@@ -19,13 +19,17 @@ class GuestPassRequest(BaseModel):
     hours: int
 
 
-@router.get("/settings/quarantine")
+@router.get("/settings/quarantine", summary="Get new-device quarantine settings")
 def get_quarantine_settings():
     with get_conn() as conn:
         return quarantine.get_settings(conn)
 
 
-@router.put("/settings/quarantine", dependencies=[Depends(require_token)])
+@router.put(
+    "/settings/quarantine",
+    summary="Update new-device quarantine settings",
+    dependencies=[Depends(require_token)],
+)
 def put_quarantine_settings(update: QuarantineUpdate):
     with get_conn() as conn:
         try:
@@ -34,13 +38,17 @@ def put_quarantine_settings(update: QuarantineUpdate):
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.get("/quarantine/devices")
+@router.get("/quarantine/devices", summary="List devices waiting in quarantine")
 def get_quarantine_devices():
     with get_conn() as conn:
         return quarantine.list_waiting(conn)
 
 
-@router.post("/devices/{device_id}/guest-pass", dependencies=[Depends(require_token)])
+@router.post(
+    "/devices/{device_id}/guest-pass",
+    summary="Start a time-limited guest pass for a device",
+    dependencies=[Depends(require_token)],
+)
 def start_guest_pass(device_id: int, request: GuestPassRequest):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -53,7 +61,11 @@ def start_guest_pass(device_id: int, request: GuestPassRequest):
     return {"device_id": device_id, "hours": request.hours, "guest_pass_until": until}
 
 
-@router.delete("/devices/{device_id}/guest-pass", dependencies=[Depends(require_token)])
+@router.delete(
+    "/devices/{device_id}/guest-pass",
+    summary="End a device's guest pass",
+    dependencies=[Depends(require_token)],
+)
 def end_guest_pass(device_id: int):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:

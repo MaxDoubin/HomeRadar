@@ -11,7 +11,7 @@ from backend import maintenance, privacy
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 
-router = APIRouter(dependencies=[Depends(require_token)])
+router = APIRouter(tags=["Privacy"], dependencies=[Depends(require_token)])
 
 Scope = Literal["traffic", "alerts", "events", "health"]
 
@@ -38,13 +38,13 @@ def _retention_payload(conn) -> dict:
     }
 
 
-@router.get("/privacy/connections")
+@router.get("/privacy/connections", summary="Everything Home Radar connects to and why")
 def list_connections():
     with get_conn() as conn:
         return privacy.build_connections(conn)
 
 
-@router.get("/privacy/retention")
+@router.get("/privacy/retention", summary="Get data retention settings")
 def get_retention():
     with get_conn() as conn:
         return _retention_payload(conn)
@@ -60,24 +60,24 @@ def _update_retention(body: RetentionUpdate):
         return _retention_payload(conn)
 
 
-@router.put("/privacy/retention")
+@router.put("/privacy/retention", summary="Update data retention settings")
 def put_retention(body: RetentionUpdate):
     return _update_retention(body)
 
 
-@router.patch("/privacy/retention")
+@router.patch("/privacy/retention", summary="Update data retention settings (PATCH alias)")
 def patch_retention(body: RetentionUpdate):
     return _update_retention(body)
 
 
-@router.post("/privacy/delete-history/request")
+@router.post("/privacy/delete-history/request", summary="Request a confirmation token for deleting history")
 def request_delete(body: DeleteRequest | None = None):
     scope = list(dict.fromkeys((body or DeleteRequest()).scope))
     with get_conn() as conn:
         return privacy.issue_delete_token(conn, scope)
 
 
-@router.post("/privacy/delete-history")
+@router.post("/privacy/delete-history", summary="Delete stored history using a confirmation token")
 def delete_history(body: DeleteConfirm):
     scope = list(dict.fromkeys(body.scope))
     with get_conn() as conn:
@@ -89,7 +89,7 @@ def delete_history(body: DeleteConfirm):
         return {"deleted": privacy.delete_history(conn, scope), "scope": sorted(scope)}
 
 
-@router.get("/privacy/export")
+@router.get("/privacy/export", summary="Export all stored data as JSON or a CSV zip")
 def export(format: Literal["json", "csv"] = Query("json")):
     with get_conn() as conn:
         if format == "csv":

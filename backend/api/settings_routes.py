@@ -12,7 +12,7 @@ from backend.activity import record_event
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 
-router = APIRouter()
+router = APIRouter(tags=["Settings"])
 
 
 def _default_upstreams() -> str:
@@ -115,7 +115,7 @@ class SetupRequest(BaseModel):
         return _normalize_upstreams(value)
 
 
-@router.get("/settings")
+@router.get("/settings", summary="Get household settings")
 def get_settings():
     with get_conn() as conn:
         saved = models.get_settings(conn)
@@ -130,7 +130,7 @@ def get_settings():
     }
 
 
-@router.patch("/settings", dependencies=[Depends(require_token)])
+@router.patch("/settings", summary="Update household settings", dependencies=[Depends(require_token)])
 def update_settings(update: SettingsUpdate):
     values = {
         key: str(value).lower() if isinstance(value, bool) else value
@@ -148,7 +148,7 @@ def update_settings(update: SettingsUpdate):
     return get_settings()
 
 
-@router.get("/setup")
+@router.get("/setup", summary="First-run setup status")
 def get_setup_status():
     settings = get_settings()
     return {
@@ -173,7 +173,7 @@ def _require_token_after_setup(
         require_token(x_homeradar_token, authorization, homeradar_token)
 
 
-@router.post("/setup", dependencies=[Depends(_require_token_after_setup)])
+@router.post("/setup", summary="Complete first-run setup", dependencies=[Depends(_require_token_after_setup)])
 def complete_setup(setup: SetupRequest):
     with get_conn() as conn:
         models.set_settings(

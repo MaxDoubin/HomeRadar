@@ -8,14 +8,14 @@ from backend import pairing
 from backend.api.deps import require_token
 from backend.db import get_conn
 
-router = APIRouter()
+router = APIRouter(tags=["Pairing"])
 
 
 class PairClaimRequest(BaseModel):
     code: str = Field(min_length=1, max_length=16)
 
 
-@router.post("/pair/start")
+@router.post("/pair/start", summary="Issue a short-lived pairing code")
 def start_pairing():
     """Issue a short-lived pairing code, meant to be read off the dashboard
     or kiosk screen and typed into a mobile device to claim an API token."""
@@ -23,13 +23,13 @@ def start_pairing():
         return pairing.issue_pairing_code(conn)
 
 
-@router.get("/pair/status")
+@router.get("/pair/status", summary="Current pairing status")
 def get_pairing_status():
     with get_conn() as conn:
         return pairing.pairing_status(conn)
 
 
-@router.post("/pair/claim")
+@router.post("/pair/claim", summary="Exchange a pairing code for a token")
 def claim_pairing(request: PairClaimRequest):
     with get_conn() as conn:
         token = pairing.redeem_pairing_code(conn, request.code)
@@ -38,7 +38,7 @@ def claim_pairing(request: PairClaimRequest):
     return {"token": token}
 
 
-@router.get("/pair/local-token")
+@router.get("/pair/local-token", summary="Self-provision a token for the on-appliance dashboard")
 def get_local_token():
     """Lets the already-LAN-trusted browser dashboard self-provision a token
     without the human pairing-code ceremony meant for new mobile devices."""
@@ -46,7 +46,11 @@ def get_local_token():
         return {"token": pairing.get_or_create_token(conn)}
 
 
-@router.post("/pair/regenerate", dependencies=[Depends(require_token)])
+@router.post(
+    "/pair/regenerate",
+    summary="Revoke the pairing token and mint a new one",
+    dependencies=[Depends(require_token)],
+)
 def regenerate_pairing_token():
     """Invalidate the current token and mint a new one. Requires the current
     token so a stranger can't lock the household out of their own appliance."""

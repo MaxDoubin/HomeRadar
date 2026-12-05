@@ -6,10 +6,10 @@ from fastapi import APIRouter, HTTPException, Query
 from backend import timeline
 from backend.db import get_conn
 
-router = APIRouter()
+router = APIRouter(tags=["Timeline"])
 
 
-@router.get("/timeline")
+@router.get("/timeline", summary="Paged household activity timeline")
 def get_timeline(
     limit: int = Query(timeline.DEFAULT_LIMIT, ge=1, le=timeline.MAX_LIMIT),
     before: str | None = Query(None, description="Cursor: items older than this"),
@@ -30,7 +30,7 @@ def get_timeline(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.get("/timeline/weekly-summary")
+@router.get("/timeline/weekly-summary", summary="Summary of the past week's activity")
 def get_weekly_summary(format: str = Query("json", pattern="^(json|text)$")):
     with get_conn() as conn:
         summary = timeline.weekly_summary(conn)
@@ -39,7 +39,7 @@ def get_weekly_summary(format: str = Query("json", pattern="^(json|text)$")):
     return summary
 
 
-@router.get("/impact")
+@router.get("/impact", summary="What Home Radar has blocked and protected so far")
 def get_impact():
     with get_conn() as conn:
         return timeline.impact_summary(conn)

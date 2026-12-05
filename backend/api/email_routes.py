@@ -15,7 +15,7 @@ from backend.dns.policy import is_valid_clock
 from backend.api.deps import require_token
 from backend.db import get_conn
 
-router = APIRouter()
+router = APIRouter(tags=["Settings"])
 
 
 
@@ -87,13 +87,17 @@ class DigestScheduleUpdate(BaseModel):
         return value
 
 
-@router.get("/settings/email")
+@router.get("/settings/email", summary="Get email delivery settings (password never returned)")
 def get_email_settings():
     with get_conn() as conn:
         return smtp_settings.public_view(conn)
 
 
-@router.put("/settings/email", dependencies=[Depends(require_token)])
+@router.put(
+    "/settings/email",
+    summary="Update email delivery settings",
+    dependencies=[Depends(require_token)],
+)
 def put_email_settings(update: EmailSettingsUpdate):
     """Partial update: omitted/null fields keep their value.  ``password``
     omitted/null keeps the stored one, "" clears it."""
@@ -102,7 +106,7 @@ def put_email_settings(update: EmailSettingsUpdate):
         return smtp_settings.public_view(conn)
 
 
-@router.post("/settings/email/test", dependencies=[Depends(require_token)])
+@router.post("/settings/email/test", summary="Send a test email", dependencies=[Depends(require_token)])
 def send_test_email(override: EmailSettingsUpdate | None = None):
     """Send a test email with saved settings, plus any unsaved overrides."""
     with get_conn() as conn:
@@ -128,13 +132,17 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
     return {"ok": True, "message": f"Test email sent to {cfg.to}"}
 
 
-@router.get("/settings/digest-schedule")
+@router.get("/settings/digest-schedule", summary="Get the digest email schedule")
 def get_digest_schedule():
     with get_conn() as conn:
         return digest_scheduler.get_schedule(conn)
 
 
-@router.put("/settings/digest-schedule", dependencies=[Depends(require_token)])
+@router.put(
+    "/settings/digest-schedule",
+    summary="Update the digest email schedule",
+    dependencies=[Depends(require_token)],
+)
 def put_digest_schedule(update: DigestScheduleUpdate):
     if update.model_dump(exclude_none=True) == {}:
         raise HTTPException(status_code=422, detail="Nothing to update")

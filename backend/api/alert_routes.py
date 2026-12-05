@@ -8,20 +8,24 @@ from backend import quarantine  # Group C: family
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 
-router = APIRouter()
+router = APIRouter(tags=["Alerts"])
 
 
 class AlertUpdate(BaseModel):
     resolved: bool = True
 
 
-@router.get("/alerts")
+@router.get("/alerts", summary="List alerts, optionally only unresolved ones")
 def get_alerts(unresolved_only: bool = False):
     with get_conn() as conn:
         return quarantine.decorate_alerts(conn, models.list_alerts(conn, unresolved_only=unresolved_only))  # Group C: family
 
 
-@router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])
+@router.patch(
+    "/alerts/{alert_id}",
+    summary="Resolve or update one alert",
+    dependencies=[Depends(require_token)],
+)
 def update_alert(alert_id: int, update: AlertUpdate):
     with get_conn() as conn:
         if not models.resolve_alert(conn, alert_id, update.resolved):

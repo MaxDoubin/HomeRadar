@@ -13,14 +13,18 @@ from backend.db import get_conn, models
 from backend.discovery.scan_runner import create_new_device_alert
 from backend.monitor import habits
 
-router = APIRouter()
+router = APIRouter(tags=["Demo"])
 
 
 class DemoAttackRequest(BaseModel):
     kind: str = Field(default="deauth", pattern="^(deauth|malicious_dns|new_device|night_upload)$")
 
 
-@router.post("/demo/simulate-attack", dependencies=[Depends(require_token)])
+@router.post(
+    "/demo/simulate-attack",
+    summary="Inject one labelled synthetic security event",
+    dependencies=[Depends(require_token)],
+)
 def simulate_demo_attack(request: DemoAttackRequest):
     """Injects one clearly-labeled synthetic security event through the same
     create_alert/log_traffic code paths a real detection would use, so a demo

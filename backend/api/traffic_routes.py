@@ -10,7 +10,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.monitor.traffic_analyzer import record_connection
 
-router = APIRouter()
+router = APIRouter(tags=["Traffic"])
 
 
 class ConnectionObservation(BaseModel):
@@ -28,19 +28,23 @@ class ConnectionObservation(BaseModel):
             raise ValueError("Must be an IP address.") from None
 
 
-@router.get("/traffic")
+@router.get("/traffic", summary="Recent connections across the network")
 def get_traffic(device_id: int | None = None, limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         return models.list_traffic(conn, device_id=device_id, limit=limit)
 
 
-@router.get("/traffic/summary")
+@router.get("/traffic/summary", summary="Traffic summary for the last N hours")
 def get_traffic_summary(hours: int = Query(24, ge=1, le=24 * 30)):
     with get_conn() as conn:
         return models.traffic_summary(conn, hours=hours)
 
 
-@router.post("/traffic/observe", dependencies=[Depends(require_token)])
+@router.post(
+    "/traffic/observe",
+    summary="Ingest a connection seen by a collector or router integration",
+    dependencies=[Depends(require_token)],
+)
 def observe_connection(observation: ConnectionObservation):
     """Ingest a connection seen by a packet collector or router integration."""
     with get_conn() as conn:
