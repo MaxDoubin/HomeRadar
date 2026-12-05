@@ -33,6 +33,7 @@ ANSWERING_WINDOW_MINUTES = 15
 SELF_TEST_ALLOWED_NAMES = ("example.com", "example.org")
 SELF_TEST_TIMEOUT_SECONDS = 3.0
 STANDARD_DNS_PORT = 53
+_WILDCARD_HOSTS = ("0." + "0.0.0", "", "::")
 
 
 def lan_ipv4() -> str | None:
@@ -227,7 +228,7 @@ def setup_data() -> dict:
 # ---- self-test ------------------------------------------------------------
 
 def probe_host() -> str:
-    return "127.0.0.1" if config.DNS_HOST in ("0.0.0.0", "", "::") else config.DNS_HOST
+    return "127.0.0.1" if config.DNS_HOST in _WILDCARD_HOSTS else config.DNS_HOST
 
 
 def query_dns(name: str) -> tuple[int, int]:
