@@ -299,3 +299,29 @@ describe("Backups", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("Review fixes", () => {
+  it("keeps unsaved typing in one form when another form saves", async () => {
+    const user = await openSettings();
+    const name = screen.getByLabelText(/household name/i);
+    await user.clear(name);
+    await user.type(name, "Unsaved Name");
+    await user.type(screen.getByLabelText(/send the summary to/i), "a@b.co");
+    await user.click(screen.getByRole("button", { name: /save email address/i }));
+    await screen.findByText(/weekly email will go to this address/i);
+    expect(screen.getByLabelText(/household name/i)).toHaveValue("Unsaved Name");
+  });
+
+  it("moves keyboard focus into the sign-out confirmation and back out on Cancel", async () => {
+    const user = await openSettings();
+    await user.click(screen.getByRole("button", { name: /^sign out every phone$/i }));
+    expect(screen.getByRole("button", { name: /cancel/i })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(screen.getByRole("button", { name: /^sign out every phone$/i })).toHaveFocus();
+  });
+
+  it("names the upstream DNS select without the help buttons' text", async () => {
+    await openSettings();
+    expect(screen.getByRole("combobox", { name: "Internet address book (upstream DNS)" })).toBeInTheDocument();
+  });
+});

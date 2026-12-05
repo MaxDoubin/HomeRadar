@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, setStoredToken } from "../../api";
 import { Notice } from "../../components/Notice";
 import { InfoTip } from "../../components/InfoTip";
@@ -11,12 +11,21 @@ export function PhonesSection() {
   const [regenMessage, setRegenMessage] = useState(null); // {tone, text}
   const [confirming, setConfirming] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
+  const signOutButton = useRef(null);
+  const cancelButton = useRef(null);
+  const wasConfirming = useRef(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!pairing) return;
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [pairing]);
+  // Keep keyboard focus with the user as the confirmation opens and closes.
+  useEffect(() => {
+    if (confirming) cancelButton.current?.focus();
+    else if (wasConfirming.current) signOutButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   const pairRemaining = pairing ? Math.max(0, Math.round((pairing.expiresAt - now) / 1000)) : 0;
   useEffect(() => { if (pairing && pairRemaining <= 0) setPairing(null); }, [pairRemaining, pairing]);
   const startPairing = async () => {
@@ -56,13 +65,13 @@ export function PhonesSection() {
       {pairError && <Notice tone="warn" text={pairError} />}
       <div className="setting-row">
         <div><b>Sign out every phone <InfoTip term="token" /></b><p className="subtle">Use this if a phone is lost or shared. It makes a new secret key, so every paired phone has to pair again.</p></div>
-        {!confirming && <button onClick={() => { setConfirming(true); setRegenMessage(null); }}>Sign out every phone</button>}
+        {!confirming && <button ref={signOutButton} onClick={() => { setConfirming(true); setRegenMessage(null); }}>Sign out every phone</button>}
       </div>
       {confirming && <div className="confirm-box" role="group" aria-label="Confirm signing out every phone">
         <p><b>Sign out every phone?</b> Every paired phone and tablet will stop working until you pair it again with a new code. This browser stays signed in.</p>
         <div className="button-pair">
           <button className="danger-button" onClick={regenerateToken} disabled={regenBusy}>{regenBusy ? "Signing out…" : "Yes, sign them all out"}</button>
-          <button onClick={() => setConfirming(false)} disabled={regenBusy}>Cancel</button>
+          <button ref={cancelButton} onClick={() => setConfirming(false)} disabled={regenBusy}>Cancel</button>
         </div>
       </div>}
       {regenMessage && <Notice tone={regenMessage.tone} text={regenMessage.text} />}

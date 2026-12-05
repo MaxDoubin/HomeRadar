@@ -22,7 +22,7 @@ export function DnsSettings({ settings, setSettings }) {
     if (!settings) return;
     setRows(parseRecords(settings.custom_dns_records));
     setCustom(!PRESETS.some((item) => item.value === settings.dns_upstream));
-  }, [settings]);
+  }, [settings?.dns_upstream, settings?.custom_dns_records]);
   const upstream = draft.dns_upstream || "";
   const preset = custom ? "custom" : upstream;
   const choosePreset = (value) => {
@@ -40,7 +40,7 @@ export function DnsSettings({ settings, setSettings }) {
   const clientError = Object.keys(rowErrors).length ? "Fix the highlighted names, then save again." : "";
   return <form className="panel settings-form dns-form" onSubmit={submit}>
     <div className="field">
-      <span id="upstream-label">Internet address book (upstream DNS) <InfoTip term="upstream_dns" /> <InfoTip term="dns" /></span>
+      <span><span id="upstream-label">Internet address book (upstream DNS)</span> <InfoTip term="upstream_dns" /> <InfoTip term="dns" /></span>
       <p className="subtle">When a device visits a website, Home Radar looks up its address using this outside service. Most families can keep the default.</p>
       <select aria-labelledby="upstream-label" value={preset} onChange={(e) => choosePreset(e.target.value)}>
         {PRESETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}

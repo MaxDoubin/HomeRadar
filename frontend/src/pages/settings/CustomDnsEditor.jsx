@@ -1,4 +1,5 @@
 import React from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { newRow } from "./customDns";
 
 // Friendly editor for the names Home Radar answers itself: one row per name + IP address.
@@ -7,7 +8,7 @@ export function CustomDnsEditor({ rows, onChange, errors }) {
   const remove = (id) => onChange(rows.filter((row) => row.id !== id));
   return <fieldset className="dns-records">
     <legend>Names on your home network</legend>
-    <p className="subtle">Give a device on your network an easy name, like <span className="mono">printer.lan</span>, and Home Radar will point it at that device's IP address.</p>
+    <p className="subtle">Give a device on your network an easy name, like <span className="mono">printer.lan</span>, and Home Radar will point it at that device's IP address <InfoTip term="ip" />.</p>
     {rows.length === 0 && <p className="subtle empty-note">No names yet.</p>}
     {rows.map((row, index) => {
       const rowErrors = errors[row.id] || {};
