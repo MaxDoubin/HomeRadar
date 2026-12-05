@@ -28,6 +28,7 @@ from backend.api import (
     health_routes,
     router_checkup_routes,
     safesearch_routes,
+    protection_routes,
     scan_routes,
     settings_routes,
     system_routes,
@@ -57,3 +58,4 @@ router.include_router(router_checkup_routes.router)  # /router-checkup
 router.include_router(privacy_routes.router)  # /privacy/...
 router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id}/dns/safesearch
 router.include_router(bypass_routes.router)  # /dns/bypass
+router.include_router(protection_routes.router)  # /dns/check, /dns/allow

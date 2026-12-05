@@ -68,6 +68,21 @@ class DNSCache:
                 del self._entries[key]
             return len(doomed)
 
+    def evict_domain(self, domain: str) -> int:
+        """Drop cached answers for ``domain`` and every subdomain of it."""
+        name = domain.strip().lower().rstrip(".")
+        if not name:
+            return 0
+        suffix = "." + name
+        with self._lock:
+            doomed = [
+                key for key in self._entries
+                if str(key[0]).rstrip(".") == name or str(key[0]).rstrip(".").endswith(suffix)
+            ]
+            for key in doomed:
+                del self._entries[key]
+        return len(doomed)
+
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
