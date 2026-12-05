@@ -169,7 +169,8 @@ response is chosen; a failed write never changes the answer.
 2. `neighbor_scanner.py` reads the OS ARP/neighbor cache (no-root fallback).
 3. `mdns_scanner.py` browses DNS-SD services; `ssdp_scanner.py` sends a UPnP search.
 4. `scan_runner.py` merges all sources by IP and MAC, fingerprints hosts, persists
-   them, creates first-seen alerts and calls into quarantine for new devices.
+   them and creates first-seen alerts (worded by `quarantine.new_device_alert_text`).
+   Inserting a new device in `db/models.py` calls `quarantine.on_new_device`.
 5. `device_fingerprint.py` with `classifier_data.py` scores vendor, name/model, port,
    mDNS and SSDP evidence and stores the winning type, confidence and evidence.
    `port_scanner.py` supplies open ports.
