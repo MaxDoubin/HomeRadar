@@ -11,6 +11,7 @@ import functools
 
 import pytest
 
+from backend import db as db_mod
 from backend.db import models as models_mod
 
 
@@ -22,17 +23,45 @@ def _no_mdns_advertisement(monkeypatch):
     monkeypatch.setattr(config, "MDNS_ADVERTISE", False)
 
 
+_REAL_DB = None
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_real_database(monkeypatch):
+    """Fail loudly if a test opens the appliance's real data/homeradar.db."""
+    import sqlite3
+    from pathlib import Path
+
+    from backend import config
+
+    global _REAL_DB
+    if _REAL_DB is None:
+        _REAL_DB = Path(config.DB_PATH).resolve()
+    real_connect = sqlite3.connect
+
+    def guarded(database, *args, **kwargs):
+        try:
+            if not str(database).startswith("file:") and Path(database).resolve() == _REAL_DB:
+                raise AssertionError(f"test opened the real database {_REAL_DB}")
+        except (TypeError, OSError):
+            pass
+        return real_connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", guarded)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     path = str(tmp_path / "homeradar-test.db")
-    models_mod.init_db(path)
+    db_mod.init_db(path)  # production init: schema + WAL
     return path
 
 
 @pytest.fixture
 def patched_db(monkeypatch, db_path):
     """Point every module's get_conn at a throwaway temp-file database."""
-    conn_factory = functools.partial(models_mod.get_conn, db_path)
+    # Production get_conn: busy_timeout, foreign_keys, rollback on error.
+    conn_factory = functools.partial(db_mod.get_conn, db_path)
     for target in [
         "backend.api.routes.get_conn",
         "backend.api.websocket.get_conn",
@@ -45,6 +74,8 @@ def patched_db(monkeypatch, db_path):
         monkeypatch.setattr(target, conn_factory, raising=False)
     from backend import config
 
+    # main.lifespan calls init_db() whose default path was bound at import time.
+    monkeypatch.setattr("backend.main.init_db", functools.partial(db_mod.init_db, db_path), raising=False)
     monkeypatch.setattr(config, "DB_PATH", db_path)
     return db_path
 

@@ -114,3 +114,13 @@ SMTP_PASSWORD = os.environ.get("HOMERADAR_SMTP_PASSWORD", "")
 SMTP_FROM = os.environ.get("HOMERADAR_SMTP_FROM", "")
 SMTP_TO = os.environ.get("HOMERADAR_SMTP_TO", "")
 SMTP_USE_TLS = os.environ.get("HOMERADAR_SMTP_USE_TLS", "true").lower() in {"1", "true", "yes"}
+
+# -- Group F: hardening ------------------------------------------------------
+EVENT_RETENTION_DAYS = int(os.environ.get("HOMERADAR_EVENT_RETENTION_DAYS", "90"))
+TRUST_HISTORY_KEEP = int(os.environ.get("HOMERADAR_TRUST_HISTORY_KEEP", "200"))
+FINDING_RETENTION_DAYS = int(os.environ.get("HOMERADAR_FINDING_RETENTION_DAYS", "30"))
+INFO_ALERT_EXPIRE_DAYS = int(os.environ.get("HOMERADAR_INFO_ALERT_EXPIRE_DAYS", "30"))
+MAX_REQUEST_BODY_BYTES = int(os.environ.get("HOMERADAR_MAX_BODY_BYTES", str(256 * 1024)))
+BACKUP_UPLOAD_MAX_BYTES = int(os.environ.get("HOMERADAR_BACKUP_UPLOAD_MAX_BYTES", str(1024 * 1024 * 1024)))
+WARNING_ALERT_EXPIRE_DAYS = int(os.environ.get("HOMERADAR_WARNING_ALERT_EXPIRE_DAYS", "90"))
+MAX_OPEN_ALERTS = int(os.environ.get("HOMERADAR_MAX_OPEN_ALERTS", "5000"))

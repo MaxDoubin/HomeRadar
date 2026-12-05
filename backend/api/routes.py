@@ -5,6 +5,9 @@ import ipaddress
 import json
 import logging
 import random
+import re
+import smtplib
+import unicodedata
 
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
@@ -15,7 +18,7 @@ from backend import pairing
 from backend.alerts.email_digest import build_digest, send_digest
 from backend.db import get_conn, models
 from backend.discovery.scan_runner import create_new_device_alert, run_discovery_scan
-from backend.dns.blocklists import record_update_results, summarize_update
+from backend.dns.blocklists import normalize_domain, record_update_results, summarize_update
 from backend.dns.policy import is_valid_clock
 from backend.monitor.traffic_analyzer import record_connection
 from backend.monitor.cisa_kev import search_catalog, update_catalog
@@ -28,6 +31,7 @@ from backend.maintenance import (
     health_report,
     list_backups,
     prune_backups,
+    write_health,
 )
 from backend.pairing import require_token
 from backend.services import blocklists
@@ -54,8 +58,49 @@ def _normalize_upstreams(value: str) -> str:
     return ",".join(parts)
 
 
+_MAX_CUSTOM_DNS_BYTES = 64 * 1024
+_MAX_CUSTOM_DNS_ENTRIES = 500
+_HOSTNAME_LABEL = re.compile(r"^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$")
+
+
+def _reject_control_chars(value: str, what: str) -> str:
+    if any(unicodedata.category(char) in {"Cc", "Zl", "Zp"} for char in value):
+        raise ValueError(f"{what} can't contain line breaks or control characters.")
+    return value
+
+
+def _valid_hostname(name: str) -> bool:
+    name = name.strip().lower().rstrip(".")
+    if not name or len(name) > 253:
+        return False
+    return all(_HOSTNAME_LABEL.match(label) for label in name.split("."))
+
+
+def _validate_custom_records(value: str) -> str:
+    if len(value.encode("utf-8")) > _MAX_CUSTOM_DNS_BYTES:
+        raise ValueError("Custom DNS records are too large (limit 64 KB).")
+    try:
+        parsed = json.loads(value)
+    except (ValueError, RecursionError):
+        raise ValueError("Custom DNS records must be valid JSON.") from None
+    if not isinstance(parsed, dict):
+        raise ValueError('Custom DNS records must be a JSON object like {"nas.home": "192.168.1.10"}.')
+    if len(parsed) > _MAX_CUSTOM_DNS_ENTRIES:
+        raise ValueError(f"Custom DNS records are limited to {_MAX_CUSTOM_DNS_ENTRIES} entries.")
+    for host, address in parsed.items():
+        if not _valid_hostname(host):
+            raise ValueError(f"{host[:60]!r} isn't a valid hostname.")
+        if not isinstance(address, str):
+            raise ValueError(f"The value for {host[:60]!r} must be an IP address string.")
+        try:
+            ipaddress.ip_address(address.strip())
+        except ValueError:
+            raise ValueError(f"{address[:60]!r} isn't an IP address.") from None
+    return value
+
+
 def _normalize_email(value: str) -> str:
-    value = value.strip()
+    value = _reject_control_chars(value.strip(), "Email address")
     if value and (" " in value or "@" not in value or "." not in value.rsplit("@", 1)[-1]):
         raise ValueError("Enter a valid email address.")
     return value
@@ -83,7 +128,7 @@ class SettingsUpdate(BaseModel):
             return value
         if not value.strip():
             raise ValueError("Household name can't be empty.")
-        return value.strip()
+        return _reject_control_chars(value.strip(), "Household name")
 
     @field_validator("digest_email")
     @classmethod
@@ -98,15 +143,7 @@ class SettingsUpdate(BaseModel):
     @field_validator("custom_dns_records")
     @classmethod
     def _records_json(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        try:
-            parsed = json.loads(value)
-        except ValueError:
-            raise ValueError("Custom DNS records must be valid JSON.") from None
-        if not isinstance(parsed, dict):
-            raise ValueError('Custom DNS records must be a JSON object like {"nas.home": "192.168.1.10"}.')
-        return value
+        return None if value is None else _validate_custom_records(value)
 
 
 class ConnectionObservation(BaseModel):
@@ -135,7 +172,7 @@ class SetupRequest(BaseModel):
     def _name_not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Household name can't be empty.")
-        return value.strip()
+        return _reject_control_chars(value.strip(), "Household name")
 
     @field_validator("digest_email")
     @classmethod
@@ -163,6 +200,19 @@ class DevicePolicyUpdate(BaseModel):
     blocked_domains: list[str] = Field(default_factory=list, max_length=500)
     allowed_domains: list[str] = Field(default_factory=list, max_length=500)
 
+    @field_validator("blocked_domains", "allowed_domains")
+    @classmethod
+    def _valid_domains(cls, values: list[str]) -> list[str]:
+        cleaned = []
+        for item in values:
+            if len(item) > 253:
+                raise ValueError("Domain names are limited to 253 characters.")
+            domain = normalize_domain(item)
+            if domain is None:
+                raise ValueError(f"{item[:60]!r} isn't a valid domain name.")
+            cleaned.append(domain)
+        return cleaned
+
     @field_validator("block_start", "block_end")
     @classmethod
     def _valid_clock(cls, value: str | None) -> str | None:
@@ -175,11 +225,11 @@ class DevicePolicyUpdate(BaseModel):
 def get_status():
     with get_conn() as conn:
         devices = models.list_devices(conn)
-        open_alerts = models.list_alerts(conn, unresolved_only=True)
+        open_alert_count = models.count_open_alerts(conn)
         score = household_score(conn)
     return {
         "device_count": len(devices),
-        "open_alert_count": len(open_alerts),
+        "open_alert_count": open_alert_count,
         "security_score": score["score"],
         "dns_enabled": config.DNS_ENABLED,
         "blocklist_domains": blocklists.count,
@@ -190,6 +240,12 @@ def get_status():
 def get_health():
     with get_conn() as conn:
         report = health_report(conn)
+        write = write_health(conn)  # Group F: write probe (REL-06)
+    report["database"] = str(report.get("database", "")).splitlines()[0][:200] if report.get("database") else report.get("database")
+    report["write"] = write
+    if not write["writable"]:
+        report["status"] = "degraded"
+        report["warnings"].append("the database could not be written to; new activity is not being recorded")
     proxy = services.dns_proxy
     failure = getattr(proxy, "failure", None) if proxy is not None else None
     if config.DNS_ENABLED and failure:
@@ -207,20 +263,21 @@ def get_health():
 def get_dashboard():
     with get_conn() as conn:
         devices = models.list_devices(conn)
-        alerts = models.list_alerts(conn, unresolved_only=True)
+        open_alert_count = models.count_open_alerts(conn)
+        alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
         traffic = models.traffic_summary(conn, hours=24)
         score = household_score(conn)
         inventory = models.inventory_summary(conn)
     return {
         "status": {
             "device_count": len(devices),
-            "open_alert_count": len(alerts),
+            "open_alert_count": open_alert_count,
             "security_score": score["score"],
             "dns_enabled": config.DNS_ENABLED,
             "blocklist_domains": blocklists.count,
         },
         "devices": devices,
-        "alerts": alerts[:25],
+        "alerts": alerts,
         "traffic": traffic,
         "inventory": inventory,
     }
@@ -321,6 +378,16 @@ def get_device_findings(device_id: int):
         device = models.get_device(conn, device_id)
         if device is None:
             raise HTTPException(status_code=404, detail="Device not found")
+        return models.list_findings(conn, device_id=device_id)
+
+
+@router.post("/devices/{device_id}/audit", dependencies=[Depends(require_token)])
+def audit_one_device(device_id: int):
+    """Refresh one device's exposure findings (the GET above is read-only)."""
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
         return audit_device(conn, device)
 
 
@@ -332,9 +399,17 @@ def get_inventory_summary():
 
 
 @router.get("/alerts")
-def get_alerts(unresolved_only: bool = False):
+def get_alerts(
+    unresolved_only: bool = False,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    severity: str | None = Query(None, pattern="^(info|warning|critical)$"),
+):
+    """Full list by default; ``limit``/``offset``/``severity`` are optional."""
     with get_conn() as conn:
-        return models.list_alerts(conn, unresolved_only=unresolved_only)
+        return models.list_alerts(
+            conn, unresolved_only=unresolved_only, limit=limit, offset=offset, severity=severity
+        )
 
 
 @router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])
@@ -380,9 +455,17 @@ def recalculate_trust():
 
 
 @router.get("/findings")
-def get_findings(unresolved_only: bool = True):
+def get_findings(
+    unresolved_only: bool = True,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    severity: str | None = Query(None, pattern="^(info|warning|critical)$"),
+):
+    """Full list by default; ``limit``/``offset``/``severity`` are optional."""
     with get_conn() as conn:
-        return models.list_findings(conn, unresolved_only=unresolved_only)
+        return models.list_findings(
+            conn, unresolved_only=unresolved_only, limit=limit, offset=offset, severity=severity
+        )
 
 
 @router.post("/audit", dependencies=[Depends(require_token)])
@@ -564,6 +647,15 @@ def send_security_digest():
             return send_digest(conn, models.get_setting(conn, "digest_email", config.SMTP_TO))
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ValueError, smtplib.SMTPException, OSError) as exc:
+        logger.warning("Digest send failed: %s", exc)
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Couldn't send the digest email. Check the email address and "
+                "the mail server settings, then try again."
+            ),
+        ) from exc
 
 
 @router.post("/scan", dependencies=[Depends(require_token)])

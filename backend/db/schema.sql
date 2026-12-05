@@ -152,3 +152,15 @@ CREATE INDEX IF NOT EXISTS idx_traffic_blocked ON traffic_logs(was_blocked);
 CREATE INDEX IF NOT EXISTS idx_alerts_resolved_created ON alerts(is_resolved, created_at);
 CREATE INDEX IF NOT EXISTS idx_findings_device ON exposure_findings(device_id);
 CREATE INDEX IF NOT EXISTS idx_findings_open ON exposure_findings(is_resolved, severity);
+
+-- Group F: hardening
+CREATE TABLE IF NOT EXISTS schema_version (
+    version         INTEGER PRIMARY KEY,
+    applied_at      TEXT NOT NULL,
+    description     TEXT
+);
+-- Additive indexes that keep retention pruning and paginated lists cheap.
+CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+CREATE INDEX IF NOT EXISTS idx_trust_scores_device_created ON trust_scores(device_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_findings_resolved_seen ON exposure_findings(is_resolved, last_seen);
+CREATE INDEX IF NOT EXISTS idx_alerts_resolved_created ON alerts(is_resolved, created_at);

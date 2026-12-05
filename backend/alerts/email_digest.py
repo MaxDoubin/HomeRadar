@@ -1,6 +1,7 @@
 """Build and optionally send a plain-text weekly household security digest."""
 from __future__ import annotations
 
+import re
 import smtplib
 from email.message import EmailMessage
 
@@ -8,6 +9,14 @@ from backend import config
 from backend.db import models
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]+")
+
+
+def _clean_header(value: str, limit: int = 200) -> str:
+    """Collapse control characters (CR/LF header injection, crashes) to spaces."""
+    return _CONTROL.sub(" ", str(value)).strip()[:limit]
 
 
 def build_digest(conn) -> tuple[str, str]:
@@ -24,7 +33,7 @@ def build_digest(conn) -> tuple[str, str]:
            WHERE julianday(created_at) >= julianday('now', '-7 days')
            ORDER BY created_at DESC LIMIT 20"""
     ).fetchall()
-    subject = f"{household_name} Home Radar digest: security score {score['score']}"
+    subject = f"{_clean_header(household_name or '')} Home Radar digest: security score {score['score']}"
     lines = [
         f"{household_name} weekly security digest",
         "=" * 42,
@@ -71,6 +80,8 @@ def send_digest(conn, recipient: str | None = None) -> dict:
     recipient = recipient or config.SMTP_TO
     if not config.SMTP_HOST or not config.SMTP_FROM or not recipient:
         raise RuntimeError("SMTP host, sender, and recipient must be configured")
+    if _CONTROL.search(recipient) or _CONTROL.search(config.SMTP_FROM):
+        raise ValueError("Email addresses can't contain line breaks or control characters.")
     subject, body = build_digest(conn)
     message = EmailMessage()
     message["Subject"] = subject

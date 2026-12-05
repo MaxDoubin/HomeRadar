@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db import migrations
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -47,6 +48,8 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        conn.commit()
+        migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
 
 
 @contextmanager
@@ -221,12 +224,43 @@ def create_alert_once(
     return create_alert(conn, device_id, severity, title, description)
 
 
-def list_alerts(conn, unresolved_only: bool = False) -> list[dict]:
-    query = "SELECT * FROM alerts"
+def list_alerts(
+    conn,
+    unresolved_only: bool = False,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+    severity: str | None = None,
+) -> list[dict]:
+    query = "SELECT * FROM alerts WHERE 1 = 1"
+    params: list = []
     if unresolved_only:
-        query += " WHERE is_resolved = 0"
-    query += " ORDER BY created_at DESC"
-    return [dict(row) for row in conn.execute(query).fetchall()]
+        query += " AND is_resolved = 0"
+    if severity:
+        query += " AND severity = ?"
+        params.append(severity)
+    query += " ORDER BY created_at DESC, id DESC"
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([max(0, int(limit)), max(0, int(offset))])
+    elif offset:
+        query += " LIMIT -1 OFFSET ?"
+        params.append(max(0, int(offset)))
+    return [dict(row) for row in conn.execute(query, params).fetchall()]
+
+
+def open_alert_severity_counts(conn) -> dict[str, int]:
+    """Unresolved alert counts per severity, computed in SQL."""
+    return {
+        row["severity"]: row["n"]
+        for row in conn.execute(
+            "SELECT severity, COUNT(*) AS n FROM alerts WHERE is_resolved = 0 GROUP BY severity"
+        ).fetchall()
+    }
+
+
+def count_open_alerts(conn) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM alerts WHERE is_resolved = 0").fetchone()[0])
 
 
 def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
@@ -472,6 +506,9 @@ def list_findings(
     *,
     device_id: int | None = None,
     unresolved_only: bool = True,
+    limit: int | None = None,
+    offset: int = 0,
+    severity: str | None = None,
 ) -> list[dict]:
     query = """
         SELECT exposure_findings.*, devices.hostname, devices.ip, devices.vendor
@@ -479,16 +516,25 @@ def list_findings(
         JOIN devices ON devices.id = exposure_findings.device_id
         WHERE 1 = 1
     """
-    params = []
+    params: list = []
     if device_id is not None:
         query += " AND exposure_findings.device_id = ?"
         params.append(device_id)
     if unresolved_only:
         query += " AND exposure_findings.is_resolved = 0"
+    if severity:
+        query += " AND exposure_findings.severity = ?"
+        params.append(severity)
     query += """
-        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
-                 last_seen DESC
+        ORDER BY CASE exposure_findings.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+                 exposure_findings.last_seen DESC, exposure_findings.id DESC
     """
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([max(0, int(limit)), max(0, int(offset))])
+    elif offset:
+        query += " LIMIT -1 OFFSET ?"
+        params.append(max(0, int(offset)))
     rows = []
     for row in conn.execute(query, params).fetchall():
         finding = dict(row)
