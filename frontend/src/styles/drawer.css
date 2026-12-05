@@ -1,0 +1,23 @@
+/* Device drawer */
+.drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: flex-end; background: rgba(20, 20, 15, 0.28); animation: fade 0.2s; }
+.drawer { position: relative; width: min(480px, 100vw); height: 100%; overflow: auto; padding: 28px; border-left: 1px solid var(--line); background: var(--surface); animation: slide-in 0.22s ease-out; }
+.drawer .close { position: absolute; top: 16px; right: 16px; width: 36px; padding: 0; border: 0; background: none; }
+.drawer-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; padding-right: 40px; }
+.drawer-head .subtle { font-size: 14px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 0 0 18px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.facts dt { font-size: 13px; color: var(--muted); }
+.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-weight: 550; }
+.drawer-actions { display: flex; gap: 8px; margin-bottom: 4px; }
+.drawer section { padding: 18px 0 4px; border-top: 1px solid var(--line); margin-top: 14px; }
+.reasons { margin: 0; padding-left: 18px; color: var(--text-2); }
+.reasons li { margin: 4px 0; }
+.policy-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.policy-times label { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
+.finding { margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+.finding p { font-size: 14px; color: var(--text-2); }
+.finding small { font-size: 13px; color: var(--muted); }
+.traffic-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+@media (max-width: 900px) {
+  .drawer { padding: 24px 18px; }
+}

@@ -1,0 +1,11 @@
+/* Shared building blocks: panels, empty states, severity dots, simulated tag, inline errors. */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); }
+.panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.panel > header h2 { font-size: 17px; }
+.empty { color: var(--muted); padding: 16px 0 6px; }
+.more-note { padding-top: 10px; font-size: 13px; color: var(--muted); }
+.sev { display: block; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--info); }
+.sev.danger, .sev.critical { background: var(--danger); }
+.sev.warn, .sev.warning { background: var(--warn); }
+.sim-tag { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 13px; font-style: normal; font-weight: 500; line-height: 20px; vertical-align: 1px; }
+.inline-error { margin-top: 8px; color: var(--danger); font-size: 14px; }
