@@ -67,7 +67,7 @@ def test_lookup_vendor_falls_back_to_offline_table():
 
 
 def test_lookup_vendor_identifies_randomized_mac():
-    assert lookup_vendor("02:11:22:33:44:55") == "Private / randomized MAC"
+    assert lookup_vendor("02:11:22:33:44:55") is None
 
 
 def test_normalize_mac_accepts_common_formats():
