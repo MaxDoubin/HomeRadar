@@ -34,3 +34,6 @@
   .device-row, .device-row.wide { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .device-row .trust, .device-row .last-seen, .device-row .bandwidth-cell { display: none; }
 }
+.device-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.device-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+.owner-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); white-space: nowrap; }
