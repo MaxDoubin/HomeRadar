@@ -43,6 +43,7 @@ describe("Settings in Spanish", () => {
     expect(screen.getByRole("heading", { name: "Correo semanal" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generar código de vinculación" })).toBeInTheDocument();
     expect(screen.getByText(/2 copias de seguridad/)).toBeInTheDocument();
+    expect(screen.getByText(/Base de datos bien/)).toBeInTheDocument();
     expect(screen.getByText("Funciona con normalidad")).toBeInTheDocument();
   });
 

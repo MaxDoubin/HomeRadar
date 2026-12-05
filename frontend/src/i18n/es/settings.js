@@ -69,6 +69,7 @@ export default {
   "{percent}% disk free": "{percent} % de disco libre",
   "{count} backup": "{count} copia de seguridad",
   "{count} backups": "{count} copias de seguridad",
+  "ok": "bien",
   "on": "activado",
   "off": "desactivado",
   "Backups": "Copias de seguridad",

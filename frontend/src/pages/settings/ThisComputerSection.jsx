@@ -60,7 +60,7 @@ export function ThisComputerSection({ health, backups, refreshSystem }) {
   return <SettingsGroup id="computer" title={t("This computer")} intro={t("How the computer running Home Radar is doing, and a saved copy of its information.")}>
     <div className="panel">
       <div className="setting-row">
-        <div><b className={health ? (healthy ? "good-text" : "warn-text") : ""}>{health ? (healthy ? t("Running normally") : t("Needs attention")) : t("Checking…")}</b><p className="subtle">{t("Database {status} · {disk} · {backups} · DNS filtering {state}", { status: health?.database || "…", disk: health ? t("{percent}% disk free", { percent: health.disk.free_percent }) : "…", backups: backups.length === 1 ? t("{count} backup", { count: 1 }) : t("{count} backups", { count: backups.length }), state: health?.dns?.enabled ? t("on") : t("off") })}</p></div>
+        <div><b className={health ? (healthy ? "good-text" : "warn-text") : ""}>{health ? (healthy ? t("Running normally") : t("Needs attention")) : t("Checking…")}</b><p className="subtle">{t("Database {status} · {disk} · {backups} · DNS filtering {state}", { status: health?.database === "ok" ? t("ok") : (health?.database || "…"), disk: health ? t("{percent}% disk free", { percent: health.disk.free_percent }) : "…", backups: backups.length === 1 ? t("{count} backup", { count: 1 }) : t("{count} backups", { count: backups.length }), state: health?.dns?.enabled ? t("on") : t("off") })}</p></div>
       </div>
       {(health?.warnings || []).map((warning) => <Notice key={warning} tone="warn" text={warning} />)}
       <div className="setting-row">
