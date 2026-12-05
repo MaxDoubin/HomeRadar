@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.activity import record_event
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -60,6 +61,56 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_events_type_created ON events(event_type, created_at)"
         )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_trust_scores_created ON trust_scores(created_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_traffic_category_created "
+            "ON traffic_logs(block_category, created_at)"
+        )
+        # -- Group C: family (people, device assignment, weekly/timed policy) --
+        conn.executescript(_FAMILY_SCHEMA)
+        for table, columns in (
+            ("devices", _FAMILY_DEVICE_COLUMNS),
+            ("device_policies", _FAMILY_POLICY_COLUMNS),
+        ):
+            have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for column, definition in columns.items():
+                if column not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_devices_person ON devices(person_id)")
+
+
+_FAMILY_SCHEMA = """
+-- Group C: family
+CREATE TABLE IF NOT EXISTS people (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT NOT NULL,
+    emoji           TEXT,
+    color           TEXT,
+    role            TEXT NOT NULL DEFAULT 'kid',   -- kid | teen | adult | guest
+    school_start    TEXT,                          -- Sun-Thu night bedtime start
+    school_end      TEXT,
+    weekend_start   TEXT,                          -- Fri-Sat night bedtime start
+    weekend_end     TEXT,
+    paused_until    TEXT,                          -- UTC instant; PAUSE_FOREVER = until resumed
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+"""
+
+# Additive columns for existing databases (guarded ALTER TABLE ADD COLUMN).
+_FAMILY_DEVICE_COLUMNS = {"person_id": "INTEGER REFERENCES people(id)"}
+_FAMILY_POLICY_COLUMNS = {
+    "school_start": "TEXT",
+    "school_end": "TEXT",
+    "weekend_start": "TEXT",
+    "weekend_end": "TEXT",
+    "paused_until": "TEXT",       # UTC instant, evaluated at decision time
+    "pause_source": "TEXT",       # 'device' | 'person'
+    "schedule_source": "TEXT",    # 'person' when weekly fields came from a profile
+}
 
 
 @contextmanager
@@ -111,26 +162,22 @@ def upsert_device(
             ),
         )
         device_id = cur.lastrowid
-        conn.execute(
-            "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'new_device', ?, ?)",
-            (device_id, f"First seen at {ip}", now),
-        )
+        record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
+        from backend import quarantine  # Group C: family
+        quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         return device_id
 
     device_id = row["id"]
     if row["ip"] and row["ip"] != ip:
-        conn.execute(
-            "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'ip_changed', ?, ?)",
-            (device_id, f"{row['ip']} -> {ip}", now),
-        )
+        record_event(conn, "ip_changed", f"{row['ip']} -> {ip}", device_id=device_id, created_at=now)
     if (
         device_type != "unknown"
         and row["device_type"] != device_type
         and row["device_type"] != "unknown"
     ):
-        conn.execute(
-            "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'type_changed', ?, ?)",
-            (device_id, f"{row['device_type']} -> {device_type}", now),
+        record_event(
+            conn, "type_changed", f"{row['device_type']} -> {device_type}",
+            device_id=device_id, created_at=now,
         )
 
     conn.execute(
@@ -209,7 +256,12 @@ def create_alert(conn, device_id: int | None, severity: str, title: str, descrip
            VALUES (?, ?, ?, ?, ?)""",
         (device_id, severity, title, description, _now()),
     )
-    return cur.lastrowid
+    alert_id = cur.lastrowid
+    record_event(
+        conn, "alert_raised", title, device_id=device_id,
+        meta={"alert_id": alert_id, "severity": severity},
+    )
+    return alert_id
 
 
 def create_alert_once(
@@ -243,10 +295,18 @@ def list_alerts(conn, unresolved_only: bool = False) -> list[dict]:
 
 
 def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
+    before = conn.execute(
+        "SELECT is_resolved, device_id, title FROM alerts WHERE id = ?", (alert_id,)
+    ).fetchone()
     cur = conn.execute(
         "UPDATE alerts SET is_resolved = ? WHERE id = ?",
         (int(resolved), alert_id),
     )
+    if before is not None and resolved and not before["is_resolved"]:
+        record_event(
+            conn, "alert_resolved", before["title"], device_id=before["device_id"],
+            meta={"alert_id": alert_id},
+        )
     return cur.rowcount > 0
 
 
@@ -259,11 +319,9 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     )
     if cur.rowcount:
         labels = {0: "pending", 1: "authorized", 2: "blocked"}
-        conn.execute(
-            """INSERT INTO events (device_id, event_type, detail, created_at)
-               VALUES (?, 'authorization_changed', ?, ?)""",
-            (device_id, labels[state], _now()),
-        )
+        record_event(conn, "authorization_changed", labels[state], device_id=device_id)
+        from backend import quarantine  # Group C: family
+        quarantine.on_authorization_changed(conn, device_id, state)  # Group C: family
     return cur.rowcount > 0
 
 
@@ -433,6 +491,13 @@ def get_device_policy(conn, device_id: int) -> dict:
             "block_end": None,
             "blocked_domains": [],
             "allowed_domains": [],
+            "school_start": None,
+            "school_end": None,
+            "weekend_start": None,
+            "weekend_end": None,
+            "paused_until": None,
+            "pause_source": None,
+            "schedule_source": None,
         }
     policy = dict(row)
     policy["internet_enabled"] = bool(policy["internet_enabled"])
@@ -456,6 +521,7 @@ def set_device_policy(
 ) -> dict:
     if get_device(conn, device_id) is None:
         raise LookupError("device not found")
+    previous = get_device_policy(conn, device_id)
     conn.execute(
         """INSERT INTO device_policies (
                device_id, internet_enabled, block_start, block_end,
@@ -478,7 +544,20 @@ def set_device_policy(
             _now(),
         ),
     )
-    return get_device_policy(conn, device_id)
+    current = get_device_policy(conn, device_id)
+    watched = ("internet_enabled", "block_start", "block_end", "blocked_domains")
+    if any(previous[key] != current[key] for key in watched):
+        if not current["internet_enabled"] and previous["internet_enabled"]:
+            detail = "Internet access was turned off for this device"
+        elif current["internet_enabled"] and not previous["internet_enabled"]:
+            detail = "Internet access was turned back on for this device"
+        else:
+            detail = "Protection rules for this device were changed"
+        record_event(
+            conn, "protection_changed", detail, device_id=device_id,
+            meta={"internet_enabled": current["internet_enabled"]},
+        )
+    return current
 
 
 def list_findings(

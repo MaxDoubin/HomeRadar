@@ -5,7 +5,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from ipaddress import ip_address
 
-from backend import config
+from backend import config, quarantine
 from backend.db import models
 from backend.discovery.arp_scanner import scan as arp_scan
 from backend.discovery.device_fingerprint import fingerprint_device
@@ -170,10 +170,11 @@ def create_new_device_alert(conn, device_id: int, info: dict, note: str = "") ->
         f"({info['mac']}); classified as {info['device_type']} "
         f"with {round(info['confidence'] * 100)}% confidence."
     )
+    title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family
     return models.create_alert(
         conn,
         device_id=device_id,
         severity="warning",
-        title="New device connected",
+        title=title,
         description=f"{description} {note}".strip(),
     )
