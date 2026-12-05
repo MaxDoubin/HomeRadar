@@ -17,6 +17,7 @@ from backend.db import get_conn, models
 from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import DNSCache, cache_key
+from backend.dns.category_lists import CategoryManager, device_modes
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
 from backend.dns.policy import household_now
 
@@ -152,8 +153,10 @@ class DNSProxy:
         port: int = config.DNS_PORT,
         upstream: tuple[str, int] = (config.DNS_UPSTREAM, config.DNS_UPSTREAM_PORT),
         dynamic_upstream: bool = True,
+        categories: CategoryManager | None = None,
     ):
         self.blocklists = blocklists
+        self.categories = categories
         self.address = (host, port)
         self.upstream = upstream
         self.dynamic_upstream = dynamic_upstream
@@ -372,6 +375,7 @@ class DNSProxy:
                 device = models.find_device_by_ip(conn, client_ip)
                 policy = models.get_device_policy(conn, device["id"]) if device else None
                 settings = models.get_settings(conn)
+                modes = device_modes(conn, device["id"]) if device and self.categories else {}
         except Exception:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
@@ -384,6 +388,7 @@ class DNSProxy:
             now=household_now(settings.get("household_timezone")),
             settings=settings,
             block_sources=self.block_sources(),
+            category_modes=modes,
         )
         try:
             decision = decide(ctx)
@@ -425,7 +430,9 @@ class DNSProxy:
 
     def block_sources(self) -> list:
         """Block lists consulted by the decision pipeline, most dangerous first."""
-        return [self.blocklists]
+        if self.categories is None:
+            return [self.blocklists]
+        return [*self.categories.sources(), self.categories.gate(self.blocklists)]
 
     def _answer_rewrite(self, payload: bytes, decision: Decision, ctx: QueryContext) -> bytes | None:
         """Answer a lookup the pipeline asked to rewrite (SafeSearch). None = resolve normally."""

@@ -93,6 +93,7 @@ class QueryContext:
     settings: dict[str, str] = field(default_factory=dict)
     block_sources: list[BlockSource] = field(default_factory=list)
     conn: Any = None
+    category_modes: dict[str, str] = field(default_factory=dict)  # device's on/off overrides
 
 
 @dataclass(frozen=True)
@@ -183,7 +184,9 @@ def decide(ctx: QueryContext) -> Decision:
 
     # 8. block lists, one category at a time
     for source in ctx.block_sources:
-        match = source.match(ctx.domain)
+        wants_ctx: Any = source  # category sources also take the context (device overrides)
+        match = (wants_ctx.match(ctx.domain, ctx) if getattr(source, "wants_context", False)
+                 else source.match(ctx.domain))
         if match is None:
             continue
         if override is not None and not (
