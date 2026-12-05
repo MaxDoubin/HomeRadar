@@ -4,7 +4,7 @@ export default {
   "upstream DNS": "DNS externo",
   "blocklist": "lista de bloqueo",
   "MAC address": "dirección MAC",
-  "IP address": "dirección IP",
+  "IP address": "Dirección IP",
   "CVE": "CVE",
   "CISA": "CISA",
   "pairing code": "código de vinculación",

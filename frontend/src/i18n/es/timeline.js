@@ -22,7 +22,7 @@ export default {
   "Try again": "Intentar de nuevo",
   "Nothing to report yet": "Aún no hay nada que contar",
   "When devices join, alerts come up or protection changes, you'll see it here.": "Cuando se conecten dispositivos, surjan alertas o cambie la protección, lo verás aquí.",
-  "Nothing in “{filter}”": "Nada en «{filter}»",
+  "Nothing in “{filter}”": "Nada en “{filter}”",
   "Nothing like this has happened yet.": "Todavía no ha pasado nada de este tipo.",
   "Show everything": "Mostrar todo",
   "Open {name}": "Abrir {name}",

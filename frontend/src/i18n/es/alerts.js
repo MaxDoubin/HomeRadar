@@ -4,7 +4,7 @@ export default {
   "Every alert explained in plain English, with a one-tap fix.": "Cada alerta explicada con palabras sencillas y con una solución en un toque.",
   "Filter alerts": "Filtrar alertas",
   "All": "Todas",
-  "Needs attention": "Requieren atención",
+  "Needs attention": "Requiere atención",
   "Threats": "Amenazas",
   "For your information": "Para tu información",
   "Simulated": "Simulada",

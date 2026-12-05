@@ -63,7 +63,7 @@ export default {
   // This computer
   "How the computer running Home Radar is doing, and a saved copy of its information.": "Cómo está la computadora donde corre Home Radar, y una copia guardada de su información.",
   "Running normally": "Funciona con normalidad",
-  "Needs attention": "Necesita atención",
+  "Needs attention": "Requiere atención",
   "Checking…": "Revisando…",
   "Database {status} · {disk} · {backups} · DNS filtering {state}": "Base de datos {status} · {disk} · {backups} · filtrado DNS {state}",
   "{percent}% disk free": "{percent} % de disco libre",
