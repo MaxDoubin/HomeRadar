@@ -1,9 +1,9 @@
-const { app, BrowserWindow, dialog, shell } = require("electron");
-const { spawn } = require("child_process");
+const { app, BrowserWindow, session, shell } = require("electron");
+const { execFile, execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
-const net = require("net");
 const path = require("path");
+const lib = require("./lib");
 
 let backendProcess = null;
 let mainWindow = null;
@@ -13,18 +13,10 @@ let backendLogStream = null;
 let backendOutput = [];
 let backendExitDescription = "";
 let quitting = false;
+let backendStopped = false;
+let startupErrorShown = false;
 
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
+const LOCAL_PAGES = [path.join(__dirname, "loading.html"), path.join(__dirname, "error.html")];
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -44,6 +36,11 @@ function getBackendDiagnosticText(error) {
 }
 
 async function showStartupError(error) {
+  // Fire once: the backend 'exit' handler and the startup catch can both land
+  // here, and the error page already explains the failure (no modal dialog).
+  if (startupErrorShown) return;
+  startupErrorShown = true;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   const query = {
     message: error?.message || "The Home Radar backend could not start.",
     details: getBackendDiagnosticText(error),
@@ -51,7 +48,6 @@ async function showStartupError(error) {
   };
   await mainWindow.loadFile(path.join(__dirname, "error.html"), { query });
   mainWindow.show();
-  dialog.showErrorBox("Home Radar could not start", `${query.message}\n\nLog: ${query.logPath}`);
 }
 
 async function waitForBackend(port, timeoutMilliseconds = 120000) {
@@ -96,21 +92,64 @@ function closeBackendLog() {
   }
 }
 
+// Stop the backend and resolve once it is gone (or after a bounded wait).
+// A PyInstaller one-file exe on Windows is a bootloader parent plus a Python
+// child, so the whole tree must be killed with taskkill /T.
 function stopBackend() {
-  if (!backendProcess || backendProcess.killed) {
-    backendProcess = null;
-    backendPort = null;
-    closeBackendLog();
-    return;
-  }
-  try {
-    backendProcess.kill(process.platform === "win32" ? undefined : "SIGTERM");
-  } catch (error) {
-    console.error("Could not stop backend", error);
-  }
+  const child = backendProcess;
   backendProcess = null;
   backendPort = null;
-  closeBackendLog();
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    closeBackendLog();
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      closeBackendLog();
+      resolve();
+    };
+    child.once("exit", finish);
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+      finish();
+    }, 8000);
+    timer.unref?.();
+    try {
+      if (process.platform === "win32") {
+        execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, (error) => {
+          if (error) console.error("taskkill failed", error.message);
+          finish();
+        });
+      } else {
+        child.kill("SIGTERM");
+      }
+    } catch (error) {
+      console.error("Could not stop backend", error);
+      finish();
+    }
+  });
+}
+
+// Last-resort synchronous cleanup for process 'exit' (cannot await there).
+function stopBackendSync() {
+  const child = backendProcess;
+  if (!child || child.exitCode !== null) return;
+  try {
+    if (process.platform === "win32") {
+      execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, timeout: 5000 });
+    } else {
+      child.kill("SIGTERM");
+    }
+  } catch {
+    // best effort
+  }
 }
 
 async function startBackend() {
@@ -124,17 +163,21 @@ async function startBackend() {
     throw new Error(`The bundled Home Radar backend is missing: ${backendPath}`);
   }
 
-  backendPort = await getFreePort();
   const dataDirectory = app.getPath("userData");
   fs.mkdirSync(dataDirectory, { recursive: true });
+  // A stable port keeps the web origin (localStorage, pairing token) across launches.
+  const stateFile = path.join(dataDirectory, "desktop-state.json");
+  backendPort = await lib.choosePort({ stored: lib.readStoredPort(stateFile) });
+  lib.writeStoredPort(stateFile, backendPort);
   backendLogPath = path.join(dataDirectory, "backend.log");
+  lib.rotateLog(backendLogPath);
   backendLogStream = fs.createWriteStream(backendLogPath, { flags: "a" });
   backendLogStream.write(`\n\n=== Home Radar startup ${new Date().toISOString()} ===\n`);
   backendOutput = [];
   backendExitDescription = "";
 
-  const environment = {
-    ...process.env,
+  const environment = lib.buildBackendEnv(process.env, {
+    HOMERADAR_PARENT_PID: String(process.pid),
     HOMERADAR_API_HOST: "127.0.0.1",
     HOMERADAR_API_PORT: String(backendPort),
     HOMERADAR_DATA_DIR: dataDirectory,
@@ -146,7 +189,7 @@ async function startBackend() {
     HOMERADAR_MDNS_ADVERTISE: "false",
     HOMERADAR_BLOCKLIST_AUTO_UPDATE: "true",
     PYTHONUNBUFFERED: "1",
-  };
+  });
 
   const selectedPort = backendPort;
   backendProcess = spawn(backendPath, [], {
@@ -180,7 +223,55 @@ async function startBackend() {
     }
   });
 
-  await waitForBackend(selectedPort);
+  try {
+    await waitForBackend(selectedPort);
+  } catch (error) {
+    // Don't leave a hung or half-started backend running behind the error page.
+    if (backendProcess === spawnedProcess) await stopBackend();
+    throw error;
+  }
+}
+
+function handleNavigation(event, url) {
+  const currentUrl = mainWindow?.webContents.getURL() || "";
+  const onErrorPage =
+    lib.classifyNavigation(currentUrl, { port: backendPort, localFiles: [LOCAL_PAGES[1]] }) === "allow";
+  const verdict = lib.classifyNavigation(url, {
+    port: backendPort,
+    localFiles: LOCAL_PAGES,
+    allowActions: onErrorPage,
+  });
+  if (verdict === "allow") return;
+  event.preventDefault();
+  if (typeof verdict === "object") {
+    if (verdict.action === "retry") {
+      // AppImages must relaunch the .AppImage itself, not the binary in the temp mount.
+      app.relaunch(
+        process.env.APPIMAGE
+          ? { execPath: process.env.APPIMAGE, args: process.argv.slice(1) }
+          : undefined,
+      );
+      app.quit();
+    } else if (verdict.action === "open-log" && backendLogPath && fs.existsSync(backendLogPath)) {
+      shell.showItemInFolder(backendLogPath);
+    }
+  }
+}
+
+function hardenSession() {
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.webRequest.onHeadersReceived({ urls: ["http://127.0.0.1:*/*"] }, (details, callback) => {
+    const headers = { ...details.responseHeaders };
+    if (lib.isBackendOrigin(details.url, backendPort)) {
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === "content-security-policy") delete headers[key];
+      }
+      headers["Content-Security-Policy"] = [lib.buildCsp(backendPort)];
+    }
+    callback({ responseHeaders: headers });
+  });
 }
 
 async function createWindow() {
@@ -208,17 +299,15 @@ async function createWindow() {
 
   mainWindow.removeMenu();
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://github.com/MaxDoubin/HomeRadar")) shell.openExternal(url);
+    if (lib.isAllowedExternalUrl(url)) shell.openExternal(url);
     return { action: "deny" };
   });
-  mainWindow.webContents.on("will-navigate", (event, url) => {
-    const allowed = `http://127.0.0.1:${backendPort}`;
-    if (!url.startsWith(allowed) && !url.startsWith("file://")) event.preventDefault();
-  });
+  mainWindow.webContents.on("will-navigate", handleNavigation);
+  mainWindow.webContents.on("will-redirect", handleNavigation);
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
-    if (!quitting) stopBackend();
+    if (!quitting) stopBackend().catch(console.error);
   });
 
   // Show a loading screen immediately rather than leaving the window hidden for
@@ -251,7 +340,10 @@ if (!hasSingleInstanceLock) {
     }
   });
 
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    hardenSession();
+    return createWindow();
+  });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -262,9 +354,17 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
   quitting = true;
-  stopBackend();
+  if (backendStopped) return;
+  // Hold the quit until the backend process tree is really gone.
+  event.preventDefault();
+  stopBackend()
+    .catch(console.error)
+    .finally(() => {
+      backendStopped = true;
+      app.quit();
+    });
 });
 
-process.on("exit", stopBackend);
+process.on("exit", stopBackendSync);

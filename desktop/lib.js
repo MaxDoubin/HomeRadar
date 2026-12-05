@@ -1,0 +1,187 @@
+"use strict";
+// Pure, Electron-free logic for main.js so it can be unit tested with node:test.
+
+const fs = require("node:fs");
+const net = require("node:net");
+const path = require("node:path");
+const { fileURLToPath } = require("node:url");
+
+const LOOPBACK_HOST = "127.0.0.1";
+const PREFERRED_PORT = 18000;
+const GITHUB_REPO_PATH = "/MaxDoubin/HomeRadar";
+const ACTION_PROTOCOL = "homeradar-action:";
+const MAX_LOG_BYTES = 1024 * 1024;
+
+// Variables the backend may inherit. Compared case-insensitively because
+// Windows environment names are case-insensitive. HOMERADAR_* is handled
+// separately so stray proxy/SMTP/PYTHONPATH values from a shell never leak in.
+const ENV_ALLOW_LIST = [
+  "PATH", "PATHEXT", "HOME", "USERPROFILE", "USER", "USERNAME", "LOGNAME", "USERDOMAIN",
+  "TEMP", "TMP", "TMPDIR", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
+  "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+  "COMPUTERNAME", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+  "LANG", "LANGUAGE", "TZ", "SHELL", "XDG_RUNTIME_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR",
+];
+
+function buildBackendEnv(parentEnv, overrides = {}) {
+  const allowed = new Set(ENV_ALLOW_LIST);
+  const env = {};
+  for (const [key, value] of Object.entries(parentEnv || {})) {
+    if (value === undefined) continue;
+    const upper = key.toUpperCase();
+    if (allowed.has(upper) || upper.startsWith("HOMERADAR_") || upper.startsWith("LC_")) {
+      env[key] = value;
+    }
+  }
+  return { ...env, ...overrides };
+}
+
+function parseUrl(value) {
+  try {
+    return new URL(String(value));
+  } catch {
+    return null;
+  }
+}
+
+function sameFile(url, filePath) {
+  try {
+    return path.resolve(fileURLToPath(url)) === path.resolve(filePath);
+  } catch {
+    return false;
+  }
+}
+
+function isBackendOrigin(url, port) {
+  const parsed = typeof url === "string" ? parseUrl(url) : url;
+  return Boolean(port) && parsed !== null && parsed.origin === `http://${LOOPBACK_HOST}:${port}`;
+}
+
+// Decide what to do with an in-window navigation or redirect.
+// Returns "allow", "deny", or { action: "retry" | "open-log" }.
+function classifyNavigation(rawUrl, { port, localFiles = [], allowActions = false }) {
+  const parsed = parseUrl(rawUrl);
+  if (!parsed) return "deny";
+  if (parsed.protocol === ACTION_PROTOCOL) {
+    const action = parsed.hostname || parsed.pathname.replace(/^\/+/, "");
+    if (allowActions && (action === "retry" || action === "open-log")) return { action };
+    return "deny";
+  }
+  if (parsed.protocol === "http:") return isBackendOrigin(parsed, port) ? "allow" : "deny";
+  if (parsed.protocol === "file:") {
+    return localFiles.some((file) => sameFile(parsed, file)) ? "allow" : "deny";
+  }
+  return "deny";
+}
+
+function isAllowedExternalUrl(rawUrl) {
+  const parsed = parseUrl(rawUrl);
+  return (
+    parsed !== null &&
+    parsed.protocol === "https:" &&
+    parsed.hostname === "github.com" &&
+    parsed.port === "" &&
+    parsed.username === "" &&
+    parsed.password === "" &&
+    (parsed.pathname === GITHUB_REPO_PATH || parsed.pathname.startsWith(`${GITHUB_REPO_PATH}/`))
+  );
+}
+
+function buildCsp(port) {
+  const origin = `http://${LOOPBACK_HOST}:${port}`;
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' ws://${LOOPBACK_HOST}:${port} ${origin}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+function isPortFree(port, host = LOOPBACK_HOST) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.once("error", () => resolve(false));
+    server.listen(port, host, () => server.close(() => resolve(true)));
+  });
+}
+
+function getFreePort(host = LOOPBACK_HOST) {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, host, () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function validPort(value) {
+  return Number.isInteger(value) && value >= 1024 && value <= 65535;
+}
+
+// Prefer the port saved last time (a stable origin keeps localStorage and the
+// pairing token), then the default, then any free port.
+async function choosePort({ stored, preferred = PREFERRED_PORT, isFree = isPortFree, getFree = getFreePort }) {
+  const candidates = [stored, preferred].filter(validPort);
+  for (const candidate of [...new Set(candidates)]) {
+    if (await isFree(candidate)) return candidate;
+  }
+  return getFree();
+}
+
+function readStoredPort(stateFile, fsImpl = fs) {
+  try {
+    const value = JSON.parse(fsImpl.readFileSync(stateFile, "utf8")).port;
+    return validPort(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPort(stateFile, port, fsImpl = fs) {
+  try {
+    fsImpl.writeFileSync(stateFile, JSON.stringify({ port }));
+  } catch {
+    // Not fatal: the next launch just picks a port again.
+  }
+}
+
+// Keep one previous log generation once the live log passes maxBytes.
+function rotateLog(logPath, maxBytes = MAX_LOG_BYTES, fsImpl = fs) {
+  try {
+    if (fsImpl.statSync(logPath).size <= maxBytes) return false;
+    fsImpl.renameSync(logPath, `${logPath}.1`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  ACTION_PROTOCOL,
+  ENV_ALLOW_LIST,
+  MAX_LOG_BYTES,
+  PREFERRED_PORT,
+  buildBackendEnv,
+  buildCsp,
+  choosePort,
+  classifyNavigation,
+  getFreePort,
+  isAllowedExternalUrl,
+  isBackendOrigin,
+  isPortFree,
+  readStoredPort,
+  rotateLog,
+  writeStoredPort,
+};

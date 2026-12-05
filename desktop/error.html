@@ -27,6 +27,9 @@
     summary { cursor: pointer; color: var(--text-2); font-weight: 550; }
     pre { margin: 10px 0 8px; max-height: 320px; overflow: auto; padding: 14px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); white-space: pre-wrap; word-break: break-word; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
     .log { font-size: 13px; color: var(--muted); }
+    .actions { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+    .button { padding: 8px 16px; border-radius: 10px; background: var(--text); color: var(--bg); text-decoration: none; font-weight: 600; }
+    .button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
   </style>
 </head>
@@ -41,6 +44,10 @@
       <li>Restart your computer, then try once more.</li>
       <li>If it keeps happening, share the details below when you ask for help.</li>
     </ol>
+    <p class="actions">
+      <a class="button" href="homeradar-action://retry">Try again</a>
+      <a class="button secondary" href="homeradar-action://open-log">Open log folder</a>
+    </p>
     <details>
       <summary>Technical details</summary>
       <pre id="details"></pre>
