@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { api, dashboardSocket } from "./api";
+import { api } from "./api";
+import { ToastProvider, useToast } from "./components/Toast";
+import { useAlertTracking } from "./hooks/useAlertTracking";
+import { useDashboardSocket } from "./hooks/useDashboardSocket";
 import { DeviceIcon, Icon } from "./icons";
+import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
@@ -20,13 +24,19 @@ const DEMO_STORY = SCENARIOS.map((scenario) => scenario.kind);
 const STORY_DELAYS = [800, 9000, 7000];
 
 export default function App() {
+  return <ToastProvider><AppShell /></ToastProvider>;
+}
+
+function AppShell() {
+  const toast = useToast();
   const [page, setPage] = useState("Overview");
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [connected, setConnected] = useState(false);
+  // "loading" until the first dashboard data arrives; "unreachable" if that never happens.
+  const [loadState, setLoadState] = useState("loading");
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
-  const [freshAlertIds, setFreshAlertIds] = useState(() => new Set());
   const [scanMessage, setScanMessage] = useState("");
   const [showReport, setShowReport] = useState(false);
   const [demoStory, setDemoStory] = useState({ running: false, step: 0, message: "" });
@@ -39,53 +49,37 @@ export default function App() {
     storyCancelled.current = false;
     return () => { storyCancelled.current = true; clearTimeout(storyTimer.current); };
   }, []);
+  const mainRef = useRef(null);
+  const firstPage = useRef(true);
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    const label = NAV.find((item) => item.id === page)?.label || page;
+    document.title = `${label} · Home Radar`;
+    if (firstPage.current) { firstPage.current = false; return; }
+    // Move focus to the new page's heading so keyboard and screen-reader users land on it.
+    const heading = mainRef.current?.querySelector(".content h1");
+    const target = heading || mainRef.current;
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
   }, [page]);
-  const seenAlerts = useRef(new Set());
-  const alertsInitialized = useRef(false);
-  const load = () => api("/dashboard").then(setData).catch(() => setConnected(false));
+  const markLoaded = () => setLoadState("ready");
+  const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
+    setLoadState((state) => (state === "ready" ? state : "unreachable"));
+  });
+  const refreshSettings = () => api("/settings").then((result) => setNotificationsEnabled(!!result?.notifications_enabled)).catch(() => {});
+  const connected = useDashboardSocket((snapshot) => {
+    setData((current) => ({ ...current, ...snapshot, status: { ...current.status, ...snapshot.status } }));
+    markLoaded();
+  });
   useEffect(() => {
     load();
+    refreshSettings();
     api("/setup").then((result) => setSetupComplete(result.complete)).catch(() => {});
-    let socket;
-    let retry;
-    const connect = () => {
-      socket = dashboardSocket((snapshot) => { setData((current) => ({ ...current, ...snapshot, status: { ...current.status, ...snapshot.status } })); setConnected(true); });
-      socket.onclose = () => { setConnected(false); retry = setTimeout(connect, 2500); };
-      socket.onerror = () => socket.close();
-    };
-    connect();
-    return () => { clearTimeout(retry); socket?.close(); };
   }, []);
-  useEffect(() => {
-    if (!data.alerts) return; // still the pre-fetch placeholder, not real data yet
-    const fresh = [];
-    for (const alert of data.alerts) {
-      if (alertsInitialized.current && !seenAlerts.current.has(alert.id)) {
-        fresh.push(alert.id);
-        if ("Notification" in window && Notification.permission === "granted") {
-          new Notification(`Home Radar: ${alert.title}`, { body: alert.description || "Open the dashboard for details." });
-        }
-      }
-      seenAlerts.current.add(alert.id);
-    }
-    alertsInitialized.current = true;
-    if (!fresh.length) return;
-    // Kept fresh for a fixed window (not "until the next snapshot arrives"):
-    // the live websocket re-sends a full snapshot every ~3s even when nothing
-    // changed, which would otherwise clear the highlight almost immediately.
-    setFreshAlertIds((current) => new Set([...current, ...fresh]));
-    const timer = setTimeout(() => {
-      setFreshAlertIds((current) => {
-        const next = new Set(current);
-        fresh.forEach((id) => next.delete(id));
-        return next;
-      });
-    }, 8000);
-    return () => clearTimeout(timer);
-  }, [data.alerts]);
+  const { freshAlertIds, announcement } = useAlertTracking(data.alerts, notificationsEnabled);
+  const retryLoad = () => { setLoadState("loading"); load(); };
   const scan = async () => {
     setBusy(true);
     setScanMessage("");
@@ -93,18 +87,35 @@ export default function App() {
       const result = await api("/scan", { method: "POST" });
       const count = result?.devices_found ?? 0;
       setScanMessage(count > 0 ? `Scan complete. Found ${count} device${count === 1 ? "" : "s"}.` : "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.");
+      // The top-bar message is hidden on phones, so confirm with a toast as well.
+      if (count > 0) toast.success(`Scan finished: ${count} device${count === 1 ? "" : "s"} found.`);
+      else toast.info("Scan finished, but no devices answered. Check that this computer is on your home network.");
       await load();
     } catch (err) {
       setScanMessage(`Scan failed: ${err.message}`);
+      toast.error(`Couldn't finish the scan. ${friendlyError(err)}`);
     } finally {
       setBusy(false);
     }
   };
-  const resolve = async (id) => { await api(`/alerts/${id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) }); await load(); };
+  const resolve = async (id) => {
+    try {
+      await api(`/alerts/${id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) });
+      toast.success("Alert marked as resolved.");
+      await load();
+    } catch (err) {
+      toast.error(`Couldn't resolve that alert. ${friendlyError(err)}`);
+    }
+  };
+  // Rethrows so the calling card/panel can show its own inline error as well.
   const actOnAlertDevice = async (alert, state) => {
     try {
       await api(`/devices/${alert.device_id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
       await api(`/alerts/${alert.id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) });
+      toast.success(state === 2 ? "Device blocked and alert resolved." : "Device trusted and alert resolved.");
+    } catch (err) {
+      toast.error(`That didn't work. ${friendlyError(err)}`);
+      throw err;
     } finally {
       await load();
     }
@@ -120,7 +131,8 @@ export default function App() {
       await load();
     } catch (err) {
       if (err.status === 404) setDemoKnownOff(true);
-      setLiveEvent({ id, kind, error: err.status === 404 ? "Demo mode isn't enabled on this appliance." : `That didn't work: ${err.message}` });
+      setLiveEvent({ id, kind, error: err.status === 404 ? "Demo mode isn't enabled on this appliance." : `That didn't work: ${friendlyError(err)}` });
+      toast.error(err.status === 404 ? "Demo mode is off on this appliance." : `The demo step didn't work. ${friendlyError(err)}`);
       throw err;
     }
   };
@@ -142,7 +154,7 @@ export default function App() {
         step: 0,
         message: err.status === 404
           ? "Demo story stopped: demo mode isn't enabled on this appliance."
-          : `Demo story stopped: ${err.message}`,
+          : `Demo story stopped: ${friendlyError(err)}`,
       });
     }
   };
@@ -150,14 +162,21 @@ export default function App() {
   const topbarMessage = demoStory.message || scanMessage;
   const blocklistCount = data.status?.blocklist_domains || 0;
   const alertCount = data.alerts?.length || 0;
-  const navigate = (next) => { setPage(next); if (next !== "Live") setLiveEvent(null); };
-  return <><div className="shell">
+  const navigate = (next) => {
+    if (page === "Settings" && next !== "Settings") refreshSettings(); // picks up a changed notifications toggle
+    setPage(next);
+    if (next !== "Live") setLiveEvent(null);
+  };
+  return <>
+  <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
+  <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+  <div className="shell">
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>Home Radar</strong></div>
-      <nav>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.secondary ? "nav-secondary" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b aria-label={`${alertCount} open`}>{alertCount}</b>}</button>)}</nav>
+      <nav aria-label="Primary">{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.secondary ? "nav-secondary" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> open</span></b>}</button>)}</nav>
       <div className="appliance-status"><span><i className={connected ? "online" : ""} />{connected ? "Connected" : "Reconnecting…"}</span><small>{blocklistCount ? `Blocking ${blocklistCount.toLocaleString()} known bad domains` : "Loading blocklists…"}</small></div>
     </aside>
-    <main><header className="topbar">
+    <main id="main-content" ref={mainRef} tabIndex={-1}><header className="topbar">
       <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>Home Radar</span>
       <div className="topbar-actions">
         {demoStory.running && <span className="story-chip">Demo story · {demoStory.step}/{DEMO_STORY.length} · simulated</span>}
@@ -167,7 +186,7 @@ export default function App() {
       </div>
     </header>
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => setShowReport(true)} freshAlertIds={freshAlertIds} />}
+        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}

@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   dashboardSocket: vi.fn(),
   setStoredToken: vi.fn(),
+  reauthenticate: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
   api: mocks.api,
   dashboardSocket: mocks.dashboardSocket,
   setStoredToken: mocks.setStoredToken,
+  reauthenticate: mocks.reauthenticate,
 }));
 
 import App from "./App";
@@ -395,6 +397,7 @@ describe("Alert browser-notification diffing", () => {
     // is unambiguously "genuinely new", not pre-existing data from the initial load.
     mocks.api.mockImplementation((path, options = {}) => {
       if (path === "/dashboard") return Promise.resolve({ status: {}, devices: [], alerts: [], traffic: {} });
+      if (path === "/settings") return Promise.resolve({ ...clone(settingsFixture), notifications_enabled: true });
       return defaultApiImpl(path, options);
     });
 
