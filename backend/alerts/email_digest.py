@@ -6,6 +6,7 @@ from email.message import EmailMessage
 
 from backend import config
 from backend.db import models
+from backend.insights import device_display_name
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
 
@@ -14,7 +15,7 @@ def build_digest(conn) -> tuple[str, str]:
     household_name = models.get_setting(conn, "household_name", config.HOUSEHOLD_NAME)
     score = household_score(conn)
     new_devices = conn.execute(
-        """SELECT hostname, vendor, ip, device_type FROM devices
+        """SELECT * FROM devices
            WHERE julianday(first_seen) >= julianday('now', '-7 days')
            ORDER BY first_seen DESC"""
     ).fetchall()
@@ -37,7 +38,7 @@ def build_digest(conn) -> tuple[str, str]:
         "-----------",
     ]
     lines.extend(
-        f"- {row['hostname'] or row['vendor'] or 'Unknown'} "
+        f"- {device_display_name(dict(row))} "
         f"({row['device_type']}, {row['ip']})"
         for row in new_devices
     )

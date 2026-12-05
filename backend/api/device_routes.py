@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
+from backend.insights.naming import clean_custom_name
 from backend.monitor import habits
 from backend.monitor.exposure_audit import audit_device
 from backend.monitor.trust_scoring import score_device
@@ -17,6 +18,13 @@ router = APIRouter()
 
 class AuthorizationUpdate(BaseModel):
     state: int = Field(ge=0, le=2)
+
+
+class DeviceNameUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=64)
+
+
+MAX_DEVICE_NAME = 40
 
 
 class DevicePolicyUpdate(BaseModel):
@@ -56,6 +64,21 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
             raise HTTPException(status_code=404, detail="Device not found")
         device = models.get_device(conn, device_id)
     return device
+
+
+@router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])
+def update_device_name(device_id: int, update: DeviceNameUpdate):
+    """Rename a device; a null or blank name reverts to the automatic one."""
+    name = clean_custom_name(update.name)
+    if len(name) > MAX_DEVICE_NAME:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Device names can be at most {MAX_DEVICE_NAME} characters.",
+        )
+    with get_conn() as conn:
+        if not models.set_device_custom_name(conn, device_id, name or None):
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.get_device(conn, device_id)
 
 
 @router.get("/devices/{device_id}/traffic")

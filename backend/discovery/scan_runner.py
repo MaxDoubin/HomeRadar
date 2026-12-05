@@ -12,6 +12,7 @@ from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
+from backend.insights.naming import device_name_fields
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -164,12 +165,15 @@ def run_discovery_scan(conn) -> list[dict]:
 
 
 def create_new_device_alert(conn, device_id: int, info: dict, note: str = "") -> int:
-    label = info["hostname"] or info["model"] or info["vendor"] or "Unknown device"
+    fields = device_name_fields(info)
+    label = fields["display_name"]
     description = (
         f"{label} joined the network at {info['ip']} "
         f"({info['mac']}); classified as {info['device_type']} "
         f"with {round(info['confidence'] * 100)}% confidence."
     )
+    if fields["uses_private_address"]:
+        description += " This device uses a private Wi-Fi address."
     return models.create_alert(
         conn,
         device_id=device_id,
