@@ -417,3 +417,141 @@ def test_reconnect_gets_a_fresh_snapshot(client):
     for _ in range(2):
         with client.websocket_connect("/ws") as sock:
             assert sock.receive_json()["type"] == "snapshot"
+
+
+# ------------------------------------------------- differential (old vs new)
+
+def _old_traffic_summary(conn, cutoff: str) -> dict:
+    """The pre-Group-F implementation, with julianday(?) of the same cutoff."""
+    totals = conn.execute(
+        """SELECT COUNT(*) AS queries, COALESCE(SUM(was_blocked), 0) AS blocked,
+                  COALESCE(SUM(bytes_sent), 0) AS bytes_sent,
+                  COALESCE(SUM(bytes_received), 0) AS bytes_received
+           FROM traffic_logs WHERE julianday(created_at) >= julianday(?)""",
+        (cutoff,),
+    ).fetchone()
+    top = [dict(r) for r in conn.execute(
+        """SELECT domain, COUNT(*) AS count, SUM(was_blocked) AS blocked FROM traffic_logs
+           WHERE julianday(created_at) >= julianday(?) AND domain IS NOT NULL
+           GROUP BY domain ORDER BY count DESC LIMIT 12""", (cutoff,)).fetchall()]
+    timeline = [dict(r) for r in conn.execute(
+        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket,
+                  COUNT(*) AS queries, SUM(was_blocked) AS blocked
+           FROM traffic_logs WHERE julianday(created_at) >= julianday(?)
+           GROUP BY bucket ORDER BY bucket""", (cutoff,)).fetchall()]
+    return {**dict(totals), "top_domains": top, "timeline": timeline}
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_traffic_summary_matches_old_julianday_queries(conn, monkeypatch, seed):
+    import random
+
+    rng = random.Random(seed)
+    now = datetime(2026, 6, 15, 12, 34, 56, 789012, tzinfo=timezone.utc)
+    monkeypatch.setattr(models, "cutoff_iso", lambda **kw: cutoff_iso(now=now, **kw))
+    hours = rng.choice([1, 6, 24, 72])
+    cutoff = cutoff_iso(hours=hours, now=now)
+    cut_dt = datetime.fromisoformat(cutoff)
+    domains = [f"d{i}.example" for i in range(40)] + [None, None]
+    rows = []
+    for _ in range(600):
+        moment = cut_dt + timedelta(seconds=rng.uniform(-7200, 20 * 3600))
+        rows.append((rng.randint(1, 3), rng.choice(domains), rng.choice([0, 5, None]) if rng.random() < .1 else rng.randint(0, 900),
+                     rng.randint(0, 900), rng.choice([0, 1, 1, None]), moment.isoformat()))
+    # Boundary rows: exactly the cutoff, +/- 2 ms (julianday() is only ms-precise,
+    # so sub-millisecond offsets are legitimately where old and new may differ),
+    # and whole-second forms with no fractional part.
+    for delta_us in (-2000, 0, 2000):
+        moment = cut_dt + timedelta(microseconds=delta_us)
+        rows.append((1, "edge.example", 10, 20, 1, moment.isoformat()))
+    whole = cut_dt.replace(microsecond=0)
+    for extra in (-1, 0, 1):
+        rows.append((1, "whole.example", 1, 2, 1, (whole + timedelta(seconds=extra)).isoformat()))
+    rows = [(d, dom, s if s is not None else 0, r, b, c) for d, dom, s, r, b, c in rows]
+    _insert_traffic(conn, rows)
+    conn.commit()
+
+    new = models.traffic_summary(conn, hours=hours)
+    old = _old_traffic_summary(conn, cutoff)
+    for key in ("queries", "blocked", "bytes_sent", "bytes_received", "timeline"):
+        assert new[key] == old[key], key
+    assert [d["count"] for d in new["top_domains"]] == [d["count"] for d in old["top_domains"]]
+    boundary = old["top_domains"][-1]["count"]
+    strict_new = {(d["domain"], d["count"], d["blocked"]) for d in new["top_domains"] if d["count"] > boundary}
+    strict_old = {(d["domain"], d["count"], d["blocked"]) for d in old["top_domains"] if d["count"] > boundary}
+    assert strict_new == strict_old
+
+
+def test_sargable_filters_match_julianday_on_boundaries(conn):
+    now = datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
+    cutoff = cutoff_iso(hours=24, now=now)
+    cut_dt = datetime.fromisoformat(cutoff)
+    stamps = [cut_dt + timedelta(microseconds=u) for u in (-1_000_000, -1, 0, 1, 1_000_000, 500_000)]
+    stamps += [s.replace(microsecond=0) for s in stamps]
+    _insert_traffic(conn, [(1, "x", 0, 0, 0, s.isoformat()) for s in stamps])
+    new = conn.execute("SELECT created_at FROM traffic_logs WHERE created_at >= ? ORDER BY 1", (cutoff,)).fetchall()
+    old = conn.execute(
+        "SELECT created_at FROM traffic_logs WHERE julianday(created_at) >= julianday(?) ORDER BY 1", (cutoff,)
+    ).fetchall()
+    # julianday() is only ms-precise, so it can disagree on sub-millisecond
+    # offsets; the string compare is the exact one. Everything else must match.
+    assert {r[0] for r in new} ^ {r[0] for r in old} <= {
+        (cut_dt + timedelta(microseconds=u)).isoformat() for u in (-1, 1)
+    } | {cut_dt.replace(microsecond=0).isoformat()}
+
+
+def test_hub_shutdown_cancels_task_and_survives_snapshot_errors(monkeypatch):
+    from backend.api import websocket as ws
+
+    state = {"n": 0}
+
+    def flaky():
+        state["n"] += 1
+        if state["n"] == 1:
+            raise RuntimeError("boom")
+        return {"type": "snapshot", "n": state["n"]}
+
+    monkeypatch.setattr(ws, "dashboard_snapshot", flaky)
+    monkeypatch.setattr(ws, "SNAPSHOT_INTERVAL_SECONDS", 0.02)
+
+    async def scenario():
+        ws._reset_if_new_loop()
+        queue = ws._register(object())  # type: ignore[arg-type]
+        snap = await asyncio.wait_for(queue.get(), 1)  # first tick failed, loop kept going
+        task = ws._snapshot_task
+        await ws.shutdown_snapshot_hub()
+        return snap, task
+
+    snap, task = asyncio.run(scenario())
+    assert snap["n"] >= 2
+    assert task is not None and task.done() and not ws._clients
+
+
+def test_late_joiner_gets_cached_snapshot_immediately(monkeypatch):
+    from backend.api import websocket as ws
+
+    monkeypatch.setattr(ws, "dashboard_snapshot", lambda: {"type": "snapshot"})
+
+    async def scenario():
+        ws._reset_if_new_loop()
+        first = ws._register(object())  # type: ignore[arg-type]
+        await asyncio.wait_for(first.get(), 1)
+        late = ws._register(object())  # type: ignore[arg-type]
+        got = late.get_nowait()  # no wait for the next tick
+        await ws.shutdown_snapshot_hub()
+        return got
+
+    assert asyncio.run(scenario())["type"] == "snapshot"
+
+
+def test_first_activity_matches_julianday_version(conn):
+    from backend.monitor import habits
+
+    _insert_traffic(conn, [
+        (1, "a", 0, 0, 0, "2026-03-01T10:00:00.250000+00:00"),
+        (1, "a", 0, 0, 0, "2026-03-01T09:30:00+00:00"),
+        (1, "b", 0, 0, 0, "2026-03-02T00:00:00+00:00"),
+    ])
+    got = habits._first_activity(conn, 1)
+    old = conn.execute("SELECT MIN(julianday(created_at)) FROM traffic_logs WHERE device_id = 1").fetchone()[0]
+    assert got == habits._julian_to_datetime(old) == datetime(2026, 3, 1, 9, 30, tzinfo=timezone.utc)

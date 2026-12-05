@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -52,20 +53,25 @@ _clients: dict[WebSocket, asyncio.Queue] = {}
 _snapshot_task: asyncio.Task | None = None
 _hub_loop: asyncio.AbstractEventLoop | None = None
 _compute_lock: asyncio.Lock | None = None
+_latest: dict | None = None
+_latest_at = 0.0
 
 
 def _reset_if_new_loop() -> None:
     """Module state belongs to one event loop (matters for tests/reloads)."""
-    global _snapshot_task, _hub_loop, _compute_lock
+    global _snapshot_task, _hub_loop, _compute_lock, _latest
     loop = asyncio.get_running_loop()
     if _hub_loop is not loop:
         _clients.clear()
         _snapshot_task = None
+        _latest = None
         _compute_lock = asyncio.Lock()
         _hub_loop = loop
 
 
 def _publish(snapshot: dict) -> None:
+    global _latest, _latest_at
+    _latest, _latest_at = snapshot, time.monotonic()
     for queue in _clients.values():
         if queue.full():
             queue.get_nowait()
@@ -93,13 +99,29 @@ def _register(websocket: WebSocket) -> asyncio.Queue:
     global _snapshot_task
     queue: asyncio.Queue = asyncio.Queue(maxsize=1)
     _clients[websocket] = queue
+    if _latest is not None and time.monotonic() - _latest_at < SNAPSHOT_INTERVAL_SECONDS:
+        queue.put_nowait(_latest)  # late joiners don't wait for the next tick
     if _snapshot_task is None or _snapshot_task.done():
         _snapshot_task = asyncio.create_task(_snapshot_loop())
     return queue
 
 
 def _unregister(websocket: WebSocket) -> None:
+    global _latest
     _clients.pop(websocket, None)
+    if not _clients:
+        _latest = None  # nobody is refreshing it any more; don't serve it stale
+
+
+async def shutdown_snapshot_hub() -> None:
+    """Cancel the shared snapshot task (called from the app lifespan)."""
+    global _snapshot_task, _latest
+    task, _snapshot_task = _snapshot_task, None
+    _clients.clear()
+    _latest = None
+    if task is not None and not task.done():
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 def _websocket_token(websocket: WebSocket) -> str | None:
@@ -144,11 +166,13 @@ async def dashboard_websocket(websocket: WebSocket):
         await websocket.close(code=_CLOSE_TRY_AGAIN_LATER, reason="Too many dashboard connections")
         return
 
-    await websocket.accept()
+    # Register synchronously with the cap check (no await in between) so
+    # concurrent connects cannot overshoot MAX_WEBSOCKET_CLIENTS.
     queue = _register(websocket)
     receiver: asyncio.Task | None = None
     getter: asyncio.Task | None = None
     try:
+        await websocket.accept()
         while True:
             if receiver is None:
                 receiver = asyncio.ensure_future(websocket.receive_text())
@@ -158,8 +182,11 @@ async def dashboard_websocket(websocket: WebSocket):
             if receiver in done:
                 receiver.result()  # raises WebSocketDisconnect when the client leaves
                 receiver = None
-                # Any client message asks for an immediate fresh snapshot.
-                await _refresh()
+                # Any client message asks for a fresh snapshot (computations are serialized by the lock).
+                try:
+                    await _refresh()
+                except Exception:
+                    logger.exception("Dashboard snapshot failed")
             if getter in done:
                 snapshot = getter.result()
                 getter = None

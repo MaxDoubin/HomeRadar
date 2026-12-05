@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from backend import config, pairing, services
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
-from backend.api.websocket import router as websocket_router
+from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns.blocklists import record_update_results
@@ -212,6 +212,7 @@ async def lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await shutdown_snapshot_hub()
         if dns_proxy:
             dns_proxy.stop()
             services.dns_proxy = None

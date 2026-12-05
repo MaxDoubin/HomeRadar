@@ -109,7 +109,7 @@ def prune_backups(
 
 
 # Retention deletes run in short transactions so DNS workers logging traffic
-# (busy_timeout 30 s) are never stuck behind one huge write lock.
+# (default 5 s busy timeout) are never stuck behind one huge write lock.
 DELETE_BATCH_ROWS = 5000
 DELETE_BATCH_PAUSE_SECONDS = 0.01
 _VACUUM_PAGES_PER_STEP = 2000
@@ -138,11 +138,23 @@ def _reclaim_space(conn) -> None:
     databases are never VACUUMed."""
     conn.commit()
     if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
-        while conn.execute("PRAGMA freelist_count").fetchone()[0] > 0:
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        while free > 0:
             conn.execute(f"PRAGMA incremental_vacuum({_VACUUM_PAGES_PER_STEP})").fetchall()
             conn.commit()
+            now_free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+            if now_free >= free:  # no progress; never spin
+                break
+            free = now_free
             time.sleep(DELETE_BATCH_PAUSE_SECONDS)
-    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    # TRUNCATE blocks writers while it waits for readers; give up quickly
+    # rather than stalling DNS logging for the connection's whole busy timeout.
+    original_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute("PRAGMA busy_timeout = 500")
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {int(original_timeout)}")
 
 
 def cleanup_database(conn) -> dict:

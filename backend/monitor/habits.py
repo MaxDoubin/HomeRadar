@@ -146,12 +146,21 @@ def _julian_to_datetime(julian_day: float) -> datetime:
     return datetime.fromtimestamp(round((julian_day - 2440587.5) * 86400, 3), tz=timezone.utc)
 
 
+def _parse_created(value: str) -> datetime:
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
 def _first_activity(conn, device_id: int) -> datetime | None:
     row = conn.execute(
-        "SELECT MIN(julianday(created_at)) FROM traffic_logs WHERE device_id = ?",
+        # MIN over the raw ISO string is an O(log n) seek on
+        # idx_traffic_device_created (julianday() would scan every row).
+        "SELECT MIN(created_at) FROM traffic_logs WHERE device_id = ?",
         (device_id,),
     ).fetchone()
-    return _julian_to_datetime(row[0]) if row and row[0] is not None else None
+    return _parse_created(row[0]) if row and row[0] is not None else None
 
 
 def _sample_count(first_activity: datetime | None, end: datetime) -> int:
@@ -444,9 +453,9 @@ def profile(conn, device_id: int, now: datetime | None = None) -> dict:
 def summary(conn, now: datetime | None = None) -> dict:
     end = floor_hour(now or datetime.now(timezone.utc))
     first = {
-        row["device_id"]: _julian_to_datetime(row["first_jd"])
+        row["device_id"]: _parse_created(row["first_jd"])
         for row in conn.execute(
-            """SELECT device_id, MIN(julianday(created_at)) AS first_jd FROM traffic_logs
+            """SELECT device_id, MIN(created_at) AS first_jd FROM traffic_logs
                WHERE device_id IS NOT NULL GROUP BY device_id"""
         ).fetchall()
     }
