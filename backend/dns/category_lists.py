@@ -57,20 +57,23 @@ import logging
 import os
 import tempfile
 import threading
-import urllib.request
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from backend import config
 from backend.dns import categories as cat
+from backend.dns import blocklists as _bl
 from backend.dns.blocklists import (
+    UnsafeListError,
     UpdateResult,
-    _validated_https_url,
+    _file_stamp,
+    fetch_list_text,
     friendly_update_error,
     parse_blocklist,
     query_suffixes,
+    too_small_to_swap,
 )
-from backend.tls import https_context as _https_context
 
 logger = logging.getLogger("homeradar.dns.categories")
 
@@ -257,18 +260,8 @@ def set_device_mode(conn, device_id: int, category: str, mode: str | None) -> No
 
 def _download(url: str, timeout: float = DOWNLOAD_TIMEOUT,
               max_bytes: int = MAX_DOWNLOAD_BYTES) -> str:
-    """Fetch one list over HTTPS. Raises on anything unsafe or too big."""
-    safe_url = _validated_https_url(url)
-    request = urllib.request.Request(
-        safe_url, headers={"User-Agent": "HomeRadar/0.3 blocklist updater"}
-    )
-    with urllib.request.urlopen(  # nosec B310 - https only, validated above
-        request, timeout=timeout, context=_https_context()
-    ) as response:
-        data = response.read(max_bytes + 1)
-    if len(data) > max_bytes:
-        raise ValueError(f"list is larger than the {max_bytes // 1_000_000} MB safety limit")
-    return data.decode("utf-8", "replace")
+    """Fetch one list over HTTPS with the shared safeguards (see blocklists.fetch_list_text)."""
+    return fetch_list_text(url, timeout=timeout, max_bytes=max_bytes)
 
 
 class CategoryManager:
@@ -280,6 +273,12 @@ class CategoryManager:
         self._downloaded: dict[str, frozenset[str]] = {c: frozenset() for c in ORDER}
         self._domains: dict[str, frozenset[str]] = {}
         self._settings_cache: tuple[str | None, dict[str, bool]] = (None, {})
+        self._stamps: dict[str, tuple[int, int] | None] = {}
+        self._next_check = 0.0
+        self._reloading = False
+        self._update_lock = threading.Lock()
+        self._update_generation = 0
+        self._last_results: list[UpdateResult] | None = None
         for category in ORDER:
             self.load(category)
 
@@ -290,12 +289,65 @@ class CategoryManager:
     def load(self, category: str) -> int:
         path = self._path(category)
         downloaded: frozenset[str] = frozenset()
-        if path.exists():
+        stamp = _file_stamp(path)
+        if stamp is not None:
             downloaded = frozenset(parse_blocklist(path.read_text(errors="replace")))
         with self._lock:
             self._downloaded[category] = downloaded
             self._domains[category] = downloaded | _builtin(category)
+            self._stamps[category] = stamp
         return len(downloaded)
+
+    def downloaded_count(self, category: str) -> int:
+        """Domains from the downloaded list only (0 when it has never been fetched)."""
+        with self._lock:
+            return len(self._downloaded.get(category, ()))
+
+    def file_age_seconds(self, category: str) -> float | None:
+        stamp = _file_stamp(self._path(category))
+        return None if stamp is None else max(0.0, time.time() - stamp[0] / 1e9)
+
+    def reload_if_changed(self) -> list[str]:
+        """Re-read any category file another process rewrote. Safe against ``replace``."""
+        reloaded: list[str] = []
+        for category in ORDER:
+            path = self._path(category)
+            stamp = _file_stamp(path)
+            with self._lock:
+                if stamp is None or stamp == self._stamps.get(category):
+                    continue
+                expected = self._stamps.get(category)
+            downloaded = frozenset(parse_blocklist(path.read_text(errors="replace")))
+            with self._lock:
+                if self._stamps.get(category) != expected:
+                    continue
+                self._downloaded[category] = downloaded
+                self._domains[category] = downloaded | _builtin(category)
+                self._stamps[category] = stamp
+            reloaded.append(category)
+        return reloaded
+
+    def _reload_worker(self) -> None:
+        try:
+            self.reload_if_changed()
+        except Exception:
+            logger.exception("Category list reload failed")
+        finally:
+            self._reloading = False
+
+    def _maybe_reload(self) -> None:
+        now = time.monotonic()
+        if now < self._next_check:
+            return
+        self._next_check = now + _bl.RELOAD_CHECK_SECONDS
+        if self._reloading:
+            return
+        for category in ORDER:
+            stamp = _file_stamp(self._path(category))
+            if stamp is not None and stamp != self._stamps.get(category):
+                self._reloading = True
+                threading.Thread(target=self._reload_worker, daemon=True).start()
+                return
 
     def replace(self, category: str, domains: set[str]) -> None:
         """Atomically swap in a new downloaded list for one category."""
@@ -315,6 +367,7 @@ class CategoryManager:
         with self._lock:
             self._downloaded[category] = frozenset(domains)
             self._domains[category] = frozenset(domains) | _builtin(category)
+            self._stamps[category] = _file_stamp(self._path(category))
 
     def count(self, category: str) -> int:
         with self._lock:
@@ -341,6 +394,7 @@ class CategoryManager:
 
     # -- matching
     def matched_rule(self, category: str, domain: str) -> str | None:
+        self._maybe_reload()
         with self._lock:
             domains = self._domains.get(category, frozenset())
         for candidate in query_suffixes(domain):
@@ -388,9 +442,21 @@ class CategoryManager:
                 wanted.append(category)
         return wanted
 
-    def update(self, categories: list[str] | None = None, timeout: float = DOWNLOAD_TIMEOUT
-               ) -> list[UpdateResult]:
-        """Download each requested category. A failed or empty download keeps the old list."""
+    def update(self, categories: list[str] | None = None, timeout: float = DOWNLOAD_TIMEOUT,
+               force: bool = False) -> list[UpdateResult]:
+        """Download each requested category. A failed, empty or suspiciously small
+        download keeps the old list. Concurrent callers are serialised."""
+        generation = self._update_generation
+        with self._update_lock:
+            if self._update_generation != generation and self._last_results is not None:
+                return list(self._last_results)
+            results = self._update(categories, timeout, force)
+            self._last_results = results
+            self._update_generation += 1
+        return list(results)
+
+    def _update(self, categories: list[str] | None, timeout: float, force: bool
+                ) -> list[UpdateResult]:
         results: list[UpdateResult] = []
         for category in categories or [c for c in ORDER if SOURCES.get(c)]:
             merged: set[str] = set()
@@ -399,7 +465,10 @@ class CategoryManager:
                 try:
                     domains = parse_blocklist(_download(source.url, timeout=timeout))
                     if not domains:
-                        raise ValueError("the downloaded list was empty")
+                        raise UnsafeListError(
+                            "the downloaded list was empty",
+                            "That list had no usable entries, so it was ignored.",
+                        )
                     merged |= domains
                     category_results.append(UpdateResult(source.url, len(domains), "ok"))
                 except Exception as exc:
@@ -409,9 +478,20 @@ class CategoryManager:
                         friendly_update_error(source.url, exc),
                     ))
             if merged:
+                previous = self.downloaded_count(category)
                 if any(r.status != "ok" for r in category_results):
                     with self._lock:
                         merged |= self._downloaded.get(category, frozenset())
+                elif not force and too_small_to_swap(previous, len(merged)):
+                    note = (f"new list has {len(merged):,} domains, far fewer than the "
+                            f"{previous:,} we already have")
+                    logger.warning("Category list update refused: %s", note)
+                    category_results = [UpdateResult(
+                        r.source, 0, "error", note,
+                        "The new list looked far smaller than the current one, so we kept "
+                        "the current one.") for r in category_results]
+                    results.extend(category_results)
+                    continue
                 self.replace(category, merged)
             results.extend(category_results)
         return results

@@ -129,7 +129,8 @@ class _FakeResponse:
         self._text = text.encode()
 
     def read(self, _limit: int) -> bytes:
-        return self._text
+        data, self._text = self._text, b""
+        return data
 
     def __enter__(self):
         return self
@@ -153,8 +154,8 @@ def test_partial_failure_keeps_previous_domains(tmp_path, monkeypatch):
     manager.replace({"old-a.example", "old-b.example"})
     good, bad = "https://good.example/list", "https://bad.example/list"
     monkeypatch.setattr(
-        blocklists_module.urllib.request,
-        "urlopen",
+        blocklists_module,
+        "_open_once",
         _fake_urlopen({good: "new.example\n", bad: urllib.error.URLError("Tunnel connection failed")}),
     )
     results = manager.update([good, bad])
@@ -170,7 +171,7 @@ def test_all_sources_failing_keeps_list_untouched(tmp_path, monkeypatch):
     manager.replace({"old.example"})
     source = "https://down.example/list"
     monkeypatch.setattr(
-        blocklists_module.urllib.request, "urlopen", _fake_urlopen({source: OSError("timed out")})
+        blocklists_module, "_open_once", _fake_urlopen({source: OSError("timed out")})
     )
     results = manager.update([source])
     assert manager.count == 1

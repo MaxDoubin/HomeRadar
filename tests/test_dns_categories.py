@@ -134,7 +134,7 @@ def test_download_rejects_http_and_oversize(monkeypatch):
         def read(self, n):
             return b"a" * n
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr("backend.dns.blocklists._open_once", lambda *a, **k: Response())
     with pytest.raises(ValueError, match="safety limit"):
         lists._download("https://example.org/list", max_bytes=100)
 

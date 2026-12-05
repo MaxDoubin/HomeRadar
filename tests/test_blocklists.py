@@ -60,7 +60,8 @@ class _FakeURLResponse:
         self._data = text.encode("utf-8")
 
     def read(self, amount=-1):
-        return self._data
+        data, self._data = self._data, b""
+        return data
 
     def __enter__(self):
         return self
@@ -95,7 +96,7 @@ def test_update_merges_domains_from_multiple_sources(monkeypatch, tmp_path: Path
         assert context is not None
         return _FakeURLResponse(responses[request.full_url])
 
-    monkeypatch.setattr("backend.dns.blocklists.urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("backend.dns.blocklists._open_once", fake_urlopen)
 
     results = manager.update(urls=list(responses.keys()))
 
@@ -111,7 +112,7 @@ def test_update_rejects_non_https_sources(monkeypatch, tmp_path: Path):
     def should_not_open(*_args, **_kwargs):
         raise AssertionError("urlopen must not receive an insecure source")
 
-    monkeypatch.setattr("backend.dns.blocklists.urllib.request.urlopen", should_not_open)
+    monkeypatch.setattr("backend.dns.blocklists._open_once", should_not_open)
     result = manager.update(urls=["http://insecure.example/hosts.txt"])[0]
 
     assert result.status == "error"
@@ -127,7 +128,7 @@ def test_update_reports_error_for_one_failing_source_but_applies_the_other(monke
             raise OSError("connection refused")
         return _FakeURLResponse("0.0.0.0 good-ads.example\n")
 
-    monkeypatch.setattr("backend.dns.blocklists.urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("backend.dns.blocklists._open_once", fake_urlopen)
 
     results = manager.update(urls=urls)
     by_source = {result.source: result for result in results}
