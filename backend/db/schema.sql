@@ -179,3 +179,14 @@ CREATE TABLE IF NOT EXISTS health_outages (
     alert_id        INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_health_outages_started ON health_outages(started_at);
+
+-- Group F: hardening
+CREATE TABLE IF NOT EXISTS schema_version (
+    version         INTEGER PRIMARY KEY,
+    applied_at      TEXT NOT NULL,
+    description     TEXT
+);
+-- Additive indexes that keep retention pruning and paginated lists cheap.
+CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+CREATE INDEX IF NOT EXISTS idx_trust_scores_device_created ON trust_scores(device_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_findings_resolved_seen ON exposure_findings(is_resolved, last_seen);

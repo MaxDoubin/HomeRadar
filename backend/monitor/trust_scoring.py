@@ -117,9 +117,14 @@ def household_score(conn) -> dict:
     if not devices:
         return {"score": 100, "device_average": 100, "alert_penalty": 0}
     device_average = round(sum(device["trust_score"] for device in devices) / len(devices))
-    open_alerts = models.list_alerts(conn, unresolved_only=True)
     severity_weights = {"info": 1, "warning": 4, "critical": 10}
-    alert_penalty = min(35, sum(severity_weights.get(alert["severity"], 2) for alert in open_alerts))
+    alert_penalty = min(
+        35,
+        sum(
+            severity_weights.get(severity, 2) * count
+            for severity, count in models.open_alert_severity_counts(conn).items()
+        ),
+    )
     return {
         "score": max(0, min(100, device_average - alert_penalty)),
         "device_average": device_average,

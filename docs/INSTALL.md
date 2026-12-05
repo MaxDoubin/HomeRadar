@@ -173,6 +173,23 @@ Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filte
 
 Home Radar retains DNS and traffic metadata for 30 days and resolved alerts for 180 days by default. It creates one integrity-checked SQLite backup per day and retains the latest seven. Backup downloads require authentication.
 
+Further retention (override with `HOMERADAR_*` environment variables): events 90 days, the newest 200 trust-score rows per device, resolved exposure findings 30 days, unresolved `info` alerts auto-resolve after 30 days and `warning` alerts after 90, and at most 5,000 open non-critical alerts are kept.
+
+### Restoring a backup
+
+Restore is an offline, command-line operation. Stop the appliance first, then run:
+
+```bash
+python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db --dry-run   # validate only
+python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db             # asks for confirmation
+```
+
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens are not stored in backups, so devices must pair again after a restore. Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that changes the schema first saves `homeradar.db.pre-v<N>.bak`.
+
+### API limits
+
+Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413). Error responses keep `detail` and add `error: {code, message}`. Every response carries `X-HomeRadar-API-Version`. `/alerts` and `/findings` accept optional `limit` (max 1000), `offset` and `severity`; without them the full list is returned as before.
+
 ## Live ISO
 
 The live-build configuration is in `iso/`. Build on Debian with `live-build` and `rsync` installed:

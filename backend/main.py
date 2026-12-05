@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend import config, pairing, services
+from backend.api.hardening import install_hardening
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
@@ -240,6 +241,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-HomeRadar-Token"],
 )
 app.add_middleware(ApplianceSecurityMiddleware)
+install_hardening(app)  # Group F: body limit, error envelope, API version header
 
 app.include_router(api_router)
 app.include_router(insights_router)

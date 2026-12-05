@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
+from backend.dns.blocklists import normalize_domain
 from backend.dns.policy import is_valid_clock
 from backend.monitor import habits
 from backend.monitor.exposure_audit import audit_device
@@ -25,6 +26,19 @@ class DevicePolicyUpdate(BaseModel):
     block_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}(:\d{2})?$")
     blocked_domains: list[str] = Field(default_factory=list, max_length=500)
     allowed_domains: list[str] = Field(default_factory=list, max_length=500)
+
+    @field_validator("blocked_domains", "allowed_domains")
+    @classmethod
+    def _valid_domains(cls, values: list[str]) -> list[str]:
+        cleaned = []
+        for item in values:
+            if len(item) > 253:
+                raise ValueError("Domain names are limited to 253 characters.")
+            domain = normalize_domain(item)
+            if domain is None:
+                raise ValueError(f"{item[:60]!r} isn't a valid domain name.")
+            cleaned.append(domain)
+        return cleaned
 
     @field_validator("block_start", "block_end")
     @classmethod
@@ -125,6 +139,16 @@ def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
 
 @router.get("/devices/{device_id}/findings")
 def get_device_findings(device_id: PathId):
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.list_findings(conn, device_id=device_id)
+
+
+@router.post("/devices/{device_id}/audit", dependencies=[Depends(require_token)])
+def audit_one_device(device_id: PathId):
+    """Refresh one device's exposure findings (the GET above is read-only)."""
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
         if device is None:
