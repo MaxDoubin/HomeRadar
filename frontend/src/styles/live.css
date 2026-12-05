@@ -96,7 +96,7 @@ button.map-node:hover .node-dot { border-color: var(--accent); }
   .live-map { aspect-ratio: 4 / 5; }
   .map-node { width: 84px; transform: translate(-50%, -20px); }
   .map-node.router { transform: translate(-50%, -24px); }
-  .node-dot { width: 40px; height: 40px; }
+  .node-dot { width: 44px; height: 44px; }
   .map-node.router .node-dot { width: 48px; height: 48px; }
   .node-dot .icon { width: 19px; height: 19px; }
   .node-label { max-width: 84px; }
