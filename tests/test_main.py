@@ -162,7 +162,7 @@ def test_trust_loop_logs_and_does_not_crash_on_error(monkeypatch, patched_db, ca
     assert "Trust score recalculation failed" in caplog.text
 
 
-def test_blocklist_loop_logs_and_does_not_crash_on_error(monkeypatch, caplog):
+def test_blocklist_loop_logs_and_does_not_crash_on_error(monkeypatch, patched_db, caplog):
     monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", True)
     monkeypatch.setattr(config, "BLOCKLIST_URLS", ["http://example.invalid/list.txt"])
 
@@ -170,7 +170,15 @@ def test_blocklist_loop_logs_and_does_not_crash_on_error(monkeypatch, caplog):
         raise RuntimeError("blocklist boom")
 
     monkeypatch.setattr(main.blocklists, "update", _raise_update)
-    monkeypatch.setattr(asyncio, "sleep", _cancel_on_sleep)
+    monkeypatch.setattr(main.blocklists, "_domains", set())  # empty list: a download is due
+    sleeps = []
+
+    async def _sleep(seconds, *a, **k):
+        sleeps.append(seconds)
+        if len(sleeps) > 1:
+            raise asyncio.CancelledError()
+
+    monkeypatch.setattr(asyncio, "sleep", _sleep)
 
     with caplog.at_level(logging.ERROR, logger="homeradar.main"):
         with pytest.raises(asyncio.CancelledError):
