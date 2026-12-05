@@ -33,6 +33,7 @@ from backend.api import (
     settings_routes,
     system_routes,
     threat_intel_routes,
+    timeline_routes,
     traffic_routes,
     trust_routes,
 )
@@ -59,3 +60,4 @@ router.include_router(privacy_routes.router)  # /privacy/...
 router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id}/dns/safesearch
 router.include_router(bypass_routes.router)  # /dns/bypass
 router.include_router(protection_routes.router)  # /dns/check, /dns/allow
+router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
