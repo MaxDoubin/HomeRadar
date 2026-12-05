@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { getProtectionSetup } from "../lib/protectionApi";
+import { t } from "../lib/i18n";
 
 const DEVICE_TABS = [
   { key: "windows", label: "Windows" },
@@ -35,6 +37,34 @@ function CopyAddress({ address }) {
   </div>;
 }
 
+const PRINT_CLASS = "printing-dns-setup";
+
+// The one-page sheet that "Print setup instructions" prints. While printing it is mounted
+// directly under <body> so the print stylesheet can hide every other top-level element,
+// and it lists every kind of device, not only the selected tab.
+export function DnsPrintSheet({ address, steps, osSteps, portNote }) {
+  return <div className="dns-print-sheet" data-testid="dns-print-sheet" aria-hidden="true">
+    <h1>{t("Home Radar setup instructions")}</h1>
+    <p>{t("Type this as the DNS server, in your router or on each device:")}</p>
+    <p className="dns-print-address">{address || t("Address not available")}</p>
+    {portNote && <p className="dns-print-note">{portNote}</p>}
+    <section>
+      <h2>{t("Best way: change your router once")}</h2>
+      {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p>{t("No router steps available.")}</p>}
+    </section>
+    <h2>{t("Or set it on one device")}</h2>
+    <div className="dns-print-devices">
+      {DEVICE_TABS.map((item) => {
+        const list = osSteps[item.key] || [];
+        return <section key={item.key} className="dns-print-device" data-device={item.key}>
+          <h3>{t(item.label)}</h3>
+          {list.length ? <ol>{list.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p>{t("No steps available for this kind of device.")}</p>}
+        </section>;
+      })}
+    </div>
+  </div>;
+}
+
 // Step-by-step guide for pointing a network (or one device) at Home Radar's DNS.
 // Fetches /protection/setup itself unless `setup` is passed in, so the first-run wizard
 // and the Protection page can both render <DnsSetupGuide />.
@@ -43,6 +73,24 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("windows");
   const tabRefs = useRef({});
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return undefined;
+    const done = () => setPrinting(false);
+    document.body.classList.add(PRINT_CLASS);
+    window.addEventListener("afterprint", done);
+    return () => { document.body.classList.remove(PRINT_CLASS); window.removeEventListener("afterprint", done); };
+  }, [printing]);
+  const printSetup = () => {
+    // The sheet must be in the page before the (blocking) print dialog opens.
+    flushSync(() => setPrinting(true));
+    document.body.classList.add(PRINT_CLASS);
+    try {
+      window.print();
+    } catch {
+      setPrinting(false);
+    }
+  };
   const load = useCallback(() => {
     setError("");
     getProtectionSetup().then(setSetup).catch((err) => setError(err.message || "error"));
@@ -71,6 +119,8 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
   return <section className="panel dns-guide" aria-labelledby="dns-guide-title">
     <Heading id="dns-guide-title">Set up protection</Heading>
     <p className="subtle">Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.</p>
+    <button type="button" className="dns-print-button" onClick={printSetup}>{t("Print setup instructions")}</button>
+    {printing && createPortal(<DnsPrintSheet address={address} steps={steps} osSteps={osSteps} portNote={setup.port_note} />, document.body)}
     <div className="dns-guide-step">
       <Sub>The address to use</Sub>
       {address
