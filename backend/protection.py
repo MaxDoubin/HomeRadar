@@ -15,6 +15,7 @@ well-known name and expects a real address back.
 from __future__ import annotations
 
 import socket
+import threading
 from datetime import datetime, timedelta, timezone
 
 from dnslib import DNSRecord, QTYPE, RCODE
@@ -231,8 +232,8 @@ def probe_host() -> str:
     return "127.0.0.1" if config.DNS_HOST in _WILDCARD_HOSTS else config.DNS_HOST
 
 
-def query_dns(name: str) -> tuple[int, int]:
-    """Send one real UDP query to the local proxy; return (rcode, answer_count)."""
+def query_dns(name: str) -> tuple[int, int, int]:
+    """Send one real UDP query to the local proxy; return (rcode, answers, authority records)."""
     request = DNSRecord.question(name, "A")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(SELF_TEST_TIMEOUT_SECONDS)
@@ -240,26 +241,39 @@ def query_dns(name: str) -> tuple[int, int]:
         data, _ = sock.recvfrom(4096)
     reply = DNSRecord.parse(data)
     answers = sum(1 for rr in reply.rr if rr.rtype in (QTYPE.A, QTYPE.AAAA, QTYPE.CNAME))
-    return reply.header.rcode, answers
+    return reply.header.rcode, answers, len(reply.auth)
 
 
-def pick_blocked_name(blocklist) -> str | None:
-    with blocklist._lock:
-        domains = blocklist._domains
-        return min(domains) if domains else None
+BLOCKED_CANDIDATES = 3
+_self_test_lock = threading.Lock()
 
 
-def _ask(name: str) -> tuple[int | None, int, str | None]:
+def pick_blocked_names(blocklist) -> list[str]:
+    names = blocklist.sample_domains(BLOCKED_CANDIDATES + len(SELF_TEST_ALLOWED_NAMES))
+    return [n for n in names if n not in SELF_TEST_ALLOWED_NAMES][:BLOCKED_CANDIDATES]
+
+
+def _ask(name: str) -> tuple[int | None, int, int, str | None]:
     try:
-        rcode, answers = query_dns(name)
+        rcode, answers, authority = query_dns(name)
     except (socket.timeout, TimeoutError):
-        return None, 0, "No answer came back in time."
+        return None, 0, 0, "No answer came back in time."
     except Exception as exc:  # any failure is a failed test
-        return None, 0, f"The test lookup failed ({type(exc).__name__})."
-    return rcode, answers, None
+        return None, 0, 0, f"The test lookup failed ({type(exc).__name__})."
+    return rcode, answers, authority, None
 
 
-def run_self_test(blocklist) -> dict:
+def run_self_test(blocklist) -> dict | None:
+    """Run the self-test; returns None if another test is already running."""
+    if not _self_test_lock.acquire(blocking=False):
+        return None
+    try:
+        return _run_self_test(blocklist)
+    finally:
+        _self_test_lock.release()
+
+
+def _run_self_test(blocklist) -> dict:
     if not config.DNS_ENABLED:
         return {
             "ok": False,
@@ -269,11 +283,10 @@ def run_self_test(blocklist) -> dict:
             "filtering_enabled": False,
         }
     allowed_name = SELF_TEST_ALLOWED_NAMES[0]
-    blocked_name = pick_blocked_name(blocklist)
-    if blocked_name in SELF_TEST_ALLOWED_NAMES:
-        blocked_name = None
+    blocked_names = pick_blocked_names(blocklist)
 
-    rcode, answers, error = _ask(allowed_name)
+    rcode, answers, _auth, error = _ask(allowed_name)
+    allowed: dict[str, object]
     if error:
         allowed = {"name": allowed_name, "passed": False, "detail": error}
     elif rcode == RCODE.NOERROR and answers > 0:
@@ -282,18 +295,31 @@ def run_self_test(blocklist) -> dict:
         allowed = {"name": allowed_name, "passed": False,
                    "detail": "A normal website didn't resolve. Check the appliance's internet connection."}
 
-    if blocked_name is None:
+    blocked: dict[str, object]
+    if not blocked_names:
         blocked = {"name": None, "passed": False,
                    "detail": "There is no blocklist loaded yet, so blocking can't be tested. Update the blocklists first."}
     else:
-        rcode, answers, error = _ask(blocked_name)
-        if error:
-            blocked = {"name": blocked_name, "passed": False, "detail": error}
-        elif rcode == RCODE.NXDOMAIN and answers == 0:
-            blocked = {"name": blocked_name, "passed": True, "detail": "A known bad website was blocked."}
-        else:
-            blocked = {"name": blocked_name, "passed": False,
-                       "detail": "A known bad website was NOT blocked. It resolved normally."}
+        found: dict[str, object] | None = None
+        attempt: dict[str, object] = {}
+        for blocked_name in blocked_names:
+            rcode, answers, authority, error = _ask(blocked_name)
+            # Home Radar's own "blocked" answer carries no authority section; a
+            # genuine upstream "no such domain" (a dead listed site) carries one,
+            # so it must not count as proof of blocking.
+            if error:
+                attempt = {"name": blocked_name, "passed": False, "detail": error}
+            elif rcode == RCODE.NXDOMAIN and answers == 0 and authority == 0:
+                found = {"name": blocked_name, "passed": True, "detail": "A known bad website was blocked."}
+                break
+            elif rcode == RCODE.NXDOMAIN and answers == 0:
+                attempt = {"name": blocked_name, "passed": False,
+                           "detail": "That listed website doesn't seem to exist any more, so it proves nothing."}
+            else:
+                attempt = {"name": blocked_name, "passed": False,
+                           "detail": "A known bad website was NOT blocked. It resolved normally."}
+                break
+        blocked = found or attempt
 
     ok = allowed["passed"] and blocked["passed"]
     if ok:

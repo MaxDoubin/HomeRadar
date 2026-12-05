@@ -1,7 +1,7 @@
 """Group D: "Am I protected?" coverage, setup help, and DNS self-test."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend import protection, services
 from backend.api.deps import require_token
@@ -23,4 +23,7 @@ def get_protection_setup():
 
 @router.post("/protection/self-test", dependencies=[Depends(require_token)])
 def run_self_test():
-    return protection.run_self_test(services.blocklists)
+    result = protection.run_self_test(services.blocklists)
+    if result is None:
+        raise HTTPException(status_code=429, detail="A self-test is already running. Wait a few seconds and try again.")
+    return result

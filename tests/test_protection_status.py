@@ -138,6 +138,9 @@ class FakeBlocklist:
         self._lock = threading.RLock()
         self._domains = set(domains)
 
+    def sample_domains(self, limit=3):
+        return sorted(self._domains)[:limit]
+
 
 def _reply(name, rcode, with_answer):
     q = DNSRecord.question(name)
@@ -229,3 +232,49 @@ def test_self_test_off_sends_nothing(client, auth_headers, monkeypatch):
 
 def test_self_test_requires_token(client):
     assert client.post("/protection/self-test").status_code in (401, 403)
+
+
+def test_self_test_upstream_nxdomain_is_not_proof(client, auth_headers, monkeypatch):
+    """A dead listed domain answers NXDOMAIN with an SOA from upstream; that is not blocking."""
+    from dnslib import SOA
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"dead.example.net"}))
+
+    def behaviour(n):
+        if n == "dead.example.net":
+            q = DNSRecord.question(n)
+            r = q.reply()
+            r.header.rcode = RCODE.NXDOMAIN
+            r.add_auth(RR("example.net", QTYPE.SOA, rdata=SOA("ns.example.net", "h.example.net", (1, 2, 3, 4, 5))))
+            return r.pack()
+        return _reply(n, RCODE.NOERROR, True)
+
+    _patch_dns(monkeypatch, behaviour)
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is False and not body["blocked_test"]["passed"]
+
+
+def test_self_test_second_candidate_can_prove_blocking(client, auth_headers, monkeypatch):
+    from dnslib import SOA
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"a-dead.example.net", "b-live.example.net"}))
+
+    def behaviour(n):
+        if n == "a-dead.example.net":
+            r = DNSRecord.question(n).reply()
+            r.header.rcode = RCODE.NXDOMAIN
+            r.add_auth(RR("example.net", QTYPE.SOA, rdata=SOA("ns.example.net", "h.example.net", (1, 2, 3, 4, 5))))
+            return r.pack()
+        if n == "b-live.example.net":
+            return _reply(n, RCODE.NXDOMAIN, False)
+        return _reply(n, RCODE.NOERROR, True)
+
+    _patch_dns(monkeypatch, behaviour)
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert body["ok"] is True and body["blocked_test"]["name"] == "b-live.example.net"
+
+
+def test_self_test_refuses_overlap(client, auth_headers, monkeypatch):
+    assert protection._self_test_lock.acquire(blocking=False)
+    try:
+        assert client.post("/protection/self-test", headers=auth_headers).status_code == 429
+    finally:
+        protection._self_test_lock.release()
