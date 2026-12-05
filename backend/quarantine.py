@@ -19,12 +19,14 @@ import ipaddress
 import socket
 from datetime import datetime, timedelta, timezone
 
+from backend.activity import record_event
+from backend.dns import categories
 from backend.dns.policy import PolicyDecision, evaluate_policy
 
 MODES = ("off", "block", "guest_limited")
 MODE_KEY = "quarantine_mode"
 ACTIVATED_KEY = "quarantine_activated_at"
-QUARANTINE_CATEGORY = "QUARANTINE"
+QUARANTINE_CATEGORY = categories.QUARANTINE
 WAITING_REASON = "waiting for approval"
 EXPLANATION = (
     "Quarantine is off by default because a device that is suddenly offline can lock a "
@@ -61,10 +63,7 @@ def _parse(value: str | None) -> datetime | None:
 
 
 def _record_event(conn, device_id: int, event_type: str, detail: str, now: datetime) -> None:
-    conn.execute(
-        "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, ?, ?, ?)",
-        (device_id, event_type, detail, now.isoformat()),
-    )
+    record_event(conn, event_type, detail, device_id=device_id, created_at=now.isoformat())
 
 
 # ---- settings -------------------------------------------------------------

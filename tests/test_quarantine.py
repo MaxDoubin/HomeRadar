@@ -27,12 +27,6 @@ def qclient(app, monkeypatch, db_path):
 
     from fastapi.testclient import TestClient
 
-    from backend.api.quarantine_routes import router
-
-    monkeypatch.setattr(
-        "backend.api.quarantine_routes.get_conn", functools.partial(models.get_conn, db_path)
-    )
-    app.include_router(router)
     with TestClient(app) as test_client:
         yield test_client
 
@@ -148,7 +142,7 @@ def test_dns_blocked_with_quarantine_category(patched_db, db_path, tmp_path):
         row = conn.execute("SELECT * FROM traffic_logs WHERE device_id = ?", (device,)).fetchone()
     assert row["was_blocked"] == 1
     assert row["threat_reason"] == "waiting for approval"
-    assert row["block_category"] == "QUARANTINE"
+    assert row["block_category"] == "quarantine"
 
 
 def test_guest_limited_fans_out_to_device_policy(db_path):
