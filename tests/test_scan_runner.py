@@ -3,6 +3,15 @@ from backend.discovery import scan_runner
 from backend.discovery.scan_runner import run_discovery_scan
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_subnet_filter(monkeypatch):
+    # Tests use made-up 192.168.1.x hosts; do not depend on the sandbox's real subnet.
+    monkeypatch.setattr(scan_runner, "_lan_networks", lambda: [])
+
+
 def _fake_fingerprint(ip, mac, observation):
     return {
         "ip": ip,
