@@ -68,6 +68,11 @@ def test_timezone_aware_quiet_hours_do_not_crash():
     POL.evaluate_policy(policy, "x.test", datetime(2025, 1, 1, 12, 0))
 
 
+@_bug("DNS-FZ-21", "normalize_domain never enforces the 253-char total name limit, so hostile list lines add unmatchable multi-hundred-byte entries (memory / blocklist.txt bloat) (blocklists.py:normalize_domain)")
+def test_overlong_domain_not_accepted():
+    assert B.normalize_domain(".".join(["a" * 63] * 5)) is None
+
+
 # ------------------------------------------------------------------ live proxy fixtures
 @pytest.fixture
 def live(patched_db, tmp_path, monkeypatch):
