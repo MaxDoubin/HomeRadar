@@ -218,7 +218,8 @@ def test_flush_drains_flows_and_writes_traffic_rows(monkeypatch, patched_db):
 
 def test_flush_records_alert_for_malicious_flow(monkeypatch, patched_db):
     monkeypatch.setattr(
-        "backend.monitor.traffic_analyzer.check_ip", _malicious_reputation(99)
+        "backend.monitor.traffic_analyzer.reputation_without_network",
+        lambda conn, ip: _malicious_reputation(99)(conn, ip),
     )
     monitor = PassiveTrafficMonitor()
     monitor._flows[("192.168.1.5", "6.6.6.6")][0] = 42
