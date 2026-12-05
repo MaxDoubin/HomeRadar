@@ -4,6 +4,7 @@ import {
   allowDomain, deviceLabel, DURATIONS, formatRemaining, getSafeSearch, isMissing, listAllowed, looksLikeDomain,
   removeAllowed, resetDeviceSafeSearch, setDeviceSafeSearch,
 } from "../lib/dnsApi";
+import { api } from "../api";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
@@ -18,8 +19,14 @@ function remainingText(entry) {
 // "Always allowed websites". With a deviceId it manages that device's own list; without
 // one it manages the household list and shows device-specific entries read-only-ish
 // (they can still be removed). Hides itself when the backend has no allow list.
-export function AllowedWebsites({ deviceId = null, devices = [], onMissing }) {
+export function AllowedWebsites({ deviceId = null, devices: devicesProp, onMissing }) {
   const toast = useToast();
+  const [fetchedDevices, setFetchedDevices] = useState([]);
+  const devices = devicesProp || fetchedDevices;
+  useEffect(() => {
+    if (deviceId != null || devicesProp) return;
+    api("/devices").then((list) => setFetchedDevices(Array.isArray(list) ? list : [])).catch(() => {});
+  }, [deviceId, devicesProp]);
   const [entries, setEntries] = useState(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");

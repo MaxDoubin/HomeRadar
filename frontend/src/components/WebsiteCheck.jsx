@@ -8,7 +8,7 @@ import { useToast } from "./Toast";
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
 // (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed.
-export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, onAllowed }) {
+export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, onAllowed }) {
   const toast = useToast();
   const [domain, setDomain] = useState(initialDomain);
   const [result, setResult] = useState(null);
@@ -23,6 +23,8 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const [allowing, setAllowing] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const inputRef = useRef(null);
+  const warningRef = useRef(null);
+  useEffect(() => { if (confirming) warningRef.current?.focus(); }, [confirming]);
 
   const run = async (value) => {
     const text = value.trim();
@@ -91,7 +93,8 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {result.blocked && <p>{explainBlock(result)}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
       {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
-      {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing on this device's rules stops it. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
+      {!result.blocked && !result.allowed_by && wasBlocked && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
+      {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
       {result.explanation && <p className="subtle">{result.explanation}</p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {canAllow && !allowed && !confirming && <div className="allow-controls">
@@ -106,7 +109,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
           </select></label>
         <button type="button" className="primary" onClick={clickAllow} disabled={allowing}>{allowing ? t("Allowing…") : t("Allow this website")}</button>
       </div>}
-      {confirming && <div className="threat-warning" role="alertdialog" aria-labelledby={`tw-${result.domain}`}>
+      {confirming && <div className="threat-warning" role="alertdialog" tabIndex={-1} ref={warningRef} aria-labelledby={`tw-${result.domain}`}>
         <b id={`tw-${result.domain}`}>{t("Careful: this site may be dangerous")}</b>
         <p>{t("{domain} is on a list of known malware, phishing or scam sites. Allowing it could put your family's devices and passwords at risk. Only continue if you are sure it is safe.", { domain: result.domain })}</p>
         <label className="check-line"><input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> {t("I understand the risk and want to allow it anyway")}</label>
@@ -129,6 +132,6 @@ function explainBlock(result) {
 // A small "Allow" button used beside blocked domains; expands the same check-and-allow flow.
 export function AllowButton({ domain, deviceId = null }) {
   const [open, setOpen] = useState(false);
-  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck initialDomain={domain} deviceId={deviceId} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
+  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck wasBlocked initialDomain={domain} deviceId={deviceId} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
   return <button type="button" className="small-button" onClick={() => setOpen(true)} aria-label={t("Allow {domain}", { domain })}>{t("Allow")}</button>;
 }

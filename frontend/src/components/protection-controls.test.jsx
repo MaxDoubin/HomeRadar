@@ -181,3 +181,20 @@ describe("Spanish strings", () => {
     expect(es["Allow"]).toBe("Permitir");
   });
 });
+
+describe("review fixes", () => {
+  it("shows device names for device-scoped allowed entries in the household list", async () => {
+    routes["GET /dns/allow"] = { household: [], devices: [{ id: 1, domain: "a.example.com", scope: "device", device_id: 7, remaining_seconds: null }] };
+    routes["GET /devices"] = [{ id: 7, name: "Kids iPad" }];
+    render(<AllowedWebsites />);
+    expect(await screen.findByText(/Kids iPad/)).toBeInTheDocument();
+  });
+  it("moves focus to the threat warning", async () => {
+    routes["GET /dns/check"] = threat;
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByLabelText("Website to check"), "evil.test");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow this website" }));
+    await waitFor(() => expect(screen.getByRole("alertdialog")).toHaveFocus());
+  });
+});
