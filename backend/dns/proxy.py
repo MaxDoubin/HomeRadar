@@ -4,19 +4,22 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import queue
+import secrets
 import socket
+import struct
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from dnslib import A, AAAA, DNSHeader, DNSRecord, QTYPE, RCODE, RR
+from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RR, SOA
 
 from backend import config
 from backend.db import get_conn, models
 from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
-from backend.dns.cache import DNSCache, cache_key
+from backend.dns.cache import DNSCache, request_cache_key
+from backend.dns import categories as dns_categories
 from backend.dns.category_lists import CategoryManager, device_modes
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
 from backend.dns.policy import household_now
@@ -111,7 +114,7 @@ def udp_size_limit(request_payload: bytes) -> int:
 def truncate_for_udp(request_payload: bytes, response: bytes) -> bytes:
     """Mark replies too big for the client's UDP buffer as truncated (TC=1)
     with no records, so the client retries over TCP instead of dropping them."""
-    if len(response) <= udp_size_limit(request_payload):
+    if len(response) <= _CLASSIC_UDP_LIMIT or len(response) <= udp_size_limit(request_payload):
         return response
     try:
         record = DNSRecord.parse(response)
@@ -136,12 +139,188 @@ def client_is_allowed(client_ip: str) -> bool:
         address = ipaddress.ip_address(client_ip)
     except ValueError:
         return False
+    for network in config.DNS_ALLOWED_NETWORKS:
+        try:
+            if address in ipaddress.ip_network(network, strict=False):
+                return True
+        except ValueError:
+            continue
     return (
         address.is_private
         or address.is_loopback
         or address.is_link_local
         or (address.version == 4 and address in _CGNAT)
     )
+
+
+
+
+# --- helpers for the hardened server ------------------------------------------------
+
+_STALE_ERROR_LOG_SECONDS = 10.0
+_UPSTREAM_RECOVERY_SECONDS = 30.0
+_EDE_BLOCKED = 15   # RFC 8914 "Blocked"
+_EDE_FILTERED = 17  # RFC 8914 "Filtered"
+
+
+class UpstreamError(Exception):
+    """An upstream answered, but not with something we can hand to a client."""
+
+
+def header_reply(payload: bytes, rcode: int) -> bytes | None:
+    """A bare header-only error reply (no parsing of the question needed)."""
+    if len(payload) < 12:
+        return None
+    ident, flags = struct.unpack("!HH", payload[:4])
+    out_flags = 0x8000 | (flags & 0x7800) | (flags & 0x0100) | 0x0080 | rcode
+    return struct.pack("!HHHHHH", ident, out_flags, 0, 0, 0, 0)
+
+
+def classify_request(payload: bytes) -> tuple[DNSRecord | None, bytes | None]:
+    """Return ``(request, None)`` for a normal query, or ``(None, reply_or_None)``.
+
+    Responses, truncated junk and anything that is not a single standard query is never
+    forwarded: responses are dropped (answering them would invite reflection loops),
+    other opcodes get NOTIMP and malformed questions FORMERR.
+    """
+    if len(payload) < 12:
+        return None, None
+    flags = struct.unpack("!H", payload[2:4])[0]
+    if flags & 0x8000:
+        return None, None
+    if (flags >> 11) & 0xF != 0:
+        return None, header_reply(payload, RCODE.NOTIMP)
+    try:
+        request = DNSRecord.parse(payload)
+    except Exception:
+        return None, header_reply(payload, RCODE.FORMERR)
+    if len(request.questions) != 1 or struct.unpack("!H", payload[4:6])[0] != 1:
+        return None, header_reply(payload, RCODE.FORMERR)
+    return request, None
+
+
+def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
+    """NXDOMAIN with a short-lived SOA, EDNS preserved and an Extended DNS Error."""
+    question = request.q
+    reply = request.reply()
+    reply.header.rcode = RCODE.NXDOMAIN
+    reply.header.ra = 1
+    reply.header.aa = 0
+    reply.add_auth(RR(
+        question.qname, QTYPE.SOA, rclass=question.qclass if question.qclass else 1, ttl=30,
+        rdata=SOA("blocked.homeradar.invalid.", "hostmaster.homeradar.invalid.",
+                  (1, 3600, 600, 86400, 30)),
+    ))
+    opt = next((r for r in request.ar if r.rtype == QTYPE.OPT), None)
+    if opt is not None:
+        code = _EDE_FILTERED if decision.category == dns_categories.POLICY else _EDE_BLOCKED
+        text = b"Blocked by Home Radar"
+        reply.add_ar(EDNS0(
+            udp_len=1232, flags="do" if opt.ttl & 0x8000 else "",
+            opts=[EDNSOption(15, struct.pack("!H", code) + text)],
+        ))
+    return reply.pack()
+
+
+class _BoundedPool:
+    """A fixed set of worker threads fed by a bounded queue; submit never blocks."""
+
+    def __init__(self, workers: int, queue_size: int, name: str):
+        self._queue: queue.Queue = queue.Queue(maxsize=max(1, queue_size))
+        self._stop = threading.Event()
+        self._threads = [
+            threading.Thread(target=self._run, daemon=True, name=f"{name}-{index}")
+            for index in range(max(1, workers))
+        ]
+        for thread in self._threads:
+            thread.start()
+
+    def submit(self, fn, *args) -> bool:
+        if self._stop.is_set():
+            return False
+        try:
+            self._queue.put_nowait((fn, args))
+        except queue.Full:
+            return False
+        return True
+
+    def pending(self) -> int:
+        return self._queue.qsize()
+
+    def shutdown(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                fn, args = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                fn(*args)
+            except Exception:
+                logger.exception("DNS worker task failed")
+
+
+class _RateLimiter:
+    """Per-client-IP token bucket. Generous by default; only a runaway client hits it."""
+
+    def __init__(self):
+        self._buckets: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, ip: str) -> bool:
+        rate = config.DNS_RATE_LIMIT_QPS
+        if rate <= 0:
+            return True
+        burst = max(1.0, config.DNS_RATE_LIMIT_BURST)
+        now = time.monotonic()
+        with self._lock:
+            bucket = self._buckets.get(ip)
+            if bucket is None:
+                if len(self._buckets) >= 4096:
+                    cutoff = now - 60
+                    self._buckets = {k: v for k, v in self._buckets.items() if v[1] > cutoff}
+                    if len(self._buckets) >= 4096:
+                        self._buckets.clear()
+                bucket = self._buckets[ip] = [burst, now]
+            tokens = min(burst, bucket[0] + (now - bucket[1]) * rate)
+            bucket[1] = now
+            if tokens < 1:
+                bucket[0] = tokens
+                return False
+            bucket[0] = tokens - 1
+            return True
+
+
+@dataclass
+class _Snapshot:
+    """What the fast path needs to decide a lookup, loaded once per few seconds."""
+    settings: dict
+    devices_by_ip: dict
+    policies: dict
+    modes: dict
+    custom: dict
+    expires: float = 0.0
+
+
+@dataclass
+class _Flight:
+    event: threading.Event = field(default_factory=threading.Event)
+    result: bytes | None = None
+    error: BaseException | None = None
+
+
+@dataclass
+class _Pending:
+    """A lookup that passed policy and needs an upstream answer."""
+    request: DNSRecord
+    payload: bytes
+    query: QueryDecision
+    decision: Decision
+    device: dict | None
+    client_ip: str
+    ctx: QueryContext
 
 
 class DNSProxy:
@@ -164,70 +343,269 @@ class DNSProxy:
         self._socket: socket.socket | None = None
         self._tcp_socket: socket.socket | None = None
         self._tcp_thread: threading.Thread | None = None
-        self._pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="dns-query")
+        self._pool = _BoundedPool(config.DNS_WORKERS, config.DNS_QUEUE_SIZE, "dns-fast")
+        self._upstream_pool = _BoundedPool(
+            config.DNS_UPSTREAM_WORKERS, config.DNS_QUEUE_SIZE // 4, "dns-upstream"
+        )
+        self._tcp_pool = _BoundedPool(config.DNS_TCP_WORKERS, config.DNS_TCP_WORKERS, "dns-tcp")
         self.cache = DNSCache(config.DNS_CACHE_SIZE, config.DNS_CACHE_MAX_TTL)
         self._upstream_stats: dict[str, dict] = {}
         self._stats_lock = threading.Lock()
-        self._inflight: dict[tuple, threading.Event] = {}
+        self._inflight: dict[tuple, _Flight] = {}
         self._inflight_lock = threading.Lock()
-        # Set when the listener can't start (e.g. no permission to bind port
-        # 53), so /health can say DNS protection is down instead of "healthy".
-        self.failure: str | None = None
+        self._limiter = _RateLimiter()
+        self._tcp_active: dict[str, int] = {}
+        self._tcp_lock = threading.Lock()
+        self._snapshot: _Snapshot | None = None
+        self._snapshot_lock = threading.Lock()
+        self._log_queue: queue.Queue = queue.Queue(maxsize=max(1, config.DNS_LOG_QUEUE_SIZE))
+        self._writer: threading.Thread | None = None
+        self._writer_lock = threading.Lock()
+        self._counters: dict[str, int] = {
+            "rate_limited": 0, "not_allowed": 0, "queue_full": 0, "stale": 0,
+            "upstream_busy": 0, "log_dropped": 0, "log_written": 0, "spoofed_replies": 0,
+            "tcp_rejected": 0, "tcp_timeouts": 0, "listener_restarts": 0, "snapshot_errors": 0,
+        }
+        self._counter_lock = threading.Lock()
+        self._upstream_log_at: dict[str, float] = {}
+        self._udp_failure: str | None = None
+        self._tcp_failure: str | None = None
+        self._udp_state = "stopped"
+        self._tcp_state = "stopped"
+
+    # --- status ---------------------------------------------------------------------
+
+    @property
+    def failure(self) -> str | None:
+        """Why DNS is not serving right now (None when UDP and TCP are both up)."""
+        return self._udp_failure or self._tcp_failure
+
+    def listener_status(self) -> dict:
+        with self._counter_lock:
+            restarts = self._counters["listener_restarts"]
+        return {
+            "udp": self._udp_state,
+            "tcp": self._tcp_state,
+            "restarts": restarts,
+            "failure": self.failure,
+        }
+
+    def _count(self, name: str, amount: int = 1) -> None:
+        with self._counter_lock:
+            self._counters[name] += amount
+
+    # --- listeners ------------------------------------------------------------------
+
+    def _supervise(self, kind: str) -> None:
+        """Bind and serve one protocol, rebinding with backoff after any failure."""
+        backoff = 1.0
+        while not self._stop.is_set():
+            try:
+                self._run_listener(kind)
+                backoff = 1.0
+            except OSError as exc:
+                if self._stop.is_set():
+                    break
+                message = (
+                    f"DNS{' over TCP' if kind == 'tcp' else ''} couldn't start on port "
+                    f"{self.address[1]}: {exc.strerror or exc}"
+                )
+                setattr(self, f"_{kind}_failure", message)
+                setattr(self, f"_{kind}_state", "retrying")
+                logger.error("%s (retrying in %.0fs)", message, backoff)
+                if self._stop.wait(backoff):
+                    break
+                backoff = min(backoff * 2, 30.0)
+                self._count("listener_restarts")
+        setattr(self, f"_{kind}_state", "stopped")
+
+    def _run_listener(self, kind: str) -> None:
+        sock_type = socket.SOCK_DGRAM if kind == "udp" else socket.SOCK_STREAM
+        with socket.socket(socket.AF_INET, sock_type) as server:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            server.bind(self.address)
+            server.settimeout(0.5)
+            if kind == "tcp":
+                server.listen(64)
+                self._tcp_socket = server
+            else:
+                self._socket = server
+            setattr(self, f"_{kind}_failure", None)
+            setattr(self, f"_{kind}_state", "listening")
+            logger.info("DNS proxy %s listening on %s:%d", kind.upper(), *self.address)
+            if kind == "udp":
+                self._udp_loop(server)
+            else:
+                self._tcp_loop(server)
 
     def serve_forever(self) -> None:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
-            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._tcp_thread = threading.Thread(
+            target=self._serve_tcp, daemon=True, name="homeradar-dns-tcp"
+        )
+        self._tcp_thread.start()
+        self._supervise("udp")
+
+    def _serve_tcp(self) -> None:
+        self._supervise("tcp")
+
+    def _udp_loop(self, server: socket.socket) -> None:
+        while not self._stop.is_set():
             try:
-                server.bind(self.address)
+                payload, client = server.recvfrom(4096)
+            except socket.timeout:
+                continue
             except OSError as exc:
-                self.failure = f"DNS couldn't start on port {self.address[1]}: {exc.strerror or exc}"
-                logger.error("%s", self.failure)
+                if not self._stop.is_set():
+                    raise OSError(exc.errno, f"listener error: {exc.strerror or exc}") from exc
                 return
-            server.settimeout(0.5)
-            self._socket = server
-            self._tcp_thread = threading.Thread(
-                target=self._serve_tcp,
-                daemon=True,
-                name="homeradar-dns-tcp",
-            )
-            self._tcp_thread.start()
-            logger.info("DNS proxy listening on %s:%d over UDP and TCP", *self.address)
-            while not self._stop.is_set():
-                try:
-                    payload, client = server.recvfrom(4096)
-                except socket.timeout:
-                    continue
-                except OSError:
-                    if not self._stop.is_set():
-                        logger.exception("DNS listener failed")
-                    break
-                self._pool.submit(self._handle, payload, client)
+            ip = client[0]
+            if not client_is_allowed(ip):
+                self._count("not_allowed")
+                continue
+            if not self._limiter.allow(ip):
+                self._count("rate_limited")
+                continue
+            if not self._pool.submit(self._handle, payload, client, time.monotonic()):
+                self._count("queue_full")
+
+    def _tcp_loop(self, server: socket.socket) -> None:
+        while not self._stop.is_set():
+            try:
+                connection, client = server.accept()
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                if not self._stop.is_set():
+                    raise OSError(exc.errno, f"listener error: {exc.strerror or exc}") from exc
+                return
+            ip = client[0]
+            if not client_is_allowed(ip):
+                self._count("not_allowed")
+                connection.close()
+                continue
+            with self._tcp_lock:
+                if self._tcp_active.get(ip, 0) >= config.DNS_TCP_MAX_PER_IP:
+                    over_cap = True
+                else:
+                    over_cap = False
+                    self._tcp_active[ip] = self._tcp_active.get(ip, 0) + 1
+            if over_cap:
+                self._count("tcp_rejected")
+                connection.close()
+                continue
+            if not self._tcp_pool.submit(self._serve_tcp_connection, connection, ip):
+                self._release_tcp(ip)
+                self._count("tcp_rejected")
+                connection.close()
+
+    def _release_tcp(self, ip: str) -> None:
+        with self._tcp_lock:
+            left = self._tcp_active.get(ip, 0) - 1
+            if left > 0:
+                self._tcp_active[ip] = left
+            else:
+                self._tcp_active.pop(ip, None)
+
+    def _serve_tcp_connection(self, connection: socket.socket, ip: str) -> None:
+        try:
+            self._handle_tcp(connection, ip)
+        finally:
+            self._release_tcp(ip)
 
     def stop(self) -> None:
         self._stop.set()
-        if self._socket:
-            self._socket.close()
-        if self._tcp_socket:
-            self._tcp_socket.close()
+        for sock in (self._socket, self._tcp_socket):
+            if sock:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
         if self._tcp_thread:
             self._tcp_thread.join(timeout=2)
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        for pool in (self._pool, self._upstream_pool, self._tcp_pool):
+            pool.shutdown()
+        self.flush_logs(timeout=3)
 
     @staticmethod
-    def _receive_exact(connection: socket.socket, size: int) -> bytes:
+    def _receive_exact(
+        connection: socket.socket, size: int, deadline: float | None = None
+    ) -> bytes:
         chunks = bytearray()
         while len(chunks) < size:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise socket.timeout("DNS TCP read deadline exceeded")
+                connection.settimeout(remaining)
             chunk = connection.recv(size - len(chunks))
             if not chunk:
                 raise OSError("DNS TCP connection closed early")
             chunks.extend(chunk)
         return bytes(chunks)
 
+    # --- policy snapshot ------------------------------------------------------------
+
+    def invalidate_snapshot(self) -> None:
+        """Make the next lookup re-read settings, policies and devices."""
+        snapshot = self._snapshot
+        if snapshot is not None:
+            snapshot.expires = 0.0
+
+    def _load_snapshot(self) -> _Snapshot:
+        with get_conn() as conn:
+            settings = models.get_settings(conn)
+            devices = sorted(models.list_devices(conn), key=lambda item: item["id"])
+            policies = {item["id"]: models.get_device_policy(conn, item["id"]) for item in devices}
+            modes = (
+                {item["id"]: device_modes(conn, item["id"]) for item in devices}
+                if self.categories else {}
+            )
+        by_ip: dict[str, dict] = {}
+        for device in devices:
+            if device.get("ip"):
+                by_ip.setdefault(device["ip"], device)
+        return _Snapshot(
+            settings=settings, devices_by_ip=by_ip, policies=policies, modes=modes,
+            custom=normalize_custom_records(settings.get("custom_dns_records")),
+            expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
+        )
+
+    def _get_snapshot(self) -> _Snapshot:
+        snapshot = self._snapshot
+        if snapshot is not None and time.monotonic() < snapshot.expires:
+            return snapshot
+        if snapshot is not None:
+            if not self._snapshot_lock.acquire(blocking=False):
+                return snapshot  # another thread is refreshing; the stale copy is fine
+        else:
+            self._snapshot_lock.acquire()
+        try:
+            current = self._snapshot
+            if current is not None and time.monotonic() < current.expires:
+                return current
+            try:
+                self._snapshot = self._load_snapshot()
+            except Exception:
+                self._count("snapshot_errors")
+                if current is None:
+                    raise
+                logger.warning("Could not refresh DNS policy; using the last known copy",
+                               exc_info=True)
+                current.expires = time.monotonic() + 1.0
+                return current
+            return self._snapshot
+        finally:
+            self._snapshot_lock.release()
+
+    # --- upstreams ------------------------------------------------------------------
+
     def _upstreams(self) -> list[tuple[str, int]]:
         candidates = [self.upstream[0]] if not self.dynamic_upstream else config.DNS_UPSTREAMS
         if self.dynamic_upstream:
-            with get_conn() as conn:
-                configured = models.get_setting(conn, "dns_upstream")
+            try:
+                configured = self._get_snapshot().settings.get("dns_upstream")
+            except Exception:
+                configured = None
             if configured:
                 candidates = [value.strip() for value in configured.split(",") if value.strip()]
         valid = []
@@ -239,16 +617,22 @@ class DNSProxy:
                 continue
         if not valid:
             valid = [self.upstream]
-        with self._stats_lock:
-            return sorted(
-                valid,
-                key=lambda item: (
-                    self._upstream_stats.get(item[0], {}).get("failures", 0),
-                    self._upstream_stats.get(item[0], {}).get("latency_ms", float("inf")),
-                ),
-            )
+        now = time.monotonic()
 
-    def _record_upstream(self, address: str, elapsed: float | None) -> None:
+        def health(item):
+            stats = self._upstream_stats.get(item[0], {})
+            failures = stats.get("failures", 0)
+            last = stats.get("last_failure")
+            if last is not None and now - last > _UPSTREAM_RECOVERY_SECONDS:
+                failures = 0  # a failing upstream earns another chance, not a life sentence
+            return failures, stats.get("latency_ms", float("inf"))
+
+        with self._stats_lock:
+            return sorted(valid, key=health)
+
+    def _record_upstream(
+        self, address: str, elapsed: float | None, error: str | None = None
+    ) -> None:
         with self._stats_lock:
             stats = self._upstream_stats.setdefault(
                 address, {"queries": 0, "failures": 0, "latency_ms": 0.0}
@@ -256,6 +640,8 @@ class DNSProxy:
             stats["queries"] += 1
             if elapsed is None:
                 stats["failures"] += 1
+                stats["last_failure"] = time.monotonic()
+                stats["last_error"] = error or "no answer"
             else:
                 previous = stats["latency_ms"]
                 stats["latency_ms"] = round(
@@ -264,79 +650,180 @@ class DNSProxy:
                 )
                 stats["failures"] = max(0, stats["failures"] - 1)
 
+    def _log_upstream_failure(self, address: str, exc: BaseException) -> None:
+        now = time.monotonic()
+        quiet = now - self._upstream_log_at.get(address, -1e9) < _STALE_ERROR_LOG_SECONDS
+        if not quiet:
+            self._upstream_log_at[address] = now
+        (logger.debug if quiet else logger.warning)(
+            "DNS upstream %s failed: %s", address, str(exc) or type(exc).__name__
+        )
+
+    @staticmethod
+    def _validate_reply(data: bytes, upstream_id: int, expect: tuple) -> DNSRecord | None:
+        """Parse an upstream reply; None unless it is a well-formed answer to OUR query."""
+        if len(data) < 12 or struct.unpack("!H", data[:2])[0] != upstream_id:
+            return None
+        try:
+            reply = DNSRecord.parse(data)
+        except Exception:
+            raise UpstreamError("malformed reply") from None
+        question = reply.questions[0] if len(reply.questions) == 1 else None
+        if (
+            reply.header.qr != 1
+            or reply.header.opcode != 0
+            or question is None
+            or (str(question.qname).lower(), question.qtype, question.qclass) != expect
+        ):
+            raise UpstreamError("reply does not match the question")
+        return reply
+
     def _forward_tcp(self, payload: bytes, upstream: tuple[str, int]) -> bytes:
+        deadline = time.monotonic() + config.DNS_TIMEOUT_SECONDS
         with socket.create_connection(upstream, timeout=config.DNS_TIMEOUT_SECONDS) as connection:
             connection.sendall(len(payload).to_bytes(2, "big") + payload)
-            response_size = int.from_bytes(self._receive_exact(connection, 2), "big")
-            return self._receive_exact(connection, response_size)
+            response_size = int.from_bytes(self._receive_exact(connection, 2, deadline), "big")
+            return self._receive_exact(connection, response_size, deadline)
+
+    def _query_upstream(self, payload: bytes, upstream: tuple[str, int], timeout: float) -> bytes:
+        """One validated round trip. The client's ID is restored in the answer."""
+        request = DNSRecord.parse(payload)
+        question = request.q
+        expect = (str(question.qname).lower(), question.qtype, question.qclass)
+        upstream_id = secrets.randbits(16)
+        outgoing = upstream_id.to_bytes(2, "big") + payload[2:]
+        family = socket.AF_INET6 if ":" in upstream[0] else socket.AF_INET
+        deadline = time.monotonic() + timeout
+        with socket.socket(family, socket.SOCK_DGRAM) as sock:
+            sock.connect(upstream)  # the kernel then drops datagrams from anyone else
+            sock.send(outgoing)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise socket.timeout("no valid reply before the deadline")
+                sock.settimeout(remaining)
+                data = sock.recv(65535)
+                reply = self._validate_reply(data, upstream_id, expect)
+                if reply is None:
+                    self._count("spoofed_replies")  # wrong transaction ID: keep waiting
+                    continue
+                break
+        if reply.header.tc:
+            data = self._forward_tcp(outgoing, upstream)
+            reply = self._validate_reply(data, upstream_id, expect)
+            if reply is None:
+                raise UpstreamError("TCP reply does not match the question")
+        if reply.header.rcode in (RCODE.SERVFAIL, RCODE.REFUSED):
+            raise UpstreamError(f"upstream answered {RCODE.get(reply.header.rcode)}")
+        return payload[:2] + data[2:]
 
     def _forward(self, payload: bytes) -> bytes:
-        last_error = None
-        for upstream in self._upstreams():
+        upstreams = self._upstreams()
+        total = config.DNS_TIMEOUT_SECONDS
+        deadline = time.monotonic() + total
+        per_try = max(0.5, total / len(upstreams))
+        last_error: BaseException | None = None
+        for index, upstream in enumerate(upstreams):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            budget = remaining if index == len(upstreams) - 1 else min(per_try, remaining)
             started = time.monotonic()
             try:
-                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream_socket:
-                    upstream_socket.settimeout(config.DNS_TIMEOUT_SECONDS)
-                    upstream_socket.sendto(payload, upstream)
-                    response = upstream_socket.recvfrom(65535)[0]
-                if DNSRecord.parse(response).header.tc:
-                    response = self._forward_tcp(payload, upstream)
-                self._record_upstream(upstream[0], time.monotonic() - started)
-                return response
-            except OSError as exc:
+                response = self._query_upstream(payload, upstream, budget)
+            except (OSError, UpstreamError, ValueError) as exc:
                 last_error = exc
-                self._record_upstream(upstream[0], None)
+                self._record_upstream(upstream[0], None, str(exc) or type(exc).__name__)
+                self._log_upstream_failure(upstream[0], exc)
+                continue
+            self._record_upstream(upstream[0], time.monotonic() - started)
+            return response
         raise last_error or OSError("no valid DNS upstream is configured")
 
     def _resolve(self, payload: bytes) -> bytes:
+        """Cache, then one shared upstream lookup for identical concurrent queries."""
         request = DNSRecord.parse(payload)
-        key = cache_key(payload)
-        cached = self.cache.get(key, request.header.id)
+        key = request_cache_key(request)
+        ident = request.header.id
+        cached = self.cache.get(key, ident)
         if cached:
             return cached
         with self._inflight_lock:
-            event = self._inflight.get(key)
-            if event is None:
-                event = threading.Event()
-                self._inflight[key] = event
-                owner = True
-            else:
-                owner = False
+            flight = self._inflight.get(key)
+            owner = flight is None
+            if flight is None:
+                flight = self._inflight[key] = _Flight()
         if not owner:
-            event.wait(config.DNS_TIMEOUT_SECONDS * max(1, len(self._upstreams())))
-            cached = self.cache.get(key, request.header.id)
-            if cached:
-                return cached
+            if not flight.event.wait(config.DNS_TIMEOUT_SECONDS + 1):
+                raise OSError("timed out waiting for a shared DNS lookup")
+            if flight.error is not None:
+                raise OSError(str(flight.error) or "shared DNS lookup failed")
+            assert flight.result is not None
+            return payload[:2] + flight.result[2:]
         try:
             response = self._forward(payload)
+            flight.result = response
             self.cache.put(key, response)
             return response
+        except BaseException as exc:
+            flight.error = exc
+            raise
         finally:
-            if owner:
-                with self._inflight_lock:
-                    self._inflight.pop(key, None)
-                    event.set()
+            with self._inflight_lock:
+                self._inflight.pop(key, None)
+            flight.event.set()
 
     def stats(self) -> dict:
         with self._stats_lock:
-            upstreams = {key: dict(value) for key, value in self._upstream_stats.items()}
-        return {"cache": self.cache.stats(), "upstreams": upstreams}
+            upstreams = {
+                key: {k: v for k, v in value.items() if k != "last_failure"}
+                for key, value in self._upstream_stats.items()
+            }
+        with self._counter_lock:
+            counters = dict(self._counters)
+        return {
+            "cache": self.cache.stats(),
+            "upstreams": upstreams,
+            "listener": self.listener_status(),
+            "dropped": {
+                "rate_limited": counters["rate_limited"],
+                "not_allowed": counters["not_allowed"],
+                "queue_full": counters["queue_full"],
+                "stale": counters["stale"],
+                "upstream_busy": counters["upstream_busy"],
+                "log_queue_full": counters["log_dropped"],
+                "spoofed_upstream_replies": counters["spoofed_replies"],
+            },
+            "queues": {
+                "log_pending": self._log_queue.qsize(),
+                "fast_pending": self._pool.pending(),
+                "upstream_pending": self._upstream_pool.pending(),
+            },
+            "tcp": {
+                "active": sum(self._tcp_active.values()),
+                "rejected": counters["tcp_rejected"],
+                "timeouts": counters["tcp_timeouts"],
+            },
+            "logs_written": counters["log_written"],
+        }
+
+    # --- answering ------------------------------------------------------------------
 
     def _check_custom_dns(self, payload: bytes, custom_records: str | None) -> bytes | None:
         records = normalize_custom_records(custom_records)
         if not records:
             return None
+        return self._answer_custom(DNSRecord.parse(payload), records)
 
-        request = DNSRecord.parse(payload)
-        if not request.questions:
+    @staticmethod
+    def _answer_custom(request: DNSRecord, records: dict[str, str]) -> bytes | None:
+        if not request.questions or not records:
             return None
-
         question = request.questions[0]
         domain = str(question.qname).rstrip(".").lower()
         ip_str = records.get(domain)
         if ip_str is None:
             return None
-
         ip = ipaddress.ip_address(ip_str)
         qtype = question.qtype
         reply = request.reply()
@@ -357,76 +844,95 @@ class DNSProxy:
         try:
             return error_response(payload, rcode)
         except Exception:
-            return None
+            return header_reply(payload, rcode)
 
-    def _process(self, payload: bytes, client_ip: str) -> bytes | None:
+    def _prepare(self, payload: bytes, client_ip: str) -> bytes | _Pending | None:
+        """Fast path: everything that needs no upstream. Returns a reply, a _Pending
+        lookup that still needs resolving, or None (drop)."""
         if not client_is_allowed(client_ip):
             logger.warning("Refusing DNS request from non-local client %s", client_ip)
             return self._safe_error(payload, RCODE.REFUSED)
 
-        try:
-            query = inspect_query(payload, self.blocklists)
-        except Exception:
-            logger.debug("Invalid DNS request from %s", client_ip, exc_info=True)
-            return self._safe_error(payload, RCODE.FORMERR)
+        request, early = classify_request(payload)
+        if request is None:
+            return early
+        question = request.q
+        domain = str(question.qname).rstrip(".").lower()
+        query = QueryDecision(domain, QTYPE.get(question.qtype, str(question.qtype)), False, None)
 
         try:
-            with get_conn() as conn:
-                device = models.find_device_by_ip(conn, client_ip)
-                policy = models.get_device_policy(conn, device["id"]) if device else None
-                settings = models.get_settings(conn)
-                modes = device_modes(conn, device["id"]) if device and self.categories else {}
+            snapshot = self._get_snapshot()
         except Exception:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
-
+        device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
+        settings = snapshot.settings
         ctx = QueryContext(
-            domain=query.domain,
+            domain=domain,
             query_type=query.query_type,
             device=device,
-            policy=policy,
+            policy=snapshot.policies.get(device["id"]) if device else None,
             now=household_now(settings.get("household_timezone")),
             settings=settings,
             block_sources=self.block_sources(),
-            category_modes=modes,
+            category_modes=snapshot.modes.get(device["id"], {}) if device else {},
         )
         try:
             decision = decide(ctx)
         except Exception:
             # A bug in a decision stage must never turn protection off silently or
             # take the household offline: fail open to plain resolution, loudly.
-            logger.exception("DNS decision failed for %s", query.domain)
+            logger.exception("DNS decision failed for %s", domain)
             decision = Decision()
 
-        response: bytes | None = None
         if decision.action == BLOCK:
             # NXDOMAIN rather than REFUSED: a REFUSED answer makes many clients
             # retry the router's secondary DNS, which would bypass bedtime and
             # internet pauses.
-            response = self._safe_error(payload, RCODE.NXDOMAIN)
+            try:
+                response: bytes | None = _blocked_reply(request, decision)
+            except Exception:
+                response = self._safe_error(payload, RCODE.NXDOMAIN)
+        elif decision.action == REWRITE:
+            return _Pending(request, payload, query, decision, device, client_ip, ctx)
         else:
-            if decision.action == REWRITE:
-                response = self._answer_rewrite(payload, decision, ctx)
+            response = self._answer_custom(request, snapshot.custom)
             if response is None:
-                custom_response = self._check_custom_dns(
-                    payload, settings.get("custom_dns_records")
-                )
-                if custom_response:
-                    response = custom_response
-                else:
-                    try:
-                        response = self._resolve(payload)
-                    except Exception:
-                        logger.warning(
-                            "DNS upstream resolution failed for %s", query.domain, exc_info=True
-                        )
-                        response = self._safe_error(payload, RCODE.SERVFAIL)
-
+                response = self.cache.get(request_cache_key(request), request.header.id)
+            if response is None:
+                return _Pending(request, payload, query, decision, device, client_ip, ctx)
         if response is None:
             return None
-
         self._record(query, decision, device, client_ip, payload, response)
         return response
+
+    def _finish(self, pending: _Pending) -> bytes | None:
+        """Slow path: upstream resolution (or a SafeSearch rewrite), then log."""
+        payload = pending.payload
+        response: bytes | None = None
+        if pending.decision.action == REWRITE:
+            response = self._answer_rewrite(payload, pending.decision, pending.ctx)
+        if response is None:
+            try:
+                response = self._resolve(payload)
+            except Exception as exc:
+                logger.warning(
+                    "DNS upstream resolution failed for %s: %s",
+                    pending.query.domain, str(exc) or type(exc).__name__,
+                )
+                response = self._safe_error(payload, RCODE.SERVFAIL)
+        if response is None:
+            return None
+        self._record(
+            pending.query, pending.decision, pending.device, pending.client_ip, payload, response
+        )
+        return response
+
+    def _process(self, payload: bytes, client_ip: str) -> bytes | None:
+        result = self._prepare(payload, client_ip)
+        if isinstance(result, _Pending):
+            return self._finish(result)
+        return result
 
     def block_sources(self) -> list:
         """Block lists consulted by the decision pipeline, most dangerous first."""
@@ -440,50 +946,124 @@ class DNSProxy:
 
         return safesearch.answer(self, payload, decision)
 
+    # --- logging: never on the answer path -------------------------------------------
+
+    def _start_writer(self) -> None:
+        with self._writer_lock:
+            if self._writer is None or not self._writer.is_alive():
+                self._writer = threading.Thread(
+                    target=self._log_loop, daemon=True, name="homeradar-dns-log"
+                )
+                self._writer.start()
+
     def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
+        """Queue the lookup for the log writer. Never blocks, never raises."""
+        item = (query, decision, device, client_ip, len(payload), len(response))
+        try:
+            self._log_queue.put_nowait(item)
+        except queue.Full:
+            self._count("log_dropped")
+            return
+        self._start_writer()
+
+    def _log_loop(self) -> None:
+        idle_since = time.monotonic()
+        while True:
+            batch: list = []
+            try:
+                batch.append(self._log_queue.get(timeout=0.5))
+                while len(batch) < 200:
+                    batch.append(self._log_queue.get_nowait())
+            except queue.Empty:
+                pass
+            if not batch:
+                if self._stop.is_set() or time.monotonic() - idle_since > 10:
+                    with self._writer_lock:
+                        if self._log_queue.empty():
+                            self._writer = None
+                            return
+                continue
+            try:
+                self._write_batch(batch)
+            finally:
+                for _ in batch:
+                    self._log_queue.task_done()
+            idle_since = time.monotonic()
+
+    def _write_batch(self, batch: list) -> None:
+        for attempt in range(3):
+            try:
+                with get_conn() as conn:
+                    for item in batch:
+                        try:
+                            self._write_log_safely(conn, *item)
+                        except Exception:
+                            logger.warning("Could not record one DNS request", exc_info=True)
+                self._count("log_written", len(batch))
+                return
+            except Exception as exc:
+                logger.warning("Could not record DNS requests (%s); attempt %d", exc, attempt + 1)
+                if self._stop.wait(0.5 * (attempt + 1)):
+                    break
+        # Observability must never reverse a policy decision or grow without bound.
+        self._count("log_dropped", len(batch))
+
+    def flush_logs(self, timeout: float = 5.0) -> bool:
+        """Wait until queued log entries are written (tests, shutdown)."""
+        deadline = time.monotonic() + timeout
+        while self._log_queue.unfinished_tasks and time.monotonic() < deadline:
+            self._start_writer()
+            time.sleep(0.01)
+        return not self._log_queue.unfinished_tasks
+
+    def _write_log_safely(self, conn, query, decision, device, client_ip, sent, received) -> None:
+        import sqlite3
+
+        try:
+            with conn:  # one lookup's rows commit or roll back together
+                self._write_log(conn, query, decision, device, client_ip, sent, received)
+        except sqlite3.IntegrityError:
+            # The device was deleted after the snapshot was taken: log it as unknown.
+            with conn:
+                self._write_log(conn, query, decision, None, client_ip, sent, received)
+
+    @staticmethod
+    def _write_log(conn, query, decision: Decision, device, client_ip, bytes_sent, bytes_received):
         """Log the lookup honestly: only THREAT blocks are 'threats' and raise alerts."""
         blocked = decision.blocked
         is_threat = decision.is_threat
-        try:
-            with get_conn() as conn:
-                models.log_traffic(
-                    conn,
-                    device_id=device["id"] if device else None,
-                    domain=query.domain,
-                    was_blocked=blocked,
-                    threat_level="warning" if is_threat else "none",
-                    threat_reason=decision.reason if blocked else None,
-                    query_type=query.query_type,
-                    bytes_sent=len(payload),
-                    bytes_received=len(response),
-                    block_category=decision.category if blocked else None,
-                )
-                bypass.detect(conn, device, query.domain)
-                if is_threat:
-                    who = (
-                        device.get("hostname")
-                        if device else None
-                    ) or client_ip
-                    models.create_alert_once(
-                        conn,
-                        device_id=device["id"] if device else None,
-                        severity="warning",
-                        title=f"Blocked a dangerous website: {query.domain}",
-                        description=(
-                            f"{who} tried to reach {query.domain}, which is on a list of known "
-                            "malware, phishing or scam sites. Home Radar blocked it, so nothing "
-                            "was loaded. If this keeps happening, check that device for "
-                            "unwanted apps or browser extensions."
-                        ),
-                        window_minutes=ALERT_WINDOW_MINUTES,
-                    )
-        except Exception:
-            # Observability must never reverse a policy decision. Return the
-            # response already selected even if SQLite is temporarily busy.
-            logger.warning("Could not record DNS request for %s", client_ip, exc_info=True)
+        models.log_traffic(
+            conn,
+            device_id=device["id"] if device else None,
+            domain=query.domain,
+            was_blocked=blocked,
+            threat_level="warning" if is_threat else "none",
+            threat_reason=decision.reason if blocked else None,
+            query_type=query.query_type,
+            bytes_sent=bytes_sent,
+            bytes_received=bytes_received,
+            block_category=decision.category if blocked else None,
+        )
+        bypass.detect(conn, device, query.domain)
+        if is_threat:
+            who = (device.get("hostname") if device else None) or client_ip
+            models.create_alert_once(
+                conn,
+                device_id=device["id"] if device else None,
+                severity="warning",
+                title=f"Blocked a dangerous website: {query.domain}",
+                description=(
+                    f"{who} tried to reach {query.domain}, which is on a list of known "
+                    "malware, phishing or scam sites. Home Radar blocked it, so nothing "
+                    "was loaded. If this keeps happening, check that device for "
+                    "unwanted apps or browser extensions."
+                ),
+                window_minutes=ALERT_WINDOW_MINUTES,
+            )
 
-    def _handle(self, payload: bytes, client: tuple[str, int]) -> None:
-        response = self._process(payload, client[0])
+    # --- UDP / TCP request handling -----------------------------------------------------
+
+    def _send_udp(self, payload: bytes, response: bytes | None, client) -> None:
         if response:
             response = truncate_for_udp(payload, response)
         if response and self._socket:
@@ -492,39 +1072,56 @@ class DNSProxy:
             except OSError:
                 logger.debug("Could not return DNS response to %s", client[0], exc_info=True)
 
-    def _serve_tcp(self) -> None:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
-            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                server.bind(self.address)
-            except OSError as exc:
-                self.failure = (
-                    f"DNS over TCP couldn't start on port {self.address[1]}: {exc.strerror or exc}"
-                )
-                logger.error("%s", self.failure)
-                return
-            server.listen(64)
-            server.settimeout(0.5)
-            self._tcp_socket = server
-            while not self._stop.is_set():
-                try:
-                    connection, client = server.accept()
-                except socket.timeout:
-                    continue
-                except OSError:
-                    break
-                self._pool.submit(self._handle_tcp, connection, client[0])
+    def _is_stale(self, received: float | None) -> bool:
+        if received is not None and time.monotonic() - received > config.DNS_STALE_SECONDS:
+            self._count("stale")  # the client has long since retried; answering is waste
+            return True
+        return False
+
+    def _handle(self, payload: bytes, client: tuple, received: float | None = None) -> None:
+        if self._is_stale(received):
+            return
+        result = self._prepare(payload, client[0])
+        if isinstance(result, _Pending):
+            if not self._upstream_pool.submit(self._finish_udp, result, client, received):
+                self._count("upstream_busy")
+                self._send_udp(payload, self._safe_error(payload, RCODE.SERVFAIL), client)
+            return
+        self._send_udp(payload, result, client)
+
+    def _finish_udp(self, pending: _Pending, client: tuple, received: float | None) -> None:
+        if self._is_stale(received):
+            return
+        self._send_udp(pending.payload, self._finish(pending), client)
 
     def _handle_tcp(self, connection: socket.socket, client_ip: str) -> None:
+        """Serve pipelined queries until idle, closed, or the connection deadline passes."""
+        deadline = time.monotonic() + config.DNS_TCP_CONNECTION_SECONDS
         with connection:
-            connection.settimeout(config.DNS_TIMEOUT_SECONDS)
-            try:
-                size = int.from_bytes(self._receive_exact(connection, 2), "big")
-                if size <= 0 or size > 65535:
-                    return
-                payload = self._receive_exact(connection, size)
-                response = self._process(payload, client_ip)
-                if response:
-                    connection.sendall(len(response).to_bytes(2, "big") + response)
-            except OSError:
-                logger.debug("TCP DNS request failed for %s", client_ip, exc_info=True)
+            while not self._stop.is_set():
+                try:
+                    now = time.monotonic()
+                    if now >= deadline:
+                        break
+                    # Waiting for the next query: bounded by the idle limit.
+                    idle_deadline = min(deadline, now + config.DNS_TCP_IDLE_SECONDS)
+                    header = self._receive_exact(connection, 2, idle_deadline)
+                    size = int.from_bytes(header, "big")
+                    if size <= 0:
+                        break
+                    # Once a query starts it must finish promptly (no slow drip).
+                    body_deadline = min(deadline, time.monotonic() + config.DNS_TIMEOUT_SECONDS)
+                    payload = self._receive_exact(connection, size, body_deadline)
+                    if not self._limiter.allow(client_ip):
+                        self._count("rate_limited")
+                        break
+                    response = self._process(payload, client_ip)
+                    if response:
+                        connection.settimeout(config.DNS_TIMEOUT_SECONDS)
+                        connection.sendall(len(response).to_bytes(2, "big") + response)
+                except socket.timeout:
+                    self._count("tcp_timeouts")
+                    break
+                except OSError:
+                    logger.debug("TCP DNS connection from %s ended", client_ip, exc_info=True)
+                    break

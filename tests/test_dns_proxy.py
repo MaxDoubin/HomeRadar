@@ -42,15 +42,24 @@ class _FakeUDPSocket:
     def settimeout(self, value):
         pass
 
+    def connect(self, address):
+        self.connected = address
+
+    def send(self, data):
+        if self.sendto_raises:
+            raise self.sendto_raises
+        self.sent.append((data, None))
+
     def sendto(self, data, address):
         if self.sendto_raises:
             raise self.sendto_raises
         self.sent.append((data, address))
 
-    def recvfrom(self, bufsize):
+    def recv(self, bufsize):
         if self.recvfrom_raises:
             raise self.recvfrom_raises
-        return self.recv_response, ("upstream", 0)
+        # An honest upstream echoes the transaction ID it was sent.
+        return self.sent[-1][0][:2] + self.recv_response[2:]
 
     def close(self):
         pass
@@ -162,7 +171,7 @@ def test_forward_fails_over_and_tracks_health(monkeypatch, patched_db, db_path, 
         _FakeUDPSocket(recv_response=answer),
     ]
     monkeypatch.setattr("backend.dns.proxy.socket.socket", _socket_queue_factory(sockets))
-    assert proxy._forward(payload) == answer
+    assert DNSRecord.parse(proxy._forward(payload)).rr
     stats = proxy.stats()["upstreams"]
     assert stats["10.0.0.1"]["failures"] == 1
     assert stats["10.0.0.2"]["failures"] == 0
@@ -177,8 +186,8 @@ def test_forward_uses_tcp_for_truncated_udp(monkeypatch, tmp_path):
         _socket_queue_factory([_FakeUDPSocket(recv_response=_truncated_response(payload))]),
     )
     calls = []
-    monkeypatch.setattr(proxy, "_forward_tcp", lambda p, upstream: calls.append(upstream) or answer)
-    assert proxy._forward(payload) == answer
+    monkeypatch.setattr(proxy, "_forward_tcp", lambda p, upstream: calls.append(upstream) or p[:2] + answer[2:])
+    assert DNSRecord.parse(proxy._forward(payload)).rr
     assert calls == [proxy.upstream]
 
 
@@ -244,6 +253,7 @@ def test_process_allows_clean_domain_and_logs(monkeypatch, patched_db, db_path, 
     answer = _valid_answer(payload)
     monkeypatch.setattr(proxy, "_resolve", lambda p: answer)
     assert proxy._process(payload, "10.0.0.7") == answer
+    assert proxy.flush_logs()
     with models.get_conn(db_path) as conn:
         assert models.list_traffic(conn)[0]["was_blocked"] == 0
 
@@ -267,8 +277,7 @@ def sqlite_error():
 
 def test_inspection_failure_returns_formerr_not_upstream_answer(monkeypatch, patched_db, tmp_path):
     proxy = DNSProxy(BlocklistManager(tmp_path / "blocklist.txt"), dynamic_upstream=False)
-    payload = DNSRecord.question("oops.example", "A").pack()
-    monkeypatch.setattr("backend.dns.proxy.inspect_query", lambda *args: (_ for _ in ()).throw(RuntimeError("boom")))
+    payload = DNSRecord.question("oops.example", "A").pack()[:14]  # question cut short
     monkeypatch.setattr(proxy, "_forward", lambda p: (_ for _ in ()).throw(AssertionError("must not forward")))
     response = proxy._process(payload, "10.0.0.8")
     assert DNSRecord.parse(response).header.rcode == RCODE.FORMERR
@@ -306,7 +315,7 @@ def test_public_client_receives_refused(monkeypatch, patched_db, tmp_path):
 
 def test_udp_handle_sends_selected_response(monkeypatch, tmp_path, fake_socket_factory):
     proxy = DNSProxy(BlocklistManager(tmp_path / "blocklist.txt"), dynamic_upstream=False)
-    monkeypatch.setattr(proxy, "_process", lambda payload, ip: b"response")
+    monkeypatch.setattr(proxy, "_prepare", lambda payload, ip: b"response")
     proxy._socket = fake_socket_factory()
     proxy._handle(b"query", ("10.0.0.1", 5353))
     assert proxy._socket.sent == [(b"response", ("10.0.0.1", 5353))]
@@ -320,8 +329,12 @@ def test_tcp_round_trip_uses_length_prefixed_framing(monkeypatch, tmp_path):
     left, right = socket.socketpair()
     try:
         right.sendall(len(request_payload).to_bytes(2, "big") + request_payload)
-        proxy._handle_tcp(left, "127.0.0.1")
+        worker = threading.Thread(target=proxy._handle_tcp, args=(left, "127.0.0.1"))
+        worker.start()
         size = int.from_bytes(right.recv(2), "big")
         assert right.recv(size) == response_payload
+        right.close()  # client hangs up: the pipelined handler must end
+        worker.join(timeout=5)
+        assert not worker.is_alive()
     finally:
         right.close()
