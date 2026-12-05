@@ -1,15 +1,34 @@
 """MAC OUI (Organizationally Unique Identifier) vendor lookup.
 
-Tries the `mac-vendor-lookup` package's bundled IEEE database first (works
-fully offline once its local cache is present). Falls back to a small
-built-in table of common consumer-device vendors so Home Radar still
-labels the obvious cases (phones, smart-home hubs, etc.) with zero
-dependencies and zero network calls.
+Fully offline and thread-safe. Vendors come from a bundled table
+(``backend/discovery/data/oui_vendors.json``, mapping 6-hex-digit OUI ->
+vendor name) that is loaded lazily, once, under a lock. A small built-in
+table of consumer brands overrides it so the obvious cases always resolve.
+Nothing here ever touches the network.
+
+Regenerating the bundled table: take an IEEE-style ``OUI:Vendor`` text file
+(for example the ``mac-vendors.txt`` cache shipped by the ``mac-vendor-lookup``
+package, or one derived from https://standards-oui.ieee.org/oui/oui.txt), strip
+trailing corporate suffixes (Inc., Ltd., Co., Corp., LLC, GmbH ...), and dump
+``{"F01898": "Apple", ...}`` as compact JSON (sorted keys, no whitespace).
+
+Randomized (locally administered) MACs identify no vendor: ``lookup_vendor``
+returns None for them; use ``is_randomized_mac`` to detect them.
 """
 from __future__ import annotations
 
-from functools import lru_cache
+import json
+import logging
 import re
+import threading
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+# Legacy label written to old DB rows; never returned by lookup_vendor anymore.
+RANDOMIZED_LABEL = "Private / randomized MAC"
+
+_DATA_FILE = Path(__file__).parent / "data" / "oui_vendors.json"
 
 _FALLBACK_OUI = {
     "F0:18:98": "Apple",
@@ -44,45 +63,73 @@ _FALLBACK_OUI = {
     "00:14:22": "Dell",
 }
 
-_mac_lookup = None
+_table: dict[str, str] | None = None
+_table_lock = threading.Lock()
 
 
-def _get_backend():
-    global _mac_lookup
-    if _mac_lookup is None:
-        try:
-            from mac_vendor_lookup import MacLookup
-            _mac_lookup = MacLookup()
-        except ImportError:
-            _mac_lookup = False
-    return _mac_lookup
+def _fallback_table() -> dict[str, str]:
+    return {prefix.replace(":", ""): vendor for prefix, vendor in _FALLBACK_OUI.items()}
+
+
+def _load_table() -> dict[str, str]:
+    """Read the bundled JSON table, overlaid with the fallback entries."""
+    with open(_DATA_FILE, encoding="utf-8") as handle:
+        data = json.load(handle)
+    table = {str(k).upper(): str(v) for k, v in data.items()}
+    table.update(_fallback_table())
+    return table
+
+
+def _get_table() -> dict[str, str]:
+    global _table
+    table = _table
+    if table is not None:
+        return table
+    with _table_lock:
+        if _table is None:
+            try:
+                _table = _load_table()
+            except Exception:
+                logger.warning("OUI table failed to load; using fallback entries", exc_info=True)
+                # Failure is not cached: the next call retries the real load.
+                return _fallback_table()
+        return _table
 
 
 def normalize_mac(mac: str) -> str | None:
-    compact = re.sub(r"[^0-9a-fA-F]", "", mac)
+    compact = re.sub(r"[^0-9a-fA-F]", "", mac or "")
     if len(compact) != 12:
         return None
     return ":".join(compact[index:index + 2] for index in range(0, 12, 2)).upper()
 
 
-@lru_cache(maxsize=4096)
+def is_randomized_mac(mac: str) -> bool:
+    """True for valid unicast locally-administered MACs (phone-style privacy MACs).
+
+    Docker's 02:42:* is locally administered but not a privacy MAC, so False.
+    """
+    normalized = normalize_mac(mac) if isinstance(mac, str) else None
+    if normalized is None:
+        return False
+    first_octet = int(normalized[:2], 16)
+    if first_octet & 0x01 or not first_octet & 0x02:
+        return False
+    return not normalized.startswith("02:42")
+
+
+def is_placeholder_vendor(value: str | None) -> bool:
+    """True for None/''/'Unknown'/the legacy randomized label (case-insensitive)."""
+    if value is None:
+        return True
+    return str(value).strip().lower() in ("", "unknown", RANDOMIZED_LABEL.lower())
+
+
 def lookup_vendor(mac: str) -> str | None:
     """Best-effort vendor name for a MAC address, or None if unknown."""
-    normalized = normalize_mac(mac)
+    normalized = normalize_mac(mac) if isinstance(mac, str) else None
     if normalized is None:
         return None
     first_octet = int(normalized[:2], 16)
-    if first_octet & 0x01:
-        return None  # multicast/broadcast addresses do not identify a vendor
-    if first_octet & 0x02:
-        return "Private / randomized MAC"
-
-    backend = _get_backend()
-    if backend:
-        try:
-            return backend.lookup(normalized)
-        except Exception:
-            pass  # fall through to the offline table
-
-    prefix = normalized[:8]
-    return _FALLBACK_OUI.get(prefix)
+    if first_octet & 0x01 or first_octet & 0x02:
+        return None  # multicast or locally administered: no vendor
+    return _get_table().get(normalized[:8].replace(":", ""))
