@@ -1,10 +1,12 @@
 """Explainable trust scoring from identity, authorization, alerts, and behavior."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from backend.db import models
-from backend.insights.trackers import match_tracker
+from backend.db.blockstats import THREAT, classify_block
 from backend.monitor import habits
 from backend.monitor.anomaly_detection import analyze_device
 
@@ -14,6 +16,13 @@ class TrustResult:
     score: int
     reasons: list[str]
     factors: dict[str, int]
+    # Full ordered breakdown including the explicit starting point; score is
+    # clamp(sum(points)).
+    factor_list: list[dict] = field(default_factory=list)
+    computed_at: str = ""
+
+
+BASE_SCORE = 50
 
 
 def score_device(conn, device: dict) -> TrustResult:
@@ -40,21 +49,21 @@ def score_device(conn, device: dict) -> TrustResult:
             (device["id"],),
         ).fetchone()[0]
     )
-    # Blocked ad/analytics lookups are a privacy matter (see the privacy report),
-    # not evidence of compromise; nearly every phone and TV makes them, so they
-    # must not count as blocked requests or as threat-intel matches here.
+    # Only threat blocks (or unclassified blocks that classify_block deems
+    # threats) count. Ad/tracker blocks and policy blocks (bedtime, paused
+    # internet, custom list, quarantine, bypass) are not evidence of compromise.
     blocked = threats = 0
     for row in conn.execute(
-        """SELECT domain,
+        """SELECT domain, block_category,
                   COALESCE(SUM(was_blocked), 0) AS blocked,
                   COALESCE(SUM(CASE WHEN threat_level IN ('warning', 'critical') THEN 1 ELSE 0 END), 0)
                       AS threats
            FROM traffic_logs
            WHERE device_id = ? AND julianday(created_at) >= julianday('now', '-24 hours')
-           GROUP BY domain""",
+           GROUP BY domain, block_category""",
         (device["id"],),
     ).fetchall():
-        if match_tracker(row["domain"]) is None:
+        if classify_block(row["block_category"], row["domain"]) == THREAT:
             blocked += int(row["blocked"])
             threats += int(row["threats"])
     if blocked:
@@ -89,23 +98,55 @@ def score_device(conn, device: dict) -> TrustResult:
     if finding_penalty:
         factors["network exposure findings"] = -min(25, finding_penalty)
 
-    score = max(0, min(100, 50 + sum(factors.values())))
+    factor_list = [{"label": "Starting point", "points": BASE_SCORE}] + [
+        {"label": label, "points": points} for label, points in factors.items()
+    ]
+    score = max(0, min(100, sum(item["points"] for item in factor_list)))
     reasons = [f"{label}: {points:+d}" for label, points in factors.items()]
-    return TrustResult(score, reasons or ["No behavior history yet"], factors)
+    return TrustResult(
+        score,
+        reasons or ["No behavior history yet"],
+        factors,
+        factor_list,
+        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+
+
+def refresh_device_trust(conn, device_id: int) -> TrustResult | None:
+    """Compute one trust result and persist score, factors and timestamp."""
+    device = models.get_device(conn, device_id)
+    if device is None:
+        return None
+    result = score_device(conn, device)
+    models.set_trust_score(conn, device_id, result.score, "; ".join(result.reasons))
+    conn.execute(
+        "UPDATE devices SET trust_factors = ?, trust_computed_at = ? WHERE id = ?",
+        (json.dumps(result.factor_list), result.computed_at, device_id),
+    )
+    return result
+
+
+def backfill_missing_trust(conn) -> int:
+    rows = conn.execute(
+        "SELECT id FROM devices WHERE trust_factors IS NULL OR trust_factors IN ('', '[]')"
+    ).fetchall()
+    for row in rows:
+        refresh_device_trust(conn, row["id"])
+    return len(rows)
 
 
 def recalculate_all(conn) -> list[dict]:
     updates = []
     for device in models.list_devices(conn):
         anomalies = analyze_device(conn, device["id"])
-        result = score_device(conn, device)
-        models.set_trust_score(conn, device["id"], result.score, "; ".join(result.reasons))
+        result = refresh_device_trust(conn, device["id"]) or score_device(conn, device)
         updates.append(
             {
                 "device_id": device["id"],
                 "score": result.score,
                 "reasons": result.reasons,
                 "factors": result.factors,
+                "factor_list": result.factor_list,
                 "anomalies": [anomaly.__dict__ for anomaly in anomalies],
             }
         )

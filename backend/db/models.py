@@ -107,6 +107,9 @@ def upsert_device(
             "INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'new_device', ?, ?)",
             (device_id, f"First seen at {ip}", now),
         )
+        from backend.monitor.trust_scoring import refresh_device_trust
+
+        refresh_device_trust(conn, device_id)
         return device_id
 
     device_id = row["id"]
@@ -273,6 +276,9 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
                VALUES (?, 'authorization_changed', ?, ?)""",
             (device_id, labels[state], _now()),
         )
+        from backend.monitor.trust_scoring import refresh_device_trust
+
+        refresh_device_trust(conn, device_id)
     return cur.rowcount > 0
 
 

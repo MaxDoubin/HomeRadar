@@ -23,7 +23,7 @@ from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
-from backend.monitor.trust_scoring import recalculate_all
+from backend.monitor.trust_scoring import backfill_missing_trust, recalculate_all
 from backend.security import ApplianceSecurityMiddleware
 from backend.services import blocklists
 
@@ -150,6 +150,11 @@ def _stop_mdns_advertisement(advertisement) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    try:
+        with get_conn() as conn:
+            backfill_missing_trust(conn)
+    except Exception:
+        logger.exception("Trust backfill failed")
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),
