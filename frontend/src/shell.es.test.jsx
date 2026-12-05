@@ -80,3 +80,14 @@ describe("Spanish insights and helpers", () => {
     expect(timeAgo(null)).toBe("never");
   });
 });
+
+describe("Spanish document title", () => {
+  it("updates the title when the language changes", async () => {
+    const { act } = await import("@testing-library/react");
+    render(<App />);
+    await screen.findByRole("navigation", { name: "Principal" });
+    expect(document.title).toBe("Inicio · Home Radar");
+    act(() => setLanguage("en"));
+    await waitFor(() => expect(document.title).toBe("Home · Home Radar"));
+  });
+});

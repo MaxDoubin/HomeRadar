@@ -32,7 +32,7 @@ export default function App() {
 }
 
 function AppShell() {
-  useLanguage(); // re-render the whole dashboard when the interface language changes
+  const [language] = useLanguage(); // re-render the whole dashboard when the interface language changes
   const toast = useToast();
   const [page, setPage] = useState("Overview");
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
@@ -60,8 +60,6 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-    const label = NAV.find((item) => item.id === page)?.label || page;
-    document.title = `${t(label)} · Home Radar`;
     if (firstPage.current) { firstPage.current = false; return; }
     // Move focus to the new page's heading so keyboard and screen-reader users land on it.
     const heading = mainRef.current?.querySelector(".content h1");
@@ -70,6 +68,10 @@ function AppShell() {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [page]);
+  useEffect(() => {
+    const label = NAV.find((item) => item.id === page)?.label || page;
+    document.title = `${t(label)} · Home Radar`;
+  }, [page, language]);
   const markLoaded = () => setLoadState("ready");
   const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
     setLoadState((state) => (state === "ready" ? state : "unreachable"));
