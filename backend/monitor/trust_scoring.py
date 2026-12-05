@@ -50,19 +50,15 @@ def score_device(conn, device: dict) -> TrustResult:
              "detail": detail, "action": action}
         )
 
-    variance = int(
-        conn.execute(
-            """SELECT COUNT(DISTINCT domain) FROM traffic_logs
-               WHERE device_id = ? AND julianday(created_at) >= julianday('now', '-24 hours')""",
-            (device_id,),
-        ).fetchone()[0]
-    )
     # Only threat blocks count. Ad/tracker blocks and policy blocks (bedtime,
-    # paused internet, custom list, quarantine, bypass) are not compromise evidence.
+    # paused internet, custom list, quarantine, bypass) are not compromise evidence,
+    # so they also do not count toward "broad network activity".
     blocked = hits = 0
+    active_domains: set[str] = set()
     for row in conn.execute(
         """SELECT domain, block_category,
                   COALESCE(SUM(was_blocked), 0) AS blocked,
+                  COUNT(*) - COALESCE(SUM(was_blocked), 0) AS allowed,
                   COALESCE(SUM(CASE WHEN COALESCE(was_blocked, 0) = 0
                                     AND threat_level IN ('warning', 'critical')
                                THEN 1 ELSE 0 END), 0) AS hits
@@ -71,9 +67,14 @@ def score_device(conn, device: dict) -> TrustResult:
            GROUP BY domain, block_category""",
         (device_id,),
     ).fetchall():
-        if classify_block(row["block_category"], row["domain"]) == THREAT:
+        is_threat = classify_block(row["block_category"], row["domain"]) == THREAT
+        if int(row["allowed"]) > 0 or (is_threat and int(row["blocked"]) > 0):
+            if row["domain"] is not None:
+                active_domains.add(row["domain"])
+        if is_threat:
             blocked += int(row["blocked"])
             hits += int(row["hits"])
+    variance = len(active_domains)
     if blocked:
         deduct(
             f"Blocked from known malware sites {blocked} "

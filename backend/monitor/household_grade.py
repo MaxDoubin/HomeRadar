@@ -14,10 +14,10 @@ always add up to the score.
     vulnerabilities   10  10 - 3 per device whose maker has actively exploited
                           vulnerabilities in the CISA catalog (never for a demo
                           sample catalog, an empty catalog or chip makers).
-    dns_filtering     12  12 when DNS filtering is enabled and answering (a query was
-                          logged in the last 15 minutes, or the proxy is running
-                          without a startup failure and logged one in the last 24
-                          hours); 4 when enabled but silent; 0 when off.
+    dns_filtering     12  From ``backend.protection.protection_status`` (one call per
+                          grade, with ``services.dns_proxy``): level ``protected``
+                          12, ``partial`` 8, ``unprotected`` 4 (enabled but nothing
+                          protected: proxy down, no devices, none using it), ``off`` 0.
     blocklists         8  4 when a blocklist is loaded, plus 4 when it was
                           successfully updated within the last 14 days.
 
@@ -54,7 +54,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from backend import config, services
+from backend import config, protection, services
 from backend.db import models
 from backend.insights import device_display_name
 from backend.db.blockstats import THREAT, classify_block
@@ -75,8 +75,8 @@ CRITICAL_FINDING_COST = 6
 WARNING_FINDING_COST = 2
 WARNING_FINDING_CAP = 8
 VULNERABLE_DEVICE_COST = 3
-DNS_RECENT_MINUTES = 15
-DNS_QUIET_HOURS = 24
+# Points for the dns_filtering component by backend.protection level.
+DNS_LEVEL_POINTS = {"protected": 12, "partial": 8, "unprotected": 4, "off": 0}
 KEV_STALE_DAYS = 30
 STALE_KEV_COST = 2
 ATTENTION_DEVICE_COST = 2
@@ -174,25 +174,6 @@ def _parse_time(value: str | None) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-
-
-def _dns_answering(conn) -> bool:
-    """True when DNS filtering is demonstrably handling queries.
-
-    A query logged in the last 15 minutes always counts. A running proxy that
-    bound its port also counts when it answered anything in the last 24 hours, so
-    a quiet house overnight is not reported as silent. A proxy that failed to
-    start (``failure`` set) or has never logged a query does not count.
-    """
-    row = conn.execute("SELECT created_at FROM traffic_logs ORDER BY id DESC LIMIT 1").fetchone()
-    last = _parse_time(row[0] if row else None)
-    if last is None:
-        return False
-    age = datetime.now(timezone.utc) - last
-    if age.total_seconds() <= DNS_RECENT_MINUTES * 60:
-        return True
-    proxy = services.dns_proxy
-    return proxy is not None and not getattr(proxy, "failure", None) and age.total_seconds() <= DNS_QUIET_HOURS * 3600
 
 
 def _blocklist_fresh(conn) -> bool:
@@ -325,16 +306,24 @@ def household_grade(conn, devices: list[dict] | None = None) -> dict:
         else:
             v_status, v_reason = "good", "No devices match actively exploited vulnerabilities."
 
-    # --- DNS filtering
+    # --- DNS filtering (one protection_status call per grade)
+    protection_info = protection.protection_status(conn, services.dns_proxy)
+    level = protection_info.get("level") or "off"
     if not config.DNS_ENABLED:
-        dns_points, dns_status = 0, "attention"
+        level = "off"
+    dns_points = DNS_LEVEL_POINTS.get(level, 0)
+    if level == "off":
+        dns_status = "attention"
         dns_reason = "DNS filtering is turned off, so nothing is blocking bad domains."
-    elif _dns_answering(conn):
-        dns_points, dns_status = MAX_POINTS["dns_filtering"], "good"
-        dns_reason = "DNS filtering is on and answering."
+    elif level == "protected":
+        dns_status = "good"
+        dns_reason = protection_info.get("headline") or "DNS filtering is on and protecting your devices."
+    elif level == "partial":
+        dns_status = "ok"
+        dns_reason = protection_info.get("headline") or "Some devices are not using Home Radar's DNS filtering yet."
     else:
-        dns_points, dns_status = 4, "ok"
-        dns_reason = "DNS filtering is on but hasn't answered a query recently; point your router at Home Radar."
+        dns_status = "ok"
+        dns_reason = protection_info.get("headline") or "DNS filtering is on but no device is using it; point your router at Home Radar."
 
     # --- blocklists
     loaded = services.blocklists.count > 0
@@ -473,7 +462,7 @@ def _actions(pending, attention, base_points, dev_points, crit_alerts, warn_aler
             MAX_POINTS["dns_filtering"] - dns_points, "settings")
     elif dns_points < MAX_POINTS["dns_filtering"]:
         add("point-dns", "Point your devices at Home Radar",
-            "DNS filtering is on but no queries are arriving; set your router's DNS to this appliance.",
+            "Some devices aren't using DNS filtering yet; set your router's DNS to this appliance.",
             MAX_POINTS["dns_filtering"] - dns_points, "dns")
     if not loaded:
         add("download-blocklists", "Download blocklists", "Load a blocklist so known bad domains are blocked.",

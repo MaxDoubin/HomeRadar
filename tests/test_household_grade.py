@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend import config, services
+from backend import config, protection, services
 from backend.db import models
 from backend.monitor.household_grade import household_grade
 from backend.monitor.trust_scoring import household_score
@@ -16,16 +16,21 @@ def conn(db_path):
 
 @pytest.fixture
 def protected(monkeypatch, conn):
-    """DNS on and answering, blocklist loaded and fresh."""
+    """DNS on and protecting every device, blocklist loaded and fresh."""
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     monkeypatch.setattr(services, "dns_proxy", object())
-    models.log_traffic(conn, device_id=None, domain="example.com")
+    _set_level(monkeypatch, "protected")
     monkeypatch.setattr(type(services.blocklists), "count", property(lambda self: 1000))
     conn.execute(
         "INSERT INTO blocklist_metadata (source, domain_count, status, updated_at) "
         "VALUES ('x', 1000, 'ok', ?)",
         (models._now(),),
     )
+
+
+def _set_level(monkeypatch, level):
+    monkeypatch.setattr(protection, "protection_status",
+                        lambda conn, proxy, now=None: {"level": level, "headline": f"level {level}"})
 
 
 @pytest.fixture(autouse=True)
@@ -170,13 +175,6 @@ def test_dns_disabled_costs_points(conn):
 def test_dns_enabled_but_silent(conn, monkeypatch):
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     assert _comp(household_grade(conn), "dns_filtering")["points"] == 4
-
-
-def test_dns_enabled_recent_traffic_counts_as_answering(conn, monkeypatch):
-    monkeypatch.setattr(config, "DNS_ENABLED", True)
-    did = _dev(conn, 1)
-    models.log_traffic(conn, device_id=did, domain="example.com")
-    assert _comp(household_grade(conn), "dns_filtering")["points"] == 12
 
 
 def test_blocklist_missing_and_stale(conn, monkeypatch):
@@ -354,16 +352,41 @@ def test_failed_dns_proxy_is_not_answering(conn, monkeypatch):
     assert _comp(household_grade(conn), "dns_filtering")["points"] == 4
 
 
-def test_running_proxy_quiet_for_hours_still_answering(conn, monkeypatch):
-    from datetime import datetime, timedelta, timezone
+@pytest.mark.parametrize("level,points", [("protected", 12), ("partial", 8), ("unprotected", 4), ("off", 0)])
+def test_dns_points_follow_protection_level(conn, monkeypatch, level, points):
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    _set_level(monkeypatch, level)
+    _dev(conn, 1)
+    grade = household_grade(conn)
+    assert _comp(grade, "dns_filtering")["points"] == points
+    assert grade["score"] == sum(c["points"] for c in grade["components"])
+    assert _apply_all_gains(grade) == 100
 
+
+def test_dns_grade_calls_protection_once_with_proxy(conn, monkeypatch):
+    calls = []
+    proxy = object()
+    monkeypatch.setattr(config, "DNS_ENABLED", True)
+    monkeypatch.setattr(services, "dns_proxy", proxy)
+
+    def fake(c, p, now=None):
+        calls.append(p)
+        return {"level": "protected", "headline": "ok"}
+
+    monkeypatch.setattr(protection, "protection_status", fake)
+    household_grade(conn)
+    assert calls == [proxy]
+
+
+def test_dns_partial_with_real_protection_status(conn, monkeypatch):
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     monkeypatch.setattr(services, "dns_proxy", object())
-    when = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
-    conn.execute("INSERT INTO traffic_logs (domain, was_blocked, created_at) VALUES ('a.com', 0, ?)", (when,))
+    a, b = _dev(conn, 1), _dev(conn, 2)
+    conn.execute("UPDATE devices SET last_seen = ?, first_seen = '2020-01-01T00:00:00+00:00'", (models._now(),))
+    models.log_traffic(conn, device_id=a, domain="example.com")
+    assert _comp(household_grade(conn), "dns_filtering")["points"] == 8
+    models.log_traffic(conn, device_id=b, domain="example.com")
     assert _comp(household_grade(conn), "dns_filtering")["points"] == 12
-    monkeypatch.setattr(services, "dns_proxy", None)
-    assert _comp(household_grade(conn), "dns_filtering")["points"] == 4
 
 
 @pytest.mark.parametrize("score,letter", [(100, "A+"), (97, "A+"), (96, "A"), (90, "A"), (89, "B"),
