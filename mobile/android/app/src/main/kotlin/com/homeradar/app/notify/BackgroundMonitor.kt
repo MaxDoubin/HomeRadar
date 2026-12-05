@@ -56,6 +56,8 @@ class AlertPollWorker(context: Context, params: WorkerParameters) : CoroutineWor
             val fresh = AlertCatchUp(prefs).process(baseUrl, alerts)
             AlertNotifier.notifyNewAlerts(applicationContext, fresh, prefs.notificationsEnabledNow())
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Unreachable appliance or a 401: nothing to do until the next period.
             Log.i("AlertPollWorker", "poll skipped: ${e.javaClass.simpleName}")

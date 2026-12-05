@@ -97,4 +97,12 @@ class SafetyAndErrorsTest {
         assertFalse(isFrameStale(lastActivityMillis = 1_000, nowMillis = 10_999))
         assertTrue(isFrameStale(lastActivityMillis = 1_000, nowMillis = 11_001))
     }
+
+    @Test
+    fun `host parsing matches what OkHttp will actually connect to`() {
+        assertEquals("evil.com", hostOfAddress("http://evil.com\\@192.168.1.1"))
+        assertEquals("evil.com", hostOfAddress("evil.com/?next=http://192.168.1.1"))
+        assertEquals("evil.com", hostOfAddress("http://192.168.1.1@evil.com"))
+        assertFalse(isPrivateLanHost(hostOfAddress("evil.com/redirect://192.168.1.1")))
+    }
 }

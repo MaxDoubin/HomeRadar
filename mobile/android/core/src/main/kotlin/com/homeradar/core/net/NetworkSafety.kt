@@ -14,11 +14,16 @@ fun normalizeApplianceAddress(address: String): String {
     }
 }
 
+private val SCHEME_PREFIX = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+
 /** The bare host of whatever the user typed: scheme, userinfo, port, path and IPv6 brackets removed. */
 fun hostOfAddress(address: String): String {
-    var rest = address.trim()
-    val schemeEnd = rest.indexOf("://")
-    if (schemeEnd >= 0) rest = rest.substring(schemeEnd + 3)
+    // OkHttp (like browsers) treats a backslash as a slash in http(s) URLs, so "evil.com\\@10.0.0.1"
+    // connects to evil.com. Mirror that or the private-LAN gate would read the wrong host.
+    var rest = address.trim().replace('\\', '/')
+    // Only a leading "scheme://" is a scheme; a "://" inside a path/query must not be mistaken for one.
+    val scheme = SCHEME_PREFIX.find(rest)
+    if (scheme != null) rest = rest.substring(scheme.value.length)
     rest = rest.substringBefore('/').substringBefore('?').substringBefore('#')
     rest = rest.substringAfterLast('@')
     if (rest.startsWith("[")) {

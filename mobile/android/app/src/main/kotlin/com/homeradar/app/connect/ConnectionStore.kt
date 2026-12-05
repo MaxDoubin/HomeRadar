@@ -86,7 +86,13 @@ class ConnectionStore(context: Context) : TokenProvider {
     }
 
     /** Blocking Keystore-backed read; always call from a background thread (OkHttp's are). */
-    override fun currentToken(): String? = securePrefs?.getString(TOKEN_KEY, null)
+    override fun currentToken(): String? = try {
+        securePrefs?.getString(TOKEN_KEY, null)
+    } catch (e: Exception) {
+        // An invalidated Keystore key surfaces on read, not on create: treat as unpaired.
+        Log.w(TAG, "Token unreadable; treating phone as unpaired", e)
+        null
+    }
 
     suspend fun saveToken(token: String) = withContext(Dispatchers.IO) {
         securePrefs?.edit()?.putString(TOKEN_KEY, token)?.commit()
