@@ -3,8 +3,10 @@ import { api } from "./api";
 import { ToastProvider, useToast } from "./components/Toast";
 import { useAlertTracking } from "./hooks/useAlertTracking";
 import { useDashboardSocket } from "./hooks/useDashboardSocket";
+import { useShortcuts } from "./hooks/useShortcuts";
 import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
+import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
 import { t, useLanguage } from "./lib/i18n";
@@ -48,6 +50,7 @@ function AppShell() {
   const [scanMessage, setScanMessage] = useState("");
   const [scanFailed, setScanFailed] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [demoStory, setDemoStory] = useState({ running: false, step: 0, message: "" });
   const [liveEvent, setLiveEvent] = useState(null);
   const [demoKnownOff, setDemoKnownOff] = useState(false);
@@ -182,6 +185,7 @@ function AppShell() {
     setPage(next);
     if (next !== "Live") setLiveEvent(null);
   };
+  useShortcuts({ page, onNavigate: navigate, onScan: () => { if (!busy) scan(); }, onHelp: () => setShowShortcuts(true) });
   return <>
   <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>{t("Skip to content")}</a>
   <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
@@ -217,5 +221,6 @@ function AppShell() {
     {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
   </>;
 }
