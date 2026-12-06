@@ -9,7 +9,7 @@ each one, then run the full backend and frontend suites.
 | Branch | What it holds |
 |---|---|
 | claude/overhaul-group-a | DONE at 0d8dccb (1164 backend tests pass). Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
-| claude/overhaul-group-b | DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
+| claude/overhaul-group-b | DONE at 6450b22 (959 tests pass). Before release: check the category list URLs on a real network (never fetched), and confirm that downloading the GPL-3.0 HaGeZi lists at runtime is acceptable. DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
 | claude/overhaul-group-f | DONE at 87c2fc6. It conflicts with the merged branch in backend/security.py, main.py, alerts/email_digest.py and api/alert_routes.py, so merge it carefully. Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. Once merged, remove the strict xfail markers in tests/fuzz_api/test_regressions.py |
 | claude/overhaul-fuzz-dns | DONE at ef3a2e7: 28 strict-xfail regressions (DNS-FZ-01..21). Group B should fix them. DNS fuzz harness (tests/fuzz/) and strict-xfail regression tests |
 | claude/overhaul-soak | Load and endurance harness (scripts/loadtest/) and docs/perf/ |
@@ -34,7 +34,7 @@ finish. Several touch the same files (Overview, App.jsx, ReportCard, styles/inde
 i18n dictionaries), so merge them one at a time and re-run the tests after each.
 
 ## Known gaps found during the overhaul (fix before release)
-- **Threat category has no feed.** The DNS proxy passes only the community blocklist, and its
+- **Threat category has no feed** (fixed on claude/overhaul-group-b: B2 adds category lists, including Malware & phishing). The DNS proxy passes only the community blocklist, and its
   hits are labelled `ads_trackers`. No malware or phishing list feeds the `threat` category,
   so "threats stopped" stays at 0. Add a malware/phishing source labelled `threat` (group B's
   category work was not finished) or split the community lists by category.
