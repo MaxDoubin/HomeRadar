@@ -8,14 +8,24 @@ proxies DNS, but the internet keeps working even if Home Radar is unplugged.
 
 ```
 backend/
-├── main.py              FastAPI app + background discovery loop
-├── config.py             Environment-driven settings
-├── discovery/            ARP scanning, mDNS listening, port scanning, fingerprinting
-├── dns/                   Concurrent DNS proxy + atomic blocklist management
-├── monitor/               Traffic analysis, AbuseIPDB/CISA intel, trust + anomalies
-├── alerts/                Deduplicated alerts + weekly email digest
-├── api/                   REST operations + live WebSocket snapshots
-└── db/                    SQLite schema + thin data-access layer
+├── main.py              FastAPI app, lifespan, background loops (discovery, trust, maintenance)
+├── config.py            Environment-driven settings (see docs/CONFIGURATION.md)
+├── security.py          Request hardening: local-vs-remote trust, security headers, demo-mode limits
+├── pairing.py           Pairing codes, access token, lockout after repeated failures
+├── tls.py               Shared TLS context for outbound HTTPS (certifi roots)
+├── services.py          Process-wide service objects (e.g. the blocklist manager)
+├── maintenance.py       Pruning, daily SQLite backups with integrity check, health report
+├── discovery/           ARP, neighbor cache, mDNS, SSDP, port scanning, OUI vendor lookup,
+│                        fingerprinting, scan_runner correlation
+├── dns/                 DNS proxy, TTL cache, blocklist manager, per-device policy and schedules
+├── monitor/             Traffic analyzer, AbuseIPDB (threat_intel), CISA KEV, exposure audit,
+│                        trust_scoring, anomaly_detection (statistical baselines),
+│                        habits (Isolation Forest habit model)
+├── insights/            Household reports: trackers ("who's tracking you"), bedtime schedules,
+│                        vulnerability check (CISA KEV by maker), demo household and KEV sample
+├── alerts/              Weekly email digest
+├── api/                 REST routes, insights routes, live WebSocket snapshots
+└── db/                  SQLite schema (schema.sql) + data-access layer (models.py)
 ```
 
 ## Discovery pipeline (Phase 1+, implemented)

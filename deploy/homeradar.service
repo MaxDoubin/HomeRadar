@@ -1,7 +1,10 @@
 [Unit]
 Description=Home Radar network security appliance
+Documentation=https://github.com/MaxDoubin/HomeRadar/blob/main/docs/INSTALL.md
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -13,6 +16,8 @@ ExecStart=/opt/homeradar/.venv/bin/python -m uvicorn backend.main:app --host 0.0
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
+MemoryMax=768M
+TasksMax=256
 UMask=0077
 
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
@@ -26,6 +31,10 @@ PrivateDevices=false
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+# No ProcSubset=pid here: scapy reads /proc/net/route and /proc/net/dev.
+ProtectProc=invisible
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
@@ -33,6 +42,15 @@ RestrictRealtime=true
 RestrictNamespaces=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_PACKET AF_NETLINK
 SystemCallArchitectures=native
+# @system-service includes the network-io calls needed for DNS on port 53 and
+# scapy's AF_PACKET raw sockets; blocked calls return EPERM instead of killing
+# the process.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Creates /var/lib/homeradar (owned by the service user) even if setup.sh did
+# not, and keeps it writable under ProtectSystem=strict.
+StateDirectory=homeradar
+StateDirectoryMode=0750
 ReadWritePaths=/var/lib/homeradar
 
 [Install]

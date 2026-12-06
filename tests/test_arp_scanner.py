@@ -111,7 +111,7 @@ def test_scan_returns_sorted_devices_and_prefers_raw_arp(monkeypatch):
     monkeypatch.setattr(
         scapy_sendrecv,
         "srp",
-        lambda packet, timeout=None, verbose=None: (answered, []),
+        lambda packet, timeout=None, verbose=None, **kw: (answered, []),
     )
     monkeypatch.setattr(
         arp_scanner,
@@ -131,7 +131,7 @@ def test_scan_returns_sorted_devices_and_prefers_raw_arp(monkeypatch):
 def test_scan_falls_back_on_permission_error(monkeypatch):
     import scapy.sendrecv as scapy_sendrecv
 
-    def fake_srp(packet, timeout=None, verbose=None):
+    def fake_srp(packet, timeout=None, verbose=None, **kw):
         raise PermissionError("need root")
 
     monkeypatch.setattr(scapy_sendrecv, "srp", fake_srp)
@@ -150,7 +150,7 @@ def test_scan_falls_back_on_permission_error(monkeypatch):
 def test_scan_falls_back_on_os_error(monkeypatch):
     import scapy.sendrecv as scapy_sendrecv
 
-    def fake_srp(packet, timeout=None, verbose=None):
+    def fake_srp(packet, timeout=None, verbose=None, **kw):
         raise OSError("socket error")
 
     monkeypatch.setattr(scapy_sendrecv, "srp", fake_srp)

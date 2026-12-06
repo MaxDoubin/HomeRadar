@@ -12,13 +12,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, pairing, services
+from backend import config, pairing, quarantine, services
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
+from backend.alerts import digest_scheduler
 from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
@@ -27,6 +28,7 @@ from backend.monitor.internet_health import run_health_check
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import recalculate_all
 from backend.security import ApplianceSecurityMiddleware
+from backend.runtime_helpers import start_parent_watchdog, warn_if_frontend_missing
 from backend.services import blocklists
 
 logging.basicConfig(level=logging.INFO)
@@ -125,11 +127,26 @@ async def _blocklist_loop():
         )
 
 
+async def _digest_loop():
+    while True:
+        try:
+            await asyncio.to_thread(_run_digest_tick)
+        except Exception:
+            logger.exception("Weekly digest check failed")
+        await asyncio.sleep(digest_scheduler.CHECK_INTERVAL_SECONDS)
+
+
+def _run_digest_tick() -> None:
+    with get_conn() as conn:
+        digest_scheduler.tick(conn)
+
+
 async def _maintenance_loop():
     while True:
         try:
             with get_conn() as conn:
                 cleanup_database(conn)
+                quarantine.expire_guest_passes(conn)  # Group C: family
             await asyncio.to_thread(backup_if_due)
         except Exception:
             logger.exception("Maintenance pass failed")
@@ -213,6 +230,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_trust_loop()),
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
+        asyncio.create_task(_digest_loop()),
     ]
     if config.HEALTH_CHECK_ENABLED:
         tasks.append(asyncio.create_task(_health_loop()))
@@ -260,7 +278,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Home Radar",
-    version="0.3.0",
+    version="2.0.0",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
@@ -299,13 +317,23 @@ if kiosk_dir.exists():
     app.mount("/kiosk", StaticFiles(directory=kiosk_dir, html=True), name="kiosk")
 
 frontend_dist = config.BASE_DIR / "frontend" / "dist"
-if frontend_dist.exists():
+if not warn_if_frontend_missing(frontend_dist):
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="dashboard")
 
 
 if __name__ == "__main__":
+    import sys
+
     import uvicorn
 
+    if "--lookup-oui" in sys.argv:
+        # Packaged-build self check: print the vendor for a MAC and exit.
+        from backend.discovery.oui_lookup import lookup_vendor
+
+        print(lookup_vendor(sys.argv[sys.argv.index("--lookup-oui") + 1]) or "")
+        raise SystemExit(0)
+
+    start_parent_watchdog()
     # Pass the already-imported ASGI object. A string such as
     # ``backend.main:app`` asks Uvicorn to import this source module again, which
     # is unreliable once PyInstaller freezes this file as ``__main__``.

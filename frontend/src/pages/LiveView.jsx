@@ -1,9 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName, deviceTypeLabel, explainAlert, plural, vendorHint } from "../insights";
-import { HabitProfile } from "../components/HabitProfile";
-import { timeAgo } from "../lib/time";
+import { deviceName, deviceTypeLabel, explainAlert, vendorHint } from "../insights";
+import { DeviceRow } from "../components/DeviceRow";
+import { HabitProfile, hourLabel } from "../components/HabitProfile";
+import { parseTimestamp, timeAgo } from "../lib/time";
+import { getLanguage, t } from "../lib/i18n";
+
+const dateLocale = () => (getLanguage() === "es" ? "es-US" : undefined);
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
@@ -17,6 +21,7 @@ export const SCENARIOS = [
 const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", icon: "live" };
 
 const MAX_MAP_DEVICES = 13;
+const NEW_DEVICE_WINDOW_MS = 24 * 3600 * 1000;
 const INTERNET = { x: 50, y: 7 };
 const ROUTER = { x: 50, y: 30 };
 const RADAR = { x: 22, y: 12 };
@@ -71,15 +76,52 @@ function deviceState(device) {
   return "trusted";
 }
 
+const stateWord = (state) => (state === "blocked" ? t("blocked") : state === "pending" ? t("needs review") : t("trusted"));
+
+// Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
+export function nodeDescription(device) {
+  const state = deviceState(device);
+  const vars = { name: deviceName(device), type: deviceTypeLabel(device.device_type), state: stateWord(state), ip: device.ip };
+  return device.ip ? t("{name}, {type}, {state}, {ip}", vars) : t("{name}, {type}, {state}", vars);
+}
+
+// The devices the map has no room for, in the same order layoutDevices drops them.
+export function hiddenDevices(devices) {
+  return devices.filter((device) => !["router", "access_point"].includes(device.device_type)).slice(MAX_MAP_DEVICES);
+}
+
+function HiddenDevices({ devices, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (!devices.length) return null;
+  return <div className="map-more-wrap">
+    <button type="button" ref={toggle} className="map-more" aria-expanded={open} aria-controls="map-hidden-devices" onClick={() => setOpen((value) => !value)}>
+      +{devices.length === 1 ? t("1\u00a0more device") : t("{count}\u00a0more devices", { count: devices.length })}
+    </button>
+    {open && <div id="map-hidden-devices" className="map-more-list" role="group" aria-label={t("Devices not shown on the map")}>
+      {devices.map((device) => <button type="button" key={device.id} title={nodeDescription(device)} onClick={() => { setOpen(false); onSelect(device); }}>
+        <span className={`device-avatar ${deviceState(device)}`}><DeviceIcon type={device.device_type} /></span>
+        <span className="map-more-name">{deviceName(device)}</span>
+      </button>)}
+    </div>}
+  </div>;
+}
+
 function LiveMap({ devices, event, onSelect }) {
   const placed = useMemo(() => layoutDevices(devices), [devices]);
   const router = routerDevice(devices);
-  const hidden = Math.max(0, devices.length - (router ? 1 : 0) - placed.length);
+  const hidden = useMemo(() => hiddenDevices(devices), [devices]);
   const focusId = event?.device?.id;
   const kind = event?.kind;
   const focus = placed.find((item) => item.device.id === focusId);
   const blockedTarget = kind === "malicious_dns" ? (event.alert?.title || "").split(": ").pop() : "";
-  return <div className="live-map" aria-label="Map of your home network">
+  return <div className="live-map" role="group" aria-label={t("Map of your home network")}>
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
       <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className="link-radar" />
@@ -87,35 +129,46 @@ function LiveMap({ devices, event, onSelect }) {
         className={`${deviceState(device)}${device.id === focusId ? ` focus ${kind}` : ""}`} />)}
     </svg>
     <div className="map-node fixed" style={{ left: `${INTERNET.x}%`, top: `${INTERNET.y}%` }}>
-      <span className="node-dot"><Icon name="internet" /></span><span className="node-label">Internet</span>
+      <span className="node-dot"><Icon name="internet" /></span><span className="node-label">{t("Internet")}</span>
     </div>
     <div className={`map-node fixed router${kind === "deauth" ? " under-attack" : ""}`} style={{ left: `${ROUTER.x}%`, top: `${ROUTER.y}%` }}>
       <span className="node-dot"><DeviceIcon name="router" /></span>
-      <span className="node-label">{router ? mapLabel(router) : "Router"}</span>
+      <span className="node-label">{router ? mapLabel(router) : t("Router")}</span>
       {kind === "deauth" && <span key={event.id} className="wifi-waves" aria-hidden="true"><Icon name="wave" /></span>}
     </div>
     <div className={`map-node fixed radar${kind === "malicious_dns" ? " stopping" : ""}`} style={{ left: `${RADAR.x}%`, top: `${RADAR.y}%` }}>
       <span className="node-dot"><DeviceIcon name="radar" /></span>
-      <span className="node-label">Home Radar</span>
-      <span className="node-meta">Checks every request</span>
-      {kind === "malicious_dns" && blockedTarget && <span key={event.id} className="stop-badge"><Icon name="stop" /> Blocked {blockedTarget}</span>}
+      <span className="node-label">{t("Home Radar")}</span>
+      <span className="node-meta">{t("Checks every request")}</span>
+      {kind === "malicious_dns" && blockedTarget && <span key={event.id} className="stop-badge"><Icon name="stop" /> {t("Blocked {target}", { target: blockedTarget })}</span>}
     </div>
     {placed.map(({ device, x, y }) => {
       const state = deviceState(device);
       const isFocus = device.id === focusId;
       return <button key={device.id} type="button"
         className={`map-node ${state}${isFocus ? ` focus ${kind}` : ""}`}
-        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}>
+        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
+        aria-label={nodeDescription(device)} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>
-        <span className="node-meta">{state === "blocked" ? "Blocked" : state === "pending" ? "Needs review" : device.ip}</span>
+        <span className="node-meta">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
       </button>;
     })}
     {kind === "malicious_dns" && focus && <span key={event.id} className="packet" aria-hidden="true" style={{
       "--x0": `${focus.x}%`, "--y0": `${focus.y}%`, "--x1": `${ROUTER.x}%`, "--y1": `${ROUTER.y}%`, "--x2": `${RADAR.x}%`, "--y2": `${RADAR.y}%`,
     }} />}
-    {hidden > 0 && <span className="map-more">+{plural(hidden, "more device")}</span>}
+    <HiddenDevices devices={hidden} onSelect={onSelect} />
   </div>;
+}
+
+// Phones: the map shows icons only, so every device is also listed by name below it.
+function LiveDeviceList({ devices, onSelect }) {
+  const list = devices.filter((device) => !["router", "access_point"].includes(device.device_type));
+  if (!list.length) return null;
+  return <section className="live-device-list" aria-label={t("Devices on your network")}>
+    <h2>{t("Devices on your network")}</h2>
+    <div className="panel">{list.map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}</div>
+  </section>;
 }
 
 function useReveal(key, steps) {
@@ -141,12 +194,16 @@ function Investigation({ event, device, onAct }) {
   }, [device?.id, event.id]);
   const score = trust?.score ?? device.trust_score;
   const hint = vendorHint(device.vendor);
+  const firstSeen = parseTimestamp(device.first_seen);
+  const isNew = !firstSeen || Date.now() - firstSeen.getTime() < NEW_DEVICE_WINDOW_MS;
+  const confidence = Math.round((device.fingerprint_confidence || 0) * 100);
+  const approved = device.is_authorized === 1;
   const steps = [
-    { label: "Manufacturer", value: device.vendor || "Unknown", detail: [device.mac ? `Its hardware address starts with ${device.mac.slice(0, 8)}.` : "", hint].filter(Boolean).join(" ") },
-    { label: "Name", value: device.hostname || "No name broadcast", detail: device.hostname ? "It announced this name on the network." : "Many cheap smart-home gadgets don't announce a name." },
-    { label: "First seen", value: timeAgo(device.first_seen), detail: "It hasn't been on this network before." },
-    { label: "Looks like", value: deviceTypeLabel(device.device_type), detail: `${Math.round((device.fingerprint_confidence || 0) * 100)}% confident, based on its manufacturer and how it behaves.` },
-    { label: "Trust score", value: score != null ? `${score} / 100` : "Calculating…", detail: "New devices stay low until your family approves them." },
+    { label: t("Manufacturer"), value: device.vendor || t("Unknown"), detail: [device.mac ? t("Its hardware address starts with {prefix}.", { prefix: device.mac.slice(0, 8) }) : "", hint].filter(Boolean).join(" ") },
+    { label: t("Name"), value: device.hostname || t("No name broadcast"), detail: device.hostname ? t("It announced this name on the network.") : t("Many cheap smart-home gadgets don't announce a name.") },
+    { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(dateLocale(), { month: "long", day: "numeric", year: "numeric" }) }) },
+    { label: t("Looks like"), value: deviceTypeLabel(device.device_type), detail: confidence > 0 ? t("{confidence}% confident, based on its manufacturer and how it behaves.", { confidence }) : t("Home Radar can't tell what this is from its manufacturer and behavior.") },
+    { label: t("Trust score"), value: score != null ? t("{score} / 100", { score }) : t("Calculating…"), detail: approved ? t("Your family has approved this device.") : t("Devices stay lower until your family approves them.") },
   ];
   // Keep the panel screen-height: explain the manufacturer (the interesting
   // finding) and whichever step was just revealed; the rest show just the value.
@@ -159,13 +216,13 @@ function Investigation({ event, device, onAct }) {
     try {
       await onAct(event.alert, next);
     } catch (err) {
-      setError(err.message || "That didn't work. Try again.");
+      setError(err.message || t("That didn't work. Try again."));
     } finally {
       setBusy("");
     }
   };
   return <div className="investigation" aria-live="polite">
-    <p className="panel-kicker">{state === "pending" ? (shown > steps.length ? "Investigation complete" : "Investigating new device…") : "Investigation complete"}</p>
+    <p className="panel-kicker">{state === "pending" ? (shown > steps.length ? t("Investigation complete") : t("Investigating new device…")) : t("Investigation complete")}</p>
     <h2>{deviceName(device)}</h2>
     <p className="mono subtle">{device.ip} · {device.mac}</p>
     <ol className="checks">
@@ -175,16 +232,16 @@ function Investigation({ event, device, onAct }) {
       </li>)}
     </ol>
     {shown > steps.length && state === "pending" && <div className="verdict warn">
-      <b>Not approved by your family yet.</b>
-      <p>If nobody recognizes it, block it. Home Radar will stop answering its internet requests.</p>
+      <b>{t("Not approved by your family yet.")}</b>
+      <p>{t("If nobody recognizes it, block it. Home Radar will stop answering its internet requests.")}</p>
       <div className="verdict-actions">
-        <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? "Blocking…" : "Block this device"}</button>
-        <button onClick={() => act(1)} disabled={!!busy}>{busy === "trust" ? "Saving…" : "It's mine"}</button>
+        <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? t("Blocking…") : t("Block this device")}</button>
+        <button onClick={() => act(1)} disabled={!!busy}>{busy === "trust" ? t("Saving…") : t("It's mine")}</button>
       </div>
       {error && <p className="inline-error">{error}</p>}
     </div>}
-    {state === "blocked" && <div className="verdict blocked"><b>Blocked.</b><p>{deviceName(device)} can no longer reach the internet through Home Radar. You can undo this from Devices.</p></div>}
-    {state === "trusted" && <div className="verdict good"><b>Marked as yours.</b><p>Home Radar will keep watching it, but won't flag it as new again.</p></div>}
+    {state === "blocked" && <div className="verdict blocked"><b>{t("Blocked.")}</b><p>{t("{name} can no longer reach the internet through Home Radar. You can undo this from Devices.", { name: deviceName(device) })}</p></div>}
+    {state === "trusted" && <div className="verdict good"><b>{t("Marked as yours.")}</b><p>{t("Home Radar will keep watching it, but won't flag it as new again.")}</p></div>}
   </div>;
 }
 
@@ -192,50 +249,62 @@ function BlockedRequest({ event, device }) {
   const guide = explainAlert(event.alert);
   const target = (event.alert?.title || "").split(": ").pop();
   return <div className="investigation" aria-live="polite">
-    <p className="panel-kicker">Request stopped</p>
-    <h2>Blocked {target}</h2>
-    <p className="subtle">{device ? `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` : "A device on your network"} tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.</p>
+    <p className="panel-kicker">{t("Request stopped")}</p>
+    <h2>{t("Blocked {target}", { target })}</h2>
+    <p className="subtle">{device
+      ? t("{name} tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.", { name: `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` })
+      : t("A device on your network tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.")}</p>
     <dl className="facts">
-      <div><dt>From</dt><dd>{device ? deviceName(device) : "Unknown device"}</dd></div>
-      <div><dt>To</dt><dd className="mono">{target}</dd></div>
-      <div><dt>Result</dt><dd className="danger-text">Blocked</dd></div>
+      <div><dt>{t("From")}</dt><dd>{device ? deviceName(device) : t("Unknown device")}</dd></div>
+      <div><dt>{t("To")}</dt><dd className="mono">{target}</dd></div>
+      <div><dt>{t("Result")}</dt><dd className="danger-text">{t("Blocked")}</dd></div>
     </dl>
-    <div className="verdict"><b>What to do</b><p>{guide.action}</p></div>
+    <div className="verdict"><b>{t("What to do")}</b><p>{guide.action}</p></div>
   </div>;
 }
 
 function WifiAttack({ event }) {
   const guide = explainAlert(event.alert);
   return <div className="investigation" aria-live="polite">
-    <p className="panel-kicker">Wi-Fi attack detected</p>
-    <h2>Someone is knocking devices off your Wi-Fi</h2>
+    <p className="panel-kicker">{t("Wi-Fi attack detected")}</p>
+    <h2>{t("Someone is knocking devices off your Wi-Fi")}</h2>
     <p className="subtle">{guide.meaning}</p>
-    <p className="subtle">This is called a deauthentication attack. Cheap tools can send these signals from outside your home, and they don't need your Wi-Fi password.</p>
-    <div className="verdict"><b>What to do</b><p>{guide.action}</p></div>
+    <p className="subtle">{t("This is called a deauthentication attack. Cheap tools can send these signals from outside your home, and they don't need your Wi-Fi password.")}</p>
+    <div className="verdict"><b>{t("What to do")}</b><p>{guide.action}</p></div>
   </div>;
+}
+
+// The hour the event happened, for highlighting its bar. The appliance's own
+// hour wins when it reports one (habit bars are in the household's time);
+// otherwise the hour of the event's timestamp, never of the current time.
+export function eventHour(event) {
+  const reported = event?.habits?.local_hour ?? event?.habits?.hour;
+  if (Number.isInteger(reported) && reported >= 0 && reported < 24) return reported;
+  const when = parseTimestamp(event?.alert?.created_at);
+  return when ? when.getHours() : null;
 }
 
 function NightActivity({ event, device }) {
   const habits = event.habits || {};
-  const hour = new Date(event.alert?.created_at || Date.now()).getHours();
+  const hour = eventHour(event);
   return <div className="investigation" aria-live="polite">
-    <p className="panel-kicker">Unusual for this device</p>
-    <h2>{device ? deviceName(device) : "A device"} is active at an odd hour</h2>
+    <p className="panel-kicker">{t("Unusual for this device")}</p>
+    <h2>{t("{name} is active at an odd hour", { name: device ? deviceName(device) : t("A device") })}</h2>
     <p className="subtle">{habits.explanation || explainAlert(event.alert).meaning}</p>
     <HabitProfile hours={habits.typical_active_hours} highlightHour={hour} />
-    <p className="small-note subtle">Bars show when this device is normally active. The highlighted bar is now.</p>
-    {habits.score != null && <dl className="facts"><div><dt>How unusual</dt><dd>{Math.round(habits.score * 100)} / 100</dd></div></dl>}
-    <div className="verdict"><b>What to do</b><p>{explainAlert(event.alert).action}</p></div>
+    <p className="small-note subtle">{t("Bars show when this device is normally active.")}{hour != null && ` ${t("The highlighted bar is {hour}, when this happened.", { hour: hourLabel(hour) })}`}</p>
+    {habits.score != null && <dl className="facts"><div><dt>{t("How unusual")}</dt><dd>{t("{score} / 100", { score: Math.round(habits.score * 100) })}</dd></div></dl>}
+    <div className="verdict"><b>{t("What to do")}</b><p>{explainAlert(event.alert).action}</p></div>
   </div>;
 }
 
 function Timeline({ alerts, deviceCount }) {
   return <div className="timeline">
-    <p className="panel-kicker">Recent detections</p>
+    <p className="panel-kicker">{t("Recent detections")}</p>
     {alerts.length ? <ol>{alerts.slice(0, 6).map((alert) => <li key={alert.id}>
       <i className={`sev ${alert.severity}`} aria-hidden="true" />
-      <div><b>{alert.title}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? " · simulated" : ""}</small></div>
-    </li>)}</ol> : <p className="subtle">Nothing suspicious lately. Home Radar is watching {plural(deviceCount, "device")}.</p>}
+      <div><b>{alert.title}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? ` · ${t("simulated")}` : ""}</small></div>
+    </li>)}</ol> : <p className="subtle">{deviceCount === 1 ? t("Nothing suspicious lately. Home Radar is watching 1\u00a0device.") : t("Nothing suspicious lately. Home Radar is watching {count}\u00a0devices.", { count: deviceCount })}</p>}
   </div>;
 }
 
@@ -259,21 +328,22 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
   else if (event?.kind === "night_upload" && event.alert) panel = <NightActivity event={event} device={current} />;
   return <section className="live-page" data-testid="live-view">
     <div className="page-heading">
-      <div><h1>Live view</h1><p className="subtle">Every device on your network, and what Home Radar does when something happens.</p></div>
-      {showDemoLabel && <span className="demo-label">Demo: simulated events</span>}
+      <div><h1>{t("Live view")}</h1><p className="subtle">{t("Every device on your network, and what Home Radar does when something happens.")}</p></div>
+      {showDemoLabel && <span className="demo-label">{t("Demo: simulated events")}</span>}
     </div>
-    {demoAvailable && <div className="scenario-bar" role="group" aria-label="Demo scenarios">
-      <span className="scenario-title">Try a scenario</span>
+    {demoAvailable && <div className="scenario-bar" role="group" aria-label={t("Demo scenarios")}>
+      <span className="scenario-title">{t("Try a scenario")}</span>
       {scenarios.map((scenario) => <button key={scenario.kind} onClick={() => onRunScenario(scenario.kind)} disabled={busy}
         className={event?.kind === scenario.kind ? "selected" : ""}>
-        <Icon name={scenario.icon} />{scenario.label}
+        <Icon name={scenario.icon} />{t(scenario.label)}
       </button>)}
-      <button className="primary" onClick={onPlayStory} disabled={busy}><Icon name="play" />{story.running ? `Playing ${story.step} of ${SCENARIOS.length}…` : "Play demo story"}</button>
+      <button className="primary" onClick={onPlayStory} disabled={busy}><Icon name="play" />{story.running ? t("Playing {step} of {total}…", { step: story.step, total: SCENARIOS.length }) : t("Play demo story")}</button>
     </div>}
     {event?.error && <p className="inline-error" role="alert">{event.error}</p>}
     <div className="live-layout">
       <LiveMap devices={devices} event={event?.error ? null : event} onSelect={onSelect} />
       <aside className="live-panel">{panel}</aside>
     </div>
+    <LiveDeviceList devices={devices} onSelect={onSelect} />
   </section>;
 }

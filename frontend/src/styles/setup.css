@@ -8,3 +8,7 @@
 .setup-checks { margin: 14px 0 18px; padding-left: 20px; color: var(--text-2); }
 .setup-checks li { margin: 8px 0; }
 .setup footer { display: flex; justify-content: space-between; margin-top: 24px; }
+
+.setup-dns-guide { margin-top: 12px; }
+.setup-dns-guide > summary { cursor: pointer; font-weight: 600; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.setup-dns-guide[open] { max-height: 50vh; overflow: auto; }

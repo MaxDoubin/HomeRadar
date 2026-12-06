@@ -16,12 +16,15 @@ from fastapi import APIRouter
 
 from backend.api import (
     alert_routes,
+    quarantine_routes,
     backup_routes,
     bypass_routes,
     category_routes,
     demo_routes,
     device_routes,
     digest_routes,
+    email_routes,
+    family_routes,
     dns_routes,
     pairing_routes,
     privacy_routes,
@@ -34,6 +37,7 @@ from backend.api import (
     settings_routes,
     system_routes,
     threat_intel_routes,
+    timeline_routes,
     traffic_routes,
     trust_routes,
 )
@@ -61,3 +65,8 @@ router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id
 router.include_router(bypass_routes.router)  # /dns/bypass
 router.include_router(protection_routes.router)  # /dns/check, /dns/allow
 router.include_router(category_routes.router)  # /dns/categories, /devices/{id}/dns/categories
+router.include_router(email_routes.router)  # /settings/email, /settings/digest-schedule
+router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
+router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes
+
+router.include_router(family_routes.router)  # /people, /devices/{id}/pause

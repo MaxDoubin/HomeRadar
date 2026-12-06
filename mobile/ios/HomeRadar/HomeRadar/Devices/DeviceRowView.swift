@@ -4,12 +4,21 @@ import SwiftUI
 struct DeviceRowView: View {
     let device: Device
     let isUpdating: Bool
+    /// Loaded when the row is expanded; nil until then.
+    let policy: DevicePolicy?
+    /// Trust breakdown fetched on expand (used when the snapshot had none).
+    let fetchedTrust: TrustInfo?
+    let onExpand: () -> Void
     let onSetAuthorization: (Int) -> Void
+    let onSetPaused: (Bool) -> Void
+
+    @State private var expanded = false
+    @State private var confirmingBlock = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(displayName)
+                Text(device.friendlyName)
                     .font(.headline)
                 Spacer()
                 authorizationBadge
@@ -23,36 +32,133 @@ struct DeviceRowView: View {
 
             HStack(spacing: 12) {
                 Label(device.ip ?? "unknown IP", systemImage: "network")
-                Label(device.deviceType, systemImage: "tag")
+                Label(deviceTypeLabel(device.deviceType), systemImage: "tag")
                 Label(lastSeenLabel, systemImage: "clock")
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
 
+            trustChip
+
             if isUpdating {
                 ProgressView()
                     .padding(.top, 2)
             } else {
-                Picker("Authorization", selection: Binding(
-                    get: { device.isAuthorized },
-                    set: { onSetAuthorization($0) }
-                )) {
-                    Text("Pending").tag(0)
-                    Text("Authorized").tag(1)
-                    Text("Blocked").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .padding(.top, 2)
+                actionRow
+            }
+
+            Button {
+                expanded.toggle()
+            } label: {
+                Label(expanded ? "Hide details" : "Why this score and more", systemImage: expanded ? "chevron.up" : "chevron.down")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+
+            if expanded {
+                details
             }
         }
         .padding(.vertical, 4)
+        .onChange(of: expanded) { isExpanded in
+            if isExpanded { onExpand() }
+        }
+        .confirmationDialog(
+            "Block \(device.friendlyName)?",
+            isPresented: $confirmingBlock,
+            titleVisibility: .visible
+        ) {
+            Button("Block device", role: .destructive) {
+                onSetAuthorization(DeviceAuthorizationState.blocked.rawValue)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Home Radar will cut off this device's internet access. You can unblock it later.")
+        }
     }
 
-    private var displayName: String {
-        if let hostname = device.hostname, !hostname.isEmpty {
-            return hostname
+    // MARK: - Pieces
+
+    /// Trust and Block live in confirmed buttons rather than a segmented
+    /// control, so a stray tap can't block a device.
+    private var actionRow: some View {
+        HStack(spacing: 16) {
+            if device.isAuthorized == DeviceAuthorizationState.blocked.rawValue {
+                Button("Unblock") {
+                    onSetAuthorization(DeviceAuthorizationState.pending.rawValue)
+                }
+            } else {
+                if device.isAuthorized != DeviceAuthorizationState.authorized.rawValue {
+                    Button("Trust") {
+                        onSetAuthorization(DeviceAuthorizationState.authorized.rawValue)
+                    }
+                }
+                Button("Block", role: .destructive) {
+                    confirmingBlock = true
+                }
+            }
+            Spacer()
         }
-        return device.mac
+        .buttonStyle(.borderless)
+        .padding(.top, 2)
+    }
+
+    private var trustChip: some View {
+        let score = device.effectiveTrustScore
+        let color = trustColor(score)
+        return Text("Trust \(score)/100 \u{00B7} \(trustBand(score))")
+            .font(.caption2.bold())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.15))
+            .foregroundStyle(color)
+            .clipShape(Capsule())
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        let factors = displayedFactors
+        VStack(alignment: .leading, spacing: 4) {
+            if factors.isEmpty {
+                Text(fetchedTrust == nil && device.trust == nil ? "Loading details\u{2026}" : "No score details available yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(factors.enumerated()), id: \.offset) { entry in
+                    Text("\u{2022} \(entry.element.displayText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let policy, !isUpdating {
+                Button(policy.internetEnabled ? "Pause internet" : "Resume internet") {
+                    onSetPaused(policy.internetEnabled)
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .padding(.top, 2)
+                if !policy.internetEnabled {
+                    Text("Internet is paused for this device.")
+                        .font(.caption2)
+                        .foregroundStyle(Color.orange)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private var displayedFactors: [TrustFactor] {
+        if let embedded = device.trust?.factors, !embedded.isEmpty { return embedded }
+        return fetchedTrust?.factors ?? []
+    }
+
+    private func trustColor(_ score: Int) -> Color {
+        switch trustBand(score) {
+        case "good": return .green
+        case "fair": return .orange
+        default: return .red
+        }
     }
 
     private var subtitle: String {
@@ -62,9 +168,8 @@ struct DeviceRowView: View {
     /// Falls back to "unknown" rather than crashing when `last_seen` can't
     /// be parsed -- see `HomeRadarDateParsing`.
     private var lastSeenLabel: String {
-        guard let date = device.lastSeenDate else { return "last seen unknown" }
-        let formatter = RelativeDateTimeFormatter()
-        return formatter.localizedString(for: date, relativeTo: Date())
+        guard let label = RelativeTime.label(forTimestamp: device.lastSeen) else { return "last seen unknown" }
+        return "seen \(label)"
     }
 
     private var authorizationBadge: some View {

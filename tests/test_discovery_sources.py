@@ -27,6 +27,8 @@ def test_parse_linux_neighbor_cache():
             "ip": "192.168.1.2",
             "mac": "AA:BB:CC:DD:EE:FF",
             "source": "neighbor_cache",
+            "state": "REACHABLE",
+            "iface": "eth0",
         }
     ]
 

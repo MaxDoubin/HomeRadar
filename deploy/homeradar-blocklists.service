@@ -1,5 +1,6 @@
 [Unit]
 Description=Update Home Radar DNS blocklists
+Documentation=https://github.com/MaxDoubin/HomeRadar/blob/main/docs/INSTALL.md
 Wants=network-online.target
 After=network-online.target
 
@@ -11,6 +12,8 @@ WorkingDirectory=/opt/homeradar
 EnvironmentFile=-/etc/homeradar/homeradar.env
 ExecStart=/opt/homeradar/.venv/bin/python scripts/update_blocklists.py
 UMask=0077
+TimeoutStartSec=10min
+MemoryMax=512M
 
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -20,6 +23,11 @@ PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+CapabilityBoundingSet=
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
@@ -27,4 +35,8 @@ RestrictRealtime=true
 RestrictNamespaces=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+StateDirectory=homeradar
+StateDirectoryMode=0750
 ReadWritePaths=/var/lib/homeradar

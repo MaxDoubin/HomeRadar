@@ -1,19 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, setStoredToken } from "../../api";
 import { Notice } from "../../components/Notice";
+import { t } from "../../lib/i18n";
+import { InfoTip } from "../../components/InfoTip";
+import { SettingsGroup } from "./SettingsGroup";
 
 export function PhonesSection() {
   const [pairing, setPairing] = useState(null); // {code, expiresAt}
   const [pairError, setPairError] = useState("");
   const [pairBusy, setPairBusy] = useState(false);
-  const [regenMessage, setRegenMessage] = useState("");
+  const [regenMessage, setRegenMessage] = useState(null); // {tone, text}
+  const [confirming, setConfirming] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
+  const signOutButton = useRef(null);
+  const cancelButton = useRef(null);
+  const wasConfirming = useRef(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!pairing) return;
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, [pairing]);
+  // Keep keyboard focus with the user as the confirmation opens and closes.
+  useEffect(() => {
+    if (confirming) cancelButton.current?.focus();
+    else if (wasConfirming.current) signOutButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   const pairRemaining = pairing ? Math.max(0, Math.round((pairing.expiresAt - now) / 1000)) : 0;
   useEffect(() => { if (pairing && pairRemaining <= 0) setPairing(null); }, [pairRemaining, pairing]);
   const startPairing = async () => {
@@ -23,39 +36,46 @@ export function PhonesSection() {
       const result = await api("/pair/start", { method: "POST" });
       setPairing({ code: result.code, expiresAt: Date.now() + result.expires_in * 1000 });
     } catch (err) {
-      setPairError(err.message);
+      setPairError(err.message || t("Couldn't make a pairing code. Try again."));
     } finally {
       setPairBusy(false);
     }
   };
   const regenerateToken = async () => {
     setRegenBusy(true);
-    setRegenMessage("");
+    setRegenMessage(null);
     try {
       const result = await api("/pair/regenerate", { method: "POST" });
       setStoredToken(result.token);
-      setRegenMessage("Token regenerated");
+      setConfirming(false);
+      setRegenMessage({ tone: "good", text: t("Done. Every other phone is signed out and will need a new pairing code. This browser stays signed in.") });
     } catch (err) {
-      setRegenMessage(err.message);
+      setRegenMessage({ tone: "warn", text: err.message || t("Couldn't sign out the phones. Nothing was changed. Try again.") });
     } finally {
       setRegenBusy(false);
     }
   };
-  return <div className="settings-group">
-    <h2>Phones and tablets</h2>
+  return <SettingsGroup id="phones" title={t("Phones & tablets")} intro={t("Connect the Home Radar app on a phone, or sign phones out if one is lost.")}>
     <div className="panel">
       <div className="setting-row">
-        <div><b>Pair the mobile app</b><p className="subtle">Get a one-time code, then type it into the Home Radar app on your phone.</p></div>
+        <div><b>{t("Pair the mobile app")} <InfoTip term="pairing_code" /></b><p className="subtle">{t("Get a one-time code, then type it into the Home Radar app on your phone.")}</p></div>
         {pairing
-          ? <div className="pairing-code-block"><strong className="pairing-code mono">{pairing.code}</strong><small>Expires in {pairRemaining}s</small></div>
-          : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? "Generating…" : "Generate pairing code"}</button>}
+          ? <div className="pairing-code-block"><strong className="pairing-code mono">{pairing.code}</strong><small>{t("Expires in {seconds}s", { seconds: pairRemaining })}</small></div>
+          : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
       </div>
       {pairError && <Notice tone="warn" text={pairError} />}
       <div className="setting-row">
-        <div><b>Sign out every phone</b><p className="subtle">Creates a new access token, so paired phones have to pair again.</p></div>
-        <button onClick={regenerateToken} disabled={regenBusy}>{regenBusy ? "Regenerating…" : "Regenerate token"}</button>
+        <div><b>{t("Sign out every phone")} <InfoTip term="token" /></b><p className="subtle">{t("Use this if a phone is lost or shared. It makes a new secret key, so every paired phone has to pair again.")}</p></div>
+        {!confirming && <button ref={signOutButton} onClick={() => { setConfirming(true); setRegenMessage(null); }}>{t("Sign out every phone")}</button>}
       </div>
-      {regenMessage && <Notice tone={regenMessage === "Token regenerated" ? "good" : "warn"} text={regenMessage} />}
+      {confirming && <div className="confirm-box" role="group" aria-label={t("Confirm signing out every phone")}>
+        <p><b>{t("Sign out every phone?")}</b> {t("Every paired phone and tablet will stop working until you pair it again with a new code. This browser stays signed in.")}</p>
+        <div className="button-pair">
+          <button className="danger-button" onClick={regenerateToken} disabled={regenBusy}>{regenBusy ? t("Signing out…") : t("Yes, sign them all out")}</button>
+          <button ref={cancelButton} onClick={() => setConfirming(false)} disabled={regenBusy}>{t("Cancel")}</button>
+        </div>
+      </div>}
+      {regenMessage && <Notice tone={regenMessage.tone} text={regenMessage.text} />}
     </div>
-  </div>;
+  </SettingsGroup>;
 }

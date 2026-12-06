@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RR, SOA
 
-from backend import config
+from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
 from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
@@ -301,6 +301,7 @@ class _Snapshot:
     policies: dict
     modes: dict
     custom: dict
+    quarantined: frozenset = frozenset()  # device ids waiting for approval (Group C)
     expires: float = 0.0
     invalidated: bool = False
 
@@ -579,12 +580,21 @@ class DNSProxy:
                 {item["id"]: device_modes(conn, item["id"]) for item in devices}
                 if self.categories else {}
             )
+            try:
+                waiting = frozenset(
+                    row["device_id"] for row in conn.execute(
+                        "SELECT device_id FROM device_quarantine WHERE quarantined = 1"
+                    ).fetchall()
+                )
+            except Exception:
+                waiting = frozenset()
         by_ip: dict[str, dict] = {}
         for device in devices:
             if device.get("ip"):
                 by_ip.setdefault(device["ip"], device)
         return _Snapshot(
             settings=settings, devices_by_ip=by_ip, policies=policies, modes=modes,
+            quarantined=waiting,
             custom=normalize_custom_records(settings.get("custom_dns_records")),
             expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
         )
@@ -894,6 +904,17 @@ class DNSProxy:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
         device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
+        quarantined = None  # Group C: family
+        if device and device["id"] in snapshot.quarantined:
+            # Only devices that were waiting for approval when the snapshot loaded pay
+            # for a database read (guest passes and limited-guest rules depend on the
+            # domain and the clock); every other lookup stays off the database.
+            try:
+                with get_conn() as conn:
+                    quarantined = quarantine.dns_decision(conn, device["id"], domain)
+            except Exception:
+                logger.exception("Could not check quarantine for %s", client_ip)
+                return self._safe_error(payload, RCODE.SERVFAIL)
         settings = snapshot.settings
         ctx = QueryContext(
             domain=domain,
@@ -904,6 +925,7 @@ class DNSProxy:
             settings=settings,
             block_sources=self.block_sources(),
             category_modes=snapshot.modes.get(device["id"], {}) if device else {},
+            quarantine=quarantined,  # Group C: family
         )
         try:
             decision = decide(ctx)

@@ -1,11 +1,11 @@
 {
   "name": "desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Home Radar local network security dashboard",
   "main": "main.js",
   "desktopName": "HomeRadar",
   "scripts": {
-    "test": "node --check main.js",
+    "test": "node --check main.js && node --check lib.js && node --test \"test/*.test.js\"",
     "build": "electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
@@ -35,6 +35,7 @@
     "afterPack": "afterPack.js",
     "files": [
       "main.js",
+      "lib.js",
       "error.html",
       "loading.html",
       "package.json"

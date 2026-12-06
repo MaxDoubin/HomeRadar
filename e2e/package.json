@@ -1,0 +1,11 @@
+{
+  "name": "homeradar-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "test": "playwright test --trace off"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0"
+  }
+}

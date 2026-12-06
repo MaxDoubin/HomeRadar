@@ -17,6 +17,12 @@ ARP_SCAN_INTERVAL_SECONDS = int(os.environ.get("HOMERADAR_ARP_SCAN_INTERVAL", "6
 PORT_SCAN_TIMEOUT_SECONDS = float(os.environ.get("HOMERADAR_PORT_SCAN_TIMEOUT", "0.5"))
 MDNS_DISCOVERY_TIMEOUT_SECONDS = float(os.environ.get("HOMERADAR_MDNS_TIMEOUT", "2.0"))
 SSDP_DISCOVERY_TIMEOUT_SECONDS = float(os.environ.get("HOMERADAR_SSDP_TIMEOUT", "2.0"))
+# -- Group E: discovery. Presence ticks are cheap; heavy work is throttled.
+PORT_SCAN_ENABLED = os.environ.get("HOMERADAR_PORT_SCAN", "true").lower() in {"1", "true", "yes"}
+FINGERPRINT_INTERVAL_HOURS = float(os.environ.get("HOMERADAR_FINGERPRINT_INTERVAL_HOURS", "12"))
+# Active UDP sweep of the subnet runs every Nth cycle (and whenever the device list is empty).
+FULL_SWEEP_EVERY_N_SCANS = max(1, int(os.environ.get("HOMERADAR_FULL_SWEEP_EVERY", "10")))
+MAX_PORT_SCAN_SOCKETS = int(os.environ.get("HOMERADAR_MAX_PORT_SCAN_SOCKETS", "48"))
 MAX_FINGERPRINT_WORKERS = int(os.environ.get("HOMERADAR_FINGERPRINT_WORKERS", "12"))
 
 # TCP services that reveal useful device identity without performing an invasive scan.
@@ -25,6 +31,7 @@ COMMON_PORTS = [
     1400, 1883, 2869, 3389, 3689, 5000, 5001, 5357, 7000, 8000,
     8008, 8009, 8060, 8080, 8123, 8443, 8883, 9000, 9090, 9100,
     32400, 49152, 62078,
+    3000, 3001, 3074, 5555, 5900, 8001, 8002, 8554, 9295, 37777,
 ]
 
 # API. Local-only by default; appliance deployments explicitly opt into LAN binding.
