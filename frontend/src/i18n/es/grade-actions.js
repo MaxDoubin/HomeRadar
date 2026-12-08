@@ -1,0 +1,20 @@
+// Spanish strings for the "How to raise your grade" card on Home.
+export default {
+  "How to raise your grade": "Cómo subir tu calificación",
+  "Deal with {count}\u00a0threat alert": "Atiende {count}\u00a0alerta de amenaza",
+  "Deal with {count}\u00a0threat alerts": "Atiende {count}\u00a0alertas de amenaza",
+  "Review {count}\u00a0open alert": "Revisa {count}\u00a0alerta abierta",
+  "Review {count}\u00a0open alerts": "Revisa {count}\u00a0alertas abiertas",
+  "Review {count}\u00a0new device": "Revisa {count}\u00a0dispositivo nuevo",
+  "Review {count}\u00a0new devices": "Revisa {count}\u00a0dispositivos nuevos",
+  "Turn protection back on": "Vuelve a activar la protección",
+  "+{count}\u00a0point": "+{count}\u00a0punto",
+  "+{count}\u00a0points": "+{count}\u00a0puntos",
+  "Go to Devices": "Ir a Dispositivos",
+  "Go to Alerts": "Ir a Alertas",
+  "Go to Protection": "Ir a Protección",
+  "Go to Privacy": "Ir a Privacidad",
+  "Go to Settings": "Ir a Ajustes",
+  "Go to Live": "Ir a En vivo",
+  "Go to Timeline": "Ir a Cronología",
+};
