@@ -2,21 +2,34 @@
 policy, and findings, plus the household habit and inventory summaries."""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
+from backend.insights.naming import clean_custom_name
 from backend.monitor import habits
 from backend.monitor.exposure_audit import audit_device
-from backend.monitor.trust_scoring import score_device
+from backend.monitor.trust_scoring import refresh_device_trust
 
 router = APIRouter()
 
 
 class AuthorizationUpdate(BaseModel):
     state: int = Field(ge=0, le=2)
+
+
+class DeviceNameUpdate(BaseModel):
+    # Typed loosely on purpose: pydantic echoes invalid strings (e.g. lone
+    # surrogates) back in its 422 body, which crashes the JSON encoder.
+    name: Any = None
+
+
+MAX_DEVICE_NAME = 40
+MAX_RAW_NAME = 256
 
 
 class DevicePolicyUpdate(BaseModel):
@@ -54,8 +67,28 @@ def update_device_authorization(device_id: int, update: AuthorizationUpdate):
     with get_conn() as conn:
         if not models.set_device_authorization(conn, device_id, update.state):
             raise HTTPException(status_code=404, detail="Device not found")
+        # set_device_authorization already refreshed the trust score.
         device = models.get_device(conn, device_id)
     return device
+
+
+@router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])
+def update_device_name(device_id: int, update: DeviceNameUpdate):
+    """Rename a device; a null or blank name reverts to the automatic one."""
+    if update.name is not None and not isinstance(update.name, str):
+        raise HTTPException(status_code=422, detail="name must be a string or null")
+    if update.name is not None and len(update.name) > MAX_RAW_NAME:
+        raise HTTPException(status_code=422, detail="Device name is too long.")
+    name = clean_custom_name(update.name)
+    if len(name) > MAX_DEVICE_NAME:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Device names can be at most {MAX_DEVICE_NAME} characters.",
+        )
+    with get_conn() as conn:
+        if not models.set_device_custom_name(conn, device_id, name or None):
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.get_device(conn, device_id)
 
 
 @router.get("/devices/{device_id}/traffic")
@@ -96,12 +129,23 @@ def get_device_trust(device_id: int):
         device = models.get_device(conn, device_id)
         if device is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        result = score_device(conn, device)
+        result = refresh_device_trust(conn, device_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Device not found")
         history = models.trust_history(conn, device_id)
     return {
         "score": result.score,
         "reasons": result.reasons,
         "factors": result.factors,
+        "factor_list": result.factor_list,
+        "trust": {
+            "score": result.score,
+            "factors": result.factor_list,
+            "computed_at": result.computed_at,
+            "status": result.status,
+            "identification": result.identification,
+            "status_action": result.status_action,
+        },
         "history": history,
     }
 
@@ -118,7 +162,9 @@ def get_device_policy(device_id: int):
 def update_device_policy(device_id: int, update: DevicePolicyUpdate):
     try:
         with get_conn() as conn:
-            return models.set_device_policy(conn, device_id, **update.model_dump())
+            policy = models.set_device_policy(conn, device_id, **update.model_dump())
+            refresh_device_trust(conn, device_id)
+            return {**policy, "device": models.get_device(conn, device_id)}
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="Device not found") from exc
 

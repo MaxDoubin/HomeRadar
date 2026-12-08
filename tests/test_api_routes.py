@@ -54,9 +54,11 @@ def test_status_no_auth(client):
         "device_count",
         "open_alert_count",
         "security_score",
+        "security_grade",
         "dns_enabled",
         "blocklist_domains",
     }
+    assert set(body["security_grade"]) == {"state", "letter", "score", "headline"}
 
 
 def test_health(client):
@@ -219,7 +221,8 @@ def test_update_alert_happy_and_404(client, alert_id, auth_headers):
         f"/alerts/{alert_id}", json={"resolved": True}, headers=auth_headers
     )
     assert response.status_code == 200
-    assert response.json() == {"id": alert_id, "is_resolved": True}
+    body = response.json()
+    assert body["id"] == alert_id and body["is_resolved"] is True
 
     response = client.patch(
         "/alerts/999999", json={"resolved": True}, headers=auth_headers
@@ -631,10 +634,11 @@ def test_demo_simulate_attack_deauth_creates_alert(client, auth_headers, device_
     with models.get_conn(db_path) as conn:
         alerts = models.list_alerts(conn)
     assert len(alerts) == 1
-    assert alerts[0]["title"] == "Wi-Fi Deauthentication Attack Detected"
-    assert alerts[0]["severity"] == "critical"
+    assert alerts[0]["title"] == "Many Wi-Fi disconnect frames seen"
+    assert alerts[0]["severity"] == "warning"
     assert "Simulated" in alerts[0]["description"]
-    assert alerts[0]["device_id"] == device_id
+    assert "Flipper" not in alerts[0]["description"]
+    assert alerts[0]["device_id"] is None  # network-level, not blamed on one device
 
 
 def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(

@@ -74,7 +74,7 @@ _DEVICES = (
         61, _TABLET_DOMAINS, 420,
     ),
 )
-_ROUTER = {"mac": "A0:40:A0:4C:21:01", "hostname": "Wi-Fi router", "vendor": "NETGEAR"}
+_ROUTER = {"mac": "B0:C5:54:4C:21:01", "hostname": "Wi-Fi router", "vendor": "TP-Link"}
 
 
 def _household_network(conn) -> ipaddress.IPv4Network:
@@ -139,7 +139,7 @@ def _seed_kev_sample(conn) -> int:
             for item in KEV_SAMPLE
         ],
     )
-    models.set_settings(conn, {"cisa_kev_demo_sample": "true"})
+    models.set_settings(conn, {"cisa_kev_demo_sample": "true", "cisa_kev_catalog_is_sample": "true"})
     return len(KEV_SAMPLE)
 
 

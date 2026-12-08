@@ -1,7 +1,7 @@
 """Which devices have a bedtime, and when their internet turns off or back on."""
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, timezone
 
 from backend.db import models
 from backend.dns.policy import (
@@ -9,6 +9,7 @@ from backend.dns.policy import (
     active_span,
     has_weekly_schedule,
     household_now,
+    in_window,
     is_valid_clock,
     next_window_change,
     parse_instant,
@@ -23,6 +24,27 @@ from backend.insights import device_display_name
 def _clock(value: time | datetime) -> str:
     hour = value.hour % 12 or 12
     return f"{hour}:{value.minute:02d} {'AM' if value.hour < 12 else 'PM'}"
+
+
+def _real_local_time(value: datetime, zone) -> datetime:
+    """Place a wall-clock time on ``zone``; a time inside a spring-forward gap
+    moves forward to the first real moment, a fall-back overlap uses its first
+    occurrence."""
+    placed = value.replace(tzinfo=zone, fold=0)
+    return placed.astimezone(timezone.utc).astimezone(zone)
+
+
+def next_change(start: time, end: time, now: datetime) -> datetime:
+    """When the quiet-hours window next opens or closes, as a real local time."""
+    wall = now.replace(tzinfo=None)
+    active = in_window(start, end, wall.time())
+    boundary = end if active else start
+    candidate = datetime.combine(wall.date(), boundary.replace(microsecond=0, tzinfo=None))
+    if candidate <= wall:
+        candidate += timedelta(days=1)
+    if now.tzinfo is None:
+        return candidate
+    return _real_local_time(candidate, now.tzinfo)
 
 
 def timezone_info(conn) -> tuple[str, str]:
@@ -47,7 +69,18 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
     invalid = bool(configured) and not (
         is_valid_clock(policy.get("block_start")) and is_valid_clock(policy.get("block_end"))
     ) and not weekly
-    if not paused and not window and not invalid:
+    start_text, end_text = policy.get("block_start"), policy.get("block_end")
+    same = (
+        not invalid
+        and not weekly
+        and window is None
+        and bool(start_text)
+        and bool(end_text)
+        and is_valid_clock(start_text)
+        and is_valid_clock(end_text)
+        and time.fromisoformat(str(start_text)) == time.fromisoformat(str(end_text))
+    )
+    if not paused and not window and not invalid and not same:
         return None
     entry = {
         "device_id": device["id"],
@@ -57,7 +90,7 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
         "internet_enabled": not hard_paused,
         "active_now": paused,
         "next_change_at": None,
-        "schedule_valid": not invalid,
+        "schedule_valid": not (invalid or same),
         "weekly": weekly,
         "paused_until": None,
     }
@@ -75,11 +108,22 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
         entry["block_end"] = policy.get("block_end")
         entry["summary"] = "Bedtime isn't working: the times aren't valid"
         return entry
+    if same:
+        entry["block_start"] = start_text
+        entry["block_end"] = end_text
+        entry["summary"] = "Bedtime isn't working: the start and end times are the same"
+        entry["message"] = (
+            "Bedtime starts and ends at the same time, so it never blocks anything. "
+            "Pick different times, or pause the device to block it all day."
+        )
+        return entry
     if window is None:
         return None
     span = active_span(policy, now)
     active = span is not None
     change = next_window_change(policy, now)
+    if change is not None and now.tzinfo is not None:
+        change = _real_local_time(change.replace(tzinfo=None), now.tzinfo)
     entry["active_now"] = active
     entry["next_change_at"] = change.isoformat() if change else None
     if active and change:

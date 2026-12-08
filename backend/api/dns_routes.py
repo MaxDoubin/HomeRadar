@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend import config, services
 from backend.api.deps import require_token
 from backend.db import get_conn
-from backend.dns.blocklists import record_update_results, summarize_update
+from backend.dns.blocklists import summarize_update
+from backend.monitor import blocklist_status as bl_status
 from backend.services import blocklists
 
 router = APIRouter()
@@ -20,6 +21,7 @@ def get_blocklist_status():
                 "SELECT * FROM blocklist_metadata ORDER BY source"
             ).fetchall()
         ]
+        status = bl_status.blocklist_status(conn)
     return {
         "domain_count": blocklists.count,
         "path": str(blocklists.path),
@@ -30,6 +32,8 @@ def get_blocklist_status():
         "last_update": blocklists.last_update,
         "next_update_at": blocklists.next_update_at,
         "next_retry_at": blocklists.next_retry_at,
+        # One explicit state (never_downloaded / updating / ready / failed) plus detail.
+        "status": status,
     }
 
 
@@ -50,13 +54,22 @@ def clear_dns_cache():
 
 @router.post("/blocklists/update", dependencies=[Depends(require_token)])
 def update_blocklists():
-    results = blocklists.update()
+    with bl_status.updating():
+        try:
+            results = blocklists.update()
+        except Exception as exc:
+            with get_conn() as conn:
+                bl_status.record_failure(conn, list(config.BLOCKLIST_URLS), exc)
+            raise
+        with get_conn() as conn:
+            results = bl_status.record_results(conn, results)
     with get_conn() as conn:
-        record_update_results(conn, results)
+        status = bl_status.blocklist_status(conn)
     summary = summarize_update(results, blocklists.count)
     for source in summary["sources"]:
         # Older dashboard builds read source/status/error.
         source["source"] = source["url"]
         source["status"] = "ok" if source["ok"] else "error"
         source["error"] = source["error_friendly"]
+    summary["status"] = status
     return summary

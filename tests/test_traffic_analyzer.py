@@ -141,13 +141,13 @@ def test_packet_private_to_public_is_recorded():
     assert monitor._flows[("192.168.1.5", "8.8.8.8")][0] == len(packet)
 
 
-def test_packet_public_to_private_is_ignored():
+def test_packet_public_to_private_counts_inbound_bytes():
     from scapy.layers.inet import IP
 
     monitor = PassiveTrafficMonitor()
     packet = IP(src="8.8.8.8", dst="192.168.1.5") / b"payload"
     monitor._packet(packet)
-    assert dict(monitor._flows) == {}
+    assert dict(monitor._flows) == {("192.168.1.5", "8.8.8.8"): [0, len(packet)]}
 
 
 def test_packet_private_to_private_is_ignored():
@@ -218,7 +218,8 @@ def test_flush_drains_flows_and_writes_traffic_rows(monkeypatch, patched_db):
 
 def test_flush_records_alert_for_malicious_flow(monkeypatch, patched_db):
     monkeypatch.setattr(
-        "backend.monitor.traffic_analyzer.check_ip", _malicious_reputation(99)
+        "backend.monitor.traffic_analyzer.reputation_without_network",
+        lambda conn, ip: _malicious_reputation(99)(conn, ip),
     )
     monitor = PassiveTrafficMonitor()
     monitor._flows[("192.168.1.5", "6.6.6.6")][0] = 42

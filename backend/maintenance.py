@@ -216,6 +216,19 @@ def health_report(conn) -> dict:
         warnings.append("less than 500 MB disk space remains")
     if config.DNS_ENABLED and not config.BLOCKLIST_PATH.exists():
         warnings.append("DNS is enabled but no downloaded blocklist is present")
+    from backend.monitor.blocklist_status import FAILED, NEVER_DOWNLOADED, blocklist_status
+
+    blocklist_state = blocklist_status(conn)
+    if (
+        config.DNS_ENABLED
+        and blocklist_state["state"] in (FAILED, NEVER_DOWNLOADED)
+        and not any("blocklist" in warning for warning in warnings)
+    ):
+        warnings.append(
+            "The blocklist hasn't been downloaded yet"
+            if blocklist_state["state"] == NEVER_DOWNLOADED
+            else "The last blocklist update failed and no blocklist is loaded"
+        )
     return {
         "status": "healthy" if not warnings else "degraded",
         "database": database_check,
@@ -234,6 +247,7 @@ def health_report(conn) -> dict:
         },
         "last_device_seen": last_seen,
         "last_blocklist_update": last_blocklist,
+        "blocklists": blocklist_state,
         "backup_count": len(list_backups()),
         "warnings": warnings,
     }

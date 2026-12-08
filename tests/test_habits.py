@@ -122,10 +122,10 @@ def _quiet_night_history(anomaly_start):
     for hours_back in range(72, 0, -1):
         bucket = habits.HourBucket(anomaly_start - hours_back * HOUR)
         if 7 <= bucket.local_hour <= 22:
-            bucket.bytes, bucket.queries = 200_000, 6
+            bucket.bytes, bucket.real_bytes, bucket.queries = 200_000, 200_000, 6
             bucket.domains = {"cloud.camera.example"}
         else:
-            bucket.bytes, bucket.queries = 5_000, 1
+            bucket.bytes, bucket.real_bytes, bucket.queries = 5_000, 5_000, 1
             bucket.domains = {"cloud.camera.example"}
         history.append(bucket)
     return history
@@ -133,7 +133,9 @@ def _quiet_night_history(anomaly_start):
 
 def test_explanation_for_a_big_night_upload():
     anomaly_start = habits.latest_local_hour(NOW, 3)
-    target = habits.HourBucket(anomaly_start, bytes=50_000_000, queries=27, new_domains=9)
+    target = habits.HourBucket(
+        anomaly_start, bytes=50_000_000, real_bytes=50_000_000, queries=27, new_domains=9
+    )
     target.domains = {f"relay-{i}.example" for i in range(9)}
     reasons = habits.explain(target, _quiet_night_history(anomaly_start))
     assert len(reasons) == 2
@@ -190,7 +192,7 @@ def test_record_result_dedupes_alerts_and_feeds_trust(db_path):
     assert len(alerts) == 1
     assert alerts[0]["title"] == "Unusual activity from Hall camera"
     assert alerts[0]["description"].startswith("Hall camera sent ")
-    assert "out-of-character activity" in trust.factors
+    assert "Out-of-character activity" in trust.factors
     assert state["last_score"] == result.score
     assert state["last_explanation"].startswith("Hall camera sent ")
 
@@ -215,7 +217,7 @@ def test_device_habits_endpoint_shape_and_404(client, db_path):
     response = client.get(f"/devices/{device_id}/habits")
     assert response.status_code == 200
     assert set(response.json()) == {
-        "status", "samples", "samples_needed", "typical_active_hours",
+        "timezone", "status", "samples", "samples_needed", "typical_active_hours",
         "last_scored_at", "last_score", "last_explanation",
     }
     assert response.json()["status"] == "learning"

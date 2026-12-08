@@ -5,7 +5,7 @@ import { deviceName, deviceTypeLabel, explainAlert, vendorHint } from "../insigh
 import { DeviceRow } from "../components/DeviceRow";
 import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
-import { getLanguage, t } from "../lib/i18n";
+import { getLanguage, t, tc } from "../lib/i18n";
 
 const dateLocale = () => (getLanguage() === "es" ? "es-US" : undefined);
 
@@ -76,7 +76,7 @@ function deviceState(device) {
   return "trusted";
 }
 
-const stateWord = (state) => (state === "blocked" ? t("blocked") : state === "pending" ? t("needs review") : t("trusted"));
+const stateWord = (state) => (state === "blocked" ? tc("device", "blocked") : state === "pending" ? t("needs review") : t("trusted"));
 
 // Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
 export function nodeDescription(device) {

@@ -92,7 +92,7 @@ def test_connections_enabled_and_last_used(client, auth_headers, monkeypatch, db
     monkeypatch.setattr(config, "SMTP_USERNAME", "smtp-user-zz")
     monkeypatch.setattr(config, "SMTP_PASSWORD", SMTP_PASS)
     with _conn(db_path) as conn:
-        conn.execute("INSERT INTO blocklist_metadata VALUES ('https://lists.example/a.txt',5,'ok',NULL,'2026-01-01T00:00:00')")
+        conn.execute("INSERT INTO blocklist_metadata (source, domain_count, status, error, updated_at) VALUES ('https://lists.example/a.txt',5,'ok',NULL,'2026-01-01T00:00:00')")
         conn.execute(
             "INSERT INTO threat_cache VALUES ('1.2.3.4','ip',0,0,'abuseipdb',NULL,'2099-01-01','2026-02-02T00:00:00')"
         )

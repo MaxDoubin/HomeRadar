@@ -33,6 +33,8 @@ def add_device(conn, n=1, **kw):
         "UPDATE events SET created_at = ? WHERE device_id = ? AND event_type = 'new_device'",
         (ts(days=20), device_id),
     )
+    # discovery now scores a device immediately; tests seed their own score history
+    conn.execute("DELETE FROM trust_scores WHERE device_id = ?", (device_id,))
     return device_id
 
 

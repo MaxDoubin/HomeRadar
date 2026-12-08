@@ -16,7 +16,12 @@ CREATE TABLE IF NOT EXISTS devices (
     trust_score     INTEGER DEFAULT 50,
     is_authorized   INTEGER DEFAULT 0,  -- 0 = pending, 1 = authorized, 2 = blocked
     first_seen      TEXT NOT NULL,
-    last_seen       TEXT NOT NULL
+    last_seen       TEXT NOT NULL,
+    -- Group A: scores
+    custom_name     TEXT,               -- household-set name (A4)
+    trust_factors   TEXT,               -- JSON [{label, points}] behind trust_score (A1)
+    trust_computed_at TEXT,             -- when trust_score/trust_factors were computed (A1)
+    trust_status    TEXT                -- unreviewed|trusted|blocked|needs_attention (A1)
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -83,7 +88,9 @@ CREATE TABLE IF NOT EXISTS blocklist_metadata (
     domain_count    INTEGER NOT NULL DEFAULT 0,
     status          TEXT NOT NULL,
     error           TEXT,
-    updated_at      TEXT NOT NULL
+    updated_at      TEXT NOT NULL,
+    -- Group A: scores
+    last_success_at TEXT                -- last successful download of this source
 );
 
 CREATE TABLE IF NOT EXISTS cisa_kev (
@@ -141,6 +148,22 @@ CREATE TABLE IF NOT EXISTS device_habits (
     last_explanation TEXT
 );
 
+-- Group A: scores
+-- Every domain a device has ever contacted. Not purged by retention, so an old
+-- domain never looks "new" again after traffic_logs is trimmed.
+CREATE TABLE IF NOT EXISTS seen_domains (
+    device_id       INTEGER NOT NULL REFERENCES devices(id),
+    domain          TEXT NOT NULL,
+    first_seen      TEXT NOT NULL,
+    PRIMARY KEY (device_id, domain)
+);
+
+-- Hours the habit model flagged; excluded from later training.
+CREATE TABLE IF NOT EXISTS habit_flagged_hours (
+    device_id       INTEGER NOT NULL REFERENCES devices(id),
+    bucket_start    TEXT NOT NULL,
+    PRIMARY KEY (device_id, bucket_start)
+);
 -- Group C: family
 CREATE TABLE IF NOT EXISTS device_quarantine (
     device_id       INTEGER PRIMARY KEY REFERENCES devices(id),

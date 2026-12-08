@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import functools
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -47,9 +47,10 @@ def insights_client(patched_db, monkeypatch):
         yield client
 
 
-def _device(db_path, mac, ip, vendor=None, hostname=None):
+def _device(db_path, mac, ip, vendor=None, hostname=None, device_type=None):
     with models.get_conn(db_path) as conn:
-        return models.upsert_device(conn, mac=mac, ip=ip, hostname=hostname, vendor=vendor)
+        extra = {"device_type": device_type} if device_type else {}
+        return models.upsert_device(conn, mac=mac, ip=ip, hostname=hostname, vendor=vendor, **extra)
 
 
 def _log(db_path, device_id, domain, count=1, blocked=False):
@@ -181,7 +182,7 @@ def test_privacy_report_aggregates_by_device_and_company(patched_db, db_path):
     _log(db_path, tv, "googleads.g.doubleclick.net", 1)
     with models.get_conn(db_path) as conn:
         report = build_privacy_report(conn, 24)
-    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon"]
+    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon device"]
     tv_report = report["devices"][0]
     assert tv_report["tracker_requests"] == 8 and tv_report["blocked_requests"] == 2
     assert tv_report["dns_queries"] == 18
@@ -293,26 +294,34 @@ def _store_kev(db_path, *entries):
 
 
 def test_vulnerability_check_matches_brand_cautiously(insights_client, patched_db, db_path):
-    router = _device(db_path, "B0:C5:54:00:00:02", "10.0.0.61", vendor="TP-LINK TECHNOLOGIES CO.,LTD.")
+    router = _device(
+        db_path, "B0:C5:54:00:00:02", "10.0.0.61", vendor="TP-LINK TECHNOLOGIES CO.,LTD.", device_type="router"
+    )
     plug = _device(db_path, "24:0A:C4:00:00:03", "10.0.0.62", vendor="Espressif Inc.")
-    nas = _device(db_path, "00:11:32:00:00:04", "10.0.0.63", vendor="Synology Incorporated")
+    nas = _device(
+        db_path, "00:11:32:00:00:04", "10.0.0.63", vendor="Synology Incorporated", device_type="nas"
+    )
+    recent = (date.today() - timedelta(days=200)).isoformat()
+    older = (date.today() - timedelta(days=1500)).isoformat()
     _store_kev(
         db_path,
-        ("CVE-2000-0001", "TP-Link", "Old Router", "2024-01-01"),
-        ("CVE-2000-0002", "TP-Link", "New Router", "2025-01-01"),
-        ("CVE-2000-0003", "Espressif", "Chip", "2025-01-01"),
+        ("CVE-2000-0001", "TP-Link", "Old Router", older),
+        ("CVE-2000-0002", "TP-Link", "New Router", recent),
+        ("CVE-2000-0003", "Espressif", "Chip", recent),
     )
     body = insights_client.get("/vulnerabilities").json()
     assert body["status"] == "ok" and body["catalog_size"] == 3 and not body["catalog_is_sample"]
     by_id = {item["device_id"]: item for item in body["devices"]}
-    assert by_id[router]["kev_count"] == 2 and by_id[router]["status"] == "catalog_matches"
-    assert by_id[router]["recent"][0]["cve_id"] == "CVE-2000-0002"
-    assert "products from TP-Link" in by_id[router]["advice"]
+    assert by_id[router]["kev_count"] == 1 and by_id[router]["status"] == "catalog_matches"
+    assert by_id[router]["total_brand_entries"] == 2
+    assert [item["cve_id"] for item in by_id[router]["recent"]] == ["CVE-2000-0002"]
+    assert by_id[router]["advice"].startswith("1 recent actively-exploited router issue from TP-Link")
+    assert by_id[router]["action"] == "Check for firmware updates"
     assert "doesn't mean this device is affected" in by_id[router]["advice"]
     assert by_id[plug]["status"] == "chip_maker" and by_id[plug]["kev_count"] == 0
     assert by_id[nas]["status"] == "no_known"
     single = insights_client.get(f"/devices/{router}/vulnerabilities").json()
-    assert single["device"]["kev_count"] == 2
+    assert single["device"]["kev_count"] == 1
     assert insights_client.get("/devices/9999/vulnerabilities").status_code == 404
 
 
@@ -357,7 +366,7 @@ def test_household_demo_seeds_all_three_features_idempotently(
     assert vulns["catalog_is_sample"] is True
     router = next(item for item in vulns["devices"] if item["name"] == "Router")
     assert router["kev_count"] == 2
-    assert router["advice"].startswith("A sample of CISA's catalog lists 2")
+    assert router["advice"].startswith("From a demo sample of CISA's catalog: 2 recent actively-exploited router")
     tv = next(item for item in vulns["devices"] if item["name"] == "Living room TV")
     assert tv["status"] == "not_in_sample" and "doesn't cover Samsung" in tv["advice"]
     bedtime = insights_client.get("/bedtime").json()
@@ -415,5 +424,5 @@ def test_household_demo_adds_router_to_empty_inventory(insights_client, auth_hea
     assert [item["name"] for item in body["devices"]] == ["Living room TV", "Kids' tablet", "Wi-Fi router"]
     vulns = insights_client.get("/vulnerabilities").json()
     router = next(item for item in vulns["devices"] if item["name"] == "Wi-Fi router")
-    assert router["brand"] == "NETGEAR" and router["kev_count"] == 2
-    assert router["recent"][0]["cve_id"] == "CVE-2017-5521"
+    assert router["brand"] == "TP-Link" and router["kev_count"] == 2
+    assert router["recent"][0]["product"] in {"TL-WR841N", "Multiple Routers"}

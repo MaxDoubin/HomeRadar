@@ -68,6 +68,15 @@ export function t(text, vars) {
   return out;
 }
 
+// The same English word can need different Spanish depending on what it describes
+// ("3 blocked" lookups vs a "blocked" device). tc("device", "blocked") uses the
+// dictionary entry "device|blocked" when there is one and plain t() otherwise.
+export function tc(context, text, vars) {
+  const dictionary = current === "en" ? null : DICTIONARIES[current];
+  const key = `${context}|${text}`;
+  return dictionary && dictionary[key] ? t(key, vars) : t(text, vars);
+}
+
 // Re-renders the calling component (the app shell) when the language changes,
 // which re-renders everything below it with the new strings.
 export function useLanguage() {

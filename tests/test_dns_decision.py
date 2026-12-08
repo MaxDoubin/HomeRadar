@@ -123,6 +123,87 @@ def test_threat_block_alerts_once_per_device_and_domain(patched_db, db_path, tmp
     assert (row["threat_level"], row["block_category"]) == ("warning", categories.THREAT)
 
 
+def test_each_dangerous_domain_gets_its_own_alert_and_repeats_are_counted(patched_db, db_path, tmp_path):
+    """Alerts dedupe on (device, alert_key); the key carries the category and domain."""
+    proxy = _proxy(tmp_path, [])
+    proxy.block_sources = lambda: [
+        FakeSource(categories.THREAT, ["evil.example", "other-evil.example"], "malware list")
+    ]
+    for domain in ("evil.example", "evil.example", "cdn.evil.example", "other-evil.example"):
+        proxy._process(DNSRecord.question(domain, "A").pack(), "10.0.0.9")
+    _, alerts = _traffic(db_path)
+    by_key = {a["alert_key"]: a for a in alerts}
+    assert set(by_key) == {
+        "blocked-dns:threat:evil.example", "blocked-dns:threat:other-evil.example",
+    }
+    assert by_key["blocked-dns:threat:evil.example"]["occurrence_count"] == 3
+    assert by_key["blocked-dns:threat:other-evil.example"]["occurrence_count"] == 1
+
+
+def test_open_tracker_or_policy_alert_never_swallows_a_threat_alert(patched_db, db_path, tmp_path):
+    """An open alert of another kind for the same device (a tracker or policy block, or
+    an older build's generic "Blocked DNS request") must not absorb a later threat."""
+    from backend.dns.proxy import block_alert_key
+
+    _insert_device(db_path, "AA:BB:CC:DD:EE:07", "10.0.0.9")
+    with models.get_conn(db_path) as conn:
+        device_id = conn.execute("SELECT id FROM devices WHERE ip = '10.0.0.9'").fetchone()["id"]
+        open_alerts = [
+            models.create_alert_once(
+                conn, device_id, "info", "Blocked DNS request: evil.example",
+                alert_key=block_alert_key(categories.ADS_TRACKERS, "evil.example")),
+            models.create_alert_once(
+                conn, device_id, "info", "Blocked DNS request: evil.example",
+                alert_key=block_alert_key(categories.POLICY, "evil.example")),
+            # Derived keys (no explicit alert_key), as older code and other modules write.
+            models.create_alert_once(conn, device_id, "info", "Blocked DNS request: evil.example"),
+            models.create_alert_once(
+                conn, device_id, "info", "Blocked a dangerous website: unrelated.example"),
+        ]
+    assert all(open_alerts)
+    proxy = _proxy(tmp_path, [])
+    proxy.block_sources = lambda: [FakeSource(categories.THREAT, ["evil.example"], "malware list")]
+    proxy._process(DNSRecord.question("evil.example", "A").pack(), "10.0.0.9")
+    _, alerts = _traffic(db_path)
+    threat = [a for a in alerts if a["alert_key"] == "blocked-dns:threat:evil.example"]
+    assert len(threat) == 1 and threat[0]["id"] not in open_alerts
+    assert threat[0]["severity"] == "warning" and threat[0]["device_id"] == device_id
+    assert threat[0]["title"] == "Blocked a dangerous website: evil.example"
+    # The other alerts were left alone: not escalated, not counted as repeats.
+    others = [a for a in alerts if a["id"] in open_alerts]
+    assert {a["severity"] for a in others} == {"info"}
+    assert {a["occurrence_count"] for a in others} == {1}
+
+
+def test_block_alert_key_separates_categories():
+    from backend.dns.proxy import block_alert_key
+
+    keys = {block_alert_key(category, "Evil.Example.") for category in categories.ALL}
+    assert len(keys) == len(categories.ALL)
+    assert block_alert_key(categories.THREAT, "Evil.Example.") == "blocked-dns:threat:evil.example"
+
+
+def test_block_statistics_only_count_threat_category_as_threats(db_path):
+    """Group A's stats read Group B's block_category: only THREAT is a threat,
+    ADS_TRACKERS is a tracker, every household-choice category is 'other'."""
+    from backend.db.blockstats import block_counts, classify_block
+
+    expected = {categories.THREAT: "threat", categories.ADS_TRACKERS: "tracker"}
+    for category in categories.ALL:
+        # The domain is deliberately a known tracker: a recorded category always wins.
+        assert classify_block(category, "doubleclick.net") == expected.get(category, "other")
+    with models.get_conn(db_path) as conn:
+        for category in categories.ALL:
+            models.log_traffic(conn, device_id=None, domain=f"{category}.example",
+                               was_blocked=True, block_category=category)
+        assert block_counts(conn, window_modifier="-1 day") == {
+            "threat": 1, "tracker": 1, "other": len(categories.ALL) - 2,
+        }
+        stats = models.traffic_summary(conn, 24)
+    assert (stats["threats_blocked"], stats["trackers_blocked"], stats["other_blocked"]) == (
+        1, 1, len(categories.ALL) - 2)
+
+
 def test_allowed_lookup_has_no_category(monkeypatch, patched_db, db_path, tmp_path):
     proxy = _proxy(tmp_path, [])
     payload = DNSRecord.question("clean.example", "A").pack()

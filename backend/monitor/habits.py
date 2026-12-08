@@ -27,9 +27,10 @@ import math
 import random
 import statistics
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 
 from backend.db import models
+from backend.dns.policy import timezone_for
 
 WINDOW_HOURS = 7 * 24
 SAMPLES_NEEDED = 48
@@ -129,10 +130,22 @@ class HourBucket:
     domains: set[str] = field(default_factory=set)
     new_domains: int = 0
     blocked: int = 0
+    # Bytes from rows that carry real traffic sizes (sniffed flows). DNS rows
+    # store DNS packet sizes in ``bytes``, which must never be called "data sent".
+    real_bytes: int = 0
+    # The household zone the hour is read in; None means the system zone.
+    tz: tzinfo | None = None
 
     @property
     def local_hour(self) -> int:
-        return self.start.astimezone().hour
+        return self.start.astimezone(self.tz).hour
+
+
+def household_zone(conn) -> tuple[tzinfo | None, str]:
+    """The household's clock, resolved exactly as bedtime and the DNS proxy do:
+    ``(zone, zone name)``. ``zone`` None means the system zone."""
+    zone, name, _ = timezone_for(models.get_setting(conn, "household_timezone"))
+    return zone, name
 
 
 def floor_hour(moment: datetime) -> datetime:
@@ -160,28 +173,57 @@ def _sample_count(first_activity: datetime | None, end: datetime) -> int:
     return max(0, int((end - start) / _HOUR))
 
 
-def hourly_buckets(conn, device_id: int, end: datetime) -> list[HourBucket]:
+def _record_seen_domains(conn, device_id: int) -> None:
+    """Remember the first time each domain was seen, in a table the retention
+    purge never touches, so a trimmed log can't make an old domain look new."""
+    rows = conn.execute(
+        """SELECT domain, MIN(julianday(created_at)) AS first_jd FROM traffic_logs
+           WHERE device_id = ? AND domain IS NOT NULL AND domain != ''
+           GROUP BY domain""",
+        (device_id,),
+    ).fetchall()
+    conn.executemany(
+        "INSERT OR IGNORE INTO seen_domains (device_id, domain, first_seen) VALUES (?, ?, ?)",
+        [
+            (device_id, row["domain"], _julian_to_datetime(row["first_jd"]).isoformat())
+            for row in rows
+        ],
+    )
+
+
+def _flagged_hours(conn, device_id: int) -> set[str]:
+    return {
+        row["bucket_start"]
+        for row in conn.execute(
+            "SELECT bucket_start FROM habit_flagged_hours WHERE device_id = ?", (device_id,)
+        ).fetchall()
+    }
+
+
+def hourly_buckets(
+    conn, device_id: int, end: datetime, tz: tzinfo | None | str = "household"
+) -> list[HourBucket]:
     """Hourly buckets from the device's first activity (at most a week back) up
     to, but not including, ``end``. Hours with no traffic are real samples too:
     a camera that is silent at 3 AM every night is exactly the habit to learn."""
+    if tz == "household":
+        tz = household_zone(conn)[0]
     end = floor_hour(end)
     count = _sample_count(_first_activity(conn, device_id), end)
     if count == 0:
         return []
     start = end - count * _HOUR
-    buckets = [HourBucket(start + index * _HOUR) for index in range(count)]
+    buckets = [HourBucket(start + index * _HOUR, tz=tz) for index in range(count)]  # type: ignore[arg-type]
 
+    _record_seen_domains(conn, device_id)
     first_seen = {
-        row["domain"]: _julian_to_datetime(row["first_seen"])
+        row["domain"]: datetime.fromisoformat(row["first_seen"])
         for row in conn.execute(
-            """SELECT domain, MIN(julianday(created_at)) AS first_seen FROM traffic_logs
-               WHERE device_id = ? AND domain IS NOT NULL AND domain != ''
-               GROUP BY domain""",
-            (device_id,),
+            "SELECT domain, first_seen FROM seen_domains WHERE device_id = ?", (device_id,)
         ).fetchall()
     }
     rows = conn.execute(
-        """SELECT domain, bytes_sent + bytes_received AS bytes, was_blocked, created_at
+        """SELECT domain, bytes_sent + bytes_received AS bytes, was_blocked, created_at, dest_ip
            FROM traffic_logs
            WHERE device_id = ?
              AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
@@ -196,11 +238,14 @@ def hourly_buckets(conn, device_id: int, end: datetime) -> list[HourBucket]:
             continue
         bucket = buckets[index]
         bucket.bytes += int(row["bytes"] or 0)
-        bucket.queries += 1
-        bucket.blocked += int(row["was_blocked"] or 0)
         domain = row["domain"]
         if domain:
+            bucket.queries += 1
+            bucket.blocked += int(row["was_blocked"] or 0)
             bucket.domains.add(domain)
+        elif row["dest_ip"]:
+            # A sniffed flow: its sizes are real traffic, not DNS packet sizes.
+            bucket.real_bytes += int(row["bytes"] or 0)
     for bucket in buckets:
         bucket.new_domains = sum(
             1
@@ -290,17 +335,19 @@ def explain(target: HourBucket, history: list[HourBucket]) -> list[str]:
 
     reasons: list[str] = []
 
-    usual_bytes = typical([bucket.bytes for bucket in similar])
-    if target.bytes >= 1_000_000 and target.bytes >= 5 * max(usual_bytes, 1):
+    # Only real traffic sizes (sniffed flows) can be called "data sent"; the DNS
+    # proxy records DNS packet sizes, which say nothing about uploads.
+    usual_bytes = typical([bucket.real_bytes for bucket in similar])
+    if target.real_bytes >= 1_000_000 and target.real_bytes >= 5 * max(usual_bytes, 1):
         if usual_bytes < 100_000:
             reasons.append(
-                f"sent {format_bytes(target.bytes)} {around}, when it is usually almost idle "
+                f"sent {format_bytes(target.real_bytes)} {around}, when it is usually almost idle "
                 f"(about {format_bytes(usual_bytes)})"
             )
         else:
             reasons.append(
-                f"sent {target.bytes / usual_bytes:.0f}x more data than it usually does {around} "
-                f"({format_bytes(target.bytes)} vs. about {format_bytes(usual_bytes)})"
+                f"sent {target.real_bytes / usual_bytes:.0f}x more data than it usually does {around} "
+                f"({format_bytes(target.real_bytes)} vs. about {format_bytes(usual_bytes)})"
             )
 
     usual_new = typical([bucket.new_domains for bucket in history[-48:]])
@@ -332,6 +379,10 @@ def score_hour(conn, device_id: int, bucket_start: datetime, *, seed: int | None
     if not buckets or buckets[-1].start != bucket_start:
         return None
     target, history = buckets[-1], buckets[:-1]
+    flagged = _flagged_hours(conn, device_id)
+    if flagged:
+        # Hours already reported as unusual must not teach the model that they are normal.
+        history = [bucket for bucket in history if bucket.start.isoformat() not in flagged]
     if len(history) < SAMPLES_NEEDED:
         return None
     baselines = hour_baselines(history)
@@ -342,13 +393,12 @@ def score_hour(conn, device_id: int, bucket_start: datetime, *, seed: int | None
 
 
 def device_label(device: dict) -> str:
-    return (
-        device.get("hostname")
-        or device.get("model")
-        or (f"{device['vendor']} device" if device.get("vendor") else None)
-        or device.get("ip")
-        or "a device"
-    )
+    from backend.insights.naming import UNKNOWN_NAME, compute_display_name
+
+    name = compute_display_name(device)
+    if name == UNKNOWN_NAME:
+        return device.get("ip") or "a device"
+    return name
 
 
 def describe(device: dict, result: HabitResult) -> str:
@@ -362,19 +412,22 @@ def describe(device: dict, result: HabitResult) -> str:
 
 def _save_state(conn, device_id: int, result: HabitResult, explanation: str) -> None:
     conn.execute(
-        """INSERT INTO device_habits (device_id, last_bucket, last_scored_at, last_score, last_explanation)
-           VALUES (?, ?, ?, ?, ?)
+        """INSERT INTO device_habits (device_id, last_bucket, last_scored_at, last_score,
+                                      last_explanation, timezone)
+           VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(device_id) DO UPDATE SET
                last_bucket = excluded.last_bucket,
                last_scored_at = excluded.last_scored_at,
                last_score = excluded.last_score,
-               last_explanation = excluded.last_explanation""",
+               last_explanation = excluded.last_explanation,
+               timezone = excluded.timezone""",
         (
             device_id,
             result.bucket_start.isoformat(),
             datetime.now(timezone.utc).isoformat(),
             result.score,
             explanation,
+            household_zone(conn)[1],
         ),
     )
 
@@ -386,6 +439,10 @@ def record_result(conn, device: dict, result: HabitResult, *, note: str = "", de
         return None
     explanation = describe(device, result)
     _save_state(conn, device["id"], result, explanation)
+    conn.execute(
+        "INSERT OR IGNORE INTO habit_flagged_hours (device_id, bucket_start) VALUES (?, ?)",
+        (device["id"], result.bucket_start.isoformat()),
+    )
     title = f"{ALERT_TITLE_PREFIX}{device_label(device)}"
     description = f"{explanation} {note}".strip()
     if dedupe:
@@ -400,8 +457,14 @@ def analyze_device_habits(conn, device_id: int, now: datetime | None = None) -> 
         return None
     bucket_start = floor_hour(now or datetime.now(timezone.utc)) - _HOUR
     state = conn.execute(
-        "SELECT last_bucket FROM device_habits WHERE device_id = ?", (device_id,)
+        "SELECT last_bucket, timezone FROM device_habits WHERE device_id = ?", (device_id,)
     ).fetchone()
+    zone_name = household_zone(conn)[1]
+    if state and state["timezone"] != zone_name:
+        # The household clock changed (or this state predates zone tracking):
+        # hour-of-day baselines mean something different now, so re-learn.
+        conn.execute("DELETE FROM device_habits WHERE device_id = ?", (device_id,))
+        state = None
     if state and state["last_bucket"] == bucket_start.isoformat():
         return None
     result = score_hour(conn, device_id, bucket_start)
@@ -430,6 +493,7 @@ def profile(conn, device_id: int, now: datetime | None = None) -> dict:
         (device_id,),
     ).fetchone()
     return {
+        "timezone": household_zone(conn)[1],
         "status": "ready" if len(buckets) >= SAMPLES_NEEDED else "learning",
         "samples": len(buckets),
         "samples_needed": SAMPLES_NEEDED,
@@ -485,27 +549,39 @@ _DEMO_USUAL_DOMAINS = (
 )
 
 
-def latest_local_hour(now: datetime, hour: int) -> datetime:
-    """The most recent fully completed UTC hour bucket whose local hour is ``hour``."""
+def latest_local_hour(now: datetime, hour: int, tz: tzinfo | None = None) -> datetime:
+    """The most recent fully completed UTC hour bucket whose local hour (in
+    ``tz``, default the system zone) is ``hour``."""
     candidate = floor_hour(now) - _HOUR
     for _ in range(48):
-        if candidate.astimezone().hour == hour:
+        if candidate.astimezone(tz).hour == hour:
             return candidate
         candidate -= _HOUR
     raise ValueError(f"no local hour {hour} in the last two days")
 
 
 def _insert_rows(conn, rows: list[tuple]) -> None:
+    """rows are (device_id, domain, dest_ip, sent, received, reason, created_at)."""
     conn.executemany(
         """INSERT INTO traffic_logs (
                device_id, domain, dest_ip, bytes_sent, bytes_received, was_blocked,
                threat_level, threat_reason, query_type, created_at
-           ) VALUES (?, ?, NULL, ?, ?, 0, 'none', ?, 'A', ?)""",
-        rows,
+           ) VALUES (?, ?, ?, ?, ?, 0, 'none', ?, ?, ?)""",
+        [(r[0], r[1], r[2], r[3], r[4], r[5], "A" if r[1] else None, r[6]) for r in rows],
     )
 
 
-def seed_demo_history(conn, device_id: int, anomaly_hour: datetime, end: datetime, rng: random.Random) -> None:
+_DEMO_FLOW_IP = "203.0.113.50"  # TEST-NET-3, never a real host
+
+
+def seed_demo_history(
+    conn,
+    device_id: int,
+    anomaly_hour: datetime,
+    end: datetime,
+    rng: random.Random,
+    tz: tzinfo | None = None,
+) -> None:
     """Seven days of ordinary camera behavior before ``end``, plus one 3 AM hour
     that uploads a lot of data to never-seen hosts. Every row is labeled as
     simulated so it can't be mistaken for real household traffic."""
@@ -517,11 +593,16 @@ def seed_demo_history(conn, device_id: int, anomaly_hour: datetime, end: datetim
     rows: list[tuple] = []
 
     def add(moment: datetime, domain: str, sent: int, received: int) -> None:
-        rows.append((device_id, domain, sent, received, SIMULATED_REASON, moment.isoformat()))
+        # A DNS lookup (tiny packets) plus the sniffed flow that followed it, so
+        # the byte volumes are real-traffic sizes as the passive monitor records.
+        rows.append((device_id, domain, None, 60, 120, SIMULATED_REASON, moment.isoformat()))
+        rows.append(
+            (device_id, None, _DEMO_FLOW_IP, sent, received, SIMULATED_REASON, moment.isoformat())
+        )
 
     hour_start = anomaly_hour - 7 * 24 * _HOUR
     while hour_start < end:
-        local = hour_start.astimezone().hour
+        local = hour_start.astimezone(tz).hour
         if hour_start != anomaly_hour:
             if 7 <= local <= 22:
                 queries = rng.randint(3, 8) + (3 if 17 <= local <= 21 else 0)
@@ -562,9 +643,10 @@ def simulate_night_upload(conn, ip: str, now: datetime | None = None) -> tuple[d
         open_ports=[554],
         discovery_sources=["demo"],
     )
-    anomaly_hour = latest_local_hour(now, 3)
+    zone = household_zone(conn)[0]
+    anomaly_hour = latest_local_hour(now, 3, zone)
     rng = random.Random(7)  # nosec B311: deterministic demo data, not security
-    seed_demo_history(conn, device_id, anomaly_hour, floor_hour(now), rng)
+    seed_demo_history(conn, device_id, anomaly_hour, floor_hour(now), rng, zone)
     result = score_hour(conn, device_id, anomaly_hour)
     device = models.get_device(conn, device_id) or {"id": device_id, "hostname": DEMO_CAMERA_NAME}
     alert_id = None

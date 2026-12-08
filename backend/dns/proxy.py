@@ -30,6 +30,11 @@ _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 ALERT_WINDOW_MINUTES = 24 * 60
 
 
+def block_alert_key(category: str | None, domain: str | None) -> str:
+    """Dedupe key for a block alert: one open alert per device, category and domain."""
+    return f"blocked-dns:{category or 'unknown'}:{(domain or '').rstrip('.').lower()}"
+
+
 @dataclass(frozen=True)
 class QueryDecision:
     domain: str
@@ -1109,6 +1114,12 @@ class DNSProxy:
                     "unwanted apps or browser extensions."
                 ),
                 window_minutes=ALERT_WINDOW_MINUTES,
+                # Explicit key: alerts dedupe on (device, alert_key) while open, and the
+                # key derived from a title drops the domain. Category + matched domain
+                # keeps each dangerous site its own alert, and no open alert of another
+                # kind (tracker, policy, an older build's "Blocked DNS request") can
+                # ever absorb a threat.
+                alert_key=block_alert_key(decision.category, decision.matched_rule or query.domain),
             )
 
     # --- UDP / TCP request handling -----------------------------------------------------

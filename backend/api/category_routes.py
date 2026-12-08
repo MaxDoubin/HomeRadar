@@ -11,7 +11,8 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns import categories as cat
 from backend.dns import category_lists as lists
-from backend.dns.blocklists import record_update_results, summarize_update
+from backend.dns.blocklists import summarize_update
+from backend.monitor import blocklist_status
 
 router = APIRouter()
 
@@ -35,20 +36,23 @@ def _source_rows(conn, category_id: str) -> list[dict]:
         rows = [dict(r) for r in conn.execute(
             "SELECT source, status, updated_at FROM blocklist_metadata ORDER BY source"
         ).fetchall()]
+        # Rows are stored under the sanitized URL (no credentials or query string).
+        configured = {blocklist_status.safe_source(url): url for url in config.BLOCKLIST_URLS}
         known = {r["source"] for r in rows}
-        for url in config.BLOCKLIST_URLS:
-            if url not in known:
-                rows.append({"source": url, "status": None, "updated_at": None})
+        for key in configured:
+            if key not in known:
+                rows.append({"source": key, "status": None, "updated_at": None})
         return [
-            {"url": r["source"], "licence": lists.community_licence(r["source"]),
+            {"url": r["source"], "licence": lists.community_licence(configured[r["source"]]),
              "ok": r["status"] == "ok" if r["status"] else None, "updated_at": r["updated_at"]}
             for r in rows
-            if r["source"] in config.BLOCKLIST_URLS
+            if r["source"] in configured
         ]
     out = []
     for source in lists.SOURCES.get(category_id, []):
         row = conn.execute(
-            "SELECT status, updated_at FROM blocklist_metadata WHERE source = ?", (source.url,)
+            "SELECT status, updated_at FROM blocklist_metadata WHERE source = ?",
+            (blocklist_status.safe_source(source.url),)
         ).fetchone()
         out.append({
             "url": source.url, "licence": source.licence,
@@ -103,9 +107,11 @@ def list_categories():
 def update_category_lists():
     with get_conn() as conn:
         wanted = services.categories.wanted(conn)
-    results = services.categories.update(wanted)
-    with get_conn() as conn:
-        record_update_results(conn, results)
+    with blocklist_status.updating():
+        results = services.categories.update(wanted)
+        with get_conn() as conn:
+            # Sanitized errors plus per-source last_success_at, like the community list.
+            results = blocklist_status.record_results(conn, results)
     total = sum(services.categories.count(c) for c in wanted)
     summary = summarize_update(results, total)
     summary["categories_updated"] = wanted

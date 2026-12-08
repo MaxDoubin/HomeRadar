@@ -20,14 +20,15 @@ from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
-from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
+from backend.monitor.cisa_kev import refresh_catalog_if_stale
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
-from backend.monitor.trust_scoring import recalculate_all
+from backend.monitor.trust_scoring import backfill_missing_trust, recalculate_all
 from backend.security import ApplianceSecurityMiddleware
+from backend.monitor import blocklist_status
 from backend.runtime_helpers import start_parent_watchdog, warn_if_frontend_missing
 from backend.services import blocklists
 
@@ -84,15 +85,26 @@ def _blocklist_refresh_sync() -> bool | None:
         blocklists, services.categories, wanted, config.BLOCKLIST_AUTO_UPDATE,
         config.BLOCKLIST_URLS, config.BLOCKLIST_UPDATE_HOURS,
     )
-    results = []
-    if community:
-        results += blocklists.update()
-    if due_categories:
-        results += services.categories.update(due_categories)
-    if not results:
+    if not community and not due_categories:
         return None
-    with get_conn() as conn:
-        record_update_results(conn, results)
+    results = []
+    # "updating" is the honest state while a download runs; a crash outside the
+    # per-source handling (e.g. a disk write) is recorded as a failure, not lost.
+    with blocklist_status.updating():
+        if community:
+            try:
+                results += blocklists.update()
+            except Exception as exc:
+                with get_conn() as conn:
+                    blocklist_status.record_failure(conn, list(config.BLOCKLIST_URLS), exc)
+                raise
+        if due_categories:
+            results += services.categories.update(due_categories)
+        if not results:
+            return None
+        with get_conn() as conn:
+            # Sanitized errors plus per-source last_success_at.
+            blocklist_status.record_results(conn, results)
     return all(result.status == "ok" for result in results)
 
 
@@ -125,6 +137,22 @@ async def _blocklist_loop():
         blocklists.next_update_at = (
             blocklist_schedule.iso_in(delay) if config.BLOCKLIST_AUTO_UPDATE else None
         )
+
+
+def _refresh_kev() -> None:
+    with get_conn() as conn:
+        refresh_catalog_if_stale(conn)
+
+
+async def _kev_loop():
+    """Refresh CISA's catalog weekly; errors (e.g. offline) are logged, not raised."""
+    await asyncio.sleep(120)  # let startup finish first
+    while True:
+        try:
+            await asyncio.to_thread(_refresh_kev)
+        except Exception:
+            logger.exception("CISA KEV refresh failed")
+        await asyncio.sleep(6 * 3600)
 
 
 async def _digest_loop():
@@ -224,12 +252,18 @@ def _stop_mdns_advertisement(advertisement) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    try:
+        with get_conn() as conn:
+            backfill_missing_trust(conn)
+    except Exception:
+        logger.exception("Trust backfill failed")
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),
         asyncio.create_task(_trust_loop()),
         asyncio.create_task(_blocklist_loop()),
         asyncio.create_task(_maintenance_loop()),
+        asyncio.create_task(_kev_loop()),
         asyncio.create_task(_digest_loop()),
     ]
     if config.HEALTH_CHECK_ENABLED:

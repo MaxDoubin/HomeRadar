@@ -12,6 +12,8 @@ export default {
   "Playing {step} of {total}…": "Reproduciendo {step} de {total}…",
   "Play demo story": "Reproducir historia de demostración",
   "blocked": "bloqueado",
+  // The Home page uses "blocked" for lookups ("bloqueadas"); this one is a device.
+  "device|blocked": "bloqueado",
   "needs review": "por revisar",
   "trusted": "de confianza",
   "Blocked": "Bloqueado",

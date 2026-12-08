@@ -1,12 +1,14 @@
 """Thin SQLite data-access layer. No ORM by design -- Home Radar's DB is meant
 to stay a single portable file a family never has to think about."""
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.blockstats import classify_block
 from backend.activity import record_event
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
@@ -17,6 +19,11 @@ _DEVICE_COLUMNS = {
     "services": "TEXT",
     "discovery_sources": "TEXT",
     "fingerprint": "TEXT",
+    # Group A: scores
+    "custom_name": "TEXT",
+    "trust_factors": "TEXT",
+    "trust_computed_at": "TEXT",
+    "trust_status": "TEXT",
 }
 
 # -- Group E: discovery (additive columns; filled by backend/discovery/scan_runner.py)
@@ -34,6 +41,22 @@ _TRAFFIC_COLUMNS = {
     "threat_reason": "TEXT",
     "query_type": "TEXT",
     "block_category": "TEXT",
+}
+
+_BLOCKLIST_COLUMNS = {
+    # Group A: scores
+    "last_success_at": "TEXT",
+}
+
+# Group A: scores
+_ALERT_COLUMNS = {
+    "alert_key": "TEXT",
+    "occurrence_count": "INTEGER NOT NULL DEFAULT 1",
+    "last_seen": "TEXT",
+}
+
+_HABIT_COLUMNS = {
+    "timezone": "TEXT",
 }
 
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
@@ -59,6 +82,20 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        blocklist_existing = {
+            row[1] for row in conn.execute("PRAGMA table_info(blocklist_metadata)").fetchall()
+        }
+        for column, definition in _BLOCKLIST_COLUMNS.items():
+            if column not in blocklist_existing:
+                conn.execute(f"ALTER TABLE blocklist_metadata ADD COLUMN {column} {definition}")
+        for table, columns in (("alerts", _ALERT_COLUMNS), ("device_habits", _HABIT_COLUMNS)):
+            have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for column, definition in columns.items():
+                if column not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_alerts_key ON alerts(device_id, alert_key, is_resolved)"
+        )
         # -- Group C: family (additive) ------------------------------------
         events_existing = {
             row[1] for row in conn.execute("PRAGMA table_info(events)").fetchall()
@@ -178,6 +215,9 @@ def upsert_device(
         record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
         from backend import quarantine  # Group C: family
         quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
+        from backend.monitor.trust_scoring import refresh_device_trust
+
+        refresh_device_trust(conn, device_id)
         return device_id
 
     device_id = row["id"]
@@ -226,6 +266,43 @@ def _device_dict(row) -> dict:
             device[field] = json.loads(device.get(field) or json.dumps(default))
         except (TypeError, json.JSONDecodeError):
             device[field] = default
+    return _enrich_device(device)
+
+
+def identification(device: dict) -> dict:
+    """How well the device is identified, as a label (never score points)."""
+    confidence = float(device.get("fingerprint_confidence") or 0)
+    vendor_known = bool(device.get("vendor")) and device["vendor"] not in {
+        "Unknown", "Private / randomized MAC"
+    }
+    type_known = device.get("device_type") not in (None, "", "unknown")
+    if vendor_known and type_known and confidence >= 0.75:
+        label = "well identified"
+    elif vendor_known or type_known:
+        label = "partly identified"
+    else:
+        label = "unidentified"
+    return {"label": label, "confidence": round(confidence, 2)}
+
+
+def _enrich_device(device: dict) -> dict:
+    """Add the computed Group A fields every device payload carries."""
+    from backend.insights.naming import device_name_fields
+
+    try:
+        factors = json.loads(device.get("trust_factors") or "[]")
+    except (TypeError, json.JSONDecodeError):
+        factors = []
+    device["trust"] = {
+        "score": device.get("trust_score"),
+        "factors": factors,
+        "computed_at": device.get("trust_computed_at"),
+        "status": device.get("trust_status"),
+        "identification": identification(device),
+        "status_action": "Review this device and tap Trust if it is yours"
+        if device.get("trust_status") == "unreviewed" else None,
+    }
+    device.update(device_name_fields(device))
     return device
 
 
@@ -263,11 +340,39 @@ def inventory_summary(conn) -> dict:
     return {"total": total, "by_type": by_type, "top_vendors": by_vendor}
 
 
-def create_alert(conn, device_id: int | None, severity: str, title: str, description: str = "") -> int:
+_ALERT_KEY_NOISE = re.compile(
+    r"\b\d{1,3}(?:\.\d{1,3}){3}\b"  # IPv4 addresses
+    r"|\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b"  # IPv6 addresses
+    r"|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b",  # domain names
+    re.IGNORECASE,
+)
+
+
+_SEVERITY_RANK = {"info": 1, "warning": 2, "critical": 3}
+
+
+def derive_alert_key(title: str) -> str:
+    """A stable key for an alert title: embedded domains and IPs are removed so
+    "Blocked DNS request: a.example" and "...: b.example" share one key."""
+    stripped = _ALERT_KEY_NOISE.sub("", title or "")
+    return re.sub(r"[\s:;,\-]+", " ", stripped).strip().lower() or (title or "").strip().lower()
+
+
+def create_alert(
+    conn,
+    device_id: int | None,
+    severity: str,
+    title: str,
+    description: str = "",
+    *,
+    alert_key: str | None = None,
+) -> int:
+    now = _now()
     cur = conn.execute(
-        """INSERT INTO alerts (device_id, severity, title, description, created_at)
-           VALUES (?, ?, ?, ?, ?)""",
-        (device_id, severity, title, description, _now()),
+        """INSERT INTO alerts (device_id, severity, title, description, created_at,
+                               alert_key, occurrence_count, last_seen)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?)""",
+        (device_id, severity, title, description, now, alert_key or derive_alert_key(title), now),
     )
     alert_id = cur.lastrowid
     record_event(
@@ -285,26 +390,50 @@ def create_alert_once(
     description: str = "",
     *,
     window_minutes: int = 60,
+    alert_key: str | None = None,
 ) -> int | None:
-    """Create an alert unless an equivalent open alert was recently recorded."""
+    """Create an alert unless the same condition is already open.
+
+    Alerts dedupe on ``(device_id, alert_key)`` among unresolved alerts however
+    old they are; a repeat refreshes ``last_seen`` and ``occurrence_count`` and
+    returns None. Resolved alerts never block a new one. ``window_minutes`` is
+    kept for backward compatibility and no longer limits the dedupe.
+    """
+    key = alert_key or derive_alert_key(title)
     existing = conn.execute(
-        """SELECT id FROM alerts
-           WHERE device_id IS ? AND title = ? AND is_resolved = 0
-             AND julianday(created_at) >= julianday('now', ?)
+        """SELECT id, severity FROM alerts
+           WHERE device_id IS ? AND is_resolved = 0
+             AND (alert_key = ? OR (alert_key IS NULL AND title = ?))
            ORDER BY created_at DESC LIMIT 1""",
-        (device_id, title, f"-{max(1, window_minutes)} minutes"),
+        (device_id, key, title),
     ).fetchone()
     if existing:
+        conn.execute(
+            """UPDATE alerts SET last_seen = ?, occurrence_count = COALESCE(occurrence_count, 1) + 1
+               WHERE id = ?""",
+            (_now(), existing["id"]),
+        )
+        # A repeat that is more severe than the open alert escalates it, so a
+        # warning can't hide a later critical for the same condition.
+        if _SEVERITY_RANK.get(severity, 0) > _SEVERITY_RANK.get(existing["severity"], 0):
+            conn.execute(
+                "UPDATE alerts SET severity = ?, description = ? WHERE id = ?",
+                (severity, description, existing["id"]),
+            )
         return None
-    return create_alert(conn, device_id, severity, title, description)
+    return create_alert(conn, device_id, severity, title, description, alert_key=key)
 
 
-def list_alerts(conn, unresolved_only: bool = False) -> list[dict]:
+def list_alerts(conn, unresolved_only: bool = False, limit: int | None = None) -> list[dict]:
     query = "SELECT * FROM alerts"
     if unresolved_only:
         query += " WHERE is_resolved = 0"
-    query += " ORDER BY created_at DESC"
-    return [dict(row) for row in conn.execute(query).fetchall()]
+    query += " ORDER BY created_at DESC, id DESC"
+    params: tuple = ()
+    if limit is not None:
+        query += " LIMIT ?"
+        params = (max(1, int(limit)),)
+    return [dict(row) for row in conn.execute(query, params).fetchall()]
 
 
 def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
@@ -323,6 +452,21 @@ def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
     return cur.rowcount > 0
 
 
+def set_device_custom_name(conn, device_id: int, name: str | None) -> bool:
+    """Set (or clear, with None/empty) the user-chosen device name."""
+    cur = conn.execute(
+        "UPDATE devices SET custom_name = ? WHERE id = ?",
+        (name or None, device_id),
+    )
+    if cur.rowcount:
+        conn.execute(
+            """INSERT INTO events (device_id, event_type, detail, created_at)
+               VALUES (?, 'renamed', ?, ?)""",
+            (device_id, name or "reverted to automatic name", _now()),
+        )
+    return cur.rowcount > 0
+
+
 def set_device_authorization(conn, device_id: int, state: int) -> bool:
     if state not in {0, 1, 2}:
         raise ValueError("authorization state must be 0, 1, or 2")
@@ -335,6 +479,9 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
         record_event(conn, "authorization_changed", labels[state], device_id=device_id)
         from backend import quarantine  # Group C: family
         quarantine.on_authorization_changed(conn, device_id, state)  # Group C: family
+        from backend.monitor.trust_scoring import refresh_device_trust
+
+        refresh_device_trust(conn, device_id)
     return cur.rowcount > 0
 
 
@@ -378,7 +525,8 @@ def list_traffic(
 ) -> list[dict]:
     limit = max(1, min(limit, 1000))
     query = """
-        SELECT traffic_logs.*, devices.hostname, devices.vendor
+        SELECT traffic_logs.*, devices.hostname, devices.vendor, devices.model,
+               devices.device_type, devices.custom_name, devices.mac
         FROM traffic_logs
         LEFT JOIN devices ON devices.id = traffic_logs.device_id
     """
@@ -388,7 +536,14 @@ def list_traffic(
         params.append(device_id)
     query += " ORDER BY traffic_logs.created_at DESC LIMIT ?"
     params.append(limit)
-    return [dict(row) for row in conn.execute(query, params).fetchall()]
+    from backend.insights.naming import compute_display_name
+
+    rows = []
+    for row in conn.execute(query, params).fetchall():
+        item = dict(row)
+        item["device_name"] = compute_display_name(item) if item.get("device_id") else None
+        rows.append(item)
+    return rows
 
 
 def traffic_summary(conn, hours: int = 24) -> dict:
@@ -421,7 +576,34 @@ def traffic_summary(conn, hours: int = 24) -> dict:
             (modifier,),
         ).fetchall()
     ]
-    return {**dict(totals), "top_domains": top_domains, "timeline": timeline, "hours": hours}
+    split = {"threat": 0, "tracker": 0, "other": 0}
+    buckets: dict[str, dict[str, int]] = {}
+    for row in conn.execute(
+        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket, domain,
+                  block_category, COUNT(*) AS n
+           FROM traffic_logs
+           WHERE was_blocked = 1 AND julianday(created_at) >= julianday('now', ?)
+           GROUP BY bucket, domain, block_category""",
+        (modifier,),
+    ).fetchall():
+        counts = buckets.setdefault(row["bucket"], {"threat": 0, "tracker": 0, "other": 0})
+        kind = classify_block(row["block_category"], row["domain"])
+        counts[kind] += int(row["n"])
+        split[kind] += int(row["n"])
+    for item in timeline:
+        counts = buckets.get(item["bucket"], {"threat": 0, "tracker": 0, "other": 0})
+        item["threats"] = counts["threat"]
+        item["trackers"] = counts["tracker"]
+        item["other"] = counts["other"]
+    return {
+        **dict(totals),
+        "threats_blocked": split["threat"],
+        "trackers_blocked": split["tracker"],
+        "other_blocked": split["other"],
+        "top_domains": top_domains,
+        "timeline": timeline,
+        "hours": hours,
+    }
 
 
 def device_bandwidth_timeseries(conn, device_id: int, hours: int = 24) -> list[dict]:
@@ -448,7 +630,10 @@ def set_trust_score(conn, device_id: int, score: int, reason: str) -> None:
     ).fetchone()
     if current is None:
         return
-    if current["trust_score"] != score:
+    has_history = conn.execute(
+        "SELECT 1 FROM trust_scores WHERE device_id = ? LIMIT 1", (device_id,)
+    ).fetchone()
+    if current["trust_score"] != score or not has_history:
         conn.execute(
             "UPDATE devices SET trust_score = ? WHERE id = ?",
             (score, device_id),

@@ -18,6 +18,7 @@ from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import STATE_RANK
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
+from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
 
@@ -349,6 +350,7 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
                     fingerprint=info["fingerprint"],
                 )
                 _store_extras(conn, device_id, info, now_iso)
+                refresh_device_trust(conn, device_id)
                 conn.execute("RELEASE SAVEPOINT discovery_device")
             except Exception:
                 logger.exception("Could not store device %s", info.get("mac"))
