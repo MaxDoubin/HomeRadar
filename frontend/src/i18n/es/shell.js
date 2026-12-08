@@ -21,7 +21,6 @@ export default {
   "Connected": "Conectado",
   "Reconnecting…": "Reconectando…",
   "Blocking {count} known bad domains": "Bloqueando {count} dominios peligrosos conocidos",
-  "Loading blocklists…": "Cargando listas de bloqueo…",
   "Demo story · {step}/{total} · simulated": "Historia de demostración · {step}/{total} · simulada",
   "Available once Home Radar has loaded your network": "Disponible cuando Home Radar termine de cargar tu red",
   "Scanning…": "Escaneando…",
