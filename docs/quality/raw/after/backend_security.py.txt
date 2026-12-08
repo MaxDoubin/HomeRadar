@@ -1,0 +1,76 @@
+module: backend/security.py
+    199 killed
+     24 survived
+---- survivors
+### backend.security.x_is_local_host__mutmut_6
+-    normalized = host.strip().strip("[]").lower()
++    normalized = host.strip().strip("XX[]XX").lower()
+### backend.security.x_extract_presented_token__mutmut_7
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", None)
+### backend.security.x_extract_presented_token__mutmut_9
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", )
+### backend.security.x_extract_presented_token__mutmut_12
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", "XXXX")
+### backend.security.x__apply_security_headers__mutmut_6
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("x-content-type-options", "nosniff")
+### backend.security.x__apply_security_headers__mutmut_7
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("X-CONTENT-TYPE-OPTIONS", "nosniff")
+### backend.security.x__apply_security_headers__mutmut_15
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("x-frame-options", "DENY")
+### backend.security.x__apply_security_headers__mutmut_16
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("X-FRAME-OPTIONS", "DENY")
+### backend.security.x__apply_security_headers__mutmut_24
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("referrer-policy", "no-referrer")
+### backend.security.x__apply_security_headers__mutmut_25
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("REFERRER-POLICY", "no-referrer")
+### backend.security.x__apply_security_headers__mutmut_33
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("permissions-policy", "camera=(), microphone=(), geolocation=()")
+### backend.security.x__apply_security_headers__mutmut_34
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("PERMISSIONS-POLICY", "camera=(), microphone=(), geolocation=()")
+### backend.security.x__apply_security_headers__mutmut_42
+-        "Content-Security-Policy",
++        "content-security-policy",
+### backend.security.x__apply_security_headers__mutmut_43
+-        "Content-Security-Policy",
++        "CONTENT-SECURITY-POLICY",
+### backend.security.x__apply_security_headers__mutmut_67
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("cache-control", "no-store")
+### backend.security.x__apply_security_headers__mutmut_68
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("CACHE-CONTROL", "no-store")
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_5
+-        return _apply_security_headers(await call_next(request))
++        return _apply_security_headers(await call_next(None))
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_8
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip(None) or "/"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_10
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip("XX/XX") or "/"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_11
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip("/") or "XX/XX"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_15
+-    local = is_local_host(request.client.host if request.client else None)
++    local = is_local_host(request.client.host if (request.client) or True else None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_41
+-        token_valid = False
++        token_valid = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_48
+-                    token_valid = False
++                    token_valid = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_77
+-    response = await call_next(request)
++    response = await call_next(None)

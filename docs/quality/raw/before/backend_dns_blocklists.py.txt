@@ -1,0 +1,152 @@
+module: backend/dns/blocklists.py
+    238 killed
+     49 survived
+---- survivors
+### backend.dns.blocklists.x_normalize_domain__mutmut_5
+-    domain = value.strip().lower().rstrip(".")
++    domain = value.strip().lower().rstrip("XX.XX")
+### backend.dns.blocklists.x_normalize_domain__mutmut_6
+-    if not domain or domain.startswith(("#", "!", "[")):
++    if not domain and domain.startswith(("#", "!", "[")):
+### backend.dns.blocklists.x_normalize_domain__mutmut_9
+-    if not domain or domain.startswith(("#", "!", "[")):
++    if not domain or domain.startswith(("XX#XX", "!", "[")):
+### backend.dns.blocklists.x_normalize_domain__mutmut_10
+-    if not domain or domain.startswith(("#", "!", "[")):
++    if not domain or domain.startswith(("#", "XX!XX", "[")):
+### backend.dns.blocklists.x_normalize_domain__mutmut_11
+-    if not domain or domain.startswith(("#", "!", "[")):
++    if not domain or domain.startswith(("#", "!", "XX[XX")):
+### backend.dns.blocklists.x_normalize_domain__mutmut_12
+-    if "://" in domain:
++    if "XX://XX" in domain:
+### backend.dns.blocklists.x_normalize_domain__mutmut_18
+-    if domain in _IGNORED_HOSTS or " " in domain or "." not in domain:
++    if domain in _IGNORED_HOSTS or "XX XX" in domain or "." not in domain:
+### backend.dns.blocklists.x_normalize_domain__mutmut_32
+-    allowed = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
++    allowed = set("XXabcdefghijklmnopqrstuvwxyz0123456789-_XX")
+### backend.dns.blocklists.x_parse_blocklist__mutmut_6
+-        line = raw_line.split("#", 1)[0].strip()
++        line = raw_line.split("#", )[0].strip()
+### backend.dns.blocklists.x_parse_blocklist__mutmut_7
+-        line = raw_line.split("#", 1)[0].strip()
++        line = raw_line.rsplit("#", 1)[0].strip()
+### backend.dns.blocklists.x_parse_blocklist__mutmut_8
+-        line = raw_line.split("#", 1)[0].strip()
++        line = raw_line.split("XX#XX", 1)[0].strip()
+### backend.dns.blocklists.x_parse_blocklist__mutmut_9
+-        line = raw_line.split("#", 1)[0].strip()
++        line = raw_line.split("#", 2)[0].strip()
+### backend.dns.blocklists.x_parse_blocklist__mutmut_15
+-        candidates = fields[1:] if fields and fields[0] in _HOSTS_FILE_ADDRESSES else fields
++        candidates = fields[1:] if (fields and fields[0] in _HOSTS_FILE_ADDRESSES) and False else fields
+### backend.dns.blocklists.x_parse_blocklist__mutmut_27
+-                candidate = candidate[2:].split("^", 1)[0]
++                candidate = candidate[2:].split("^", )[0]
+### backend.dns.blocklists.x_parse_blocklist__mutmut_28
+-                candidate = candidate[2:].split("^", 1)[0]
++                candidate = candidate[2:].rsplit("^", 1)[0]
+### backend.dns.blocklists.x_parse_blocklist__mutmut_31
+-                candidate = candidate[2:].split("^", 1)[0]
++                candidate = candidate[2:].split("^", 2)[0]
+### backend.dns.blocklists.x_summarize_update__mutmut_14
+-            "Domains from the sources we couldn't reach were kept from the previous list."
++            "XXDomains from the sources we couldn't reach were kept from the previous list.XX"
+### backend.dns.blocklists.x_summarize_update__mutmut_15
+-            "Domains from the sources we couldn't reach were kept from the previous list."
++            "domains from the sources we couldn't reach were kept from the previous list."
+### backend.dns.blocklists.x_summarize_update__mutmut_16
+-            "Domains from the sources we couldn't reach were kept from the previous list."
++            "DOMAINS FROM THE SOURCES WE COULDN'T REACH WERE KEPT FROM THE PREVIOUS LIST."
+### backend.dns.blocklists.x__validated_https_url__mutmut_10
+-        raise ValueError("blocklist sources must use an absolute HTTPS URL")
++        raise ValueError("XXblocklist sources must use an absolute HTTPS URLXX")
+### backend.dns.blocklists.x__validated_https_url__mutmut_12
+-        raise ValueError("blocklist sources must use an absolute HTTPS URL")
++        raise ValueError("BLOCKLIST SOURCES MUST USE AN ABSOLUTE HTTPS URL")
+### backend.dns.blocklists.x__validated_https_url__mutmut_14
+-        raise ValueError("blocklist source URLs must not contain credentials")
++        raise ValueError(None)
+### backend.dns.blocklists.x__validated_https_url__mutmut_15
+-        raise ValueError("blocklist source URLs must not contain credentials")
++        raise ValueError("XXblocklist source URLs must not contain credentialsXX")
+### backend.dns.blocklists.x__validated_https_url__mutmut_16
+-        raise ValueError("blocklist source URLs must not contain credentials")
++        raise ValueError("blocklist source urls must not contain credentials")
+### backend.dns.blocklists.x__validated_https_url__mutmut_17
+-        raise ValueError("blocklist source URLs must not contain credentials")
++        raise ValueError("BLOCKLIST SOURCE URLS MUST NOT CONTAIN CREDENTIALS")
+### backend.dns.blocklists.xǁBlocklistManagerǁis_blocked__mutmut_13
+-        return any(".".join(labels[index:]) in self._domains for index in range(len(labels) - 1))
++        return any(".".join(labels[index:]) in self._domains for index in range(len(labels) + 1))
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_14
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=None, dir=self.path.parent, text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_15
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=".blocklist-", dir=None, text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_16
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=".blocklist-", dir=self.path.parent, text=None
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_17
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        dir=self.path.parent, text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_18
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=".blocklist-", text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_19
+-        prefix=".blocklist-", dir=self.path.parent, text=True
+-    )
++        prefix=".blocklist-", dir=self.path.parent, )
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_20
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix="XX.blocklist-XX", dir=self.path.parent, text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_21
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=".BLOCKLIST-", dir=self.path.parent, text=True
+### backend.dns.blocklists.xǁBlocklistManagerǁreplace__mutmut_22
+-        prefix=".blocklist-", dir=self.path.parent, text=True
++        prefix=".blocklist-", dir=self.path.parent, text=False
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_1
+-def update(self, urls: list[str] | None = None, timeout: float = 30) -> list[UpdateResult]:
++def update(self, urls: list[str] | None = None, timeout: float = 31) -> list[UpdateResult]:
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_14
+-                url, headers={"User-Agent": "HomeRadar/0.3 blocklist updater"}
++                url, headers={"user-agent": "HomeRadar/0.3 blocklist updater"}
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_15
+-                url, headers={"User-Agent": "HomeRadar/0.3 blocklist updater"}
++                url, headers={"USER-AGENT": "HomeRadar/0.3 blocklist updater"}
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_29
+-                text = response.read(50_000_000).decode("utf-8", "replace")
++                text = response.read(50_000_000).decode("utf-8", )
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_33
+-                text = response.read(50_000_000).decode("utf-8", "replace")
++                text = response.read(50_000_000).decode("UTF-8", "replace")
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_34
+-                text = response.read(50_000_000).decode("utf-8", "replace")
++                text = response.read(50_000_000).decode("utf-8", "XXreplaceXX")
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_35
+-                text = response.read(50_000_000).decode("utf-8", "replace")
++                text = response.read(50_000_000).decode("utf-8", "REPLACE")
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_49
+-            logger.warning("Blocklist update failed for %s: %s", source, exc)
++            logger.warning("Blocklist update failed for %s: %s", None, exc)
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_50
+-            logger.warning("Blocklist update failed for %s: %s", source, exc)
++            logger.warning("Blocklist update failed for %s: %s", source, None)
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_54
+-            logger.warning("Blocklist update failed for %s: %s", source, exc)
++            logger.warning("XXBlocklist update failed for %s: %sXX", source, exc)
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_55
+-            logger.warning("Blocklist update failed for %s: %s", source, exc)
++            logger.warning("blocklist update failed for %s: %s", source, exc)
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_59
+-                    source, 0, "error", str(exc)[:500], friendly_update_error(source, exc)
++                    source, None, "error", str(exc)[:500], friendly_update_error(source, exc)
+### backend.dns.blocklists.xǁBlocklistManagerǁupdate__mutmut_68
+-                    source, 0, "error", str(exc)[:500], friendly_update_error(source, exc)
++                    source, 1, "error", str(exc)[:500], friendly_update_error(source, exc)
+### backend.dns.blocklists.x_record_update_results__mutmut_2
+-    now = datetime.now(timezone.utc).isoformat()
++    now = datetime.now(None).isoformat()

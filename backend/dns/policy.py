@@ -41,14 +41,30 @@ def _parse_time(value: str | None) -> time | None:
     if not value:
         return None
     try:
-        return time.fromisoformat(value)
-    except ValueError:
+        parsed = time.fromisoformat(value)
+    except (TypeError, ValueError):
         return None
+    # Schedules are household wall-clock times. A stored or imported value that
+    # carries a UTC offset ("21:00Z", "21:00+02:00") must not reach the naive
+    # comparisons below (aware vs naive raises TypeError on every query for that
+    # device), and it must not switch the rule off either: keep the clock digits
+    # and drop the offset, so the quiet hours stay enforced.
+    return parsed.replace(tzinfo=None)
 
 
 def is_valid_clock(value: str | None) -> bool:
-    """True for a real wall-clock time such as "21:00" or "07:30:00"."""
-    return _parse_time(value) is not None
+    """True for a real wall-clock time such as "21:00" or "07:30:00".
+
+    A time with a UTC offset is not a wall-clock time, so new input carrying one
+    is refused here even though evaluation tolerates such a value if it is
+    already stored.
+    """
+    if not value:
+        return False
+    try:
+        return time.fromisoformat(value).tzinfo is None
+    except (TypeError, ValueError):
+        return False
 
 
 def schedule_window(policy: dict | None) -> tuple[time, time] | None:

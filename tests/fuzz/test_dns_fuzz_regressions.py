@@ -69,10 +69,15 @@ def test_adblock_comment_words_are_not_domains():
     assert "example.org" not in B.parse_blocklist("! see example.org for details\n")
 
 
-@_bug("DNS-FZ-06", "STILL OPEN: evaluate_policy raises TypeError for a tz-aware clock ('21:00Z' / '21:00+05:00'): is_valid_clock accepts it but policy.py:_span compares aware vs naive time. The API now refuses such a value on save (HH:MM pattern), so only a stored/imported row can trigger it")
-def test_timezone_aware_quiet_hours_do_not_crash():
-    policy = {"internet_enabled": True, "block_start": "21:00Z", "block_end": "07:00"}
-    POL.evaluate_policy(policy, "x.test", datetime(2025, 1, 1, 12, 0))
+# DNS-FZ-06 (fixed; now a regression test): evaluate_policy raised TypeError for a tz-aware clock ('21:00Z' / '21:00+05:00'): is_valid_clock accepted it but policy.py:_span compared aware vs naive time. _parse_time now drops the offset (the wall-clock window stays enforced) and is_valid_clock refuses such input
+@pytest.mark.parametrize("clock", ["21:00Z", "21:00+05:00", "21:00-08:00"])
+def test_timezone_aware_quiet_hours_do_not_crash(clock):
+    policy = {"internet_enabled": True, "block_start": clock, "block_end": "07:00"}
+    assert not POL.is_valid_clock(clock)
+    # fail closed: the stored window is still enforced as household wall-clock time
+    assert not POL.evaluate_policy(policy, "x.test", datetime(2025, 1, 1, 12, 0)).blocked
+    assert POL.evaluate_policy(policy, "x.test", datetime(2025, 1, 1, 22, 0)).blocked
+    assert POL.evaluate_policy(policy, "x.test", datetime(2025, 1, 1, 6, 59)).blocked
 
 
 # DNS-FZ-21 (fixed; now a regression test): normalize_domain never enforces the 253-char total name limit, so hostile list lines add unmatchable multi-hundred-byte entries (memory / blocklist.txt bloat) (blocklists.py:normalize_domain)

@@ -1,0 +1,22 @@
+module: backend/dns/policy.py
+    163 killed
+      6 survived
+---- survivors
+### backend.dns.policy.x__domain_matches__mutmut_12
+-    parents = {".".join(labels[index:]) for index in range(len(labels) - 1)}
++    parents = {".".join(labels[index:]) for index in range(len(labels) + 1)}
+### backend.dns.policy.x_in_window__mutmut_1
+-    if start < end:
++    if start <= end:
+### backend.dns.policy.x_resolve_timezone__mutmut_7
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning("XXUnknown household timezone %r; using the system clockXX", name)
+### backend.dns.policy.x_timezone_for__mutmut_16
+-        zone = resolve_timezone(name) if name else None
++        zone = resolve_timezone(name) if (name) or True else None
+### backend.dns.policy.x_next_schedule_change__mutmut_21
+-    if candidate <= now:
++    if candidate < now:
+### backend.dns.policy.x_evaluate_policy__mutmut_29
+-        return PolicyDecision(False)
++        return PolicyDecision(None)
