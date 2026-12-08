@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../lib/i18n";
 import { getProtectionSetup } from "../lib/protectionApi";
 
 const DEVICE_TABS = [
@@ -29,9 +30,9 @@ function CopyAddress({ address }) {
     timer.current = setTimeout(() => setState("idle"), 2500);
   };
   return <div className="dns-address">
-    <code className="dns-address-value" aria-label={`DNS address ${address}`}>{address}</code>
-    <button className="primary" onClick={copy}>{state === "copied" ? "Copied" : "Copy address"}</button>
-    <span className="subtle dns-copy-note" role="status">{state === "copied" ? "Address copied." : state === "failed" ? "Couldn't copy. Select the address and copy it by hand." : ""}</span>
+    <code className="dns-address-value" aria-label={t("DNS address {address}", { address })}>{address}</code>
+    <button className="primary" onClick={copy}>{state === "copied" ? t("Copied") : t("Copy address")}</button>
+    <span className="subtle dns-copy-note" role="status">{state === "copied" ? t("Address copied.") : state === "failed" ? t("Couldn't copy. Select the address and copy it by hand.") : ""}</span>
   </div>;
 }
 
@@ -51,8 +52,8 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
 
   const Heading = `h${headingLevel}`;
   const Sub = `h${Math.min(headingLevel + 1, 6)}`;
-  if (error) return <section className="panel dns-guide"><Heading>Set up protection</Heading><p className="subtle">Home Radar couldn't load the setup steps.</p><button onClick={load}>Try again</button></section>;
-  if (!setup) return <section className="panel dns-guide" aria-busy="true"><Heading>Set up protection</Heading><p className="empty">Loading the setup steps…</p></section>;
+  if (error) return <section className="panel dns-guide"><Heading>{t("Set up protection")}</Heading><p className="subtle">{t("Home Radar couldn't load the setup steps.")}</p><button onClick={load}>{t("Try again")}</button></section>;
+  if (!setup) return <section className="panel dns-guide" aria-busy="true"><Heading>{t("Set up protection")}</Heading><p className="empty">{t("Loading the setup steps…")}</p></section>;
 
   const address = setup.recommended_dns || setup.lan_ip;
   const steps = setup.router_steps || [];
@@ -69,35 +70,35 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
   const deviceSteps = osSteps[tab] || [];
 
   return <section className="panel dns-guide" aria-labelledby="dns-guide-title">
-    <Heading id="dns-guide-title">Set up protection</Heading>
-    <p className="subtle">Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.</p>
+    <Heading id="dns-guide-title">{t("Set up protection")}</Heading>
+    <p className="subtle">{t("Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.")}</p>
     <div className="dns-guide-step">
-      <Sub>The address to use</Sub>
+      <Sub>{t("The address to use")}</Sub>
       {address
-        ? <><p>Type this as the DNS server:</p><CopyAddress address={address} /></>
-        : <p className="subtle">Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.</p>}
+        ? <><p>{t("Type this as the DNS server:")}</p><CopyAddress address={address} /></>
+        : <p className="subtle">{t("Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.")}</p>}
       {setup.port_note && <div className="notice warn" role="note"><p>{setup.port_note}</p></div>}
     </div>
     <div className="dns-guide-step">
-      <Sub>Best way: change your router once</Sub>
-      <p className="subtle">Every device on your network is covered, including ones you can't change yourself.</p>
-      {steps.length ? <ol className="step-list">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">No router steps available.</p>}
+      <Sub>{t("Best way: change your router once")}</Sub>
+      <p className="subtle">{t("Every device on your network is covered, including ones you can't change yourself.")}</p>
+      {steps.length ? <ol className="step-list">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">{t("No router steps available.")}</p>}
     </div>
     {notes.length > 0 && <div className="dns-guide-step">
-      <Sub>If your router won't let you change DNS</Sub>
+      <Sub>{t("If your router won't let you change DNS")}</Sub>
       {notes.map((note, index) => <details className="isp-note" key={index}>
         <summary>{note.title}</summary>
         <p>{note.note}</p>
-        {note.alternatives?.length > 0 && <><p><b>What you can do instead</b></p><ul>{note.alternatives.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
+        {note.alternatives?.length > 0 && <><p><b>{t("What you can do instead")}</b></p><ul>{note.alternatives.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
       </details>)}
     </div>}
     <div className="dns-guide-step">
-      <Sub>Or set it on one device</Sub>
-      <div className="tab-row" role="tablist" aria-label="Choose a kind of device">
-        {DEVICE_TABS.map((item, index) => <button key={item.key} role="tab" id={`dns-tab-${item.key}`} aria-selected={tab === item.key} aria-controls="dns-tab-panel" tabIndex={tab === item.key ? 0 : -1} ref={(node) => { tabRefs.current[item.key] = node; }} className={tab === item.key ? "selected" : ""} onClick={() => setTab(item.key)} onKeyDown={(event) => onKey(event, index)}>{item.label}</button>)}
+      <Sub>{t("Or set it on one device")}</Sub>
+      <div className="tab-row" role="tablist" aria-label={t("Choose a kind of device")}>
+        {DEVICE_TABS.map((item, index) => <button key={item.key} role="tab" id={`dns-tab-${item.key}`} aria-selected={tab === item.key} aria-controls="dns-tab-panel" tabIndex={tab === item.key ? 0 : -1} ref={(node) => { tabRefs.current[item.key] = node; }} className={tab === item.key ? "selected" : ""} onClick={() => setTab(item.key)} onKeyDown={(event) => onKey(event, index)}>{t(item.label)}</button>)}
       </div>
       <div id="dns-tab-panel" role="tabpanel" aria-labelledby={`dns-tab-${tab}`} tabIndex={0}>
-        {deviceSteps.length ? <ol className="step-list">{deviceSteps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">No steps available for this kind of device.</p>}
+        {deviceSteps.length ? <ol className="step-list">{deviceSteps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">{t("No steps available for this kind of device.")}</p>}
       </div>
     </div>
   </section>;

@@ -3,6 +3,7 @@ import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { Icon } from "../icons";
 import { plural } from "../insights";
 import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
+import { t } from "../lib/i18n";
 import { timeAgo } from "../lib/time";
 
 // One calm description per level. "off" never claims anything is protected.
@@ -23,8 +24,8 @@ export function DeviceCoverageList({ devices }) {
   return <ul className="coverage-list">{sorted.map((device) => {
     const info = COVERAGE[device.coverage] || COVERAGE.unknown;
     return <li key={device.device_id}>
-      <span><strong>{device.name}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? `last website lookup ${timeAgo(device.last_query_at)}` : "no website lookups seen yet"}</small></span>
-      <span className={`coverage-pill ${info.tone}`}>{info.label}</span>
+      <span><strong>{device.name}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? t("last website lookup {when}", { when: timeAgo(device.last_query_at) }) : t("no website lookups seen yet")}</small></span>
+      <span className={`coverage-pill ${info.tone}`}>{t(info.label)}</span>
     </li>;
   })}</ul>;
 }
@@ -36,7 +37,7 @@ export function SelfTestResults({ result }) {
   return <div className={`selftest-result ${tone}`}>
     <p className="selftest-summary"><Icon name={result.ok ? "check" : "alerts"} /><span>{result.summary}</span></p>
     {rows.length > 0 && <ul className="selftest-checks">{rows.map((row, index) => <li key={index}>
-      <span className={`coverage-pill ${row.passed ? "good" : "warn"}`}>{row.passed ? "Passed" : "Didn't pass"}</span>
+      <span className={`coverage-pill ${row.passed ? "good" : "warn"}`}>{row.passed ? t("Passed") : t("Didn't pass")}</span>
       <span><strong>{row.name}</strong>{row.detail && <small>{row.detail}</small>}</span>
     </li>)}</ul>}
   </div>;
@@ -62,7 +63,7 @@ export function Protection() {
       setTest(await runProtectionSelfTest());
       load();
     } catch (err) {
-      setTestError(err.status === 429 ? "A test is already running. Give it a few seconds, then try again." : "The test couldn't run. Check that Home Radar is running, then try again.");
+      setTestError(err.status === 429 ? t("A test is already running. Give it a few seconds, then try again.") : t("The test couldn't run. Check that Home Radar is running, then try again."));
     } finally {
       setTesting(false);
     }
@@ -77,42 +78,42 @@ export function Protection() {
 
   return <section className="protection-page" data-testid="protection-page">
     <div className="page-heading">
-      <div><h1>Am I protected?</h1><p className="subtle">Home Radar blocks ads, trackers and dangerous sites for devices that use it for website lookups.</p></div>
+      <div><h1>{t("Am I protected?")}</h1><p className="subtle">{t("Home Radar blocks ads, trackers and dangerous sites for devices that use it for website lookups.")}</p></div>
     </div>
-    {error && <div className="panel empty-state"><Icon name="shield" /><h2>Couldn't check your protection</h2><p className="subtle">Home Radar didn't answer. Check that it's running, then try again.</p><div className="row-center"><button onClick={load}>Try again</button></div></div>}
-    {!error && !status && <p className="empty">Checking…</p>}
+    {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
+    {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
       <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
-          <h2>{level.title}</h2>
+          <h2>{t(level.title)}</h2>
           {status.headline && <p className="lead">{status.headline}</p>}
-          {status.level !== "off" && dns && !dns.listening && <p className="subtle">Home Radar's lookup service isn't running, so it can't protect anyone right now.</p>}
-          {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.</p>}
+          {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
+          {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
         </div>
       </div>
 
       <div className="panel protection-count">
-        <header><h2>{covered} of {plural(total, "device")} protected</h2></header>
-        <div className="coverage-bar" role="progressbar" aria-label="Devices protected" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
+        <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
+        <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
         {devices.length
           ? <DeviceCoverageList devices={devices} />
-          : <p className="subtle">No devices found yet. Run a scan from the top of the page and they'll appear here.</p>}
+          : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
       </div>
 
       <div className="panel selftest">
-        <header><h2>Test my protection</h2></header>
-        <p className="subtle">Home Radar asks for one normal website and one it should block, and checks it answers both correctly. It takes a few seconds.</p>
-        <button className="primary" onClick={runTest} disabled={testing}>{testing ? "Testing…" : "Test my protection"}</button>
+        <header><h2>{t("Test my protection")}</h2></header>
+        <p className="subtle">{t("Home Radar asks for one normal website and one it should block, and checks it answers both correctly. It takes a few seconds.")}</p>
+        <button className="primary" onClick={runTest} disabled={testing}>{testing ? t("Testing…") : t("Test my protection")}</button>
         <div className="selftest-live" role="status" aria-live="polite">
-          {testing && <p className="subtle">Running the test…</p>}
+          {testing && <p className="subtle">{t("Running the test…")}</p>}
           {testError && <p className="selftest-error">{testError}</p>}
           <SelfTestResults result={test} />
         </div>
       </div>
 
       {status.level === "protected"
-        ? <details className="panel setup-collapsed"><summary>Add more devices or review the setup steps</summary><DnsSetupGuide headingLevel={3} /></details>
+        ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide headingLevel={3} /></details>
         : <DnsSetupGuide />}
     </>}
   </section>;
