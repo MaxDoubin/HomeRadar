@@ -19,6 +19,7 @@ from backend.api import (
     quarantine_routes,
     backup_routes,
     bypass_routes,
+    category_routes,
     demo_routes,
     device_routes,
     digest_routes,
@@ -63,6 +64,7 @@ router.include_router(privacy_routes.router)  # /privacy/...
 router.include_router(safesearch_routes.router)  # /dns/safesearch, /devices/{id}/dns/safesearch
 router.include_router(bypass_routes.router)  # /dns/bypass
 router.include_router(protection_routes.router)  # /dns/check, /dns/allow
+router.include_router(category_routes.router)  # /dns/categories, /devices/{id}/dns/categories
 router.include_router(email_routes.router)  # /settings/email, /settings/digest-schedule
 router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-summary, /impact
 router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes

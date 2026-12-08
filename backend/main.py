@@ -18,6 +18,7 @@ from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
+from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.blocklists import record_update_results
 from backend.dns.proxy import DNSProxy
@@ -74,16 +75,56 @@ async def _health_loop():
             logger.exception("Internet health check failed")
 
 
+def _blocklist_refresh_sync() -> bool | None:
+    """Download whatever lists are due. True = all fine, False = something failed,
+    None = nothing was due. Runs in a worker thread."""
+    with get_conn() as conn:
+        wanted = services.categories.wanted(conn)
+    community, due_categories = blocklist_schedule.wanted_downloads(
+        blocklists, services.categories, wanted, config.BLOCKLIST_AUTO_UPDATE,
+        config.BLOCKLIST_URLS, config.BLOCKLIST_UPDATE_HOURS,
+    )
+    results = []
+    if community:
+        results += blocklists.update()
+    if due_categories:
+        results += services.categories.update(due_categories)
+    if not results:
+        return None
+    with get_conn() as conn:
+        record_update_results(conn, results)
+    return all(result.status == "ok" for result in results)
+
+
 async def _blocklist_loop():
+    """Keep the lists fresh without ever blocking the event loop.
+
+    First download shortly after start when a list is missing (even with auto-update
+    off); refreshes only with auto-update on; failures retry with backoff (30 s up to
+    1 h); a file rewritten by another process is picked up by the managers themselves.
+    """
+    failures = 0
+    delay: float = blocklist_schedule.STARTUP_DELAY_SECONDS
     while True:
-        if config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS:
-            try:
-                results = await asyncio.to_thread(blocklists.update)
-                with get_conn() as conn:
-                    record_update_results(conn, results)
-            except Exception:
-                logger.exception("Blocklist update failed")
-        await asyncio.sleep(max(1, config.BLOCKLIST_UPDATE_HOURS) * 3600)
+        await asyncio.sleep(delay)
+        try:
+            outcome = await asyncio.to_thread(_blocklist_refresh_sync)
+            await asyncio.to_thread(services.categories.reload_if_changed)
+            await asyncio.to_thread(blocklists.reload_if_changed)
+        except Exception:
+            logger.exception("Blocklist update failed")
+            outcome = False
+        if outcome is False:
+            failures += 1
+            delay = blocklist_schedule.backoff_seconds(failures)
+            blocklists.next_retry_at = blocklist_schedule.iso_in(delay)
+        else:
+            failures = 0
+            delay = blocklist_schedule.idle_check_seconds()
+            blocklists.next_retry_at = None
+        blocklists.next_update_at = (
+            blocklist_schedule.iso_in(delay) if config.BLOCKLIST_AUTO_UPDATE else None
+        )
 
 
 async def _digest_loop():
@@ -199,6 +240,7 @@ async def lifespan(app: FastAPI):
     traffic_thread: threading.Thread | None = None
     if config.DNS_ENABLED:
         dns_proxy = DNSProxy(blocklists)
+        dns_proxy.categories = services.categories
         services.dns_proxy = dns_proxy
         dns_thread = threading.Thread(
             target=dns_proxy.serve_forever,
@@ -252,6 +294,19 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-HomeRadar-Token"],
 )
 app.add_middleware(ApplianceSecurityMiddleware)
+
+
+@app.middleware("http")
+async def _refresh_dns_policy_after_changes(request, call_next):
+    """A settings, policy, allowlist or device change takes effect on the next lookup
+    instead of waiting for the DNS policy snapshot to expire."""
+    response = await call_next(request)
+    if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400:
+        proxy = services.dns_proxy
+        if proxy is not None:
+            proxy.invalidate_snapshot()
+    return response
+
 
 app.include_router(api_router)
 app.include_router(insights_router)

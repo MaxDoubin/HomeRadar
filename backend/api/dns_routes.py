@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend import services
+from backend import config, services
 from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.dns.blocklists import record_update_results, summarize_update
@@ -20,7 +20,17 @@ def get_blocklist_status():
                 "SELECT * FROM blocklist_metadata ORDER BY source"
             ).fetchall()
         ]
-    return {"domain_count": blocklists.count, "path": str(blocklists.path), "sources": sources}
+    return {
+        "domain_count": blocklists.count,
+        "path": str(blocklists.path),
+        "sources": sources,
+        # Added fields: how the lists are kept fresh and how the last attempt went.
+        "auto_update": config.BLOCKLIST_AUTO_UPDATE,
+        "update_interval_hours": config.BLOCKLIST_UPDATE_HOURS,
+        "last_update": blocklists.last_update,
+        "next_update_at": blocklists.next_update_at,
+        "next_retry_at": blocklists.next_retry_at,
+    }
 
 
 @router.get("/dns/stats")

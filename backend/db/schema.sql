@@ -208,3 +208,10 @@ CREATE TABLE IF NOT EXISTS dns_allowlist (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_dns_allowlist_household
     ON dns_allowlist(domain) WHERE scope = 'household';
+-- Group B: protection (categories)
+CREATE TABLE IF NOT EXISTS device_category_overrides (
+    device_id   INTEGER NOT NULL REFERENCES devices(id),
+    category    TEXT NOT NULL,
+    mode        TEXT NOT NULL CHECK (mode IN ('on', 'off')),  -- no row = follow the household
+    PRIMARY KEY (device_id, category)
+);

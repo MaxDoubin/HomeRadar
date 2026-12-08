@@ -93,6 +93,7 @@ class QueryContext:
     settings: dict[str, str] = field(default_factory=dict)
     block_sources: list[BlockSource] = field(default_factory=list)
     conn: Any = None
+    category_modes: dict[str, str] = field(default_factory=dict)  # device's on/off overrides
     quarantine: Any = None  # Group C: family; a blocking decision from backend.quarantine
 
 
@@ -123,15 +124,14 @@ def _household_allow(ctx: QueryContext) -> Override | None:
 
 
 def _matched_entry(domain: str, entries: list[str]) -> str:
-    from backend.dns.blocklists import normalize_domain
+    from backend.dns.blocklists import normalize_domain, query_suffixes
 
-    normalized = normalize_domain(domain) or domain
-    labels = normalized.split(".")
-    parents = [".".join(labels[i:]) for i in range(len(labels) - 1)]
-    for parent in parents:
-        if any(normalize_domain(entry) == parent for entry in entries):
+    wanted = {e for e in (normalize_domain(entry) for entry in entries) if e}
+    suffixes = query_suffixes(domain)
+    for parent in suffixes:
+        if parent in wanted:
             return parent
-    return normalized
+    return suffixes[0] if suffixes else domain
 
 
 def _optional_stage(module: str, ctx: QueryContext) -> Decision | None:
@@ -166,7 +166,7 @@ def decide(ctx: QueryContext) -> Decision:
     # 5-6. device's own custom blocks and bedtime (an allow entry cancels these)
     if override is None:
         blocked_domains = policy.get("blocked_domains") or []
-        if blocked_domains and _domain_matches(ctx.domain, blocked_domains):
+        if blocked_domains and _domain_matches(ctx.domain, blocked_domains, lenient=True):
             return Decision(
                 BLOCK, categories.POLICY, "custom device domain rule", "device policy",
                 _matched_entry(ctx.domain, blocked_domains),
@@ -187,7 +187,9 @@ def decide(ctx: QueryContext) -> Decision:
 
     # 8. block lists, one category at a time
     for source in ctx.block_sources:
-        match = source.match(ctx.domain)
+        wants_ctx: Any = source  # category sources also take the context (device overrides)
+        match = (wants_ctx.match(ctx.domain, ctx) if getattr(source, "wants_context", False)
+                 else source.match(ctx.domain))
         if match is None:
             continue
         if override is not None and not (

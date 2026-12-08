@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ssl
+import threading
+import time
 import urllib.error
 
 import pytest
@@ -129,7 +131,8 @@ class _FakeResponse:
         self._text = text.encode()
 
     def read(self, _limit: int) -> bytes:
-        return self._text
+        data, self._text = self._text, b""
+        return data
 
     def __enter__(self):
         return self
@@ -153,8 +156,8 @@ def test_partial_failure_keeps_previous_domains(tmp_path, monkeypatch):
     manager.replace({"old-a.example", "old-b.example"})
     good, bad = "https://good.example/list", "https://bad.example/list"
     monkeypatch.setattr(
-        blocklists_module.urllib.request,
-        "urlopen",
+        blocklists_module,
+        "_open_once",
         _fake_urlopen({good: "new.example\n", bad: urllib.error.URLError("Tunnel connection failed")}),
     )
     results = manager.update([good, bad])
@@ -170,7 +173,7 @@ def test_all_sources_failing_keeps_list_untouched(tmp_path, monkeypatch):
     manager.replace({"old.example"})
     source = "https://down.example/list"
     monkeypatch.setattr(
-        blocklists_module.urllib.request, "urlopen", _fake_urlopen({source: OSError("timed out")})
+        blocklists_module, "_open_once", _fake_urlopen({source: OSError("timed out")})
     )
     results = manager.update([source])
     assert manager.count == 1
@@ -336,6 +339,12 @@ def test_listener_bind_failure_is_recorded(tmp_path):
         proxy = DNSProxy(
             BlocklistManager(tmp_path / "b.txt"), host="127.0.0.1", port=port, dynamic_upstream=False
         )
-        proxy.serve_forever()  # returns immediately instead of dying silently
+        worker = threading.Thread(target=proxy.serve_forever, daemon=True)
+        worker.start()
+        deadline = time.monotonic() + 5
+        while proxy.failure is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        proxy.stop()
+        worker.join(timeout=5)
     assert proxy.failure is not None
     assert str(port) in proxy.failure

@@ -7,11 +7,37 @@ from collections import OrderedDict
 
 from dnslib import DNSRecord, QTYPE, RCODE
 
+from backend import config
 
-def cache_key(payload: bytes) -> tuple[str, int, int]:
-    request = DNSRecord.parse(payload)
+
+def request_cache_key(request: DNSRecord) -> tuple:
+    """Key a lookup by everything that can change the answer: name, type, class,
+    and the EDNS/DNSSEC bits (a DO or CD query must not get a non-DNSSEC answer)."""
     question = request.questions[0]
-    return str(question.qname).lower(), question.qtype, question.qclass
+    edns = False
+    do = False
+    for record in request.ar:
+        if record.rtype == QTYPE.OPT:
+            edns = True
+            do = bool(record.ttl & 0x8000)
+            break
+    return (
+        str(question.qname).lower(), question.qtype, question.qclass,
+        edns, do, bool(request.header.cd), bool(request.header.rd),
+    )
+
+
+def cache_key(payload: bytes) -> tuple:
+    return request_cache_key(DNSRecord.parse(payload))
+
+
+def _negative_ttl(response: DNSRecord) -> int | None:
+    """TTL for NXDOMAIN/NODATA from the SOA in the authority section (RFC 2308)."""
+    for record in response.auth:
+        if record.rtype == QTYPE.SOA:
+            minimum = getattr(record.rdata, "times", (0, 0, 0, 0, record.ttl))[4]
+            return min(record.ttl, minimum, config.DNS_NEGATIVE_MAX_TTL)
+    return None
 
 
 class DNSCache:
@@ -47,9 +73,20 @@ class DNSCache:
 
     def put(self, key: tuple, payload: bytes) -> bool:
         response = DNSRecord.parse(payload)
-        if response.header.rcode != RCODE.NOERROR or not response.rr:
+        if response.header.tc or response.header.qr != 1:
             return False
-        ttl = min(self.max_ttl, min(record.ttl for record in response.rr))
+        rcode = response.header.rcode
+        if rcode == RCODE.NOERROR and response.rr:
+            ttl = min(self.max_ttl, min(record.ttl for record in response.rr))
+            if ttl > 0:
+                ttl = max(ttl, min(config.DNS_CACHE_MIN_TTL, self.max_ttl))
+        elif rcode in (RCODE.NXDOMAIN, RCODE.NOERROR) and not response.rr:
+            negative = _negative_ttl(response)  # no SOA = nothing to say how long
+            if negative is None:
+                return False
+            ttl = min(self.max_ttl, negative)
+        else:
+            return False  # SERVFAIL, REFUSED, ... are never cached
         if ttl <= 0:
             return False
         response.header.id = 0
