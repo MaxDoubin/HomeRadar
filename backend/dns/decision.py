@@ -20,7 +20,8 @@ Order (first stage that has an opinion wins):
 
 Stages 3-4 are "overrides": they only cancel stages 5, 6 and 8 (and 7) when the block
 isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
-(``Allow.threat_confirmed``).  Stages for later tracks (allowlist, bypass, categories,
+(``Allow.threat_confirmed``).  When a site is on both the device's own allowed domains and
+a confirmed allowlist entry, the confirmed entry is the one that applies.  Stages for later tracks (allowlist, bypass, categories,
 safe search) are plain functions in their own modules that this file imports lazily so a
 missing optional module never breaks DNS.
 """
@@ -123,6 +124,23 @@ def _household_allow(ctx: QueryContext) -> Override | None:
     return result
 
 
+def _pick_override(ctx: QueryContext) -> Override | None:
+    """The allow entry that applies to this lookup, if any.
+
+    The device's own allowed domains name the override, but they are never
+    threat-confirmed.  A household (or per-device) allowlist entry that *is*
+    confirmed must still count, otherwise listing a site on the device would
+    quietly cancel the household's explicit "yes, allow this risky site".
+    """
+    device = _device_allow(ctx)
+    listed = _household_allow(ctx)
+    if device is None:
+        return listed
+    if listed is not None and listed.threat_confirmed:
+        return listed
+    return device
+
+
 def _matched_entry(domain: str, entries: list[str]) -> str:
     from backend.dns.blocklists import normalize_domain, query_suffixes
 
@@ -161,7 +179,7 @@ def decide(ctx: QueryContext) -> Decision:
     if policy and (not policy.get("internet_enabled", True) or pause_active(policy, ctx.now)):
         return Decision(BLOCK, categories.POLICY, REASON_PAUSED, "device policy")
 
-    override = _device_allow(ctx) or _household_allow(ctx)
+    override = _pick_override(ctx)
 
     # 5-6. device's own custom blocks and bedtime (an allow entry cancels these)
     if override is None:

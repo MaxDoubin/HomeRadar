@@ -490,15 +490,12 @@ HOUSEHOLD = [
      (ALLOW, None, R_DEV_ALLOW)),
     ("policy allowed_domains wins the name over household entry", [row("ads.test")],
      "ads.test", KID, {"allowed_domains": ["ads.test"]}, NOON, (ALLOW, None, R_DEV_ALLOW)),
-    pytest.param(
-        [row("evil.test", confirmed=True)], "evil.test", KID,
-        {"allowed_domains": ["evil.test"]}, NOON, (ALLOW, None, R_HOUSE_ALLOW),
-        id="confirmed household allow survives the device also listing the site",
-        marks=pytest.mark.xfail(strict=True, reason=(
-            "BUG: decide() uses `_device_allow(ctx) or _household_allow(ctx)`; the device's "
-            "own allowed_domains entry (never threat-confirmed) shadows a confirmed household "
-            "allowlist entry, so a threat the household explicitly confirmed stays blocked "
-            "for that device"))),
+    ("confirmed household allow survives the device also listing the site",
+     [row("evil.test", confirmed=True)], "evil.test", KID,
+     {"allowed_domains": ["evil.test"]}, NOON, (ALLOW, None, R_HOUSE_ALLOW)),
+    ("unconfirmed household allow plus device listing still leaves a threat blocked",
+     [row("evil.test")], "evil.test", KID,
+     {"allowed_domains": ["evil.test"]}, NOON, (BLOCK, THREAT, R_THREAT)),
 ]
 
 
