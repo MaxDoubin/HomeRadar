@@ -657,9 +657,31 @@ def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(
     assert len(alerts) == 1
     assert alerts[0]["title"].startswith("Suspicious connection: 203.0.113.")
     assert "Simulated" in alerts[0]["description"]
-    assert len(traffic) == 1
-    assert traffic[0]["was_blocked"] == 1
-    assert traffic[0]["threat_level"] == "critical"
+    # The simulated malware retries, like the real thing; every attempt is stopped.
+    assert len(traffic) == 3
+    assert all(row["was_blocked"] == 1 and row["threat_level"] == "critical" for row in traffic)
+    assert {row["block_category"] for row in traffic} == {"threat"}
+
+
+def test_demo_malicious_connection_lowers_that_devices_score(
+    client, auth_headers, device_id, monkeypatch, db_path
+):
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    with models.get_conn(db_path) as conn:
+        before = models.get_device(conn, device_id)["trust_score"]
+    body = client.post(
+        "/demo/simulate-attack", json={"kind": "malicious_dns"}, headers=auth_headers
+    ).json()
+    assert before == 100
+    assert body["device"]["id"] == device_id
+    assert body["device"]["trust_score"] == 91
+    labels = [factor["label"] for factor in body["device"]["trust"]["factors"]]
+    assert "Blocked from known malware sites 3 times" in labels
+    # A second simulation keeps lowering it; the simulated alert itself never counts.
+    again = client.post(
+        "/demo/simulate-attack", json={"kind": "malicious_dns"}, headers=auth_headers
+    ).json()
+    assert again["device"]["trust_score"] == 82
 
 
 def test_demo_simulate_attack_invalid_kind_rejected(client, auth_headers, monkeypatch):
