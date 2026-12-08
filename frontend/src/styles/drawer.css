@@ -39,3 +39,7 @@
   .drawer-top { top: -24px; margin: -24px -18px 14px; padding: 20px 18px 12px; }
   .drawer-actions button { flex: 1 1 auto; min-height: 44px; }
 }
+.trust-breakdown { list-style: none; padding-left: 0; }
+.trust-breakdown li { display: flex; justify-content: space-between; gap: 12px; }
+.trust-breakdown b { font-variant-numeric: tabular-nums; }
+.trust-breakdown .trust-total { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--text); font-weight: 600; }
