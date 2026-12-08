@@ -3,9 +3,10 @@
  * "script-src 'self'", which blocks inline scripts. */
 (function () {
   "use strict";
-  // Same cutoffs as the dashboard (frontend/src/insights.js).
-  var CUTOFFS = [[97, "A+"], [93, "A"], [90, "A-"], [87, "B+"], [83, "B"], [80, "B-"],
-    [77, "C+"], [73, "C"], [70, "C-"], [67, "D+"], [63, "D"], [60, "D-"]];
+  // The appliance sends the letter itself (security_grade in /status). These
+  // cutoffs mirror backend/monitor/household_grade.py and are only a fallback
+  // for an older appliance that sends a bare score.
+  var CUTOFFS = [[97, "A+"], [90, "A"], [80, "B"], [70, "C"], [60, "D"]];
 
   var DICT = {
     en: {
@@ -16,7 +17,10 @@
       connecting: "CONNECTING",
       reconnecting: "RECONNECTING",
       unknown: "STATUS UNKNOWN",
-      live: "LIVE PROTECTION",
+      quiet: "NO OPEN ALERTS",
+      limited: "ONLINE",
+      limitedNote: "Details are only shown on the appliance's own screen, or on a paired device in the dashboard.",
+      gettingStarted: "Getting started",
       openAlert: "{n} OPEN ALERT",
       openAlerts: "{n} OPEN ALERTS",
       grade: "SECURITY GRADE",
@@ -39,19 +43,22 @@
     },
     es: {
       title: "Estado de Home Radar",
-      subtitle: "La red de tu hogar está bajo vigilancia.",
+      subtitle: "Home Radar cuida la red de tu hogar.",
       summaryLabel: "Resumen de la red",
       extrasLabel: "Protección e internet",
       connecting: "CONECTANDO",
       reconnecting: "RECONECTANDO",
       unknown: "ESTADO DESCONOCIDO",
-      live: "PROTECCIÓN ACTIVA",
+      quiet: "SIN ALERTAS ABIERTAS",
+      limited: "EN LÍNEA",
+      limitedNote: "Los detalles solo se muestran en la pantalla del propio equipo, o en el panel desde un dispositivo vinculado.",
+      gettingStarted: "Primeros pasos",
       openAlert: "{n} ALERTA ABIERTA",
       openAlerts: "{n} ALERTAS ABIERTAS",
-      grade: "NOTA DE SEGURIDAD",
+      grade: "CALIFICACIÓN DE SEGURIDAD",
       devices: "DISPOSITIVOS",
       alerts: "ALERTAS ABIERTAS",
-      scoreTitle: "Puntuación {n} de 100",
+      scoreTitle: "Puntaje {n} de 100",
       protection: "PROTECCIÓN",
       internet: "INTERNET",
       prot_protected: "Protegido",
@@ -96,7 +103,7 @@
 
   var els = {
     score: byId("score"), devices: byId("devices"), alerts: byId("alerts"),
-    state: byId("state"), text: byId("state-text"), lan: byId("lan"),
+    state: byId("state"), text: byId("state-text"), lan: byId("lan"), note: byId("note"),
     extras: byId("extras"),
     protCard: byId("protection-card"), prot: byId("protection"), protDetail: byId("protection-detail"),
     netCard: byId("internet-card"), net: byId("internet")
@@ -107,6 +114,17 @@
     return "F";
   }
   function num(value) { return typeof value === "number" && isFinite(value) ? value : null; }
+  // Letter for the grade card. A household that has not reviewed anything yet
+  // is "getting started" and has no letter; never invent one for it.
+  function gradeText(s, score) {
+    var g = s && s.security_grade;
+    if (g && typeof g === "object") {
+      if (typeof g.letter === "string" && /^[A-F][+-]?$/.test(g.letter)) return g.letter;
+      if (g.state === "getting_started") return t("gettingStarted");
+      return "--";
+    }
+    return score === null ? "--" : grade(score);
+  }
   function show(value) { return value === null ? "--" : String(value); }
   // Only touch the DOM on change so the live region is not re-announced every poll.
   function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
@@ -136,12 +154,15 @@
   }
 
   var TONE = {
-    protected: "ok", partial: "warn-t", unprotected: "bad-t", off: "bad-t",
+    protected: "ok", partial: "warn-t", unprotected: "bad-t", off: "warn-t",
     online: "ok", degraded: "warn-t", offline: "bad-t", unknown: ""
   };
   function showExtras() {
     els.extras.hidden = els.protCard.hidden && els.netCard.hidden;
   }
+
+  // True while /status answers in its short form for unpaired remote devices.
+  var limited = false;
 
   async function refresh() {
     try {
@@ -149,13 +170,21 @@
       var score = num(s && s.security_score);
       var devices = num(s && s.device_count);
       var open = num(s && s.open_alert_count);
-      setText(els.score, score === null ? "--" : grade(score));
-      els.score.title = score === null ? "" : t("scoreTitle", { n: score });
+      var letter = gradeText(s, score);
+      setText(els.score, letter);
+      els.score.className = letter.length > 2 ? "words" : "";
+      els.score.title = score === null || letter.length > 2 ? "" : t("scoreTitle", { n: score });
       setText(els.devices, show(devices));
       setText(els.alerts, show(open));
-      if (open === null) setState("warn", t("unknown"));
+      // A device that is not the appliance and is not paired only gets
+      // {"status": "ok"}: say so plainly instead of showing a warning.
+      limited = open === null && devices === null && s && s.status === "ok";
+      setText(els.note, limited ? t("limitedNote") : "");
+      els.note.hidden = !limited;
+      if (limited) setState("", t("limited"));
+      else if (open === null) setState("warn", t("unknown"));
       else if (open > 0) setState(open >= 3 ? "bad" : "warn", t(open === 1 ? "openAlert" : "openAlerts", { n: open }));
-      else setState("", t("live"));
+      else setState("", t("quiet"));
     } catch (e) {
       setState("bad", t("reconnecting"));
     }
@@ -163,6 +192,13 @@
 
   // Optional extras: each card stays hidden unless its endpoint answers with a known value.
   async function refreshExtras() {
+    if (limited) {
+      // Those routes need pairing from another device; don't ask for what will be refused.
+      els.protCard.hidden = true;
+      els.netCard.hidden = true;
+      showExtras();
+      return;
+    }
     try {
       var p = await getJson("/protection/status");
       var level = p && p.level;
@@ -188,8 +224,7 @@
     showExtras();
   }
 
-  refresh();
-  refreshExtras();
+  refresh().then(refreshExtras);
   setInterval(refresh, 3000);
   setInterval(refreshExtras, 15000);
 })();
