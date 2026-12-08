@@ -42,6 +42,9 @@ def test_active_scan_primes_and_filters_neighbor_cache(monkeypatch):
     probed = []
     monkeypatch.setattr(arp_scanner, "_probe_host", probed.append)
     monkeypatch.setattr(arp_scanner.time, "sleep", lambda _seconds: None)
+    # Keep the test off the wire: as root the real scapy srp() broadcasts ARP and, with
+    # timeout=0 and time.sleep stubbed process-wide, can spin in its receive loop forever.
+    monkeypatch.setattr(arp_scanner, "_raw_arp_scan", lambda network, timeout: [])
     monkeypatch.setattr(
         arp_scanner,
         "neighbor_scan",
