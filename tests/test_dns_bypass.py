@@ -193,6 +193,72 @@ def test_detection_dedups_per_device(patched_db, db_path, tmp_path, monkeypatch)
     assert "Secure DNS" in alerts[0]["description"]
 
 
+def _device_row(db_path, mac, ip):
+    device_id = _insert_device(db_path, mac, ip)
+    return {"id": device_id}
+
+
+def _backdate(db_path, alert_id, hours):
+    from datetime import datetime, timedelta, timezone
+
+    stamp = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    with models.get_conn(db_path) as conn:
+        conn.execute("UPDATE alerts SET created_at = ? WHERE id = ?", (stamp, alert_id))
+
+
+def test_alert_rule_is_one_per_device_per_day(patched_db, db_path):
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:30", "10.0.0.30")
+    other = _device_row(db_path, "AA:BB:CC:DD:EE:31", "10.0.0.31")
+
+    with models.get_conn(db_path) as conn:
+        first = bypass.detect(conn, device, "dns.google")
+        assert first is not None
+        # Still open: a different resolver name only refreshes the same alert.
+        assert bypass.detect(conn, device, "cloudflare-dns.com") is None
+        row = conn.execute("SELECT * FROM alerts WHERE id = ?", (first,)).fetchone()
+        assert row["alert_key"] == bypass.ALERT_KEY == "encrypted-dns-bypass"
+        assert row["occurrence_count"] == 2
+        # Another device is flagged on its own.
+        assert bypass.detect(conn, other, "dns.google") is not None
+
+        # Handled by the household: no new alert for the rest of the day.
+        models.resolve_alert(conn, first)
+        assert bypass.detect(conn, device, "dns.google") is None
+        assert bypass.detect(conn, device, "dns.quad9.net") is None
+    assert len([a for a in _alerts(db_path) if a["device_id"] == device["id"]]) == 1
+
+    # A day after the first alert the device can be flagged again.
+    _backdate(db_path, first, hours=25)
+    with models.get_conn(db_path) as conn:
+        second = bypass.detect(conn, device, "dns.google")
+        assert second is not None and second != first
+        assert bypass.detect(conn, device, "dns.google") is None
+    assert len([a for a in _alerts(db_path) if a["device_id"] == device["id"]]) == 2
+
+
+def test_open_alert_never_duplicates_however_old(patched_db, db_path):
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:32", "10.0.0.32")
+    with models.get_conn(db_path) as conn:
+        first = bypass.detect(conn, device, "dns.google")
+    _backdate(db_path, first, hours=24 * 9)
+    with models.get_conn(db_path) as conn:
+        assert bypass.detect(conn, device, "dns.google") is None
+    assert len(_alerts(db_path)) == 1
+
+
+def test_alert_raised_before_the_explicit_key_is_adopted(patched_db, db_path):
+    """An open alert stored under the old title-derived key must not get a twin."""
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:33", "10.0.0.33")
+    with models.get_conn(db_path) as conn:
+        old = models.create_alert(conn, device["id"], "info", bypass.ALERT_TITLE, "old text")
+        assert conn.execute("SELECT alert_key FROM alerts WHERE id = ?", (old,)).fetchone()[0] \
+            == models.derive_alert_key(bypass.ALERT_TITLE) != bypass.ALERT_KEY
+        assert bypass.detect(conn, device, "dns.google") is None
+        row = conn.execute("SELECT * FROM alerts WHERE id = ?", (old,)).fetchone()
+        assert row["alert_key"] == bypass.ALERT_KEY and row["occurrence_count"] == 2
+    assert len(_alerts(db_path)) == 1
+
+
 def test_detection_works_when_blocking_is_on(patched_db, db_path, tmp_path):
     _insert_device(db_path, "AA:BB:CC:DD:EE:22", "10.0.0.22")
     _set(db_path, block_public_doh="true")
