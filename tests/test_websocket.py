@@ -90,3 +90,76 @@ def test_connect_with_no_token_param_still_succeeds(client):
     with client.websocket_connect("/ws") as ws:
         snapshot = ws.receive_json()
     assert snapshot["type"] == "snapshot"
+
+
+# --- the snapshot carries the same alerts and status as the REST API ------
+
+
+@pytest.fixture
+def waiting_device(client, db_path):
+    """A device that joined after 'approve new devices' was switched on."""
+    from backend import quarantine
+
+    with models.get_conn(db_path) as conn:
+        quarantine.set_mode(conn, "block")
+        device_id = models.upsert_device(
+            conn, mac="AA:BB:CC:DD:EE:99", ip="192.168.1.99",
+            hostname="new-phone", vendor="Vendor9", device_type="phone", confidence=0.5,
+        )
+        quarantine.on_new_device(conn, device_id, "192.168.1.99", "phone")
+        title, text = quarantine.new_device_alert_text(conn, device_id, "new-phone", "A new device joined.")
+        alert_id = models.create_alert(conn, device_id, "warning", title, text)
+    return {"device_id": device_id, "alert_id": alert_id}
+
+
+def _actions(alerts, alert_id):
+    return next(alert for alert in alerts if alert["id"] == alert_id).get("actions")
+
+
+def test_snapshot_alerts_keep_the_approve_and_block_actions(client, waiting_device):
+    """Regression: the dashboard replaces its alert list with every snapshot, so a
+    snapshot without ``actions`` made Approve/Block vanish seconds after loading."""
+    rest = _actions(client.get("/alerts").json(), waiting_device["alert_id"])
+    assert [action["id"] for action in rest] == ["approve", "block"]
+
+    with client.websocket_connect("/ws") as ws:
+        first = ws.receive_json()
+        ws.send_text("x")
+        second = ws.receive_json()
+
+    for snapshot in (first, second):
+        assert _actions(snapshot["alerts"], waiting_device["alert_id"]) == rest
+    path = f"/devices/{waiting_device['device_id']}/authorization"
+    assert {(action["method"], action["path"]) for action in rest} == {("PATCH", path)}
+
+
+def test_snapshot_and_dashboard_agree_on_alerts_and_status_fields(client, seeded, waiting_device):
+    dashboard = client.get("/dashboard").json()
+    with client.websocket_connect("/ws") as ws:
+        snapshot = ws.receive_json()
+
+    assert snapshot["alerts"] == dashboard["alerts"]
+    assert _actions(dashboard["alerts"], waiting_device["alert_id"])
+    # Every status field the first page load shows must keep arriving live.
+    assert set(snapshot["status"]) == set(dashboard["status"])
+    for field in ("security_grade", "blocklist_status", "threats_blocked", "trackers_blocked", "other_blocked"):
+        assert field in snapshot["status"]
+    assert snapshot["status"]["security_grade"] == dashboard["status"]["security_grade"]
+    assert snapshot["blocklists"]["state"] == dashboard["blocklists"]["state"]
+
+
+def test_ordinary_alerts_in_the_snapshot_get_no_actions(client, seeded):
+    with client.websocket_connect("/ws") as ws:
+        snapshot = ws.receive_json()
+    assert "actions" not in snapshot["alerts"][0]
+
+
+def test_snapshot_is_still_computed_off_the_event_loop_by_one_shared_function():
+    """Group F's design stays: one to_thread computation, built by live_dashboard."""
+    import inspect
+
+    from backend.api import system_routes, websocket as ws
+
+    assert "to_thread(dashboard_snapshot)" in inspect.getsource(ws._refresh)
+    assert ws.live_dashboard is system_routes.live_dashboard
+    assert "list_decorated_alerts" in inspect.getsource(system_routes.live_dashboard)
