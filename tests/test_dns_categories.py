@@ -71,6 +71,39 @@ def test_every_source_is_https_with_a_stated_licence():
             assert source.url.startswith("https://") and source.licence
 
 
+def test_no_source_uses_an_address_that_upstream_retired():
+    """Checked against the live servers on 2026-12-08: HaGeZi removed the ``domains/``
+    folder (404), StevenBlack moved the gambling extension (404), and abuse.ch exports
+    answer 410 Gone without a personal Auth-Key. With those addresses the always-on
+    Malware & phishing category downloaded nothing and blocked nothing."""
+    urls = [source.url for sources in lists.SOURCES.values() for source in sources]
+    for url in urls:
+        assert "/dns-blocklists/main/domains/" not in url
+        assert "abuse.ch" not in url
+        assert not url.endswith("/extensions/gambling/hosts")
+    assert lists.SOURCES[cat.THREAT], "Malware & phishing needs a list it can download"
+    for url in urls:
+        if "hagezi/dns-blocklists" in url:
+            assert "/main/wildcard/" in url and url.endswith("-onlydomains.txt")
+
+
+def test_hagezi_onlydomains_format_is_parsed_and_matches_subdomains(manager, monkeypatch):
+    text = (
+        "# Title: HaGeZi's Threat Intelligence Feeds\n"
+        "# Syntax: Domains (without subdomains)\n"
+        "# Number of entries: 2\n"
+        "#\n"
+        "malware-site.example\n"
+        "phish.example.net\n"
+    )
+    monkeypatch.setattr(lists, "_download", lambda url, **kw: text)
+    results = manager.update([cat.THREAT])
+    assert [(r.status, r.domain_count) for r in results] == [("ok", 2)]
+    assert manager.matched_rule(cat.THREAT, "cdn.malware-site.example") == "malware-site.example"
+    assert manager.matched_rule(cat.THREAT, "phish.example.net") == "phish.example.net"
+    assert manager.matched_rule(cat.THREAT, "example.net") is None
+
+
 def test_update_swaps_in_download_and_persists(manager, monkeypatch, tmp_path):
     monkeypatch.setattr(lists, "_download", lambda url, **kw: HOSTS)
     results = manager.update([cat.ADULT])
@@ -105,9 +138,15 @@ def test_empty_download_never_replaces_good_list(manager, monkeypatch):
 
 
 def test_partial_failure_keeps_previous_domains(manager, monkeypatch):
+    # Two sources, so one can fail while the other succeeds. The real threat table has
+    # a single source since the URLhaus host file started needing an Auth-Key.
+    first = "https://lists.example.test/one.txt"
+    monkeypatch.setitem(lists.SOURCES, cat.THREAT, [
+        lists.Source(first, "test"),
+        lists.Source("https://lists.example.test/two.txt", "test"),
+    ])
     monkeypatch.setattr(lists, "_download", lambda url, **kw: HOSTS)
     manager.update([cat.THREAT])
-    first = lists.SOURCES[cat.THREAT][0].url
 
     def partial(url, **kw):
         if url == first:

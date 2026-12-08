@@ -22,33 +22,41 @@ runtime; Home Radar does not bundle or redistribute them). Upstream file layouts
 a missing file only shows up as "couldn't update" with the built-in set still working.
 
 Malware & phishing
-    URLhaus host file, abuse.ch                  CC0 1.0
-    https://urlhaus.abuse.ch/downloads/hostfile/
-    HaGeZi threat intelligence feeds             GPL-3.0
-    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/tif.txt
+    HaGeZi threat intelligence feeds (medium)    GPL-3.0
+    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt
+    (The abuse.ch URLhaus host file used to be listed here. Since 21 October 2026 abuse.ch
+    exports answer 410 Gone without a personal Auth-Key, so an unattended appliance cannot
+    fetch it. HaGeZi's feed already includes URLhaus.)
 Ads & trackers
     StevenBlack/hosts (community list, config)   MIT
     OISD big (community list, config)            GPL-3.0 according to the OISD project;
                                                  check https://oisd.nl before redistributing
 Adult content
     HaGeZi NSFW list                             GPL-3.0
-    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/nsfw.txt
+    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt
     StevenBlack/hosts porn extension (clefspeare13)   MIT (repository licence)
     https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/porn/clefspeare13/hosts
 Gambling
-    HaGeZi gambling list                         GPL-3.0
-    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/gambling.txt
-    StevenBlack/hosts gambling extension         MIT (repository licence)
-    https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/gambling/hosts
+    HaGeZi gambling list (medium)                GPL-3.0
+    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.medium-onlydomains.txt
+    StevenBlack/hosts gambling extension (Sinfonietta)   MIT (repository licence)
+    https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/gambling/sinfonietta/hosts
 Social media
     HaGeZi social networks list                  GPL-3.0
-    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/social.txt
+    https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/social-onlydomains.txt
 Gaming, Streaming
     Built-in curated list of major services only (no freely licensed list we could verify).
 
 Built-in sets are plain facts (public domain names of well-known services) written for
 this project. Downloaded lists keep their own licence; ``SOURCES`` is the single table
 the API reports from.
+
+Every address above answered 200 with a parseable list on 2026-12-08. HaGeZi's plain
+``domains/`` folder no longer exists; the ``wildcard/*-onlydomains.txt`` files are the
+same lists as one registrable domain per line, which suits the suffix matching used
+here. The ``medium`` threat and gambling variants are used on purpose: the full ones
+hold about 820,000 and 700,000 domains (roughly 80 MB of memory each), the medium ones
+about 260,000 and 115,000 (roughly 23 MB and 11 MB).
 """
 from __future__ import annotations
 
@@ -82,7 +90,7 @@ MAX_DOWNLOAD_BYTES = 30_000_000   # per source; bigger files are rejected, not t
 DOWNLOAD_TIMEOUT = 30
 MODES = ("on", "off")
 
-_HAGEZI = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/"
+_HAGEZI = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/"
 _STEVENBLACK = "https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/"
 
 
@@ -94,19 +102,19 @@ class Source:
 
 SOURCES: dict[str, list[Source]] = {
     cat.THREAT: [
-        Source("https://urlhaus.abuse.ch/downloads/hostfile/", "CC0 1.0 (abuse.ch URLhaus)"),
-        Source(_HAGEZI + "tif.txt", "GPL-3.0 (HaGeZi threat intelligence feeds)"),
+        Source(_HAGEZI + "tif.medium-onlydomains.txt",
+               "GPL-3.0 (HaGeZi threat intelligence feeds)"),
     ],
     cat.ADS_TRACKERS: [],  # the merged community list (config.BLOCKLIST_URLS) fills this role
     cat.ADULT: [
-        Source(_HAGEZI + "nsfw.txt", "GPL-3.0 (HaGeZi)"),
+        Source(_HAGEZI + "nsfw-onlydomains.txt", "GPL-3.0 (HaGeZi)"),
         Source(_STEVENBLACK + "porn/clefspeare13/hosts", "MIT (StevenBlack/hosts repository)"),
     ],
     cat.GAMBLING: [
-        Source(_HAGEZI + "gambling.txt", "GPL-3.0 (HaGeZi)"),
-        Source(_STEVENBLACK + "gambling/hosts", "MIT (StevenBlack/hosts repository)"),
+        Source(_HAGEZI + "gambling.medium-onlydomains.txt", "GPL-3.0 (HaGeZi)"),
+        Source(_STEVENBLACK + "gambling/sinfonietta/hosts", "MIT (StevenBlack/hosts repository)"),
     ],
-    cat.SOCIAL: [Source(_HAGEZI + "social.txt", "GPL-3.0 (HaGeZi)")],
+    cat.SOCIAL: [Source(_HAGEZI + "social-onlydomains.txt", "GPL-3.0 (HaGeZi)")],
     cat.GAMING: [],
     cat.STREAMING: [],
 }
