@@ -235,3 +235,42 @@ def _synchronous_dns_proxy(monkeypatch):
         return response
 
     monkeypatch.setattr(proxy_mod.DNSProxy, "_process", _process)
+
+
+@pytest.fixture(autouse=True)
+def _stop_dns_proxies_after_test(monkeypatch):
+    """Shut down the worker pools of every DNSProxy a test creates.
+
+    Each proxy starts a few dozen worker threads that poll their queues. Tests build
+    proxies freely and rarely stop them, so without this the suite ends up with over a
+    thousand idle threads waking twice a second, which slows the timing-sensitive DNS
+    server tests enough to fail them. Logs are not flushed here: the test's database
+    patch may already be gone.
+    """
+    from backend.dns import proxy as proxy_mod
+
+    created = []
+    original_init = proxy_mod.DNSProxy.__init__
+
+    def tracking_init(self, *args, **kwargs):
+        created.append(self)
+        original_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(proxy_mod.DNSProxy, "__init__", tracking_init)
+    yield
+    for proxy in created:
+        stop = getattr(proxy, "_stop", None)
+        if stop is None:  # the constructor failed before the pools existed
+            continue
+        stop.set()
+        for name in ("_socket", "_tcp_socket"):
+            sock = getattr(proxy, name, None)
+            if sock is not None and hasattr(sock, "close"):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+        for name in ("_pool", "_upstream_pool", "_tcp_pool"):
+            pool = getattr(proxy, name, None)
+            if pool is not None:
+                pool.shutdown()
