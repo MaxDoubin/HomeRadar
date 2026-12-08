@@ -80,12 +80,25 @@ test("a simulated alert shows up on the Alerts page", async ({ page }) => {
   await demoApi(page, "/demo/simulate-attack", { kind: "deauth" });
   await nav(page, /^Alerts/).click();
   await expect(page.getByRole("heading", { name: "Alerts", level: 1 })).toBeVisible();
-  await expect(page.getByText(/Deauthentication/i).first()).toBeVisible();
+  // The alert is shown in plain words; the technical wording sits under "Technical details".
+  const alert = page
+    .getByRole("main")
+    .locator("article, li, section, div")
+    .filter({ has: page.getByText("Many Wi-Fi disconnect frames seen", { exact: true }) })
+    .filter({ has: page.getByText("Technical details") })
+    .last();
+  await expect(alert.getByText("Many Wi-Fi disconnect frames seen", { exact: true })).toBeVisible();
+  await expect(alert.getByText("Simulated", { exact: true })).toBeVisible();
+  await alert.getByText("Technical details").click();
+  await expect(alert.getByText(/deauthenticat/i).first()).toBeVisible();
 });
 
 test("no console errors while browsing every page", async ({ page }) => {
   await ensureSetUp(page);
-  for (const name of [/^Home/, /^Live/, /^Devices/, /^Alerts/, /^Privacy/, /^Settings/]) {
+  for (const name of [
+    /^Home/, /^Live/, /^Devices/, /^Alerts/, /^What happened/, /^Protection/,
+    /^Privacy/, /^Traffic/, /^Internet health/, /^Settings/,
+  ]) {
     await nav(page, name).click();
     await page.waitForLoadState("networkidle");
   }
@@ -97,7 +110,10 @@ test.describe("phone viewport", () => {
 
   test("no horizontal overflow on any page", async ({ page }) => {
     await ensureSetUp(page);
-    for (const name of [/^Home/, /^Devices/, /^Alerts/, /^Privacy/, /^Settings/]) {
+    for (const name of [
+      /^Home/, /^Devices/, /^Alerts/, /^What happened/, /^Protection/,
+      /^Privacy/, /^Internet health/, /^Settings/,
+    ]) {
       const item = nav(page, name);
       // Pages past the five-tab bar live in the phone "More" sheet.
       if (await item.isVisible()) await item.click();
