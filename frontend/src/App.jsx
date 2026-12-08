@@ -10,6 +10,7 @@ import { BlocklistStatus } from "./components/BlocklistStatus";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
+import { WhatsNew, markWhatsNewSeen, whatsNewPending } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
@@ -49,6 +50,10 @@ function AppShell() {
   const [loadState, setLoadState] = useState("loading");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
+  // True only once the appliance has confirmed setup is finished, so "What's new" can
+  // never flash up ahead of the first-run wizard.
+  const [setupConfirmed, setSetupConfirmed] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(() => { whatsNewPending(); return false; }); // decide before anything else touches storage
   const [scanMessage, setScanMessage] = useState("");
   const [scanFailed, setScanFailed] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -92,8 +97,13 @@ function AppShell() {
   useEffect(() => {
     load();
     refreshSettings();
-    api("/setup").then((result) => setSetupComplete(result.complete)).catch(() => {});
+    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); }).catch(() => {});
   }, []);
+  // One-time "What's new" for browsers that used Home Radar before this version.
+  useEffect(() => {
+    if (loadState === "ready" && setupConfirmed && setupComplete && whatsNewPending()) setShowWhatsNew(true);
+  }, [loadState, setupConfirmed, setupComplete]);
+  const closeWhatsNew = () => { markWhatsNewSeen(); setShowWhatsNew(false); };
   const { freshAlertIds, announcement } = useAlertTracking(data.alerts, notificationsEnabled);
   const retryLoad = () => { setLoadState("loading"); load(); };
   const scan = async () => {
@@ -220,9 +230,10 @@ function AppShell() {
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
-    {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
+    {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
+  {showWhatsNew && loadState === "ready" && setupComplete && !showReport && !showShortcuts && <WhatsNew onClose={closeWhatsNew} onNavigate={navigate} />}
   </>;
 }

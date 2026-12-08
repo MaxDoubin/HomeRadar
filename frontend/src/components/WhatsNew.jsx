@@ -1,0 +1,91 @@
+import React from "react";
+import { Icon } from "../icons";
+import { t } from "../lib/i18n";
+import { NAV } from "../lib/nav";
+import { Modal } from "./Modal";
+
+// "What's new" dialog, shown once per version to people who already used Home Radar
+// before that version. App.jsx shows it once the dashboard has loaded and setup is known
+// to be complete.
+//
+// Who counts as "already used it": this browser either remembers an older version's
+// dialog, or holds a saved Home Radar sign-in from before this dialog existed. A browser
+// that has never opened Home Radar (a new install, a newly paired phone) gets no dialog,
+// because everything is new there; it is quietly marked as up to date instead. The same
+// happens when the first-run wizard is finished here.
+export const WHATS_NEW_VERSION = "2.0";
+export const WHATS_NEW_KEY = "homeradar-whats-new";
+const TOKEN_KEY = "homeradar_token"; // written by api.js, in every release so far
+
+let pending = null; // decided once per page load; null = not decided yet
+
+function decide() {
+  try {
+    const seen = window.localStorage.getItem(WHATS_NEW_KEY);
+    if (seen === WHATS_NEW_VERSION) return false;
+    if (seen !== null) return true; // saw an older version's notes
+    if (window.localStorage.getItem(TOKEN_KEY)) return true; // used Home Radar before these notes existed
+    window.localStorage.setItem(WHATS_NEW_KEY, WHATS_NEW_VERSION);
+    return false;
+  } catch {
+    return false; // Storage is blocked: better never than on every visit.
+  }
+}
+
+// True while this version's notes still need to be shown in this browser. Call it before
+// the first API request (api.js saves the sign-in then), so a brand-new browser is not
+// mistaken for a returning one.
+export function whatsNewPending() {
+  if (pending === null) pending = decide();
+  return pending;
+}
+
+export function markWhatsNewSeen() {
+  pending = false;
+  try {
+    window.localStorage.setItem(WHATS_NEW_KEY, WHATS_NEW_VERSION);
+  } catch {
+    // Nothing to remember it in; it closes for this visit.
+  }
+}
+
+// Tests only: forget the per-page-load decision so the next call reads storage again.
+export function resetWhatsNewDecision() { pending = null; }
+
+// `page` is the App.jsx page key "Take me there" opens. `glyph` stands in where the icon
+// set has nothing fitting. A highlight whose page isn't in the navigation is left out.
+export const HIGHLIGHTS = [
+  { id: "protection", page: "Protection", icon: "shield", title: "Protection", body: "Block ads, trackers and risky sites for the whole home, or pause the internet on one device." },
+  { id: "health", page: "Health", icon: "internet", title: "Internet health", body: "See whether your connection is fast and steady, and what to do when it isn't." },
+  { id: "timeline", page: "Timeline", icon: "report", title: "What happened", body: "A plain-language history of everything Home Radar noticed on your network." },
+  { id: "spanish", page: "Settings", glyph: "ES", title: "Español", body: "Home Radar now speaks Spanish. Change the language any time in Settings." },
+  { id: "dark", page: "Settings", icon: "moon", title: "Dark mode", body: "Easier on the eyes at night. Pick light, dark or automatic in Settings." },
+  { id: "family", page: "Family", icon: "family", title: "Family", body: "Give each person a profile, with their own devices and bedtime." },
+];
+
+export function availableHighlights(nav = NAV) {
+  const pages = new Set(nav.map((item) => item.id));
+  return HIGHLIGHTS.filter((item) => pages.has(item.page));
+}
+
+export function WhatsNew({ onClose, onNavigate, nav = NAV }) {
+  const highlights = availableHighlights(nav);
+  return <Modal onClose={onClose} labelledBy="whats-new-title" className="whats-new" backdropClassName="whats-new-backdrop" closeOnBackdrop>
+    <header className="whats-new-head">
+      <h2 id="whats-new-title" tabIndex={-1} data-modal-initial>{t("What's new in Home Radar {version}", { version: WHATS_NEW_VERSION })}</h2>
+      <button type="button" className="icon-button" aria-label={t("Close")} onClick={onClose}><Icon name="close" /></button>
+    </header>
+    <p className="subtle">{t("A quick look at what this update added.")}</p>
+    <ul className="whats-new-list">
+      {highlights.map((item) => <li key={item.id}>
+        <span className="whats-new-icon" aria-hidden="true">{item.icon ? <Icon name={item.icon} /> : <b>{item.glyph}</b>}</span>
+        <div className="whats-new-text">
+          <strong lang={item.id === "spanish" ? "es" : undefined}>{t(item.title)}</strong>
+          <p>{t(item.body)}</p>
+        </div>
+        <button type="button" className="whats-new-go" aria-label={t("Take me there: {title}", { title: t(item.title) })} onClick={() => { onNavigate?.(item.page); onClose?.(); }}>{t("Take me there")}</button>
+      </li>)}
+    </ul>
+    <footer className="whats-new-foot"><button type="button" className="primary" onClick={onClose}>{t("Got it")}</button></footer>
+  </Modal>;
+}
