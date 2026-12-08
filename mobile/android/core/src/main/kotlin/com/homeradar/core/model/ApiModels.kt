@@ -174,6 +174,49 @@ data class Health(
     val healthy: Boolean get() = status == "healthy" && warnings.isEmpty()
 }
 
+/** How well the home is covered, from the `level` string of GET /protection/status. */
+enum class ProtectionLevel { PROTECTED, PARTIAL, UNPROTECTED, OFF, UNKNOWN }
+
+/**
+ * GET /protection/status (see backend/protection.py protection_status). Every field is
+ * optional so an older or newer appliance still decodes; the per-device list is not modelled.
+ */
+@Serializable
+data class ProtectionStatus(
+    val level: String? = null,
+    val protected_devices: Int? = null,
+    val total_devices: Int? = null,
+    val headline: String? = null,
+) {
+    val levelKind: ProtectionLevel
+        get() = when (level?.trim()?.lowercase()) {
+            "protected" -> ProtectionLevel.PROTECTED
+            "partial" -> ProtectionLevel.PARTIAL
+            "unprotected" -> ProtectionLevel.UNPROTECTED
+            "off" -> ProtectionLevel.OFF
+            else -> ProtectionLevel.UNKNOWN
+        }
+
+    /** The appliance's headline, or a plain fallback when it didn't send one. */
+    val displayHeadline: String
+        get() = headline?.trim()?.takeIf { it.isNotEmpty() } ?: when (levelKind) {
+            ProtectionLevel.PROTECTED -> "Your devices are protected."
+            ProtectionLevel.PARTIAL -> "Some devices are not protected."
+            ProtectionLevel.UNPROTECTED -> "Your devices are not protected."
+            ProtectionLevel.OFF -> "Protection is turned off."
+            ProtectionLevel.UNKNOWN -> "Protection status is unknown."
+        }
+
+    /** "3 of 5 devices protected", or null when the appliance didn't send both counts. */
+    val coverageLine: String?
+        get() {
+            val covered = protected_devices ?: return null
+            val total = total_devices ?: return null
+            if (covered < 0 || total <= 0) return null
+            return "$covered of $total ${if (total == 1) "device" else "devices"} protected"
+        }
+}
+
 /** GET /devices/{id}/policy and the PUT body. */
 @Serializable
 data class DevicePolicy(

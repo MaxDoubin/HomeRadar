@@ -26,6 +26,12 @@ struct OverviewView: View {
 
                 securitySection
 
+                if let protection = viewModel.protection {
+                    Section("Protection") {
+                        ProtectionCardView(protection: protection)
+                    }
+                }
+
                 if let health = viewModel.health {
                     Section("Appliance health") {
                         HealthCardView(health: health)
@@ -57,9 +63,11 @@ struct OverviewView: View {
             .navigationTitle("Overview")
             .task {
                 await viewModel.loadHealth()
+                await viewModel.loadProtection()
             }
             .refreshable {
                 await viewModel.loadHealth()
+                await viewModel.loadProtection()
             }
         }
     }

@@ -763,6 +763,85 @@ struct Health: Decodable, Equatable {
     }
 }
 
+// MARK: - Protection (GET /protection/status)
+
+/// How well the home is covered, from the `level` string.
+enum ProtectionLevel: Equatable {
+    case protected, partial, unprotected, off, unknown
+
+    init(_ raw: String?) {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "protected": self = .protected
+        case "partial": self = .partial
+        case "unprotected": self = .unprotected
+        case "off": self = .off
+        default: self = .unknown
+        }
+    }
+
+    /// A word to show beside the colour, so colour is never the only cue.
+    var label: String {
+        switch self {
+        case .protected: return "Protected"
+        case .partial: return "Partly protected"
+        case .unprotected: return "Not protected"
+        case .off: return "Off"
+        case .unknown: return "Unknown"
+        }
+    }
+}
+
+/// The `GET /protection/status` summary (see backend/protection.py). Every
+/// field is optional so an older or newer appliance still decodes; the
+/// per-device list is not modelled.
+struct ProtectionStatus: Decodable, Equatable {
+    let level: String?
+    let protectedDevices: Int?
+    let totalDevices: Int?
+    let headline: String?
+
+    enum CodingKeys: String, CodingKey {
+        case level, headline
+        case protectedDevices = "protected_devices"
+        case totalDevices = "total_devices"
+    }
+
+    init(level: String? = nil, protectedDevices: Int? = nil, totalDevices: Int? = nil, headline: String? = nil) {
+        self.level = level
+        self.protectedDevices = protectedDevices
+        self.totalDevices = totalDevices
+        self.headline = headline
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        level = container.lenient(String.self, .level)
+        protectedDevices = container.lenient(Int.self, .protectedDevices)
+        totalDevices = container.lenient(Int.self, .totalDevices)
+        headline = container.lenient(String.self, .headline)
+    }
+
+    var levelKind: ProtectionLevel { ProtectionLevel(level) }
+
+    /// The appliance's headline, or a plain fallback when it didn't send one.
+    var displayHeadline: String {
+        if let text = nonBlank(headline) { return text }
+        switch levelKind {
+        case .protected: return "Your devices are protected."
+        case .partial: return "Some devices are not protected."
+        case .unprotected: return "Your devices are not protected."
+        case .off: return "Protection is turned off."
+        case .unknown: return "Protection status is unknown."
+        }
+    }
+
+    /// "3 of 5 devices protected", or nil when the appliance didn't send both counts.
+    var coverageLine: String? {
+        guard let covered = protectedDevices, let total = totalDevices, covered >= 0, total > 0 else { return nil }
+        return "\(covered) of \(total) \(total == 1 ? "device" : "devices") protected"
+    }
+}
+
 // MARK: - Device policy (GET/PUT /devices/{id}/policy)
 
 /// A device's internet policy. `PUT` replaces the whole policy, so callers

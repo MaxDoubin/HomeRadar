@@ -8,6 +8,7 @@ import com.homeradar.core.model.DevicePolicy
 import com.homeradar.core.model.Health
 import com.homeradar.core.model.HomeRadarJson
 import com.homeradar.core.model.PairClaimResult
+import com.homeradar.core.model.ProtectionStatus
 import com.homeradar.core.model.Settings
 import com.homeradar.core.model.Status
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +131,12 @@ class HomeRadarClient(
         return HomeRadarJson.decodeFromString(executeForBody(request))
     }
 
+    /** GET /protection/status: the Protection card on the Overview. Older appliances answer 404. */
+    suspend fun getProtectionStatus(): ProtectionStatus {
+        val request = Request.Builder().url(url("/protection/status")).attachAuth().build()
+        return HomeRadarJson.decodeFromString(executeForBody(request))
+    }
+
     suspend fun getDevicePolicy(id: Int): DevicePolicy {
         val request = Request.Builder().url(url("/devices/$id/policy")).attachAuth().build()
         return HomeRadarJson.decodeFromString(executeForBody(request))
@@ -213,3 +220,7 @@ class HomeRadarApiException(val code: Int, val bodyText: String) :
 /** True when the appliance rejected this phone's pairing token (it was revoked or never valid). */
 val Throwable.isUnauthorized: Boolean
     get() = this is HomeRadarApiException && code == 401
+
+/** True when the appliance has no such route or item (e.g. an older appliance without a newer endpoint). */
+val Throwable.isNotFound: Boolean
+    get() = this is HomeRadarApiException && code == 404
