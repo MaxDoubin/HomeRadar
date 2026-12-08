@@ -8,7 +8,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns import bypass
 
-router = APIRouter()
+router = APIRouter(tags=["DNS protection"])
 
 def _devices_detected(conn) -> list[dict]:
     clauses, params = [], []
@@ -50,12 +50,16 @@ def _state() -> dict:
     }
 
 
-@router.get("/dns/bypass")
+@router.get("/dns/bypass", summary="DNS-bypass prevention settings and devices detected bypassing")
 def get_bypass():
     return _state()
 
 
-@router.put("/dns/bypass", dependencies=[Depends(require_token)])
+@router.put(
+    "/dns/bypass",
+    summary="Update DNS-bypass prevention settings",
+    dependencies=[Depends(require_token)],
+)
 def put_bypass(update: dict):
     values: dict[str, str] = {}
     key_map = {"block_canaries": bypass.SETTING_CANARIES,

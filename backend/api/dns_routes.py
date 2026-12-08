@@ -10,10 +10,10 @@ from backend.dns.blocklists import summarize_update
 from backend.monitor import blocklist_status as bl_status
 from backend.services import blocklists
 
-router = APIRouter()
+router = APIRouter(tags=["DNS protection"])
 
 
-@router.get("/blocklists")
+@router.get("/blocklists", summary="Blocklist sources, sizes and last update")
 def get_blocklist_status():
     with get_conn() as conn:
         sources = [
@@ -36,14 +36,14 @@ def get_blocklist_status():
     }
 
 
-@router.get("/dns/stats")
+@router.get("/dns/stats", summary="DNS proxy query, block and cache counters")
 def get_dns_stats():
     if services.dns_proxy is None:
         return {"running": False, "cache": {}, "upstreams": {}}
     return {"running": True, **services.dns_proxy.stats()}
 
 
-@router.post("/dns/cache/clear", dependencies=[Depends(require_token)])
+@router.post("/dns/cache/clear", summary="Flush the DNS proxy cache", dependencies=[Depends(require_token)])
 def clear_dns_cache():
     if services.dns_proxy is None:
         raise HTTPException(status_code=503, detail="DNS proxy is not running")
@@ -51,7 +51,11 @@ def clear_dns_cache():
     return {"cleared": True, "cache": services.dns_proxy.cache.stats()}
 
 
-@router.post("/blocklists/update", dependencies=[Depends(require_token)])
+@router.post(
+    "/blocklists/update",
+    summary="Download fresh blocklists now",
+    dependencies=[Depends(require_token)],
+)
 def update_blocklists():
     with bl_status.updating():
         try:

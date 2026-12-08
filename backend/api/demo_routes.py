@@ -19,14 +19,18 @@ from backend.monitor.trust_scoring import refresh_device_trust
 # Malware retries: one stopped attempt would only move the score by 3 points.
 MALICIOUS_ATTEMPTS = 3
 
-router = APIRouter()
+router = APIRouter(tags=["Demo"])
 
 
 class DemoAttackRequest(BaseModel):
     kind: str = Field(default="deauth", pattern="^(deauth|malicious_dns|new_device|night_upload)$")
 
 
-@router.post("/demo/simulate-attack", dependencies=[Depends(require_token)])
+@router.post(
+    "/demo/simulate-attack",
+    summary="Inject one labelled synthetic security event",
+    dependencies=[Depends(require_token)],
+)
 def simulate_demo_attack(request: DemoAttackRequest):
     """Injects one clearly-labeled synthetic security event through the same
     create_alert/log_traffic code paths a real detection would use, so a demo

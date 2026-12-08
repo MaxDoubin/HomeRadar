@@ -18,7 +18,7 @@ from backend.dns.decision import (
 )
 from backend.dns.policy import household_now
 
-router = APIRouter()
+router = APIRouter(tags=["DNS protection"])
 
 _BAD_DOMAIN = "That doesn't look like a website address. Try something like example.com."
 
@@ -68,7 +68,7 @@ def _evict(domain: str) -> None:
         proxy.cache.evict_domain(domain)
 
 
-@router.get("/dns/check")
+@router.get("/dns/check", summary="Check whether a domain would be blocked and why")
 def check_domain(domain: str = Query(...), device_id: int | None = None):
     clean = normalize_domain(domain)
     if not clean:
@@ -123,7 +123,11 @@ class AllowRequest(BaseModel):
     note: str | None = None
 
 
-@router.post("/dns/allow", dependencies=[Depends(require_token)], status_code=201)
+@router.post(
+    "/dns/allow",
+    summary="Allow a blocked domain for the household or one device",
+    dependencies=[Depends(require_token)], status_code=201,
+)
 def allow_domain(body: AllowRequest):
     clean = normalize_domain(body.domain)
     if not clean:
@@ -183,7 +187,11 @@ def allow_domain(body: AllowRequest):
     return entry
 
 
-@router.delete("/dns/allow/{domain}", dependencies=[Depends(require_token)])
+@router.delete(
+    "/dns/allow/{domain}",
+    summary="Remove a domain from the allow list",
+    dependencies=[Depends(require_token)],
+)
 def remove_allowed_domain(
     domain: str, scope: str = "household", device_id: int | None = None
 ):
@@ -202,6 +210,6 @@ def remove_allowed_domain(
     return {"removed": True, "domain": clean, "scope": scope, "device_id": device_id}
 
 
-@router.get("/dns/allow")
+@router.get("/dns/allow", summary="List allowed domains")
 def list_allowed_domains():
     return allowlist.list_entries()

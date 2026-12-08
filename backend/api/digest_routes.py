@@ -11,17 +11,17 @@ from backend.api.deps import require_token
 from backend.db import get_conn
 
 logger = logging.getLogger("homeradar.api")
-router = APIRouter()
+router = APIRouter(tags=["Settings"])
 
 
-@router.get("/digest/preview")
+@router.get("/digest/preview", summary="Preview the security digest email")
 def preview_digest():
     with get_conn() as conn:
         subject, body = build_digest(conn)
     return {"subject": subject, "body": body}
 
 
-@router.post("/digest/send", dependencies=[Depends(require_token)])
+@router.post("/digest/send", summary="Send the security digest email now", dependencies=[Depends(require_token)])
 def send_security_digest():
     try:
         with get_conn() as conn:

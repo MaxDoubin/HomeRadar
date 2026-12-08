@@ -13,22 +13,22 @@ from backend.maintenance import (
     prune_backups,
 )
 
-router = APIRouter()
+router = APIRouter(tags=["Settings"])
 
 
-@router.get("/backups")
+@router.get("/backups", summary="List database backups")
 def get_backups():
     return {"backups": list_backups(), "retention": config.BACKUP_RETENTION_COUNT}
 
 
-@router.post("/backups", dependencies=[Depends(require_token)])
+@router.post("/backups", summary="Create a database backup now", dependencies=[Depends(require_token)])
 def create_database_backup():
     path = create_backup()
     prune_backups()
     return {"backup": next(item for item in list_backups() if item["name"] == path.name)}
 
 
-@router.get("/backups/{name}", dependencies=[Depends(require_token)])
+@router.get("/backups/{name}", summary="Download one database backup", dependencies=[Depends(require_token)])
 def download_database_backup(name: str):
     path = backup_path(name)
     if path is None:

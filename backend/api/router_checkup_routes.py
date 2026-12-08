@@ -7,16 +7,24 @@ from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.monitor import router_checkup
 
-router = APIRouter()
+router = APIRouter(tags=["Security"])
 
 
-@router.post("/router-checkup", dependencies=[Depends(require_token)])
+@router.post(
+    "/router-checkup",
+    summary="Run the router security checkup now",
+    dependencies=[Depends(require_token)],
+)
 def run_router_checkup():
     with get_conn() as conn:
         return router_checkup.run_checkup(conn)
 
 
-@router.get("/router-checkup", dependencies=[Depends(require_token)])
+@router.get(
+    "/router-checkup",
+    summary="Latest router security checkup result",
+    dependencies=[Depends(require_token)],
+)
 def get_router_checkup():
     with get_conn() as conn:
         report = router_checkup.last_report(conn)

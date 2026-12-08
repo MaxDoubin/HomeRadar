@@ -7,10 +7,10 @@ from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.discovery.scan_runner import run_discovery_scan
 
-router = APIRouter()
+router = APIRouter(tags=["System"])
 
 
-@router.post("/scan", dependencies=[Depends(require_token)])
+@router.post("/scan", summary="Trigger a network discovery scan now", dependencies=[Depends(require_token)])
 def trigger_scan():
     """Manually trigger a discovery pass (ARP scan + fingerprinting)."""
     with get_conn() as conn:
