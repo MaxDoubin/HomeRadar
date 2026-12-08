@@ -3,6 +3,7 @@ import React from "react";
 const PATHS = {
   home: <><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/></>,
   live: <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M12 12 17.5 6.5"/></>,
+  family: <><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.5 14.2c2.6 0 4.5 1.8 4.5 4.3"/></>,
   devices: <><rect x="3.5" y="5" width="13" height="9" rx="1.5"/><path d="M7 18h6"/><rect x="17" y="9" width="4" height="9" rx="1"/></>,
   traffic: <><path d="M5 19V11M10 19V6M15 19v-5M20 19V9"/></>,
   alerts: <><path d="M18 9.5a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17s-2.5-1-2.5-7"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/></>,

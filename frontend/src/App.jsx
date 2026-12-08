@@ -3,9 +3,11 @@ import { api } from "./api";
 import { ToastProvider, useToast } from "./components/Toast";
 import { useAlertTracking } from "./hooks/useAlertTracking";
 import { useDashboardSocket } from "./hooks/useDashboardSocket";
+import { useShortcuts } from "./hooks/useShortcuts";
 import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
 import { BlocklistStatus } from "./components/BlocklistStatus";
+import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
 import { t, useLanguage } from "./lib/i18n";
@@ -50,6 +52,7 @@ function AppShell() {
   const [scanMessage, setScanMessage] = useState("");
   const [scanFailed, setScanFailed] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [demoStory, setDemoStory] = useState({ running: false, step: 0, message: "" });
   const [liveEvent, setLiveEvent] = useState(null);
   const [demoKnownOff, setDemoKnownOff] = useState(false);
@@ -183,6 +186,7 @@ function AppShell() {
     setPage(next);
     if (next !== "Live") setLiveEvent(null);
   };
+  useShortcuts({ page, onNavigate: navigate, onScan: () => { if (!busy) scan(); }, onHelp: () => setShowShortcuts(true) });
   return <>
   <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>{t("Skip to content")}</a>
   <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
@@ -190,7 +194,7 @@ function AppShell() {
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>{t("Home Radar")}</strong></div>
       <nav aria-label={t("Primary")}>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{t(item.label)}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> {t("open")}</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
-      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><BlocklistStatus data={data} loaded={loadState === "ready"} onOpenSettings={() => navigate("Settings")} onOpenProtection={() => navigate("Protection")} /></div>
+      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><BlocklistStatus data={data} loaded={loadState === "ready"} onOpenSettings={() => navigate("Settings")} onOpenProtection={() => navigate("Protection")} /><button type="button" className="link-button shortcuts-link" onClick={() => setShowShortcuts(true)}>{t("Keyboard shortcuts (press ?)")}</button></div>
     </aside>
     <main id="main-content" ref={mainRef} tabIndex={-1}><header className="topbar">
       <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>{t("Home Radar")}</span>
@@ -219,5 +223,6 @@ function AppShell() {
     {!setupComplete && <SetupWizard onComplete={() => setSetupComplete(true)} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
   </>;
 }

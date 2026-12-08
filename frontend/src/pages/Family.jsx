@@ -152,7 +152,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
       <p>{t("Remove {name}? Their devices stay on your network but won't belong to anyone.", { name: person.name })}</p>
       <div className="family-form-actions">
         <button className="danger-button" disabled={busy} onClick={() => { setConfirming(false); onDelete(person); }}>{t("Yes, remove")}</button>
-        <button disabled={busy} onClick={() => setConfirming(false)}>{t("Keep")}</button>
+        <button disabled={busy} autoFocus onClick={() => setConfirming(false)}>{t("Keep")}</button>
       </div>
     </div>}
   </li>;
@@ -235,8 +235,8 @@ export function Family() {
   const startEdit = (person) => { setFormError(""); setDraft(person ? draftFrom(person) : blankDraft()); };
 
   return <section className="family-page">
-    <div className="family-intro">
-      <p className="subtle">{t("Group devices by person, pause someone's internet in one tap and set bedtimes.")}</p>
+    <div className="page-heading">
+      <div><h1>{t("Family")}</h1><p className="subtle">{t("Group devices by person, pause someone's internet in one tap and set bedtimes.")}</p></div>
       {status === "ready" && !draft && <button className="primary" onClick={() => startEdit(null)}>{t("Add a person")}</button>}
     </div>
     {pageError && <p className="danger-text" role="alert">{pageError}</p>}
