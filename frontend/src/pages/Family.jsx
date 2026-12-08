@@ -135,7 +135,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
     <p className="family-devices subtle">
       {owned.length === 0 && (person.device_ids || []).length === 0
         ? t("No devices yet")
-        : owned.length > 0 ? owned.map(deviceName).join(", ") : t("{count} devices", { count: person.device_ids.length })}
+        : owned.length > 0 ? owned.map(deviceName).join(", ") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}
     </p>
     {bedtimes.length > 0 && <p className="family-bedtimes subtle">{t("Bedtime")}: {bedtimes.join(" · ")}</p>}
     <div className="family-actions">
