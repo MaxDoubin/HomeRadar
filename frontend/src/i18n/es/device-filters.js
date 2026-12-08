@@ -1,0 +1,12 @@
+// Spanish strings for the Devices page filter chips, sort control and owner chip.
+export default {
+  "Filter devices": "Filtrar dispositivos",
+  "All": "Todos",
+  "Online now": "En línea ahora",
+  "Sort by": "Ordenar por",
+  "Name": "Nombre",
+  "Type": "Tipo",
+  "Belongs to {name}": "Pertenece a {name}",
+  "No devices in “{filter}” right now.": "Ahora mismo no hay dispositivos en “{filter}”.",
+  "Show all devices": "Mostrar todos los dispositivos",
+};
