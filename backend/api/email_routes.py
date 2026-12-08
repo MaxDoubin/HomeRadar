@@ -115,12 +115,16 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
     problem = cfg.missing()
     if problem:
         return {"ok": False, "message": problem}
-    message = build_message(
-        cfg,
-        cfg.to,
-        "Home Radar test email",
-        "This is a test email from Home Radar. Your email settings work.",
-    )
+    try:
+        message = build_message(
+            cfg,
+            cfg.to,
+            "Home Radar test email",
+            "This is a test email from Home Radar. Your email settings work.",
+        )
+    except ValueError:
+        # Group F: control characters (CR/LF) in an address are refused, not a 500.
+        return {"ok": False, "message": "Email addresses can't contain line breaks or control characters."}
     try:
         deliver(cfg, message)
     except EmailSendError as exc:

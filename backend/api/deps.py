@@ -14,9 +14,15 @@ patching ``get_conn`` in every ``backend.api`` module that has it.
 from __future__ import annotations
 
 import logging
+from typing import Annotated
+
+from fastapi import Path
 
 from backend.pairing import require_token
 
 logger = logging.getLogger("homeradar.api")
 
-__all__ = ["logger", "require_token"]
+# Row ids in URLs: bounded so a huge integer is a 422, not an SQLite OverflowError.
+PathId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+
+__all__ = ["PathId", "logger", "require_token"]

@@ -10,7 +10,7 @@ each one, then run the full backend and frontend suites.
 |---|---|
 | claude/overhaul-group-a | DONE at 0d8dccb (1164 backend tests pass). Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
 | claude/overhaul-group-b | DONE at 6450b22 (959 tests pass). Before release: check the category list URLs on a real network (never fetched), and confirm that downloading the GPL-3.0 HaGeZi lists at runtime is acceptable. DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
-| claude/overhaul-group-f | DONE at 87c2fc6. It conflicts with the merged branch in backend/security.py, main.py, alerts/email_digest.py and api/alert_routes.py, so merge it carefully. Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. Once merged, remove the strict xfail markers in tests/fuzz_api/test_regressions.py |
+| claude/overhaul-group-f | MERGED (87c2fc6). Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. All API fuzz regressions (FZ-01..08) now run as ordinary tests; FZ-06 (`path` in GET /blocklists) was fixed during the merge |
 | claude/overhaul-fuzz-dns | DONE at ef3a2e7: 28 strict-xfail regressions (DNS-FZ-01..21). Group B should fix them. DNS fuzz harness (tests/fuzz/) and strict-xfail regression tests |
 | claude/overhaul-soak | Load and endurance harness (scripts/loadtest/) and docs/perf/ |
 | claude/overhaul-mutation | Mutation-testing config, new tests, docs/quality/MUTATION_TESTING.md |
@@ -45,5 +45,9 @@ i18n dictionaries), so merge them one at a time and re-run the tests after each.
 - Group A changed alert dedupe so that all "Blocked DNS request" alerts for one device share
   one key. The proxy should pass `alert_key=f"blocked-dns:{category}"`, or stop alerting on
   non-threat categories.
-- After group F merges, update SECURITY.md's status table (from burst-37) and remove the
-  fixed fuzz xfail markers.
+- Group F is merged and the API fuzz xfail markers are gone. When burst-37 lands, update
+  its SECURITY.md status table to match.
+- Several read routes added by other groups are outside the pairing-token prefixes in
+  `backend/security.py` (`/protection`, `/internet-health`, `/scores`, `/timeline`, `/impact`,
+  `/people`), so an unpaired LAN client can read their GET endpoints. Decide which of
+  them should require the token.

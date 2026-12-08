@@ -71,10 +71,15 @@ def assess_device(device: dict) -> list[Finding]:
 def audit_device(conn, device: dict) -> list[dict]:
     findings = assess_device(device)
     now = datetime.now(timezone.utc).isoformat()
+    # Resolve only findings that no longer apply; ones still present are
+    # upserted below and are never briefly shown as resolved.
+    keys = [finding.key for finding in findings]
+    placeholders = ",".join("?" * len(keys))
     conn.execute(
-        """UPDATE exposure_findings SET is_resolved = 1
-           WHERE device_id = ? AND finding_key NOT LIKE 'router-%'""",
-        (device["id"],),
+        f"""UPDATE exposure_findings SET is_resolved = 1
+           WHERE device_id = ? AND is_resolved = 0 AND finding_key NOT LIKE 'router-%'
+             AND finding_key NOT IN ({placeholders})""",  # noqa: S608 # nosec B608
+        (device["id"], *keys),
     )
     for finding in findings:
         conn.execute(
@@ -108,4 +113,5 @@ def audit_device(conn, device: dict) -> list[dict]:
 def audit_all(conn) -> list[dict]:
     for device in models.list_devices(conn):
         audit_device(conn, device)
+        conn.commit()  # Group F: short per-device write transactions
     return models.list_findings(conn)

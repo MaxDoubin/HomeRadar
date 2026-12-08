@@ -1,13 +1,21 @@
 """Database retention, verified backups, and appliance health diagnostics."""
 from __future__ import annotations
 
+import logging
+import os
 import re
 import shutil
+import time
 import sqlite3
+import contextlib
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db.timeutil import cutoff_iso
+
+logger = logging.getLogger("homeradar.maintenance")
 
 _BACKUP_NAME = re.compile(r"^homeradar-\d{8}T\d{6}(?:\d{6})?Z\.db$")
 _SECRET_SETTING_KEYS = (
@@ -26,9 +34,12 @@ def create_backup(
     backup_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir / f"homeradar-{timestamp}.db"
+    # Build the copy under a name list_backups() never matches, then publish it
+    # atomically only once it has passed the integrity check.
+    temp = backup_dir / f".homeradar-{timestamp}.db.partial"
     try:
-        with sqlite3.connect(source_path, timeout=30) as source, sqlite3.connect(
-            target, timeout=30
+        with closing(sqlite3.connect(source_path, timeout=30)) as source, closing(
+            sqlite3.connect(temp, timeout=30)
         ) as destination:
             source.backup(destination)
             settings_exists = destination.execute(
@@ -41,12 +52,12 @@ def create_backup(
                 )
                 destination.commit()
             check = destination.execute("PRAGMA quick_check").fetchone()[0]
-    except Exception:
-        target.unlink(missing_ok=True)
+        if check != "ok":
+            raise RuntimeError(f"backup integrity check failed: {check}")
+        os.replace(temp, target)
+    except BaseException:
+        temp.unlink(missing_ok=True)
         raise
-    if check != "ok":
-        target.unlink(missing_ok=True)
-        raise RuntimeError(f"backup integrity check failed: {check}")
     return target
 
 
@@ -150,34 +161,147 @@ def _table_exists(conn, name: str) -> bool:
     )
 
 
+def _iso_ago(**delta) -> str:
+    return (datetime.now(timezone.utc) - timedelta(**delta)).isoformat()
+
+
+def prune_group_f(conn) -> dict:
+    """Retention for tables that otherwise grow for the life of the appliance.
+
+    * events older than ``EVENT_RETENTION_DAYS`` are deleted;
+    * each device keeps only its newest ``TRUST_HISTORY_KEEP`` trust_scores rows;
+    * resolved exposure_findings unseen for ``FINDING_RETENTION_DAYS`` are deleted;
+    * unresolved ``info`` alerts older than ``INFO_ALERT_EXPIRE_DAYS`` are
+      auto-resolved (the existing alert retention then deletes them later).
+    """
+    events = conn.execute(
+        "DELETE FROM events WHERE created_at < ?",
+        (_iso_ago(days=max(1, config.EVENT_RETENTION_DAYS)),),
+    ).rowcount
+    trust = conn.execute(
+        """DELETE FROM trust_scores WHERE id IN (
+               SELECT id FROM (
+                   SELECT id, ROW_NUMBER() OVER (
+                       PARTITION BY device_id ORDER BY created_at DESC, id DESC
+                   ) AS rn FROM trust_scores
+               ) WHERE rn > ?
+           )""",
+        (max(1, config.TRUST_HISTORY_KEEP),),
+    ).rowcount
+    findings = conn.execute(
+        "DELETE FROM exposure_findings WHERE is_resolved = 1 AND last_seen < ?",
+        (_iso_ago(days=max(1, config.FINDING_RETENTION_DAYS)),),
+    ).rowcount
+    expired = conn.execute(
+        """UPDATE alerts SET is_resolved = 1
+           WHERE is_resolved = 0 AND severity = 'info' AND created_at < ?""",
+        (_iso_ago(days=max(1, config.INFO_ALERT_EXPIRE_DAYS)),),
+    ).rowcount
+    expired += conn.execute(
+        """UPDATE alerts SET is_resolved = 1
+           WHERE is_resolved = 0 AND severity = 'warning' AND created_at < ?""",
+        (_iso_ago(days=max(1, config.WARNING_ALERT_EXPIRE_DAYS)),),
+    ).rowcount
+    # Hard cap: if unresolved non-critical alerts still exceed the cap (e.g. a
+    # DGA-style flood), auto-resolve the oldest ones. Critical alerts are kept.
+    expired += conn.execute(
+        """UPDATE alerts SET is_resolved = 1 WHERE id IN (
+               SELECT id FROM alerts
+               WHERE is_resolved = 0 AND severity != 'critical'
+               ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?
+           )""",
+        (max(1, config.MAX_OPEN_ALERTS),),
+    ).rowcount
+    stats = {
+        "events_removed": events,
+        "trust_scores_removed": trust,
+        "findings_removed": findings,
+        "info_alerts_expired": expired,
+    }
+    if any(stats.values()):
+        logger.info("Retention pass: %s", stats)
+    return stats
+
+
+# Retention deletes run in short transactions so DNS workers logging traffic
+# (default 5 s busy timeout) are never stuck behind one huge write lock.
+DELETE_BATCH_ROWS = 5000
+DELETE_BATCH_PAUSE_SECONDS = 0.01
+_VACUUM_PAGES_PER_STEP = 2000
+
+
+def _delete_in_batches(conn, table: str, where: str, params: tuple) -> int:
+    """Delete rows matching ``where`` ``DELETE_BATCH_ROWS`` at a time, committing
+    after each batch. ``table``/``where`` are trusted constants, never user input."""
+    total = 0
+    while True:
+        removed = conn.execute(
+            f"DELETE FROM {table} WHERE id IN "  # noqa: S608 # nosec B608
+            f"(SELECT id FROM {table} WHERE {where} LIMIT {DELETE_BATCH_ROWS})",
+            params,
+        ).rowcount
+        conn.commit()
+        total += removed
+        if removed < DELETE_BATCH_ROWS:
+            return total
+        time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+
+
+def _reclaim_space(conn) -> None:
+    """Truncate the WAL and, only for databases created with
+    auto_vacuum=INCREMENTAL, hand freed pages back to the filesystem. Existing
+    databases are never VACUUMed."""
+    conn.commit()
+    if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+        while free > 0:
+            conn.execute(f"PRAGMA incremental_vacuum({_VACUUM_PAGES_PER_STEP})").fetchall()
+            conn.commit()
+            now_free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+            if now_free >= free:  # no progress; never spin
+                break
+            free = now_free
+            time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+    # TRUNCATE blocks writers while it waits for readers; give up quickly
+    # rather than stalling DNS logging for the connection's whole busy timeout.
+    original_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute("PRAGMA busy_timeout = 500")
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {int(original_timeout)}")
+
+
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
-    traffic = conn.execute(
-        """DELETE FROM traffic_logs
-           WHERE julianday(created_at) < julianday('now', ?)""",
-        (f"-{retention['traffic_days']} days",),
-    ).rowcount
-    alerts = conn.execute(
-        """DELETE FROM alerts
-           WHERE is_resolved = 1 AND julianday(created_at) < julianday('now', ?)""",
-        (f"-{retention['alert_days']} days",),
-    ).rowcount
+    traffic = _delete_in_batches(
+        conn, "traffic_logs", "created_at < ?", (cutoff_iso(days=retention["traffic_days"]),)
+    )
+    alerts = _delete_in_batches(
+        conn,
+        "alerts",
+        "is_resolved = 1 AND created_at < ?",
+        (cutoff_iso(days=retention["alert_days"]),),
+    )
     cache = conn.execute(
         "DELETE FROM threat_cache WHERE julianday(expires_at) < julianday('now')"
     ).rowcount
     health = 0
     if _table_exists(conn, "health_samples"):
         health += conn.execute(
-            "DELETE FROM health_samples WHERE julianday(created_at) < julianday('now', ?)",
-            (f"-{retention['health_days']} days",),
+            "DELETE FROM health_samples WHERE created_at < ?",
+            (cutoff_iso(days=retention["health_days"]),),
         ).rowcount
     if _table_exists(conn, "health_outages"):
         health += conn.execute(
             """DELETE FROM health_outages
-               WHERE ended_at IS NOT NULL
-                 AND julianday(started_at) < julianday('now', ?)""",
-            (f"-{retention['alert_days']} days",),
+               WHERE ended_at IS NOT NULL AND started_at < ?""",
+            (cutoff_iso(days=retention["alert_days"]),),
         ).rowcount
+    prune_group_f(conn)  # Group F: events / trust history / findings / stale info alerts
+    conn.commit()
+    if traffic or alerts or cache or health:
+        _reclaim_space(conn)
     return {
         "traffic_removed": traffic,
         "alerts_removed": alerts,
@@ -186,22 +310,62 @@ def cleanup_database(conn) -> dict:
     }
 
 
+def sweep_stale_backup_temp_files(backup_dir: Path = config.BACKUP_DIR, max_age_seconds: int = 3600) -> int:
+    """Delete abandoned ``.partial`` copies and orphaned ``-journal`` files."""
+    if not backup_dir.exists():
+        return 0
+    removed = 0
+    cutoff = datetime.now(timezone.utc).timestamp() - max_age_seconds
+    for pattern in (".homeradar-*.partial", ".homeradar-*.partial-journal", "homeradar-*.db-journal"):
+        for path in backup_dir.glob(pattern):
+            try:
+                if path.is_file() and path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed += 1
+            except OSError:
+                continue
+    return removed
+
+
 def backup_if_due(
     source_path: str = config.DB_PATH,
     backup_dir: Path = config.BACKUP_DIR,
 ) -> Path | None:
-    backups = list_backups(backup_dir)
-    if backups:
-        newest = datetime.fromisoformat(backups[0]["created_at"])
-        if datetime.now(timezone.utc) - newest < timedelta(hours=24):
-            return None
+    sweep_stale_backup_temp_files(backup_dir)
+    now = datetime.now(timezone.utc)
+    # Ignore backups dated in the future (clock stepped backwards after boot);
+    # otherwise one of them would suppress new backups until real time catches up.
+    dated = [
+        datetime.fromisoformat(item["created_at"])
+        for item in list_backups(backup_dir)
+    ]
+    dated = [stamp for stamp in dated if stamp <= now + timedelta(minutes=5)]
+    if dated and now - max(dated) < timedelta(hours=24):
+        return None
     result = create_backup(source_path, backup_dir)
     prune_backups(backup_dir)
     return result
 
 
+_QUICK_CHECK_TTL_SECONDS = 600
+_quick_check_cache: dict[str, tuple[float, str]] = {}
+
+
+def _cached_quick_check(conn) -> str:
+    """Run PRAGMA quick_check at most once per ~10 minutes per database."""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    key = str(row[2]) if row else ""
+    cached = _quick_check_cache.get(key)
+    now = time.monotonic()
+    if cached and now - cached[0] < _QUICK_CHECK_TTL_SECONDS:
+        return cached[1]
+    result = conn.execute("PRAGMA quick_check").fetchone()[0]
+    _quick_check_cache[key] = (now, result)
+    return result
+
+
 def health_report(conn) -> dict:
-    database_check = conn.execute("PRAGMA quick_check").fetchone()[0]
+    database_check = _cached_quick_check(conn)
     data_path = Path(config.DB_PATH).parent
     data_path.mkdir(parents=True, exist_ok=True)
     disk = shutil.disk_usage(data_path)
@@ -251,3 +415,127 @@ def health_report(conn) -> dict:
         "backup_count": len(list_backups()),
         "warnings": warnings,
     }
+
+
+# ---------------------------------------------------------------------------
+# Restore (offline, CLI-driven: see scripts/restore_backup.py)
+# ---------------------------------------------------------------------------
+
+_REQUIRED_TABLES = frozenset(
+    {"devices", "events", "alerts", "traffic_logs", "trust_scores", "settings"}
+)
+
+
+class RestoreError(RuntimeError):
+    """The candidate backup is not safe to restore."""
+
+
+def validate_backup_for_restore(path: Path | str) -> dict:
+    """Check that ``path`` is a complete, compatible Home Radar database.
+
+    Opens the file read-only and verifies ``PRAGMA integrity_check``, the core
+    tables, and that its ``user_version`` is not newer than this release
+    understands. Raises ``RestoreError`` on any problem.
+    """
+    from backend.db.migrations import SCHEMA_VERSION
+
+    candidate = Path(path)
+    if not candidate.is_file():
+        raise RestoreError(f"backup file not found: {candidate}")
+    try:
+        with closing(sqlite3.connect(f"file:{candidate.resolve()}?mode=ro", uri=True, timeout=30)) as conn:
+            result = conn.execute("PRAGMA integrity_check").fetchall()
+            if [row[0] for row in result] != ["ok"]:
+                raise RestoreError(f"integrity_check failed: {result[0][0]}")
+            tables = {
+                row[0]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            missing = sorted(_REQUIRED_TABLES - tables)
+            if missing:
+                raise RestoreError(f"backup is missing tables: {', '.join(missing)}")
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    except sqlite3.DatabaseError as exc:
+        raise RestoreError(f"not a readable SQLite database: {exc}") from exc
+    if version > SCHEMA_VERSION:
+        raise RestoreError(
+            f"backup schema version {version} is newer than this release supports ({SCHEMA_VERSION})"
+        )
+    return {"path": str(candidate), "tables": sorted(tables), "schema_version": version}
+
+
+def restore_backup(
+    backup_file: Path | str,
+    db_path: str = config.DB_PATH,
+    pre_restore_dir: Path | None = None,
+) -> dict:
+    """Replace the live database with a validated backup. The app must be stopped.
+
+    The current database is first copied to ``pre-restore-<timestamp>.db`` so
+    the operation can be undone. The replacement is atomic (``os.replace``).
+    """
+    info = validate_backup_for_restore(backup_file)
+    live = Path(db_path)
+    pre_dir = pre_restore_dir or live.parent / "pre-restore"
+    pre_dir.mkdir(parents=True, exist_ok=True)
+    pre_copy: Path | None = None
+    if live.exists():
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        pre_copy = pre_dir / f"pre-restore-{stamp}.db"
+        with closing(sqlite3.connect(live, timeout=30)) as src, closing(
+            sqlite3.connect(pre_copy, timeout=30)
+        ) as dst:
+            src.backup(dst)
+    staged = live.with_name(live.name + ".restoring")
+    try:
+        with closing(sqlite3.connect(f"file:{Path(backup_file).resolve()}?mode=ro", uri=True)) as src, closing(
+            sqlite3.connect(staged)
+        ) as dst:
+            src.backup(dst)
+        os.replace(staged, live)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+    for suffix in ("-wal", "-shm"):
+        Path(str(live) + suffix).unlink(missing_ok=True)
+    return {**info, "pre_restore_copy": str(pre_copy) if pre_copy else None, "restored_to": str(live)}
+
+
+# ---------------------------------------------------------------------------
+# Write-health probe (REL-06): /health must notice a database that cannot be written
+# ---------------------------------------------------------------------------
+
+_write_state: dict = {
+    "consecutive_failures": 0,
+    "last_success_at": None,
+    "last_failure_at": None,
+    "last_error": None,
+}
+
+
+def record_write_failure(exc: BaseException) -> None:
+    """Callable from any writer (DNS logger, discovery) to surface failures in /health."""
+    _write_state["consecutive_failures"] += 1
+    _write_state["last_failure_at"] = datetime.now(timezone.utc).isoformat()
+    _write_state["last_error"] = (str(exc).splitlines() or [type(exc).__name__])[0][:200]
+
+
+def write_health(conn) -> dict:
+    """Try a tiny heartbeat write; report whether the database is writable."""
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        conn.execute(
+            """INSERT INTO settings (key, value, updated_at) VALUES ('last_write_probe', ?, ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+            (now, now),
+        )
+        conn.commit()
+        _write_state["consecutive_failures"] = 0
+        _write_state["last_success_at"] = now
+        writable = True
+    except sqlite3.Error as exc:
+        with contextlib.suppress(sqlite3.Error):
+            conn.rollback()
+        record_write_failure(exc)
+        writable = False
+    return {"writable": writable, **_write_state}

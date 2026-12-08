@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
+import unicodedata
 
 from pydantic import BaseModel, Field, field_validator
-from fastapi import APIRouter, Cookie, Depends, Header
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
 
 from backend import config
 from backend.activity import record_event
@@ -31,8 +33,49 @@ def _normalize_upstreams(value: str) -> str:
     return ",".join(parts)
 
 
+_MAX_CUSTOM_DNS_BYTES = 64 * 1024
+_MAX_CUSTOM_DNS_ENTRIES = 500
+_HOSTNAME_LABEL = re.compile(r"^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$")
+
+
+def _reject_control_chars(value: str, what: str) -> str:
+    if any(unicodedata.category(char) in {"Cc", "Zl", "Zp"} for char in value):
+        raise ValueError(f"{what} can't contain line breaks or control characters.")
+    return value
+
+
+def _valid_hostname(name: str) -> bool:
+    name = name.strip().lower().rstrip(".")
+    if not name or len(name) > 253:
+        return False
+    return all(_HOSTNAME_LABEL.match(label) for label in name.split("."))
+
+
+def _validate_custom_records(value: str) -> str:
+    if len(value.encode("utf-8")) > _MAX_CUSTOM_DNS_BYTES:
+        raise ValueError("Custom DNS records are too large (limit 64 KB).")
+    try:
+        parsed = json.loads(value)
+    except (ValueError, RecursionError):
+        raise ValueError("Custom DNS records must be valid JSON.") from None
+    if not isinstance(parsed, dict):
+        raise ValueError('Custom DNS records must be a JSON object like {"nas.home": "192.168.1.10"}.')
+    if len(parsed) > _MAX_CUSTOM_DNS_ENTRIES:
+        raise ValueError(f"Custom DNS records are limited to {_MAX_CUSTOM_DNS_ENTRIES} entries.")
+    for host, address in parsed.items():
+        if not _valid_hostname(host):
+            raise ValueError(f"{host[:60]!r} isn't a valid hostname.")
+        if not isinstance(address, str):
+            raise ValueError(f"The value for {host[:60]!r} must be an IP address string.")
+        try:
+            ipaddress.ip_address(address.strip())
+        except ValueError:
+            raise ValueError(f"{address[:60]!r} isn't an IP address.") from None
+    return value
+
+
 def _normalize_email(value: str) -> str:
-    value = value.strip()
+    value = _reject_control_chars(value.strip(), "Email address")
     if value and (" " in value or "@" not in value or "." not in value.rsplit("@", 1)[-1]):
         raise ValueError("Enter a valid email address.")
     return value
@@ -65,7 +108,7 @@ class SettingsUpdate(BaseModel):
             return value
         if not value.strip():
             raise ValueError("Household name can't be empty.")
-        return value.strip()
+        return _reject_control_chars(value.strip(), "Household name")
 
     @field_validator("digest_email")
     @classmethod
@@ -80,14 +123,8 @@ class SettingsUpdate(BaseModel):
     @field_validator("custom_dns_records")
     @classmethod
     def _records_json(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        try:
-            parsed = json.loads(value)
-        except ValueError:
-            raise ValueError("Custom DNS records must be valid JSON.") from None
-        if not isinstance(parsed, dict):
-            raise ValueError('Custom DNS records must be a JSON object like {"nas.home": "192.168.1.10"}.')
+        # Entry-level checks run in update_settings so an unchanged value that was
+        # stored before these rules existed never blocks saving other settings.
         return value
 
 
@@ -102,7 +139,7 @@ class SetupRequest(BaseModel):
     def _name_not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Household name can't be empty.")
-        return value.strip()
+        return _reject_control_chars(value.strip(), "Household name")
 
     @field_validator("digest_email")
     @classmethod
@@ -132,6 +169,19 @@ def get_settings():
 
 @router.patch("/settings", dependencies=[Depends(require_token)])
 def update_settings(update: SettingsUpdate):
+    if update.custom_dns_records is not None:
+        with get_conn() as conn:
+            stored = models.get_setting(conn, "custom_dns_records")
+        if update.custom_dns_records != stored and not (
+            stored is None and update.custom_dns_records.strip() == "{}"
+        ):
+            try:
+                _validate_custom_records(update.custom_dns_records)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=[{"loc": ["body", "custom_dns_records"], "msg": str(exc), "type": "value_error"}],
+                ) from exc
     values = {
         key: str(value).lower() if isinstance(value, bool) else value
         for key, value in update.model_dump(exclude_none=True).items()

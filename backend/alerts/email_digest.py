@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 import socket
 import ssl
@@ -11,6 +12,7 @@ from backend import config
 from backend.alerts import smtp_settings
 from backend.alerts.smtp_settings import SmtpSettings
 from backend.db import models
+from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
@@ -88,6 +90,14 @@ def _weekly_summary_section(conn) -> list[str]:
     return ["", "This week at a glance", "---------------------", text]
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]+")
+
+
+def _clean_header(value: str, limit: int = 200) -> str:
+    """Collapse control characters (CR/LF header injection, crashes) to spaces."""
+    return _CONTROL.sub(" ", str(value)).strip()[:limit]
+
+
 def build_digest(conn) -> tuple[str, str]:
     household_name = models.get_setting(conn, "household_name", config.HOUSEHOLD_NAME)
     score = household_score(conn)
@@ -99,10 +109,11 @@ def build_digest(conn) -> tuple[str, str]:
     traffic = models.traffic_summary(conn, hours=24 * 7)
     alerts = conn.execute(
         """SELECT severity, title, description FROM alerts
-           WHERE julianday(created_at) >= julianday('now', '-7 days')
-           ORDER BY created_at DESC LIMIT 20"""
+           WHERE created_at >= ?
+           ORDER BY created_at DESC LIMIT 20""",
+        (cutoff_iso(days=7),),
     ).fetchall()
-    subject = f"{household_name} Home Radar digest: security score {score['score']}"
+    subject = f"{_clean_header(household_name or '')} Home Radar digest: security score {score['score']}"
     lines = [
         f"{household_name} weekly security digest",
         "=" * 42,
@@ -160,6 +171,8 @@ def send_digest(conn, recipient: str | None = None) -> dict:
     recipient = recipient or cfg.to
     if not cfg.host or not cfg.from_addr or not recipient:
         raise RuntimeError("SMTP host, sender, and recipient must be configured")
+    if _CONTROL.search(recipient) or _CONTROL.search(cfg.from_addr):
+        raise ValueError("Email addresses can't contain line breaks or control characters.")
     subject, body = build_digest(conn)
     deliver(cfg, build_message(cfg, recipient, subject, body))
     return {"sent": True, "recipient": recipient, "subject": subject}

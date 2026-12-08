@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend import config
+from backend.api.deps import PathId
 from backend.db import get_conn, models
 from backend.dns.policy import resolve_timezone
 from backend.insights.bedtime import list_bedtimes
@@ -50,7 +51,7 @@ def get_privacy_report(hours: int = Query(default=24, ge=1, le=720)):
 
 
 @router.get("/devices/{device_id}/privacy")
-def get_device_privacy(device_id: int, hours: int = Query(default=24, ge=1, le=720)):
+def get_device_privacy(device_id: PathId, hours: int = Query(default=24, ge=1, le=720)):
     with get_conn() as conn:
         return build_device_privacy(conn, _device_or_404(conn, device_id), hours)
 
@@ -62,7 +63,7 @@ def get_vulnerabilities():
 
 
 @router.get("/devices/{device_id}/vulnerabilities")
-def get_device_vulnerabilities(device_id: int):
+def get_device_vulnerabilities(device_id: PathId):
     with get_conn() as conn:
         return check_device(conn, _device_or_404(conn, device_id))
 

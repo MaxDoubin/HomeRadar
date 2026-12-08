@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from backend.db import models
 from backend.db.blockstats import THREAT, classify_block
+from backend.db.timeutil import cutoff_iso
 from backend.monitor import habits
 from backend.monitor.anomaly_detection import analyze_device
 
@@ -63,9 +64,9 @@ def score_device(conn, device: dict) -> TrustResult:
                                     AND threat_level IN ('warning', 'critical')
                                THEN 1 ELSE 0 END), 0) AS hits
            FROM traffic_logs
-           WHERE device_id = ? AND julianday(created_at) >= julianday('now', '-24 hours')
+           WHERE device_id = ? AND created_at >= ?
            GROUP BY domain, block_category""",
-        (device_id,),
+        (device_id, cutoff_iso(hours=24)),
     ).fetchall():
         is_threat = classify_block(row["block_category"], row["domain"]) == THREAT
         if int(row["allowed"]) > 0 or (is_threat and int(row["blocked"]) > 0):
@@ -206,6 +207,7 @@ def recalculate_all(conn) -> list[dict]:
     for device in models.list_devices(conn):
         anomalies = analyze_device(conn, device["id"])
         result = refresh_device_trust(conn, device["id"]) or score_device(conn, device)
+        conn.commit()  # Group F: short per-device write transactions
         updates.append(
             {
                 "device_id": device["id"],

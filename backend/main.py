@@ -4,8 +4,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import socket
 import threading
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -13,9 +15,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend import config, pairing, quarantine, services
+from backend.api.hardening import install_hardening
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
-from backend.api.websocket import router as websocket_router
+from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
 from backend.db import get_conn, init_db, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
@@ -27,21 +30,34 @@ from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
 from backend.monitor.traffic_analyzer import PassiveTrafficMonitor
 from backend.monitor.trust_scoring import backfill_missing_trust, recalculate_all
-from backend.security import ApplianceSecurityMiddleware
+from backend.security import ApplianceSecurityMiddleware, install_access_log_redaction
 from backend.monitor import blocklist_status
 from backend.runtime_helpers import start_parent_watchdog, warn_if_frontend_missing
 from backend.services import blocklists
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("homeradar.main")
+install_access_log_redaction()
+
+
+# Group F: last_run / last_error per background loop (plain dict; exposed for diagnostics).
+loop_status: dict[str, dict] = {}
+
+
+def _record_loop(name: str, error: Exception | None = None) -> None:
+    status = loop_status.setdefault(name, {"last_run": None, "last_error": None})
+    status["last_run"] = datetime.now(timezone.utc).isoformat()
+    status["last_error"] = None if error is None else f"{type(error).__name__}: {error}"
 
 
 async def _discovery_loop():
     while True:
         try:
             await asyncio.to_thread(_run_discovery)
-        except Exception:
+            _record_loop("discovery")
+        except Exception as exc:
             logger.exception("Discovery scan failed")
+            _record_loop("discovery", exc)
         await asyncio.sleep(config.ARP_SCAN_INTERVAL_SECONDS)
 
 
@@ -50,14 +66,34 @@ def _run_discovery() -> None:
         run_discovery_scan(conn)
 
 
+def _trust_pass() -> None:
+    # The connection is opened inside the worker thread (sqlite3 objects are
+    # thread-bound) so the event loop is never blocked by scoring work.
+    with get_conn() as conn:
+        audit_all(conn)
+        recalculate_all(conn)
+
+
+def _backfill_trust() -> None:
+    with get_conn() as conn:
+        backfill_missing_trust(conn)
+
+
+def _maintenance_pass() -> None:
+    with get_conn() as conn:
+        cleanup_database(conn)
+        quarantine.expire_guest_passes(conn)  # Group C: family
+    backup_if_due()
+
+
 async def _trust_loop():
     while True:
         try:
-            with get_conn() as conn:
-                audit_all(conn)
-                recalculate_all(conn)
-        except Exception:
+            await asyncio.to_thread(_trust_pass)
+            _record_loop("trust")
+        except Exception as exc:
             logger.exception("Trust score recalculation failed")
+            _record_loop("trust", exc)
         await asyncio.sleep(config.TRUST_SCORE_INTERVAL_SECONDS)
 
 
@@ -72,8 +108,10 @@ async def _health_loop():
         await asyncio.sleep(max(10, config.HEALTH_CHECK_INTERVAL_SECONDS))
         try:
             await asyncio.to_thread(_run_health)
-        except Exception:
+            _record_loop("health")
+        except Exception as exc:
             logger.exception("Internet health check failed")
+            _record_loop("health", exc)
 
 
 def _blocklist_refresh_sync() -> bool | None:
@@ -123,8 +161,10 @@ async def _blocklist_loop():
             outcome = await asyncio.to_thread(_blocklist_refresh_sync)
             await asyncio.to_thread(services.categories.reload_if_changed)
             await asyncio.to_thread(blocklists.reload_if_changed)
-        except Exception:
+            _record_loop("blocklist")
+        except Exception as exc:
             logger.exception("Blocklist update failed")
+            _record_loop("blocklist", exc)
             outcome = False
         if outcome is False:
             failures += 1
@@ -150,8 +190,10 @@ async def _kev_loop():
     while True:
         try:
             await asyncio.to_thread(_refresh_kev)
-        except Exception:
+            _record_loop("kev")
+        except Exception as exc:
             logger.exception("CISA KEV refresh failed")
+            _record_loop("kev", exc)
         await asyncio.sleep(6 * 3600)
 
 
@@ -159,8 +201,10 @@ async def _digest_loop():
     while True:
         try:
             await asyncio.to_thread(_run_digest_tick)
-        except Exception:
+            _record_loop("digest")
+        except Exception as exc:
             logger.exception("Weekly digest check failed")
+            _record_loop("digest", exc)
         await asyncio.sleep(digest_scheduler.CHECK_INTERVAL_SECONDS)
 
 
@@ -172,12 +216,11 @@ def _run_digest_tick() -> None:
 async def _maintenance_loop():
     while True:
         try:
-            with get_conn() as conn:
-                cleanup_database(conn)
-                quarantine.expire_guest_passes(conn)  # Group C: family
-            await asyncio.to_thread(backup_if_due)
-        except Exception:
+            await asyncio.to_thread(_maintenance_pass)
+            _record_loop("maintenance")
+        except Exception as exc:
             logger.exception("Maintenance pass failed")
+            _record_loop("maintenance", exc)
         await asyncio.sleep(max(300, config.MAINTENANCE_INTERVAL_SECONDS))
 
 
@@ -251,10 +294,12 @@ def _stop_mdns_advertisement(advertisement) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # uvicorn's dictConfig runs after this module is imported and resets the
+    # filters on its loggers, so the redaction must be (re)installed at startup.
+    install_access_log_redaction()
     init_db()
     try:
-        with get_conn() as conn:
-            backfill_missing_trust(conn)
+        await asyncio.to_thread(_backfill_trust)  # Group F: scoring stays off the event loop
     except Exception:
         logger.exception("Trust backfill failed")
     _prepare_first_run_pairing()
@@ -299,6 +344,7 @@ async def lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await shutdown_snapshot_hub()
         if dns_proxy:
             dns_proxy.stop()
             services.dns_proxy = None
@@ -316,6 +362,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
+    openapi_url=None,
 )
 
 # Cross-origin access is disabled by default. The dashboard is served from this
@@ -325,9 +372,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ALLOW_ORIGINS,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-HomeRadar-Token"],
+    allow_headers=["Authorization", "Content-Type", "X-HomeRadar-Token", "X-HomeRadar-Local"],
 )
 app.add_middleware(ApplianceSecurityMiddleware)
+install_hardening(app)  # Group F: body limit, error envelope, API version header
 
 
 @app.middleware("http")
@@ -371,4 +419,11 @@ if __name__ == "__main__":
     # Pass the already-imported ASGI object. A string such as
     # ``backend.main:app`` asks Uvicorn to import this source module again, which
     # is unreliable once PyInstaller freezes this file as ``__main__``.
-    uvicorn.run(app, host=config.API_HOST, port=config.API_PORT, reload=False)
+    # Forwarded headers are ignored unless the operator opts in (see INSTALL.md).
+    uvicorn.run(
+        app,
+        host=config.API_HOST,
+        port=config.API_PORT,
+        reload=False,
+        proxy_headers=bool(os.environ.get("HOMERADAR_TRUST_PROXY")),
+    )

@@ -134,7 +134,7 @@ def analyze_device(conn, device_id: int, now: datetime | None = None) -> list[An
                                     THEN bytes_sent + bytes_received END), 0) AS bytes
            FROM traffic_logs
            WHERE device_id = ?
-             AND julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)""",
+             AND created_at >= ? AND created_at < ?""",
         (device_id, window_start.isoformat(), window_end.isoformat()),
     ).fetchone()
 

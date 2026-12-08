@@ -31,7 +31,9 @@ async function ensureSetUp(page) {
 }
 
 async function demoApi(page, path, body) {
-  const { token } = await (await page.request.get("/pair/local-token")).json();
+  const { token } = await (
+    await page.request.get("/pair/local-token", { headers: { "X-HomeRadar-Local": "1" } })
+  ).json();
   const res = await page.request.post(path, {
     data: body,
     headers: { "X-HomeRadar-Token": token },

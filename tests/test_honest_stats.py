@@ -110,7 +110,8 @@ def test_dashboard_health_and_blocklists_expose_status(client, patched_blocklist
         assert key in dashboard["traffic"]
     assert client.get("/traffic/summary").json()["threats_blocked"] == 0
     listing = client.get("/blocklists").json()
-    assert {"domain_count", "path", "sources", "status"} <= set(listing)
+    assert {"domain_count", "sources", "status"} <= set(listing)
+    assert "path" not in listing  # FZ-06: no server filesystem path in the response
     assert listing["status"]["state"] == "never_downloaded"
     health = client.get("/health").json()
     assert health["blocklists"]["state"] == "never_downloaded"

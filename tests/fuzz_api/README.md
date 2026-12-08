@@ -14,12 +14,12 @@ mDNS off, ARP scan interval 86400). Nothing talks to an external host.
 | `attack_pairing.py` | live brute-force burst against `/pair/claim` |
 | `attack_ws.py` | `/ws` bad token, 200 MB frame, 900-connection flood, revocation |
 | `attack_stored.py` | XSS/CRLF payloads in hostname / vendor / alert / household name; checks content types, kiosk, digest |
-| `test_regressions.py` | one `xfail(strict=True)` test per finding below (runs in the normal suite) |
+| `test_regressions.py` | one regression test per finding below (runs in the normal suite) |
 | `run_all.sh` | everything in parallel |
 
 Setup: `python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt schemathesis websockets httpx`.
 
-## Findings (all unfixed at time of writing; the xfail test flips to XPASS-failure once fixed)
+## Findings (FZ-01 to FZ-08 are all fixed in the 2.0 overhaul; each has a passing regression test)
 
 | ID | Sev | Summary | Reproducer | Root cause | Fix |
 |---|---|---|---|---|---|

@@ -238,3 +238,22 @@ CREATE TABLE IF NOT EXISTS device_category_overrides (
     mode        TEXT NOT NULL CHECK (mode IN ('on', 'off')),  -- no row = follow the household
     PRIMARY KEY (device_id, category)
 );
+
+-- Group F: hardening
+CREATE TABLE IF NOT EXISTS schema_version (
+    version         INTEGER PRIMARY KEY,
+    applied_at      TEXT NOT NULL,
+    description     TEXT
+);
+-- Additive indexes that keep retention pruning and paginated lists cheap.
+CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+CREATE INDEX IF NOT EXISTS idx_trust_scores_device_created ON trust_scores(device_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_findings_resolved_seen ON exposure_findings(is_resolved, last_seen);
+
+-- Group F: hardening (additive; CREATE IF NOT EXISTS runs on every init_db, so
+-- existing databases pick these up on upgrade).
+CREATE INDEX IF NOT EXISTS idx_traffic_device_created ON traffic_logs(device_id, created_at);
+-- The covering index for the dashboard summary (idx_traffic_created_cover) is
+-- created in init_db after the column upgrades: it includes block_category.
+CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
+CREATE INDEX IF NOT EXISTS idx_events_device_created ON events(device_id, created_at);

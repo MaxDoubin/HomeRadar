@@ -147,7 +147,10 @@ function pairingScreen() {
 async function bootstrapToken() {
   if (inMemoryToken) return inMemoryToken;
   try {
-    const response = await fetch(`${API_ROOT}/pair/local-token`, { cache: "no-store" });
+    const response = await fetch(`${API_ROOT}/pair/local-token`, {
+      cache: "no-store",
+      headers: { "X-HomeRadar-Local": "1" },
+    });
     if (response.ok) {
       const payload = await response.json();
       if (payload?.token) {

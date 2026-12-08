@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db import migrations
 from backend.db.blockstats import classify_block
+from backend.db.timeutil import cutoff_iso
 from backend.activity import record_event
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
@@ -69,6 +71,10 @@ def _now() -> str:
 def init_db(db_path: str = config.DB_PATH) -> None:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
+            # Group F: only a brand-new file can switch auto_vacuum (it must be
+            # set before the first table). Existing databases are left alone.
+            conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
         conn.executescript(SCHEMA_PATH.read_text())
         existing = {
             row[1] for row in conn.execute("PRAGMA table_info(devices)").fetchall()
@@ -82,6 +88,16 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _TRAFFIC_COLUMNS.items():
             if column not in traffic_existing:
                 conn.execute(f"ALTER TABLE traffic_logs ADD COLUMN {column} {definition}")
+        # Group F: covering index for the dashboard summary. Created here, after
+        # the column upgrades, because it carries block_category (Group A's
+        # threats/trackers split) which older databases only gain just above.
+        cover = [row[2] for row in conn.execute("PRAGMA index_info(idx_traffic_created_cover)").fetchall()]
+        if cover and "block_category" not in cover:
+            conn.execute("DROP INDEX idx_traffic_created_cover")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_traffic_created_cover ON traffic_logs("
+            "created_at, domain, was_blocked, device_id, bytes_sent, bytes_received, block_category)"
+        )
         blocklist_existing = {
             row[1] for row in conn.execute("PRAGMA table_info(blocklist_metadata)").fetchall()
         }
@@ -131,6 +147,8 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         from backend.dns import bypass  # decides new-install vs upgrade defaults once
 
         bypass.seed_defaults(conn)
+        conn.commit()
+        migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
 
 
 _FAMILY_SCHEMA = """
@@ -424,16 +442,43 @@ def create_alert_once(
     return create_alert(conn, device_id, severity, title, description, alert_key=key)
 
 
-def list_alerts(conn, unresolved_only: bool = False, limit: int | None = None) -> list[dict]:
-    query = "SELECT * FROM alerts"
+def list_alerts(
+    conn,
+    unresolved_only: bool = False,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+    severity: str | None = None,
+) -> list[dict]:
+    query = "SELECT * FROM alerts WHERE 1 = 1"
+    params: list = []
     if unresolved_only:
-        query += " WHERE is_resolved = 0"
+        query += " AND is_resolved = 0"
+    if severity:
+        query += " AND severity = ?"
+        params.append(severity)
     query += " ORDER BY created_at DESC, id DESC"
-    params: tuple = ()
     if limit is not None:
-        query += " LIMIT ?"
-        params = (max(1, int(limit)),)
+        query += " LIMIT ? OFFSET ?"
+        params.extend([max(0, int(limit)), max(0, int(offset))])
+    elif offset:
+        query += " LIMIT -1 OFFSET ?"
+        params.append(max(0, int(offset)))
     return [dict(row) for row in conn.execute(query, params).fetchall()]
+
+
+def open_alert_severity_counts(conn) -> dict[str, int]:
+    """Unresolved alert counts per severity, computed in SQL."""
+    return {
+        row["severity"]: row["n"]
+        for row in conn.execute(
+            "SELECT severity, COUNT(*) AS n FROM alerts WHERE is_resolved = 0 GROUP BY severity"
+        ).fetchall()
+    }
+
+
+def count_open_alerts(conn) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM alerts WHERE is_resolved = 0").fetchone()[0])
 
 
 def resolve_alert(conn, alert_id: int, resolved: bool = True) -> bool:
@@ -546,57 +591,77 @@ def list_traffic(
     return rows
 
 
+def _add_nullable(current: int | None, value: int | None) -> int | None:
+    """SUM() semantics: NULL only when every addend was NULL."""
+    if value is None:
+        return current
+    return value if current is None else current + value
+
+
 def traffic_summary(conn, hours: int = 24) -> dict:
     hours = max(1, min(hours, 24 * 30))
-    modifier = f"-{hours} hours"
-    totals = conn.execute(
-        """SELECT COUNT(*) AS queries,
-                  COALESCE(SUM(was_blocked), 0) AS blocked,
+    # One sargable range scan (created_at >= cutoff) folded in Python, instead
+    # of separate scans of the window. block_category rides along so the
+    # threats/trackers/other split (Group A) comes from the same pass; the
+    # covering index idx_traffic_created_cover carries every column read here.
+    rows = conn.execute(
+        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket,
+                  domain,
+                  block_category,
+                  COUNT(*) AS queries,
+                  SUM(was_blocked) AS blocked,
                   COALESCE(SUM(bytes_sent), 0) AS bytes_sent,
                   COALESCE(SUM(bytes_received), 0) AS bytes_received
-           FROM traffic_logs WHERE julianday(created_at) >= julianday('now', ?)""",
-        (modifier,),
-    ).fetchone()
-    top_domains = [
-        dict(row) for row in conn.execute(
-            """SELECT domain, COUNT(*) AS count, SUM(was_blocked) AS blocked
-               FROM traffic_logs
-               WHERE julianday(created_at) >= julianday('now', ?) AND domain IS NOT NULL
-               GROUP BY domain ORDER BY count DESC LIMIT 12""",
-            (modifier,),
-        ).fetchall()
-    ]
-    timeline = [
-        dict(row) for row in conn.execute(
-            """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket,
-                      COUNT(*) AS queries, SUM(was_blocked) AS blocked
-               FROM traffic_logs
-               WHERE julianday(created_at) >= julianday('now', ?)
-               GROUP BY bucket ORDER BY bucket""",
-            (modifier,),
-        ).fetchall()
-    ]
+           FROM traffic_logs WHERE created_at >= ?
+           GROUP BY bucket, +domain, block_category""",
+        (cutoff_iso(hours=hours),),
+    ).fetchall()
+    queries = bytes_sent = bytes_received = 0
+    blocked_total = 0
+    domains: dict[str, list] = {}
+    buckets: dict[str, list] = {}
     split = {"threat": 0, "tracker": 0, "other": 0}
-    buckets: dict[str, dict[str, int]] = {}
-    for row in conn.execute(
-        """SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS bucket, domain,
-                  block_category, COUNT(*) AS n
-           FROM traffic_logs
-           WHERE was_blocked = 1 AND julianday(created_at) >= julianday('now', ?)
-           GROUP BY bucket, domain, block_category""",
-        (modifier,),
-    ).fetchall():
-        counts = buckets.setdefault(row["bucket"], {"threat": 0, "tracker": 0, "other": 0})
-        kind = classify_block(row["block_category"], row["domain"])
-        counts[kind] += int(row["n"])
-        split[kind] += int(row["n"])
-    for item in timeline:
-        counts = buckets.get(item["bucket"], {"threat": 0, "tracker": 0, "other": 0})
-        item["threats"] = counts["threat"]
-        item["trackers"] = counts["tracker"]
-        item["other"] = counts["other"]
+    bucket_split: dict[str, dict[str, int]] = {}
+    for bucket, domain, block_category, count, blocked, sent, received in rows:
+        queries += count
+        blocked_total += blocked or 0
+        bytes_sent += sent
+        bytes_received += received
+        entry = buckets.setdefault(bucket, [0, None])
+        entry[0] += count
+        entry[1] = _add_nullable(entry[1], blocked)
+        if domain is not None:
+            dom = domains.setdefault(domain, [0, None])
+            dom[0] += count
+            dom[1] = _add_nullable(dom[1], blocked)
+        if blocked:
+            # was_blocked is 0/1, so SUM(was_blocked) is the blocked-row count.
+            kind = classify_block(block_category, domain)
+            counts = bucket_split.setdefault(bucket, {"threat": 0, "tracker": 0, "other": 0})
+            counts[kind] += int(blocked)
+            split[kind] += int(blocked)
+    top_domains = [
+        {"domain": domain, "count": count, "blocked": blocked}
+        for domain, (count, blocked) in sorted(
+            domains.items(), key=lambda item: (-item[1][0], item[0])
+        )[:12]
+    ]
+    timeline = []
+    for bucket, (count, blocked) in sorted(buckets.items(), key=lambda item: (item[0] is None, item[0])):
+        counts = bucket_split.get(bucket, {"threat": 0, "tracker": 0, "other": 0})
+        timeline.append({
+            "bucket": bucket,
+            "queries": count,
+            "blocked": blocked,
+            "threats": counts["threat"],
+            "trackers": counts["tracker"],
+            "other": counts["other"],
+        })
     return {
-        **dict(totals),
+        "queries": queries,
+        "blocked": blocked_total,
+        "bytes_sent": bytes_sent,
+        "bytes_received": bytes_received,
         "threats_blocked": split["threat"],
         "trackers_blocked": split["tracker"],
         "other_blocked": split["other"],
@@ -616,9 +681,9 @@ def device_bandwidth_timeseries(conn, device_id: int, hours: int = 24) -> list[d
                       COALESCE(SUM(bytes_sent), 0) AS bytes_sent,
                       COALESCE(SUM(bytes_received), 0) AS bytes_received
                FROM traffic_logs
-               WHERE device_id = ? AND julianday(created_at) >= julianday('now', ?)
+               WHERE device_id = ? AND created_at >= ?
                GROUP BY bucket ORDER BY bucket""",
-            (device_id, f"-{hours} hours"),
+            (device_id, cutoff_iso(hours=hours)),
         ).fetchall()
     ]
 
@@ -763,6 +828,9 @@ def list_findings(
     *,
     device_id: int | None = None,
     unresolved_only: bool = True,
+    limit: int | None = None,
+    offset: int = 0,
+    severity: str | None = None,
 ) -> list[dict]:
     query = """
         SELECT exposure_findings.*, devices.hostname, devices.ip, devices.vendor
@@ -770,16 +838,25 @@ def list_findings(
         JOIN devices ON devices.id = exposure_findings.device_id
         WHERE 1 = 1
     """
-    params = []
+    params: list = []
     if device_id is not None:
         query += " AND exposure_findings.device_id = ?"
         params.append(device_id)
     if unresolved_only:
         query += " AND exposure_findings.is_resolved = 0"
+    if severity:
+        query += " AND exposure_findings.severity = ?"
+        params.append(severity)
     query += """
-        ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
-                 last_seen DESC
+        ORDER BY CASE exposure_findings.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
+                 exposure_findings.last_seen DESC, exposure_findings.id DESC
     """
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([max(0, int(limit)), max(0, int(offset))])
+    elif offset:
+        query += " LIMIT -1 OFFSET ?"
+        params.append(max(0, int(offset)))
     rows = []
     for row in conn.execute(query, params).fetchall():
         finding = dict(row)

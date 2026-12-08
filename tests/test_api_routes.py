@@ -583,7 +583,7 @@ def test_pair_local_token_matches_claimed_token(client):
     code = response.json()["code"]
     claimed_token = client.post("/pair/claim", json={"code": code}).json()["token"]
 
-    response = client.get("/pair/local-token")
+    response = client.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"})
     assert response.status_code == 200
     assert response.json()["token"] == claimed_token
 

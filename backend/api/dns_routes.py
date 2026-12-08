@@ -24,7 +24,6 @@ def get_blocklist_status():
         status = bl_status.blocklist_status(conn)
     return {
         "domain_count": blocklists.count,
-        "path": str(blocklists.path),
         "sources": sources,
         # Added fields: how the lists are kept fresh and how the last attempt went.
         "auto_update": config.BLOCKLIST_AUTO_UPDATE,

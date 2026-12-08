@@ -16,8 +16,8 @@ router = APIRouter()
 class ConnectionObservation(BaseModel):
     source_ip: str
     destination_ip: str
-    bytes_sent: int = Field(default=0, ge=0)
-    bytes_received: int = Field(default=0, ge=0)
+    bytes_sent: int = Field(default=0, ge=0, le=2**53)
+    bytes_received: int = Field(default=0, ge=0, le=2**53)
 
     @field_validator("source_ip", "destination_ip")
     @classmethod
@@ -29,7 +29,7 @@ class ConnectionObservation(BaseModel):
 
 
 @router.get("/traffic")
-def get_traffic(device_id: int | None = None, limit: int = Query(200, ge=1, le=1000)):
+def get_traffic(device_id: int | None = Query(None, ge=1, le=2**31 - 1), limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         return models.list_traffic(conn, device_id=device_id, limit=limit)
 

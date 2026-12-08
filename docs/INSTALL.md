@@ -177,6 +177,23 @@ Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filte
 
 Home Radar retains DNS and traffic metadata for 30 days and resolved alerts for 180 days by default. It creates one integrity-checked SQLite backup per day and retains the latest seven. Backup downloads require authentication.
 
+Further retention (override with `HOMERADAR_*` environment variables): events 90 days, the newest 200 trust-score rows per device, resolved exposure findings 30 days, unresolved `info` alerts auto-resolve after 30 days and `warning` alerts after 90, and at most 5,000 open non-critical alerts are kept.
+
+### Restoring a backup
+
+Restore is an offline, command-line operation. Stop the appliance first, then run:
+
+```bash
+python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db --dry-run   # validate only
+python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db             # asks for confirmation
+```
+
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens are not stored in backups, so devices must pair again after a restore. Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that changes the schema first saves `homeradar.db.pre-v<N>.bak`.
+
+### API limits
+
+Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413). Error responses keep `detail` and add `error: {code, message}`. Every response carries `X-HomeRadar-API-Version`. `/alerts` and `/findings` accept optional `limit` (max 1000), `offset` and `severity`; without them the full list is returned as before.
+
 ## Live ISO
 
 The live-build configuration is in `iso/`. Build on Debian with `live-build` and `rsync` installed:
@@ -187,6 +204,15 @@ sudo ./build-iso.sh
 ```
 
 The script creates Debian Bookworm hybrid images for amd64 and i386. These images still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
+
+## Reverse proxies and host names
+
+Home Radar only answers to its own names: `localhost`, loopback and LAN addresses, `homeradar.local`, this
+machine's hostname and the host in `HOMERADAR_PUBLIC_URL`. Add more with `HOMERADAR_ALLOWED_HOSTS`
+(comma-separated); other `Host` headers get HTTP 421. Forwarded headers (`X-Forwarded-*`, `Forwarded`, `Via`)
+are ignored by default, and a loopback request carrying any of them is not trusted as "the appliance itself", so
+a same-host reverse proxy cannot give remote users a no-token session. Behind a proxy, clients must pair. Set
+`HOMERADAR_TRUST_PROXY=1` only if the proxy overwrites `X-Forwarded-For`.
 
 ## Safety and privacy
 

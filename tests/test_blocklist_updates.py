@@ -313,7 +313,8 @@ def test_loop_with_nothing_due_just_idles(monkeypatch):
 def test_blocklists_endpoint_reports_schedule_fields(client, monkeypatch):
     monkeypatch.setattr(main.blocklists, "next_retry_at", "2030-01-01T00:00:00+00:00")
     body = client.get("/blocklists").json()
-    assert {"domain_count", "path", "sources"} <= body.keys()
+    assert {"domain_count", "sources"} <= body.keys()
+    assert "path" not in body  # FZ-06: no server filesystem path in the response
     assert body["auto_update"] is config.BLOCKLIST_AUTO_UPDATE
     assert body["next_retry_at"] == "2030-01-01T00:00:00+00:00"
     assert "last_update" in body and "update_interval_hours" in body

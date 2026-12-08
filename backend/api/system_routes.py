@@ -1,12 +1,12 @@
 """Appliance status, health, and the dashboard overview."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from backend import config
 from backend import services
 from backend.db import get_conn, models
-from backend.maintenance import health_report
+from backend.maintenance import health_report, write_health
 from backend.monitor.blocklist_status import blocklist_status
 from backend.monitor.household_grade import summary as grade_summary
 from backend.monitor.trust_scoring import household_score
@@ -16,14 +16,17 @@ router = APIRouter()
 
 
 @router.get("/status")
-def get_status():
+def get_status(request: Request):
+    if not getattr(request.state, "homeradar_trusted", False):
+        # Unpaired remote callers learn liveness, not household details.
+        return {"status": "ok", "dns_enabled": config.DNS_ENABLED}
     with get_conn() as conn:
         devices = models.list_devices(conn)
-        open_alerts = models.list_alerts(conn, unresolved_only=True)
+        open_alert_count = models.count_open_alerts(conn)
         score = household_score(conn)
     return {
         "device_count": len(devices),
-        "open_alert_count": len(open_alerts),
+        "open_alert_count": open_alert_count,
         "security_score": score["score"],
         "security_grade": grade_summary(score["grade"]),
         "dns_enabled": config.DNS_ENABLED,
@@ -32,9 +35,16 @@ def get_status():
 
 
 @router.get("/health")
-def get_health():
+def get_health(request: Request):
     with get_conn() as conn:
         report = health_report(conn)
+        write = write_health(conn)  # Group F: write probe (REL-06)
+    if report.get("database"):
+        report["database"] = str(report["database"]).splitlines()[0][:200]
+    report["write"] = write
+    if not write["writable"]:
+        report["status"] = "degraded"
+        report["warnings"].append("the database could not be written to; new activity is not being recorded")
     proxy = services.dns_proxy
     failure = getattr(proxy, "failure", None) if proxy is not None else None
     if config.DNS_ENABLED and failure:
@@ -49,6 +59,12 @@ def get_health():
     if config.DNS_ENABLED and callable(status):
         # udp/tcp: "listening" | "retrying" | "stopped", plus how often it re-bound.
         report["dns"]["listener"] = status()
+    if not getattr(request.state, "homeradar_trusted", False):
+        return {
+            "status": report["status"],
+            "database": report["database"],
+            "dns": {"enabled": report["dns"]["enabled"], "listening": report["dns"].get("listening")},
+        }
     return report
 
 
@@ -56,7 +72,8 @@ def get_health():
 def get_dashboard():
     with get_conn() as conn:
         devices = models.list_devices(conn)
-        alerts = models.list_alerts(conn, unresolved_only=True)
+        open_alert_count = models.count_open_alerts(conn)
+        alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
         traffic = models.traffic_summary(conn, hours=24)
         score = household_score(conn)
         inventory = models.inventory_summary(conn)
@@ -64,7 +81,7 @@ def get_dashboard():
     return {
         "status": {
             "device_count": len(devices),
-            "open_alert_count": len(alerts),
+            "open_alert_count": open_alert_count,
             "security_score": score["score"],
             "security_grade": grade_summary(score["grade"]),
             "dns_enabled": config.DNS_ENABLED,
@@ -76,7 +93,7 @@ def get_dashboard():
         },
         "blocklists": blocklist_state,
         "devices": devices,
-        "alerts": alerts[:25],
+        "alerts": alerts,
         "traffic": traffic,
         "inventory": inventory,
     }

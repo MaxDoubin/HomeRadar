@@ -7,8 +7,9 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
+from backend.dns.blocklists import normalize_domain
 from backend.dns.policy import is_valid_clock
 from backend.insights.naming import clean_custom_name
 from backend.monitor import habits
@@ -39,6 +40,19 @@ class DevicePolicyUpdate(BaseModel):
     blocked_domains: list[str] = Field(default_factory=list, max_length=500)
     allowed_domains: list[str] = Field(default_factory=list, max_length=500)
 
+    @field_validator("blocked_domains", "allowed_domains")
+    @classmethod
+    def _valid_domains(cls, values: list[str]) -> list[str]:
+        cleaned = []
+        for item in values:
+            if len(item) > 253:
+                raise ValueError("Domain names are limited to 253 characters.")
+            domain = normalize_domain(item)
+            if domain is None:
+                raise ValueError(f"{item[:60]!r} isn't a valid domain name.")
+            cleaned.append(domain)
+        return cleaned
+
     @field_validator("block_start", "block_end")
     @classmethod
     def _valid_clock(cls, value: str | None) -> str | None:
@@ -54,7 +68,7 @@ def get_devices():
 
 
 @router.get("/devices/{device_id}")
-def get_device(device_id: int):
+def get_device(device_id: PathId):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
     if device is None:
@@ -63,7 +77,7 @@ def get_device(device_id: int):
 
 
 @router.patch("/devices/{device_id}/authorization", dependencies=[Depends(require_token)])
-def update_device_authorization(device_id: int, update: AuthorizationUpdate):
+def update_device_authorization(device_id: PathId, update: AuthorizationUpdate):
     with get_conn() as conn:
         if not models.set_device_authorization(conn, device_id, update.state):
             raise HTTPException(status_code=404, detail="Device not found")
@@ -92,7 +106,7 @@ def update_device_name(device_id: int, update: DeviceNameUpdate):
 
 
 @router.get("/devices/{device_id}/traffic")
-def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
+def get_device_traffic(device_id: PathId, limit: int = Query(200, ge=1, le=1000)):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -100,7 +114,7 @@ def get_device_traffic(device_id: int, limit: int = Query(200, ge=1, le=1000)):
 
 
 @router.get("/devices/{device_id}/traffic/timeseries")
-def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, le=24 * 30)):
+def get_device_traffic_timeseries(device_id: PathId, hours: int = Query(24, ge=1, le=24 * 30)):
     """Hourly bandwidth buckets for the Devices page sparkline."""
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -109,7 +123,7 @@ def get_device_traffic_timeseries(device_id: int, hours: int = Query(24, ge=1, l
 
 
 @router.get("/devices/{device_id}/habits")
-def get_device_habits(device_id: int):
+def get_device_habits(device_id: PathId):
     """What the habit model has learned about one device's normal rhythm."""
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -124,7 +138,7 @@ def get_habits_summary():
 
 
 @router.get("/devices/{device_id}/trust")
-def get_device_trust(device_id: int):
+def get_device_trust(device_id: PathId):
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
         if device is None:
@@ -151,7 +165,7 @@ def get_device_trust(device_id: int):
 
 
 @router.get("/devices/{device_id}/policy")
-def get_device_policy(device_id: int):
+def get_device_policy(device_id: PathId):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -159,7 +173,7 @@ def get_device_policy(device_id: int):
 
 
 @router.put("/devices/{device_id}/policy", dependencies=[Depends(require_token)])
-def update_device_policy(device_id: int, update: DevicePolicyUpdate):
+def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
     try:
         with get_conn() as conn:
             policy = models.set_device_policy(conn, device_id, **update.model_dump())
@@ -170,7 +184,17 @@ def update_device_policy(device_id: int, update: DevicePolicyUpdate):
 
 
 @router.get("/devices/{device_id}/findings")
-def get_device_findings(device_id: int):
+def get_device_findings(device_id: PathId):
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        return models.list_findings(conn, device_id=device_id)
+
+
+@router.post("/devices/{device_id}/audit", dependencies=[Depends(require_token)])
+def audit_one_device(device_id: PathId):
+    """Refresh one device's exposure findings (the GET above is read-only)."""
     with get_conn() as conn:
         device = models.get_device(conn, device_id)
         if device is None:

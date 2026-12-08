@@ -368,6 +368,11 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
                 lookalike = _find_rotation_candidate(conn, info)
                 create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
 
+        # Commit before the scan lock is released: under WAL a waiting scan on
+        # another connection reads the last *committed* state, so without this it
+        # would not see the devices stored above and would announce them again.
+        conn.commit()
+
     return results
 
 
