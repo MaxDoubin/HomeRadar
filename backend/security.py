@@ -54,6 +54,17 @@ _PROTECTED_PREFIXES = (
     "/vulnerabilities",
     "/habits",
     "/quarantine",  # Group C: family
+    # Household reads added by groups A-E. Their writes already demand the token
+    # per route; these prefixes keep the reads (names of people, the activity
+    # timeline, the LAN address, outage history) away from unpaired LAN clients.
+    "/scores",
+    "/protection",
+    "/internet-health",
+    "/router-checkup",
+    "/timeline",
+    "/impact",
+    "/people",
+    "/demo",
 )
 
 # Public-demo mode (HOMERADAR_DEMO_MODE=true, e.g. the render.yaml deployment)
@@ -83,6 +94,10 @@ _PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forward
 _LOCAL_HEADER = "x-homeradar-local"
 _host_cache: tuple[float, frozenset[str]] | None = None
 _host_lock = threading.Lock()
+
+
+# A Host header is "name", "name:port", "[v6]" or "[v6]:port" and nothing else.
+_HOST_SYNTAX = re.compile(r"^(?:\[[0-9a-f:.%a-z]+\]|[a-z0-9._-]+|[0-9a-f:]+)(?::[0-9]{1,5})?$")
 
 
 def _split_host(value: str) -> str:
@@ -144,6 +159,8 @@ def host_allowed(host_header: str | None) -> bool:
         return True
     if not host_header:
         return False
+    if not _HOST_SYNTAX.match(host_header.strip().lower()):
+        return False  # e.g. "localhost:8000/x?" must not pass as "localhost"
     host = _split_host(host_header)
     if not host:
         return False
@@ -281,6 +298,14 @@ def _apply_security_headers(response: Response) -> Response:
     return response
 
 
+def _drop_cookies(request: Request) -> None:
+    """Remove the Cookie header for this request and everything downstream."""
+    scope = request.scope
+    scope["headers"] = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"cookie"]
+    for cached in ("_headers", "_cookies"):
+        request.__dict__.pop(cached, None)
+
+
 class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
     """Require pairing authentication for non-local appliance API access."""
 
@@ -292,9 +317,16 @@ class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
         if request.method == "OPTIONS":
             return _apply_security_headers(await call_next(request))
 
-        path = request.url.path.rstrip("/") or "/"
+        # The routed path, not request.url.path: the latter is re-parsed from a
+        # string that includes the client-supplied Host header.
+        path = str(request.scope.get("path") or "/").rstrip("/") or "/"
         client_host = request.client.host if request.client else None
         local = loopback_trusted(request.headers, client_host)
+        if not origin_allowed(request.headers.get("origin"), request.headers.get("host")):
+            # A page on another origin (another site, or another port on this
+            # host) may not ride on the dashboard's cookie. Explicit header
+            # tokens still work: only a caller that knows the token can send one.
+            _drop_cookies(request)
         if config.DEMO_MODE_ENABLED and not local:
             if demo_denies(request.method, path):
                 return _apply_security_headers(
