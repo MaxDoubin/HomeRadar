@@ -36,7 +36,7 @@ describe("Spanish: Home, report card and setup", () => {
     expect(screen.getByText("Abrir Vista en vivo")).toBeInTheDocument();
     expect(screen.getByText("Necesita tu atención")).toBeInTheDocument();
     expect(screen.getByText("Dispositivos en tu red")).toBeInTheDocument();
-    expect(screen.getByText("amenazas bloqueadas hoy")).toBeInTheDocument();
+    expect(screen.getByText("consultas bloqueadas hoy")).toBeInTheDocument();
     // Requests are "bloqueadas"; a blocked device elsewhere is "bloqueado".
     expect(document.querySelector(".figure")).toHaveTextContent(/consultas · \d+ bloqueadas$/);
     expect(screen.getByText("Bloqueadas")).toBeInTheDocument();

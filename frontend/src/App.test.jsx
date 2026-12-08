@@ -564,7 +564,7 @@ describe("Household letter grade", () => {
     expect(screen.getByText(/solid, with a few things worth reviewing/i)).toBeInTheDocument();
     const strip = screen.getByLabelText(/protection summary/i);
     expect(strip).toHaveTextContent(/2\s*devices protected/i);
-    expect(strip).toHaveTextContent(/5\s*threats blocked today/i);
+    expect(strip).toHaveTextContent(/5\s*blocked lookups today/i);
     expect(strip).toHaveTextContent(/\$0\s*a month/i);
   });
 });
