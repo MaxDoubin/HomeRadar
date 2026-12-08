@@ -80,3 +80,22 @@
   .tab-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .tab-row button { flex: none; }
 }
+
+/* Printable DNS setup sheet: mounted under <body> only while printing, and the only thing on paper. */
+.dns-print-sheet { display: none; }
+.dns-print-button { margin: 4px 0 2px; }
+@media print {
+  body.printing-dns-setup > *:not(.dns-print-sheet) { display: none !important; }
+  body.printing-dns-setup { background: #fff; margin: 0; }
+  body.printing-dns-setup .dns-print-sheet { display: block; color: #000; background: #fff; font-size: 10.5pt; line-height: 1.3; }
+  .dns-print-sheet h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .dns-print-sheet h2 { font-size: 12pt; margin: 8pt 0 3pt; }
+  .dns-print-sheet h3 { font-size: 10.5pt; margin: 0 0 2pt; }
+  .dns-print-sheet p { margin: 0 0 3pt; }
+  .dns-print-sheet ol { margin: 0; padding-left: 16pt; }
+  .dns-print-address { font: 700 34pt/1.1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.02em; margin: 4pt 0 6pt !important; padding: 6pt 10pt; border: 2pt solid #000; display: inline-block; }
+  .dns-print-note { font-style: italic; }
+  .dns-print-devices { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt 18pt; }
+  .dns-print-device { break-inside: avoid; }
+  @page { margin: 12mm; }
+}
