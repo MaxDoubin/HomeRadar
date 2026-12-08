@@ -4,7 +4,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from backend import services
+from backend import quarantine, services
+from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories
@@ -38,6 +39,29 @@ def _load_device_context(device_id: int | None):
     return device, policy, settings
 
 
+def _quarantine_decision(device: dict | None, domain: str):
+    """The same "waiting for approval" check the DNS proxy makes for this device."""
+    if device is None:
+        return None
+    with get_conn() as conn:
+        return quarantine.dns_decision(conn, device["id"], domain)
+
+
+def _scope_words(scope: str, device: dict | None) -> str:
+    if scope != "device":
+        return "the whole household"
+    name = (device or {}).get("custom_name") or (device or {}).get("hostname")
+    return name or "one device"
+
+
+def _record_allowlist_change(detail: str, clean: str, scope: str, device_id: int | None) -> None:
+    with get_conn() as conn:
+        record_event(
+            conn, "protection_changed", detail, device_id=device_id if scope == "device" else None,
+            meta={"setting": "dns_allowlist", "domain": clean, "scope": scope},
+        )
+
+
 def _evict(domain: str) -> None:
     proxy = services.dns_proxy
     if proxy is not None:
@@ -57,9 +81,13 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         now=household_now(settings.get("household_timezone")),
         settings=settings,
         block_sources=_block_sources(),
+        quarantine=_quarantine_decision(device, clean),
     )
     decision = decide(ctx)
-    locked = decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
+    waiting = decision.blocked and decision.category == categories.QUARANTINE
+    locked = waiting or (
+        decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
+    )
     result = {
         "domain": clean,
         "device_id": device_id,
@@ -78,7 +106,9 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
     if locked:
         result["explanation"] = (
             "This device is "
-            + ("paused" if decision.reason == REASON_PAUSED else "waiting for your approval")
+            + ("paused" if decision.reason == REASON_PAUSED
+               else "waiting for your approval" if waiting
+               else "blocked by your household")
             + ", so allowing a website won't help until that changes."
         )
     return result
@@ -144,6 +174,11 @@ def allow_domain(body: AllowRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     _evict(clean)
+    how_long = "for a while" if body.minutes else "always"
+    _record_allowlist_change(
+        f"{clean} is now {how_long} allowed for {_scope_words(body.scope, device)}",
+        clean, body.scope, body.device_id,
+    )
     logger.info("Allowlist: %s allowed for %s", clean, body.scope)
     return entry
 
@@ -162,6 +197,7 @@ def remove_allowed_domain(
     if not allowlist.remove(clean, scope, device_id):
         raise HTTPException(status_code=404, detail=f"{clean} isn't on the allowed list.")
     _evict(clean)
+    _record_allowlist_change(f"{clean} was taken off the allowed list", clean, scope, device_id)
     logger.info("Allowlist: %s no longer allowed (%s)", clean, scope)
     return {"removed": True, "domain": clean, "scope": scope, "device_id": device_id}
 

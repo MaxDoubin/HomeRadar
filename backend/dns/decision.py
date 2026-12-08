@@ -172,7 +172,10 @@ def decide(ctx: QueryContext) -> Decision:
         return Decision(BLOCK, categories.POLICY, REASON_QUARANTINE, "device status")
 
     # 1b. new device waiting for approval (Group C: family)
-    if ctx.quarantine is not None and ctx.quarantine.blocked and ctx.quarantine.block_category == categories.QUARANTINE:
+    # (guest-limited mode hands over a plain policy decision with no category; the
+    # device's own rules are applied by the stages below, so it is not an error here)
+    if (ctx.quarantine is not None and ctx.quarantine.blocked
+            and getattr(ctx.quarantine, "block_category", None) == categories.QUARANTINE):
         return Decision(BLOCK, categories.QUARANTINE, ctx.quarantine.reason, "quarantine")
 
     # 2. paused internet (hard switch or timed pause): nothing may override this

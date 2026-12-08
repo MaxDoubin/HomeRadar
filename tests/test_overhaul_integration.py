@@ -158,11 +158,6 @@ def test_quarantine_rejects_unknown_mode(client, auth_headers):
     assert client.get("/settings/quarantine").json()["mode"] == "off"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GET /dns/check builds its QueryContext without the quarantine decision, so a device "
-           "waiting for approval is reported as not blocked although the DNS proxy blocks it",
-)
 def test_dns_check_reports_quarantined_device_as_blocked(client, auth_headers, patched_db):
     client.put("/settings/quarantine", json={"mode": "block"}, headers=auth_headers)
     stranger = _discover(patched_db, "AA:BB:CC:00:00:98", "10.0.0.98", "stranger")
@@ -271,25 +266,71 @@ def test_timeline_person_filter_includes_that_persons_pause(client, auth_headers
     assert "person_paused" in types
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="POST /dns/allow records no activity event, so allowlist changes never reach /timeline",
-)
 def test_timeline_records_allowlist_change(client, auth_headers, household):
     client.post("/dns/allow", json={"domain": "ads.example.com"}, headers=auth_headers)
-    items = _timeline(client)
-    assert any("ads.example.com" in json.dumps(item) for item in items)
+    client.delete("/dns/allow/ads.example.com", headers=auth_headers)
+    changes = [i for i in _timeline(client, kind="protection") if i["meta"].get("domain")]
+    assert [i["detail"] for i in changes] == [
+        "ads.example.com was taken off the allowed list",
+        "ads.example.com is now always allowed for the whole household",
+    ]
+    assert all(i["kind"] == "protection_change" for i in changes)
+    assert changes[0]["meta"]["setting"] == "dns_allowlist"
+    assert changes[0]["meta"]["scope"] == "household"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PUT /settings/quarantine records no activity event, so turning quarantine on or off "
-           "never reaches /timeline",
-)
 def test_timeline_records_quarantine_mode_change(client, auth_headers, household):
     client.put("/settings/quarantine", json={"mode": "block"}, headers=auth_headers)
-    items = _timeline(client)
-    assert any("quarantine" in json.dumps(item).lower() for item in items)
+    # saving the same mode again is not a change
+    client.put("/settings/quarantine", json={"mode": "block"}, headers=auth_headers)
+    changes = [
+        i for i in _timeline(client, kind="protection")
+        if i["meta"].get("setting") == "quarantine_mode"
+    ]
+    assert len(changes) == 1
+    assert changes[0]["kind"] == "protection_change"
+    assert changes[0]["detail"].startswith("Quarantine was turned on")
+    assert changes[0]["meta"]["value"] == "block" and changes[0]["meta"]["previous"] == "off"
+
+
+def test_dns_check_survives_guest_limited_quarantine(client, auth_headers, patched_db):
+    """Guest-limited mode hands decide() a plain policy decision with no category."""
+    client.put("/settings/quarantine", json={"mode": "guest_limited"}, headers=auth_headers)
+    guest = _discover(patched_db, "AA:BB:CC:00:00:97", "10.0.0.97", "guest")
+    assert client.put(
+        f"/devices/{guest}/policy",
+        json={"internet_enabled": False, "blocked_domains": [], "allowed_domains": []},
+        headers=auth_headers,
+    ).status_code == 200
+    check = client.get("/dns/check", params={"domain": "example.org", "device_id": guest})
+    assert check.status_code == 200, check.text
+    assert check.json()["blocked"] is True and check.json()["overridable"] is False
+
+
+# ---- who may read ---------------------------------------------------------
+
+REMOTE = ("203.0.113.7", 50000)
+HOUSEHOLD_READS = (
+    "/people", "/timeline", "/timeline/weekly-summary", "/impact", "/dns/allow",
+    "/dns/check?domain=example.org", "/settings/quarantine", "/quarantine/devices",
+    "/protection/status", "/privacy/export",
+)
+
+
+def test_unpaired_remote_client_cannot_read_the_household(app, auth_headers, household):
+    from fastapi.testclient import TestClient
+
+    with TestClient(app, client=REMOTE) as remote:
+        for path in HOUSEHOLD_READS:
+            assert remote.get(path).status_code == 401, path
+        for path in HOUSEHOLD_READS:
+            assert remote.get(path, headers=auth_headers).status_code == 200, path
+
+
+def test_unknown_host_header_is_refused(client, auth_headers, household):
+    resp = client.get("/timeline", headers={**auth_headers, "Host": "evil.example"})
+    assert resp.status_code in (400, 403, 421), resp.status_code
+    assert "items" not in resp.text
 
 
 # ---- impact / weekly summary ---------------------------------------------
