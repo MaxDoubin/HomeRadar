@@ -5,6 +5,9 @@ import ipaddress
 import json
 import re
 import unicodedata
+from datetime import time
+from functools import lru_cache
+from zoneinfo import available_timezones
 
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
@@ -13,6 +16,8 @@ from backend import config
 from backend.activity import record_event
 from backend.api.deps import require_token
 from backend.db import get_conn, models
+from backend.dns.policy import resolve_timezone
+from backend.family import DEFAULT_WAKE_TIME
 
 router = APIRouter()
 
@@ -74,6 +79,40 @@ def _validate_custom_records(value: str) -> str:
     return value
 
 
+@lru_cache(maxsize=1)
+def _known_timezones() -> frozenset[str]:
+    """Every IANA name this machine can actually resolve (system files or tzdata)."""
+    # Some systems also list machine-local aliases; they are not places a family can pick.
+    return frozenset(available_timezones()) - {"localtime", "posixrules", "Factory"}
+
+
+_WALL_CLOCK = re.compile(r"^[0-9]{2}:[0-9]{2}$")
+
+
+def _normalize_timezone(value: str) -> str:
+    """An IANA timezone name such as ``America/Los_Angeles``.
+
+    Checked against the names zoneinfo lists AND then loaded, so a name that
+    is only path-shaped, or listed but unreadable, never reaches the settings
+    table: every schedule in the house would silently fall back to the
+    computer's own clock.
+    """
+    name = _reject_control_chars(value.strip(), "Timezone")
+    if name not in _known_timezones() or resolve_timezone(name) is None:
+        raise ValueError("Pick a timezone from the list.")
+    return name
+
+
+def _normalize_wake_time(value: str) -> str:
+    text = value.strip()
+    if not _WALL_CLOCK.match(text):
+        raise ValueError("Wake-up time must look like 07:00.")
+    try:
+        return time(int(text[:2]), int(text[3:])).strftime("%H:%M")
+    except ValueError:
+        raise ValueError("Wake-up time must look like 07:00.") from None
+
+
 def _normalize_email(value: str) -> str:
     value = _reject_control_chars(value.strip(), "Email address")
     if value and (" " in value or "@" not in value or "." not in value.rsplit("@", 1)[-1]):
@@ -100,6 +139,19 @@ class SettingsUpdate(BaseModel):
     dns_upstream: str | None = Field(default=None, max_length=255)
     notifications_enabled: bool | None = None
     custom_dns_records: str | None = Field(default=None)
+    # Bedtimes, "pause until tomorrow" and the weekly digest all run on the family's clock.
+    household_timezone: str | None = Field(default=None, max_length=64)
+    wake_time: str | None = Field(default=None, max_length=5)
+
+    @field_validator("household_timezone")
+    @classmethod
+    def _known_timezone(cls, value: str | None) -> str | None:
+        return None if value is None else _normalize_timezone(value)
+
+    @field_validator("wake_time")
+    @classmethod
+    def _wake_time_shape(cls, value: str | None) -> str | None:
+        return None if value is None else _normalize_wake_time(value)
 
     @field_validator("household_name")
     @classmethod
@@ -164,6 +216,9 @@ def get_settings():
         "dns_enabled": config.DNS_ENABLED,
         "setup_complete": saved.get("setup_complete", "false") == "true",
         "custom_dns_records": saved.get("custom_dns_records", "{}"),
+        # "" means the family never chose one, so the computer's own clock is used.
+        "household_timezone": saved.get("household_timezone", ""),
+        "wake_time": saved.get("wake_time") or DEFAULT_WAKE_TIME,
     }
 
 
@@ -186,6 +241,10 @@ def update_settings(update: SettingsUpdate):
         key: str(value).lower() if isinstance(value, bool) else value
         for key, value in update.model_dump(exclude_none=True).items()
     }
+    if "digest_email" in values:
+        # One recipient for the family to manage: the address typed in Settings is
+        # also the one the mail settings use, so an older ``smtp_to`` can't shadow it.
+        values["smtp_to"] = values["digest_email"]
     with get_conn() as conn:
         saved = models.get_settings(conn)
         for key, label in _PROTECTION_SETTINGS.items():

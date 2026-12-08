@@ -51,10 +51,86 @@ def test_first_run_setup_defaults_to_every_failover_server(client, monkeypatch):
         {"dns_upstream": " , "},
         {"custom_dns_records": "not json {"},
         {"custom_dns_records": "[1, 2]"},
+        {"household_timezone": "Mars/Base"},
+        {"household_timezone": ""},
+        {"household_timezone": "   "},
+        {"household_timezone": "../../etc/passwd"},
+        {"household_timezone": "/usr/share/zoneinfo/UTC"},
+        {"household_timezone": "america/los_angeles\n"},
+        {"household_timezone": "America/Los_Angeles\x00"},
+        {"household_timezone": "America/Los_Angeles\u2028X"},
+        {"household_timezone": "localtime"},
+        {"household_timezone": "A" * 65},
+        {"household_timezone": 7},
+        {"wake_time": ""},
+        {"wake_time": "24:00"},
+        {"wake_time": "07:60"},
+        {"wake_time": "+7:00"},
+        {"wake_time": "07:00:00"},
+        {"wake_time": "\u0660\u0667:\u0660\u0660"},
+        {"wake_time": "25:00"},
+        {"wake_time": "7am"},
+        {"wake_time": "7:00"},
     ],
 )
 def test_invalid_settings_are_rejected(client, auth_headers, payload):
     assert client.patch("/settings", json=payload, headers=auth_headers).status_code == 422
+
+
+def test_household_clock_settings_default_then_save(client, auth_headers, patched_db):
+    from backend import family
+
+    first = client.get("/settings").json()
+    assert first["household_timezone"] == "" and first["wake_time"] == "07:00"
+    assert client.patch("/settings", json={"wake_time": "06:30"}).status_code == 401
+    response = client.patch(
+        "/settings",
+        json={"household_timezone": " America/Los_Angeles ", "wake_time": "06:30"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["household_timezone"] == "America/Los_Angeles" and body["wake_time"] == "06:30"
+    with models.get_conn(patched_db) as conn:
+        # The same keys the pause and bedtime code read.
+        assert models.get_setting(conn, "household_timezone") == "America/Los_Angeles"
+        assert family.wake_time(conn).isoformat(timespec="minutes") == "06:30"
+
+
+def test_unknown_timezone_is_refused_with_a_plain_message_and_nothing_is_saved(client, auth_headers, patched_db):
+    response = client.patch(
+        "/settings",
+        json={"household_timezone": "Mars/Base", "household_name": "Should not save"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail[0]["loc"][-1] == "household_timezone"
+    assert "Pick a timezone from the list." in detail[0]["msg"]
+    with models.get_conn(patched_db) as conn:
+        assert models.get_setting(conn, "household_timezone") is None
+        assert models.get_setting(conn, "household_name") != "Should not save"
+
+
+def test_every_saved_timezone_is_one_zoneinfo_can_load(client, auth_headers):
+    from zoneinfo import ZoneInfo
+
+    for name in ("America/Phoenix", "Pacific/Honolulu", "Europe/Madrid", "UTC"):
+        response = client.patch("/settings", json={"household_timezone": name}, headers=auth_headers)
+        assert response.status_code == 200, name
+        assert ZoneInfo(response.json()["household_timezone"]).key == name
+
+
+def test_household_clock_drives_the_weekly_email_schedule(client, auth_headers):
+    client.patch("/settings", json={"household_timezone": "Pacific/Honolulu"}, headers=auth_headers)
+    assert client.get("/settings/digest-schedule").json()["timezone"] == "Pacific/Honolulu"
+
+
+def test_summary_address_is_the_one_the_mail_settings_use(client, auth_headers):
+    """An address saved earlier through the mail settings must not shadow the one in Settings."""
+    client.put("/settings/email", json={"to": "old@example.com"}, headers=auth_headers)
+    client.patch("/settings", json={"digest_email": "family@example.com"}, headers=auth_headers)
+    assert client.get("/settings/email").json()["to"] == "family@example.com"
 
 
 def test_valid_settings_are_normalized(client, auth_headers):
