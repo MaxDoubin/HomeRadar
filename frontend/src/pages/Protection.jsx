@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { plural } from "../insights";
 import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
+import { tServer } from "../lib/serverText";
 import { timeAgo } from "../lib/time";
 
 // One calm description per level. "off" never claims anything is protected.
@@ -35,10 +36,10 @@ export function SelfTestResults({ result }) {
   const rows = [result.allowed_test, result.blocked_test].filter(Boolean);
   const tone = result.ok ? "good" : "warn";
   return <div className={`selftest-result ${tone}`}>
-    <p className="selftest-summary"><Icon name={result.ok ? "check" : "alerts"} /><span>{result.summary}</span></p>
+    <p className="selftest-summary"><Icon name={result.ok ? "check" : "alerts"} /><span>{tServer(result.summary)}</span></p>
     {rows.length > 0 && <ul className="selftest-checks">{rows.map((row, index) => <li key={index}>
       <span className={`coverage-pill ${row.passed ? "good" : "warn"}`}>{row.passed ? t("Passed") : t("Didn't pass")}</span>
-      <span><strong>{row.name}</strong>{row.detail && <small>{row.detail}</small>}</span>
+      <span><strong>{row.name}</strong>{row.detail && <small>{tServer(row.detail)}</small>}</span>
     </li>)}</ul>}
   </div>;
 }
@@ -87,7 +88,7 @@ export function Protection() {
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
           <h2>{t(level.title)}</h2>
-          {status.headline && <p className="lead">{status.headline}</p>}
+          {status.headline && <p className="lead">{tServer(status.headline, { total, covered })}</p>}
           {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
         </div>

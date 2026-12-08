@@ -76,4 +76,12 @@ describe("DnsSetupGuide print sheet", () => {
     expect(within(sheet).getByText(es["Home Radar setup instructions"])).toBeInTheDocument();
     expect(within(sheet).getByText(es["Game consoles"])).toBeInTheDocument();
   });
+
+  it("prints the appliance's own steps in Spanish, with the address in place", async () => {
+    setLanguage("es");
+    const real = { ...setup, router_steps: ["Find the DNS settings. They are usually under Internet, WAN, LAN or DHCP."], os_steps: { ...setup.os_steps, ios: ["Add 192.168.1.50 and tap Save."] } };
+    const { sheet } = await openSheet({ setup: real }, es["Print setup instructions"]);
+    expect(within(sheet).getByText("Busca la configuración de DNS. Suele estar en Internet, WAN, LAN o DHCP.")).toBeInTheDocument();
+    expect(within(sheet).getByText("Agrega 192.168.1.50 y toca Guardar.")).toBeInTheDocument();
+  });
 });

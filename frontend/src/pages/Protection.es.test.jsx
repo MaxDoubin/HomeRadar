@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
 import { setLanguage } from "../lib/i18n";
-import { DeviceCoverageList, SelfTestResults } from "./Protection";
+import { DeviceCoverageList, Protection, SelfTestResults } from "./Protection";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { ProtectionBanner, bannerMessage } from "../components/ProtectionBanner";
 
@@ -48,6 +48,30 @@ describe("Protection in Spanish", () => {
     expect(screen.getByRole("button", { name: "Copiar dirección" })).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: "Elige un tipo de dispositivo" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Consolas de videojuegos" })).toBeInTheDocument();
+  });
+
+  it("translates the sentences the appliance writes: headline, self-test and setup steps", async () => {
+    const steps = {
+      ...setup, recommended_dns: "192.168.1.5",
+      router_steps: ["Set the primary DNS server to 192.168.1.5. Leave the second DNS box empty, because a second server lets devices skip Home Radar."],
+      os_steps: { windows: ["Enter 192.168.1.5 as the Preferred DNS and save."] },
+    };
+    render(<>
+      <SelfTestResults result={{ ok: true, summary: "Filtering works: normal sites load and known bad sites are blocked.", allowed_test: { name: "example.com", passed: true, detail: "A normal website looked up fine." }, blocked_test: { name: "bad.example", passed: true, detail: "A known bad website was blocked." } }} />
+      <DnsSetupGuide setup={steps} />
+    </>);
+    expect(screen.getByText("El filtrado funciona: los sitios normales cargan y los sitios peligrosos conocidos se bloquean.")).toBeInTheDocument();
+    expect(screen.getByText("Un sitio web normal se consultó sin problemas.")).toBeInTheDocument();
+    expect(screen.getByText("Se bloqueó un sitio web peligroso conocido.")).toBeInTheDocument();
+    expect(screen.getByText(/^Pon 192\.168\.1\.5 como servidor DNS primario\./)).toBeInTheDocument();
+    expect(screen.getByText("Escribe 192.168.1.5 como DNS preferido y guarda.")).toBeInTheDocument();
+
+    mocks.api.mockImplementation((path) => Promise.resolve(path === "/protection/status"
+      ? { level: "partial", headline: "2 of your 5 devices are protected. The rest still need to be pointed at Home Radar.", total_devices: 5, protected_devices: 2, devices: [], dns: { listening: true, answering: true } }
+      : steps));
+    render(<Protection />);
+    expect(await screen.findByText("2 de tus 5 dispositivos están protegidos. Los demás todavía tienen que apuntar a Home Radar.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Algunos dispositivos aún no están protegidos" })).toBeInTheDocument();
   });
 
   it("leaves English unchanged", () => {
