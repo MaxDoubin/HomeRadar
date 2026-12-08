@@ -1,0 +1,38 @@
+/* Family: people, their devices, pauses and bedtimes */
+.family-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.family-intro p { margin: 0; max-width: 64ch; }
+.family-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.family-card { display: grid; gap: 10px; align-content: start; }
+.family-card.paused { border-color: var(--warn-line); }
+.family-card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.family-avatar { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); font-size: 26px; line-height: 1; }
+.family-card-title { min-width: 0; flex: 1; }
+.family-card-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.family-paused-badge { padding: 4px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; }
+.family-devices, .family-bedtimes { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.family-actions, .family-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.family-pause-options { padding-top: 2px; }
+.family-confirm { padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.family-confirm p { margin: 0 0 10px; }
+
+.family-form { display: grid; gap: 16px; margin-bottom: 18px; }
+.family-form h2 { margin: 0; font-size: 18px; }
+.family-form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+.family-field { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+.family-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.family-fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
+.family-hint { margin: 0 0 10px; font-size: 14px; }
+.family-emoji-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.family-emoji { width: 44px; min-height: 44px; padding: 0; font-size: 22px; }
+.family-emoji[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.family-device-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; margin: 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
+.family-check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 500; cursor: pointer; }
+.family-check span { min-width: 0; overflow-wrap: anywhere; }
+.family-bedtime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 12px; }
+.family-bedtime-name { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); }
+
+@media (max-width: 640px) {
+  .family-form-row { grid-template-columns: 1fr; }
+  .family-list { grid-template-columns: 1fr; }
+  .family-actions button { flex: 1; }
+}
