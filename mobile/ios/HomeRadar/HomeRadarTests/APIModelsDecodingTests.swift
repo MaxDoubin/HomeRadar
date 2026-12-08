@@ -312,25 +312,55 @@ final class APIModelsDecodingTests: XCTestCase {
 
     // MARK: - Protection (real /protection/status shape)
 
+    /// A response captured from the real backend (partial coverage, filtering
+    /// on), including the fields the app does not model.
     func testProtectionStatusDecodesRealShapeAndIgnoresUnmodelledFields() throws {
         let json = """
         {
-          "protected_devices": 3,
-          "total_devices": 5,
-          "dns_filtering_enabled": true,
-          "dns": {"state": "running"},
-          "lan_ip": "192.168.1.20",
-          "headline": "3 of 5 devices are protected.",
-          "level": "partial",
-          "devices": [{"id": 1, "coverage": "covered"}]
+            "protected_devices": 1,
+            "total_devices": 3,
+            "dns_filtering_enabled": true,
+            "dns": {"listening": true, "listen": "127.0.0.1:53", "answering": true},
+            "lan_ip": "192.168.1.50",
+            "headline": "1 of your 3 devices are protected. The rest still need to be pointed at Home Radar.",
+            "level": "partial",
+            "devices": [
+                {"device_id": 1, "name": "Living room TV", "ip": "192.168.1.01", "coverage": "covered", "last_query_at": "2026-12-08T12:37:03.538435+00:00"},
+                {"device_id": 2, "name": "Maya's tablet", "ip": "192.168.1.02", "coverage": "not_covered", "last_query_at": "2026-12-08T10:42:03.557382+00:00"},
+                {"device_id": 3, "name": "New phone", "ip": "192.168.1.03", "coverage": "unknown", "last_query_at": null}
+            ]
         }
         """.data(using: .utf8)!
         let protection = try decoder.decode(ProtectionStatus.self, from: json)
         XCTAssertEqual(protection.levelKind, .partial)
-        XCTAssertEqual(protection.protectedDevices, 3)
-        XCTAssertEqual(protection.totalDevices, 5)
-        XCTAssertEqual(protection.displayHeadline, "3 of 5 devices are protected.")
-        XCTAssertEqual(protection.coverageLine, "3 of 5 devices protected")
+        XCTAssertEqual(protection.protectedDevices, 1)
+        XCTAssertEqual(protection.totalDevices, 3)
+        XCTAssertEqual(protection.displayHeadline, "1 of your 3 devices are protected. The rest still need to be pointed at Home Radar.")
+        // The appliance's headline already carries the counts, so they are not repeated.
+        XCTAssertNil(protection.coverageLine)
+    }
+
+    /// The same route with web filtering turned off: never "protected".
+    func testProtectionStatusDecodesRealFilteringOffShape() throws {
+        let json = """
+        {
+            "protected_devices": 0,
+            "total_devices": 3,
+            "dns_filtering_enabled": false,
+            "dns": {"listening": false, "listen": "127.0.0.1:5354", "answering": null},
+            "lan_ip": "192.0.2.2",
+            "headline": "Web filtering is turned off, so none of your devices are being protected by Home Radar.",
+            "level": "off",
+            "devices": []
+        }
+        """.data(using: .utf8)!
+        let protection = try decoder.decode(ProtectionStatus.self, from: json)
+        XCTAssertEqual(protection.levelKind, .off)
+        XCTAssertEqual(protection.protectedDevices, 0)
+        XCTAssertEqual(
+            protection.displayHeadline,
+            "Web filtering is turned off, so none of your devices are being protected by Home Radar."
+        )
     }
 
     func testProtectionStatusDecodesWhenFieldsAreMissingNullOrMistyped() throws {
@@ -355,6 +385,8 @@ final class APIModelsDecodingTests: XCTestCase {
         XCTAssertEqual(ProtectionLevel("something-new"), .unknown)
         XCTAssertEqual(ProtectionStatus(level: "off", headline: "  ").displayHeadline, "Protection is turned off.")
         XCTAssertEqual(ProtectionStatus(protectedDevices: 1, totalDevices: 1).coverageLine, "1 of 1 device protected")
+        XCTAssertEqual(ProtectionStatus(protectedDevices: 3, totalDevices: 5, headline: " ").coverageLine, "3 of 5 devices protected")
+        XCTAssertNil(ProtectionStatus(protectedDevices: 3, totalDevices: 5, headline: "3 of your 5...").coverageLine)
         XCTAssertNil(ProtectionStatus(protectedDevices: 0, totalDevices: 0).coverageLine)
     }
 

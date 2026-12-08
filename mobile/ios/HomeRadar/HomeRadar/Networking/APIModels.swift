@@ -835,8 +835,11 @@ struct ProtectionStatus: Decodable, Equatable {
         }
     }
 
-    /// "3 of 5 devices protected", or nil when the appliance didn't send both counts.
+    /// "3 of 5 devices protected", for when the appliance sent counts but no
+    /// headline. Nil when it sent a headline (which already carries the counts)
+    /// or didn't send both counts.
     var coverageLine: String? {
+        guard nonBlank(headline) == nil else { return nil }
         guard let covered = protectedDevices, let total = totalDevices, covered >= 0, total > 0 else { return nil }
         return "\(covered) of \(total) \(total == 1 ? "device" : "devices") protected"
     }

@@ -207,9 +207,13 @@ data class ProtectionStatus(
             ProtectionLevel.UNKNOWN -> "Protection status is unknown."
         }
 
-    /** "3 of 5 devices protected", or null when the appliance didn't send both counts. */
+    /**
+     * "3 of 5 devices protected", for when the appliance sent counts but no headline. Null when
+     * it sent a headline (which already carries the counts) or didn't send both counts.
+     */
     val coverageLine: String?
         get() {
+            if (!headline.isNullOrBlank()) return null
             val covered = protected_devices ?: return null
             val total = total_devices ?: return null
             if (covered < 0 || total <= 0) return null
