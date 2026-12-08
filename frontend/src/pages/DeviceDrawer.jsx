@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName, deviceTypeLabel } from "../insights";
+import { deviceName, deviceSubtitle, deviceTypeLabel } from "../insights";
 import { t } from "../lib/i18n";
 import { stateLabel, tone } from "../lib/status";
 import { timeAgo } from "../lib/time";
@@ -68,7 +68,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
     <header className="drawer-top">
       <div className="drawer-head">
         <span className={`device-avatar large ${state.key}`}><DeviceIcon type={device.device_type} /></span>
-        <div><h2 id="device-drawer-title" tabIndex={-1} data-modal-initial>{deviceName(device)}</h2><p className="subtle">{deviceTypeLabel(device.device_type)} · {device.vendor || t("Unknown maker")}{device.model ? ` ${device.model}` : ""}</p></div>
+        <div><h2 id="device-drawer-title" tabIndex={-1} data-modal-initial>{deviceName(device)}</h2><p className="subtle">{deviceSubtitle(device)}{device.model ? ` ${device.model}` : ""}</p></div>
         <button className="close" onClick={onClose} aria-label={t("Close")}><Icon name="close" /></button>
       </div>
       <div className="drawer-summary">
