@@ -36,6 +36,7 @@ def test_snapshot_status_keeps_dns_and_blocklist_fields(patched_db, patched_bloc
     status = dashboard_snapshot()["status"]
     assert status["blocklist_domains"] == 2
     assert status["dns_enabled"] is True
+    assert status["blocklist_status"] == "ready"
 
 
 # --- Upstreams ----------------------------------------------------------------

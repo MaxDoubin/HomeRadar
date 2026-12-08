@@ -9,6 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend import config, services
 from backend.db import get_conn, models
+from backend.monitor.blocklist_status import blocklist_status
 from backend.monitor.trust_scoring import household_score
 from backend.pairing import verify_token
 from backend.security import host_allowed, loopback_trusted, origin_allowed
@@ -24,6 +25,7 @@ def dashboard_snapshot() -> dict:
         alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
         traffic = models.traffic_summary(conn, hours=24)
         score = household_score(conn)
+        blocklist_state = blocklist_status(conn)["state"]
     return {
         "type": "snapshot",
         "status": {
@@ -34,6 +36,8 @@ def dashboard_snapshot() -> dict:
             # status field missing here would be wiped on the first tick.
             "dns_enabled": config.DNS_ENABLED,
             "blocklist_domains": services.blocklists.count,
+            # never_downloaded / updating / ready / failed, so the sidebar line stays honest.
+            "blocklist_status": blocklist_state,
         },
         "devices": devices,
         "alerts": alerts,
