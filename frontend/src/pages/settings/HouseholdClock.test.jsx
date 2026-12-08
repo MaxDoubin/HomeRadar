@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../../api", () => ({ api: mocks.api }));
 
-import { COMMON_US_ZONES, HouseholdClock, browserTimezone, otherZones } from "./HouseholdClock";
+import { COMMON_US_ZONES, HouseholdClock, browserTimezone, otherZones, timeInZone } from "./HouseholdClock";
 import { setLanguage, t } from "../../lib/i18n";
 import es from "../../i18n/es/timezone";
 
@@ -16,7 +16,11 @@ function Harness({ initial }) {
 }
 
 function deviceTimezone(zone) {
-  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => ({ resolvedOptions: () => ({ timeZone: zone }) }));
+  const Real = Intl.DateTimeFormat;
+  // Only "which zone is this device on" is faked; formatting a time still uses the real thing.
+  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function fake(...args) {
+    return args.length ? new Real(...args) : { resolvedOptions: () => ({ timeZone: zone }) };
+  });
 }
 
 const patches = () => mocks.api.mock.calls.filter((c) => c[1]?.method === "PATCH").map((c) => JSON.parse(c[1].body));
@@ -34,7 +38,7 @@ describe("HouseholdClock", () => {
   it("lists the common US zones first, starting with Los Angeles", () => {
     deviceTimezone("America/Chicago");
     render(<Harness initial={{ household_timezone: "", wake_time: "07:00" }} />);
-    const select = screen.getByRole("combobox", { name: /timezone/i });
+    const select = screen.getByRole("combobox", { name: "Time zone" });
     const values = within(select).getAllByRole("option").map((o) => o.value);
     expect(values.slice(0, COMMON_US_ZONES.length)).toEqual(COMMON_US_ZONES.map(([id]) => id));
     expect(values[0]).toBe("America/Los_Angeles");
@@ -45,7 +49,7 @@ describe("HouseholdClock", () => {
     deviceTimezone("America/Los_Angeles");
     const user = userEvent.setup();
     render(<Harness initial={{ household_timezone: "", wake_time: "07:00" }} />);
-    expect(screen.getByRole("combobox", { name: /timezone/i })).toHaveValue("America/Los_Angeles");
+    expect(screen.getByRole("combobox", { name: "Time zone" })).toHaveValue("America/Los_Angeles");
     expect(screen.getByText(/not chosen yet.*America\/Los Angeles/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/wake-up time/i)).toHaveValue("07:00");
     await user.click(screen.getByRole("button", { name: /save clock/i }));
@@ -58,7 +62,7 @@ describe("HouseholdClock", () => {
     deviceTimezone("America/Los_Angeles");
     const user = userEvent.setup();
     render(<Harness initial={{ household_timezone: "America/New_York", wake_time: "06:30" }} />);
-    const select = screen.getByRole("combobox", { name: /timezone/i });
+    const select = screen.getByRole("combobox", { name: "Time zone" });
     expect(select).toHaveValue("America/New_York");
     expect(screen.getByLabelText(/wake-up time/i)).toHaveValue("06:30");
     await user.selectOptions(select, "America/Denver");
@@ -73,7 +77,7 @@ describe("HouseholdClock", () => {
   it("can show a device timezone outside the US list", () => {
     deviceTimezone("Europe/Madrid");
     render(<Harness initial={{ household_timezone: "", wake_time: "07:00" }} />);
-    expect(screen.getByRole("combobox", { name: /timezone/i })).toHaveValue("Europe/Madrid");
+    expect(screen.getByRole("combobox", { name: "Time zone" })).toHaveValue("Europe/Madrid");
     expect(otherZones("Europe/Madrid", "America/Chicago")).toContain("Europe/Madrid");
     expect(otherZones("America/Chicago")).not.toContain("America/Chicago");
   });
@@ -105,5 +109,29 @@ describe("HouseholdClock", () => {
     expect(screen.getByRole("option", { name: "Hora del Pacífico (Los Ángeles)" })).toBeInTheDocument();
     for (const [, label] of COMMON_US_ZONES) expect(es[label], label).toBeTruthy();
     expect(t("Save clock")).toBe("Guardar reloj");
+    expect(screen.getByText(/Allí ahora es .+\./)).toBeInTheDocument();
+  });
+
+  it("names each field by its label alone and ties the help text to it", () => {
+    deviceTimezone("America/Chicago");
+    render(<Harness initial={{ household_timezone: "America/Chicago", wake_time: "07:00" }} />);
+    expect(screen.getByRole("form", { name: "Household clock" })).toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "Time zone" });
+    expect(document.getElementById(select.getAttribute("aria-describedby"))).toHaveTextContent(/^It is .+ there now\.$/);
+    expect(screen.getByLabelText("Wake-up time")).toHaveAccessibleDescription("\"Pause until tomorrow\" ends at this time.");
+  });
+
+  it("shows the time in the chosen zone so the choice can be checked against a clock", async () => {
+    deviceTimezone("America/Chicago");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-14T19:05:00Z"));
+    try {
+      render(<Harness initial={{ household_timezone: "America/Los_Angeles", wake_time: "07:00" }} />);
+      expect(timeInZone("America/Los_Angeles", "en")).toBe("Tuesday 12:05 PM");
+      expect(screen.getByText("It is Tuesday 12:05 PM there now.")).toBeInTheDocument();
+      expect(timeInZone("Not/AZone", "en")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
