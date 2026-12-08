@@ -1,4 +1,3 @@
-import { handleDemoApi, demoDashboardSocket } from "./demo.js";
 import { t } from "./lib/i18n";
 
 const API_ROOT = import.meta.env.VITE_API_ROOT || "";
@@ -165,7 +164,6 @@ async function bootstrapToken() {
 }
 
 function ensureToken() {
-  if (import.meta.env.VITE_DEMO_MODE === "true") return Promise.resolve("demo");
   if (!authPromise) authPromise = bootstrapToken();
   return authPromise;
 }
@@ -202,10 +200,6 @@ export function describeDetail(detail) {
 export const UNREACHABLE_MESSAGE = "Can't reach Home Radar. Check that it is running and that you're on the same network.";
 
 export async function api(path, options = {}) {
-  if (import.meta.env.VITE_DEMO_MODE === "true") {
-    return handleDemoApi(path, options);
-  }
-
   await ensureToken();
   const request = async () => {
     const headers = { "Content-Type": "application/json", ...options.headers };
@@ -239,10 +233,6 @@ export async function api(path, options = {}) {
 }
 
 export function dashboardSocket(onSnapshot) {
-  if (import.meta.env.VITE_DEMO_MODE === "true") {
-    return demoDashboardSocket(onSnapshot);
-  }
-
   const wrapper = {
     socket: null,
     closed: false,

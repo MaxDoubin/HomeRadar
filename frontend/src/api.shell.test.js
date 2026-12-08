@@ -5,7 +5,6 @@ vi.hoisted(() => {
   // Pretend the cookie has expired / was cleared while the token survived in storage.
   document.cookie = "homeradar_token=; Path=/; Max-Age=0";
 });
-vi.mock("./demo", () => ({ handleDemoApi: vi.fn(), demoDashboardSocket: vi.fn() }));
 
 import { api, dashboardSocket, getStoredToken, reauthenticate } from "./api";
 
