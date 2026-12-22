@@ -1,65 +1,74 @@
-# How the trust score is calculated
+# How the scores are calculated
 
-Every device gets a trust score from 0 to 100, and the household gets one overall score
-and a letter grade. This page describes exactly what the code does, so a score is never a
-mystery. The sources are `backend/monitor/trust_scoring.py` (the score),
-`backend/monitor/habits.py` and `backend/monitor/anomaly_detection.py` (behavior), and
-`frontend/src/insights.js` (letter grades).
+Every device gets a health score from 0 to 100 (stored as its "trust score"), and the
+household gets one grade. This page describes exactly what the code does, so a score is
+never a mystery. The sources are `backend/monitor/trust_scoring.py` (device score),
+`backend/monitor/household_grade.py` (household grade), `backend/monitor/habits.py` and
+`backend/monitor/anomaly_detection.py` (behavior), and `frontend/src/insights.js` (the
+letter the dashboard draws).
 
-Scores are recalculated every `HOMERADAR_TRUST_SCORE_INTERVAL` seconds (default 300) and
-the reasons are stored with each score, which is what the dashboard's "Why this trust
-score" list shows.
+Scores are recalculated every `HOMERADAR_TRUST_SCORE_INTERVAL` seconds (default 300), and
+once at startup for any device that has none. The full breakdown is stored with each
+score, which is what the dashboard's "Why this trust score" list shows, so the explanation
+and the number always come from the same calculation.
 
 ## Per-device score
 
-Every device starts at **50**. Each factor below adds or subtracts points, and the total is
-clamped to 0-100.
+Every device starts at **100**. Points come off only for evidenced, fixable problems, and
+the total is clamped to 0-100.
 
-| Factor | Points | When it applies |
+| Deduction | Points | When it applies |
 |---|---|---|
-| recognized manufacturer | +8 | A vendor was identified from the MAC address (not "Unknown" or a randomized private MAC). |
-| recognized device type | +7 | The fingerprint produced a device type other than `unknown`. |
-| strong fingerprint | +5 | Fingerprint confidence is at least 0.75. |
-| household authorized | +15 | A person marked the device as trusted. |
-| household blocked | -50 | A person marked the device as blocked. |
-| blocked requests | -3 per blocked DNS request, max -25 | Requests Home Radar blocked in the last 24 hours, excluding tracker domains (see below). |
-| threat-intel matches | -7 per match, max -35 | DNS lookups in the last 24 hours whose threat level is `warning` or `critical` (for example an AbuseIPDB match), excluding tracker domains. |
-| unusually broad domain activity | -10 | More than 150 distinct domains contacted in the last 24 hours. |
-| unresolved alerts | -4 per open alert, max -20 | Open `warning` or `critical` alerts for this device. |
-| out-of-character activity | -10 | An unresolved habit-model alert exists for this device. |
-| clean recent activity | +10 | The device is household-authorized and has no blocked requests, threat matches, open alerts or broad-domain flag, and no open habit alert. |
-| network exposure findings | up to -25 | Unresolved findings from the exposure audit: -12 critical, -5 warning, -1 info, each per finding. |
+| Blocked from known malware sites | -3 per blocked lookup, max -25 | Lookups in the last 24 hours that were blocked with category `threat`. |
+| Contacted flagged sites | -7 per lookup, max -35 | Lookups in the last 24 hours that were allowed but carry threat level `warning` or `critical` (for example an AbuseIPDB match), for domains classed as threats. |
+| Unusually broad network activity | -10 | More than 150 distinct domains contacted in the last 24 hours. |
+| Open security alerts | -10 per alert, max -30 | Unresolved `warning` or `critical` alerts for this device, not counting "New device connected", simulated demo alerts, or habit alerts (next row). |
+| Out-of-character activity | -10 | An unresolved habit-model alert exists for this device. |
+| Network exposure | -12 per critical finding, -5 per warning, max -25 | Unresolved findings from the exposure audit. |
 
-If no factor applies the reason reads "No behavior history yet".
+Design choices worth knowing:
 
-Two design choices worth knowing:
+- **Only threat blocks count.** Ad and tracker blocks, bedtime and pause blocks, sites the
+  household blocked itself, quarantine and bypass blocks are not evidence of compromise.
+  They never lower a score and are not counted as "broad activity".
+- **Status is separate from the number.** A device is `trusted`, `blocked`,
+  `needs_attention` (an open real alert or a critical finding) or `unreviewed`. Trusting a
+  device does not add points, and an unreviewed device does not lose any; the dashboard
+  asks you to review it instead.
+- **Identification is separate too.** Whether Home Radar recognised the maker and type is
+  reported alongside the score and does not change it.
 
-- **Ad and analytics lookups do not hurt the score.** Blocked tracker lookups are a privacy
-  matter, shown in the Privacy page, not evidence of compromise. Nearly every phone and TV
-  makes them, so counting them would punish healthy homes. Domains that match the curated
-  tracker table in `backend/insights/trackers.py` are excluded from the blocked-request
-  and threat-match factors.
-- **A trusted, quiet device can earn an A.** The best case is 50 + 8 + 7 + 5 + 15 + 10 = 95.
+## Household grade
 
-## Household score and letter grade
+The household grade is a 0-100 score built from six components. Each reports its points,
+its maximum, a status and a plain-English reason, and the points add up to the score.
 
-```
-household score = average device trust score - open alert penalty
-open alert penalty = min(35, sum of severity weights of all open alerts)
-severity weights: info 1, warning 4, critical 10, anything else 2
-```
+| Component | Max | How it is worked out |
+|---|---|---|
+| Devices reviewed | 30 | 30 x (1 - devices waiting for review / devices). Trusted and blocked devices both count as reviewed. A reviewed device that needs attention costs 2 more (at most 6), unless its alert or finding is already counted below. No devices: full points. |
+| Threat alerts | 25 | Open critical alerts cost 12 each. Open warning alerts cost 3 each, capped at 10 in total, so a flood of warnings cannot outweigh one real threat. |
+| Exposure findings | 15 | Open critical findings cost 6 each; warnings 2 each, capped at 8 in total. Info findings are free. |
+| Vulnerabilities | 10 | 3 off per device whose maker has actively exploited vulnerabilities in the CISA catalog (never for the demo sample catalog, an empty catalog, or chip makers). A real catalog older than 30 days costs 2. |
+| DNS filtering | 12 | From the protection status: `protected` 12, `partial` 8, enabled but nothing protected 4, off 0. |
+| Block lists | 8 | 4 when a list is loaded, plus 4 when it was updated successfully in the last 14 days. |
 
-With no devices the household score is 100. The result is clamped to 0-100.
+Never counted as threat alerts: info alerts, simulated demo alerts, "New device connected"
+alerts (scored under devices reviewed), and blocked-DNS alerts for ad or tracker domains.
+Blocked devices never cost points: their alerts, findings and vulnerability matches are
+ignored, so blocking an intruder can only raise the grade. Device health scores are not
+averaged into the grade.
 
-The dashboard turns the score into a letter grade:
+**Actions.** The grade comes with a ranked list of actions, each with the exact points it
+would gain, so applying all of them reaches 100. `GET /scores/household` returns the
+components, the deductions and the actions.
 
-| Score | Grade | Score | Grade | Score | Grade |
-|---|---|---|---|---|---|
-| 97+ | A+ | 87+ | B+ | 77+ | C+ |
-| 93+ | A | 83+ | B | 73+ | C |
-| 90+ | A- | 80+ | B- | 70+ | C- |
+**Letter.** The API reports `state` and `letter`. While no device has been reviewed and
+there are no open threat alerts or findings, the state is `getting_started` and there is
+no letter. Otherwise the letter is A+ (97 and up), A (90), B (80), C (70), D (60) or F.
 
-67+ is D+, 63+ D, 60+ D-, and anything lower is F.
+The dashboard's grade mark draws its letter from the same score with finer steps
+(`frontend/src/insights.js`): 97 A+, 93 A, 90 A-, 87 B+, 83 B, 80 B-, 77 C+, 73 C, 70 C-,
+67 D+, 63 D, 60 D-, below that F.
 
 ## The behavior signals
 
