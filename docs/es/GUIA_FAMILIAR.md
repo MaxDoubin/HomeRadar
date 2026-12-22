@@ -4,9 +4,9 @@ Una guía en lenguaje sencillo para mamás y papás. No necesitas saber de redes
 Read in English: [Family guide](../FAMILY_GUIDE.md).
 
 Todo lo que lees aquí describe lo que hace el código de este repositorio. Cuando una
-función existe en el motor de Home Radar pero todavía no tiene pantalla en el panel, esta
-guía te lo dice. Algunas pantallas aún no están traducidas; en esos casos verás el nombre
-en inglés entre paréntesis.
+función existe en el motor de Home Radar pero no tiene pantalla en el panel, esta guía te
+lo dice en una línea que empieza con "Estado en el panel". Algunas pantallas aún no están
+traducidas; en esos casos verás el nombre en inglés entre paréntesis.
 
 ## La idea que debes entender primero
 
@@ -22,32 +22,60 @@ búsquedas. De ahí salen dos cosas:
 
 ## La calificación de seguridad
 
-Cada dispositivo recibe una puntuación de confianza de 0 a 100, y tu casa recibe una
-puntuación general que se muestra como letra (de A+ a F). La puntuación de la casa es el
-promedio de tus dispositivos, menos una penalización por alertas abiertas (1 punto por una
-alerta informativa, 4 por una advertencia, 10 por una crítica, 35 puntos como máximo). De
-90 en adelante es A, 80 es B, 70 es C, 60 es D y menos que eso es F.
+**Cada dispositivo tiene una puntuación de salud de 0 a 100.** Todos empiezan en 100, y
+solo se restan puntos por un problema concreto que puedes atender:
+
+| Lo que vio Home Radar (últimas 24 horas, o sigue abierto) | Puntos que resta |
+|---|---|
+| Intentó entrar a un sitio conocido de malware o phishing y fue bloqueado | 3 cada vez, hasta 25 |
+| Entró a un sitio que la inteligencia de amenazas señala | 7 cada vez, hasta 35 |
+| Contactó más de 150 sitios distintos en un día | 10 |
+| Una advertencia o alerta crítica abierta sobre el dispositivo | 10 cada una, hasta 30 |
+| Se comporta distinto a como suele hacerlo en un día normal | 10 |
+| Un hallazgo abierto de "Revisiones de seguridad" (un servicio riesgoso expuesto) | 12 si es crítico, 5 si es advertencia, hasta 25 |
+
+Los anuncios y rastreadores bloqueados, la hora de dormir, las pausas y los sitios que tú
+bloqueaste nunca bajan la puntuación. Si confías o no en un dispositivo se muestra como su
+estado (de confianza, necesita atención, sin revisar, bloqueado) y no cambia el número.
+
+**Tu casa tiene una sola calificación, de A+ a F.** Es una puntuación sobre 100 formada por
+seis partes:
+
+| Parte | Puntos | Recibes todos los puntos cuando |
+|---|---|---|
+| Dispositivos revisados | 30 | Marcaste cada dispositivo como de confianza o bloqueado |
+| Amenazas abiertas | 25 | No hay advertencias ni alertas críticas esperando (12 menos por cada crítica, 3 por advertencia, 10 como máximo por advertencias) |
+| Servicios riesgosos | 15 | No hay hallazgos abiertos de "Revisiones de seguridad" (6 menos por cada crítico, 2 por advertencia) |
+| Fabricantes con fallas conocidas | 10 | Ningún fabricante de tus dispositivos tiene fallas explotadas activamente en el catálogo del gobierno de EE. UU. (3 menos por dispositivo) |
+| Filtrado de sitios web | 12 | Tus dispositivos de verdad usan Home Radar para sus búsquedas |
+| Listas de bloqueo | 8 | Hay una lista cargada y se actualizó en los últimos 14 días |
+
+De 97 en adelante es A+, 90 es A, 80 es B, 70 es C, 60 es D y menos que eso es F. El panel
+muestra la misma puntuación con una letra más fina (por ejemplo B+ desde 87, A- de 90 a
+92). Hasta que revises tu primer dispositivo, y mientras no haya nada mal, el motor de Home
+Radar reporta la casa como "empezando" en lugar de calificarla.
+
+Algunas cosas que son a propósito:
+
+- Los anuncios y rastreadores nunca bajan la calificación, por muchos que se bloqueen.
+- Un dispositivo que bloqueaste nunca te cuesta puntos. Bloquear a un intruso solo ayuda.
+- "Nuevo dispositivo conectado" es una invitación a revisarlo, no una amenaza.
+- Muchas advertencias pequeñas no pueden pesar más que una amenaza real.
 
 Una calificación baja significa "mira esto y lee los motivos", nunca "te hackearon".
 
 **Cómo subirla**
 
-1. **Revisa tus dispositivos.** Un dispositivo que marcas como de confianza gana 15 puntos,
-   y si además tiene un historial reciente limpio gana 10 más.
-2. **Atiende las alertas abiertas.** Cada advertencia o alerta crítica abierta le baja
-   puntos al dispositivo (4 cada una, hasta 20) y también a la casa. Abre la alerta, léela
-   y resuélvela.
-3. **Arregla lo que encuentren las "Revisiones de seguridad".** Los hallazgos sin resolver
-   le cuestan a un dispositivo hasta 25 puntos (12 por cada crítico, 5 por advertencia, 1
-   por informativo).
-4. **Fíjate en los dispositivos que chocan seguido con sitios bloqueados.** Las solicitudes
-   bloqueadas (3 puntos cada una, hasta 25) y las coincidencias con sitios peligrosos
-   conocidos (7 cada una, hasta 35) bajan la puntuación. Las búsquedas normales de anuncios
-   y rastreadores no cuentan en contra.
-5. **Ayuda a Home Radar a identificar los dispositivos.** Un fabricante reconocido (+8), un
-   tipo de dispositivo (+7) y una identificación confiable (+5) suman puntos.
+1. **Revisa tus dispositivos.** Es la parte más grande. Abre cada uno y elige "Confiar en
+   este dispositivo" o "Bloquear este dispositivo".
+2. **Atiende las alertas abiertas.** Abre la alerta, lee el consejo y resuélvela.
+3. **Arregla lo que encuentren las "Revisiones de seguridad".**
+4. **Asegúrate de que los dispositivos usen Home Radar.** Mira
+   [¿Estoy protegido?](#estoy-protegido-y-configuración-del-dns).
+5. **Mantén al día las listas de bloqueo.** Si las listas no se actualizan en dos semanas,
+   revisa la conexión a internet de la computadora de Home Radar.
 
-Abre cualquier dispositivo y lee "Por qué esta puntuación de confianza" para ver los
+Abre cualquier dispositivo y lee "Por qué esta puntuación de confianza" para ver sus
 motivos exactos. Las puntuaciones se recalculan cada 5 minutos de forma predeterminada.
 Más detalles (en inglés): [TRUST_SCORE.md](../TRUST_SCORE.md).
 
@@ -89,10 +117,9 @@ Lo que debes saber:
   terminar el pase antes.
 - Recibes una alerta de dispositivo nuevo en espera de aprobación.
 
-**Estado en el panel:** en esta versión todavía no hay interruptor ni botón de pase de
-invitado en el panel. La función está en el motor (`/settings/quarantine`,
-`/quarantine/devices`, `/devices/{id}/guest-pass`), así que por ahora necesitas a
-alguien que sepa usar la API.
+**Estado en el panel:** esta versión no tiene interruptor ni botón de pase de invitado en
+el panel. La función está en el motor (`/settings/quarantine`, `/quarantine/devices`,
+`/devices/{id}/guest-pass`), así que necesitas a alguien que sepa usar la API.
 
 ## Perfiles de la familia
 
@@ -109,14 +136,14 @@ lectura larga puede contar de menos.
 Si quitas un dispositivo de una persona, se le quitan la hora de dormir y la pausa que
 venían de esa persona.
 
-**Estado en el panel:** los perfiles están en el motor (`/people`) pero no tienen
-pantalla en esta versión. Lo que sí puedes hacer hoy en el panel es poner reglas
-dispositivo por dispositivo (siguiente sección).
+**Estado en el panel:** los perfiles están en el motor (`/people`) pero no tienen pantalla
+en esta versión. Lo que sí puedes hacer en el panel es poner reglas dispositivo por
+dispositivo (siguiente sección).
 
 ## Pausar el internet y la hora de dormir
 
-**Hoy en el panel (un dispositivo a la vez)** - abre un dispositivo y ve a "Reglas y hora
-de dormir":
+**En el panel (un dispositivo a la vez)** - abre un dispositivo y ve a "Reglas y hora de
+dormir":
 
 - **Acceso a internet**: apágalo para pausar las búsquedas de ese dispositivo hasta que lo
   vuelvas a encender.
@@ -127,7 +154,7 @@ de dormir":
 
 La página de Inicio reúne tus horas de dormir en un solo lugar.
 
-**En el motor (por persona o por dispositivo)**
+**En el motor (por persona o por dispositivo; mira "Estado en el panel" arriba)**
 
 - **Pausas con tiempo**: 15 minutos, 1 hora, "hasta mañana" o "hasta que la reanudes".
   "Hasta mañana" termina a la hora de despertar de la casa (7:00 AM de forma
@@ -145,12 +172,51 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
 teléfono que cambia a datos móviles ya no está en tu red.
 
+## Bloquear tipos de sitios web
+
+Home Radar ordena los sitios bloqueados por categorías, para que decidas por tipo y no
+sitio por sitio.
+
+| Categoría | Al empezar | Qué cubre |
+|---|---|---|
+| Malware y phishing | Siempre encendida, no se puede apagar | Sitios conocidos por propagar virus o robar contraseñas |
+| Anuncios y rastreadores | Encendida | Servidores de publicidad y de rastreo |
+| Contenido para adultos | Apagada | Pornografía y otros sitios solo para adultos |
+| Apuestas | Apagada | Casinos en línea, apuestas y póker |
+| Redes sociales | Apagada | Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord y parecidas |
+| Videojuegos | Apagada | Tiendas y servicios de juegos en línea como Steam, Roblox y Xbox |
+| Streaming | Apagada | Video y música en línea como Netflix, YouTube y Spotify |
+
+Cada categoría se puede cambiar para toda la casa, y un dispositivo puede tener un ajuste
+distinto (por ejemplo, redes sociales apagadas solo en la tableta de un niño).
+
+Límites, con honestidad:
+
+- Las listas vienen de proyectos de voluntarios. Se les escapan algunos sitios y a veces
+  bloquean uno que no deberían. Usa
+  [Revisar un sitio web](#sitios-siempre-permitidos-y-revisar-un-sitio-web) para ver por
+  qué está bloqueado un sitio y permitirlo.
+- Videojuegos y streaming usan una lista corta incluida, solo con los servicios más
+  grandes.
+- Solo un bloqueo de "Malware y phishing" se describe como amenaza. Todo lo demás es una
+  decisión de tu familia y se cuenta aparte.
+- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; una
+  categoría recién encendida puede tardar unos minutos en llenarse la primera vez. Las
+  listas y sus licencias están en el
+  [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
+
+**Estado en el panel:** los interruptores de categorías están en el motor
+(`/dns/categories`, `/devices/{id}/dns/categories`) pero no tienen pantalla en esta
+versión. Si no cambias nada, se bloquean malware y phishing y anuncios y rastreadores, y lo
+demás no.
+
 ## SafeSearch y el Modo restringido de YouTube
 
 Los encuentras en **Configuración**, en la sección Protección.
 
 - **Búsqueda segura en buscadores** oculta resultados explícitos y para adultos. Home Radar
-  cubre Google (incluidos los sitios por país, como google.com.mx), Bing y DuckDuckGo.
+  cubre exactamente tres: Google (google.com y 65 sitios por país, como google.com.mx y
+  google.es), Bing y DuckDuckGo.
 - **Modo restringido de YouTube** tiene tres niveles: apagado (los videos se reproducen
   como siempre), moderado (oculta la mayoría de los videos para adultos) y estricto (oculta
   más, incluidos algunos temas maduros; es el mejor para niños pequeños).
@@ -161,8 +227,9 @@ navegador y app sin instalar nada, porque Home Radar manda al dispositivo a la d
 "segura" del propio buscador. Si esa dirección segura no responde, el buscador no carga, en
 lugar de abrirse sin filtro.
 
-Otros buscadores no están cubiertos, y un dispositivo que se salta las búsquedas de Home
-Radar también se salta esto.
+Otros buscadores (Yahoo, Brave, Yandex y demás) no están cubiertos, y un dispositivo que
+se salta las búsquedas de Home Radar también se salta esto. En YouTube quedan cubiertas las
+direcciones que usan las apps de YouTube, además del sitio web.
 
 ## Sitios siempre permitidos y "Revisar un sitio web"
 
@@ -191,14 +258,19 @@ bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal"
 
 1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
    apagado.
-2. Home Radar necesita los datos de tu servidor de correo para poder enviar. Mientras no
-   los agregues, el correo semanal está apagado. Usa el correo de prueba para comprobar que
-   funcionan.
+2. Home Radar envía por medio de tu propio proveedor de correo, así que necesita los datos
+   del servidor de ese proveedor. Mientras no se agreguen, el correo semanal está apagado.
 3. En "Resumen de seguridad" puedes ver lo que diría el correo de esta semana, o enviarlo
    ahora.
 
 Sale cada semana, el domingo a las 6:00 PM hora de la casa, a menos que se cambie el
-horario. El mismo resumen aparece en la página de Inicio.
+horario. Si un envío falla, Home Radar lo vuelve a intentar no antes de una hora después y
+nunca envía dos veces la misma semana. El mismo resumen aparece en la página de Inicio.
+
+**Estado en el panel:** los datos del servidor de correo y el día y la hora de envío no
+tienen formulario en el panel en esta versión. Los pone quien instaló Home Radar, con
+`/settings/email` y `/settings/digest-schedule` o con los ajustes `HOMERADAR_SMTP_*` de
+[CONFIGURATION.md](../CONFIGURATION.md) (en inglés).
 
 ## ¿Estoy protegido? y configuración del DNS
 
@@ -277,7 +349,7 @@ con las que se comunican tus dispositivos y cuántas de esas solicitudes bloque�
   cómo apagarlo y qué no envía nunca.
 - **Cuánto tiempo guardar el historial**: búsquedas de sitios (30 días de forma
   predeterminada), alertas (180 días) y revisiones de internet (14 días). Cambia el número
-  de días o elige el valor recomendado. El historial más viejo se borra solo cada noche.
+  de días o elige el valor recomendado. El historial más viejo se borra solo.
 - **Descargar mis datos**: una copia de todo lo guardado (dispositivos, alertas, búsquedas
   de sitios y configuración) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
   contraseñas ni claves.
@@ -292,6 +364,8 @@ historial es una decisión razonable.
 ## Respuestas rápidas
 
 - **Un sitio no abre.** Tráfico y luego "Revisar un sitio web".
+- **Quiero el panel en español.** Usa el selector de idioma al final del menú lateral, o en
+  Configuración. El modo oscuro está al lado.
 - **Un dispositivo ignora las reglas.** Mira "¿Estoy protegido?" y luego los interruptores
   de "Evita que las apps se salten Home Radar". Un teléfono con datos móviles está fuera de
   tu red.

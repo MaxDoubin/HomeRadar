@@ -4,7 +4,8 @@ A plain-language guide for parents. No networking background needed.
 Leer en español: [Guía familiar](es/GUIA_FAMILIAR.md).
 
 Everything here describes what the code in this repository does. Where a feature exists in
-Home Radar's engine but does not yet have a screen in the dashboard, this guide says so.
+Home Radar's engine but does not have a screen in the dashboard, this guide says so in a
+line that starts with "Dashboard status".
 
 ## The one idea to understand first
 
@@ -19,28 +20,59 @@ answering, or refusing to answer, those lookups. Two things follow:
 
 ## The security grade
 
-Every device gets a trust score from 0 to 100, and your home gets one overall score shown
-as a letter grade (A+ to F). The home score is the average of your devices' scores, minus a
-penalty for open alerts (1 point for an info alert, 4 for a warning, 10 for a critical one,
-35 points at most). 90 and up is an A, 80 a B, 70 a C, 60 a D, anything lower an F.
+**Each device has a health score from 0 to 100.** Every device starts at 100, and points
+come off only for a specific problem you can do something about:
+
+| What Home Radar saw (last 24 hours, or still open) | Points off |
+|---|---|
+| Tried to reach a known malware or phishing site and was blocked | 3 each time, up to 25 |
+| Reached a site that threat intelligence flags | 7 each time, up to 35 |
+| Contacted more than 150 different sites in a day | 10 |
+| An open warning or critical alert about the device | 10 each, up to 30 |
+| Behaving out of character compared with its usual day | 10 |
+| An open "Security checks" finding (a risky service left open) | 12 for a critical one, 5 for a warning, up to 25 |
+
+Blocked ads and trackers, bedtimes, pauses and sites you blocked yourself never lower a
+score. Whether you trust a device is shown as its status (trusted, needs attention, not
+reviewed yet, blocked) and does not change the number.
+
+**Your home has one grade, from A+ to F.** It is a score out of 100 made of six parts:
+
+| Part | Points | You get full points when |
+|---|---|---|
+| Devices reviewed | 30 | You have marked every device as trusted or blocked |
+| Open threats | 25 | No warning or critical alerts are waiting (12 off per critical, 3 per warning, at most 10 off for warnings) |
+| Risky services | 15 | No open "Security checks" findings (6 off per critical, 2 per warning) |
+| Known-vulnerable makers | 10 | No device maker has actively exploited flaws in the U.S. government's catalog (3 off per device) |
+| Website filtering | 12 | Your devices are really using Home Radar for lookups |
+| Block lists | 8 | A list is loaded and was updated in the last 14 days |
+
+97 and up is an A+, 90 an A, 80 a B, 70 a C, 60 a D, anything lower an F. The dashboard
+shows the same score with a finer letter (for example B+ from 87, A- from 90 to 92). Until
+you have reviewed your first device, and as long as nothing is wrong, Home Radar's engine
+reports the home as "getting started" rather than graded.
+
+A few things that are deliberate:
+
+- Ads and trackers never lower the grade, however many are blocked.
+- A device you blocked can never cost you points. Blocking an intruder only helps.
+- "New device connected" is a request to review the device, not a threat.
+- A flood of small warnings cannot outweigh one real threat.
 
 A low grade means "look at this and read the reasons", never "you have been hacked".
 
 **How to raise it**
 
-1. **Review your devices.** A device you mark as trusted gains 15 points, and a trusted
-   device with a clean recent record gains 10 more.
-2. **Deal with open alerts.** Each open warning or critical alert lowers the device's score
-   (4 points each, up to 20) and the home score as well. Open an alert, read it, resolve it.
-3. **Fix what "Security checks" finds.** Unresolved exposure findings cost a device up to
-   25 points (12 per critical, 5 per warning, 1 per info).
-4. **Look at devices that keep hitting blocked sites.** Blocked requests (3 points each, up
-   to 25) and matches against known-bad sites (7 each, up to 35) lower a score. Ordinary ad
-   and tracker lookups do not count against a device.
-5. **Help Home Radar identify devices.** A recognized maker (+8), device type (+7) and a
-   confident identification (+5) all add points.
+1. **Review your devices.** This is the biggest part. Open each one and choose "Trust this
+   device" or "Block this device".
+2. **Deal with open alerts.** Open an alert, read the advice, then resolve it.
+3. **Fix what "Security checks" finds.**
+4. **Make sure devices use Home Radar.** See
+   [Am I protected?](#am-i-protected-and-dns-setup).
+5. **Keep the block lists fresh.** If the lists have not updated in two weeks, check the
+   appliance's internet connection.
 
-Open any device and read "Why this trust score" to see the exact reasons. Scores are
+Open any device and read "Why this trust score" to see its exact reasons. Scores are
 recalculated every 5 minutes by default. Full details: [TRUST_SCORE.md](TRUST_SCORE.md).
 
 ## Reviewing new devices
@@ -79,10 +111,9 @@ Things to know:
   (7 days). When it runs out, the device goes back to waiting. You can end a pass early.
 - You get a "New device waiting for approval" alert.
 
-**Dashboard status:** in this version there is no settings switch or guest-pass button in
-the dashboard yet. The feature is in the engine (`/settings/quarantine`,
-`/quarantine/devices`, `/devices/{id}/guest-pass`), so for now it needs someone
-comfortable calling the API.
+**Dashboard status:** this version has no settings switch or guest-pass button in the
+dashboard. The feature is in the engine (`/settings/quarantine`, `/quarantine/devices`,
+`/devices/{id}/guest-pass`), so it needs someone comfortable calling the API.
 
 ## Family profiles
 
@@ -97,13 +128,13 @@ reading sessions can undercount.
 
 Removing a device from a person removes the bedtime and pause that came from that person.
 
-**Dashboard status:** profiles are in the engine (`/people`) but do not have a
-dashboard screen in this version. What you can do in the dashboard today is set rules one
-device at a time (next section).
+**Dashboard status:** profiles are in the engine (`/people`) but do not have a dashboard
+screen in this version. What you can do in the dashboard is set rules one device at a time
+(next section).
 
 ## Pausing the internet and bedtimes
 
-**In the dashboard today (one device at a time)** - open a device, then "Rules & bedtime":
+**In the dashboard (one device at a time)** - open a device, then "Rules & bedtime":
 
 - **Internet access**: turn it off to pause that device's website lookups until you turn it
   back on.
@@ -113,7 +144,7 @@ device at a time (next section).
 
 The Home page lists your bedtimes in one place.
 
-**In the engine (per person or per device)**
+**In the engine (per person or per device; see "Dashboard status" above)**
 
 - **Timed pauses**: 15 minutes, 1 hour, "until tomorrow" or "until resumed". "Until
   tomorrow" ends at the household wake time (7:00 AM by default); a pause started at 2 AM
@@ -129,12 +160,47 @@ The Home page lists your bedtimes in one place.
 a video that is already playing, can carry on for a little while. A phone that switches to
 mobile data is no longer on your network at all.
 
+## Blocking kinds of websites
+
+Home Radar sorts blocked sites into categories, so you can decide by kind instead of site
+by site.
+
+| Category | To begin with | What it covers |
+|---|---|---|
+| Malware & phishing | Always on, cannot be switched off | Sites known to spread viruses or steal passwords |
+| Ads & trackers | On | Advertising and tracking servers |
+| Adult content | Off | Pornography and other adult-only sites |
+| Gambling | Off | Online casinos, betting and poker |
+| Social media | Off | Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord and similar |
+| Gaming | Off | Game stores and online game services such as Steam, Roblox and Xbox |
+| Streaming | Off | Video and music streaming such as Netflix, YouTube and Spotify |
+
+Each category can be switched for the whole household, and one device can be set
+differently (for example, social media off for a child's tablet only).
+
+Honest limits:
+
+- The lists come from volunteer projects. They miss some sites and occasionally block one
+  they should not. Use [Check a website](#always-allowed-websites-and-check-a-website) to
+  see why a site is blocked and to allow it.
+- Gaming and streaming use a short built-in list of the major services only.
+- Only a block in "Malware & phishing" is ever described as a threat. Everything else is
+  your family's choice and is counted separately.
+- The big lists are downloaded onto your own Home Radar computer from their publishers; a
+  category you switch on may take a few minutes to fill the first time. The lists and
+  their licences are named in the [README](../README.md#block-lists-and-their-licences).
+
+**Dashboard status:** the category switches are in the engine (`/dns/categories`,
+`/devices/{id}/dns/categories`) but do not have a dashboard screen in this version. With
+nothing changed, malware & phishing and ads & trackers are blocked and the rest are not.
+
 ## SafeSearch and YouTube Restricted Mode
 
 Find these in **Settings**, in the Protection section.
 
 - **Safe search for search engines** hides adult and explicit results. Home Radar handles
-  Google (including country sites such as google.co.uk), Bing and DuckDuckGo.
+  exactly three: Google (google.com and 65 country sites such as google.co.uk and
+  google.com.mx), Bing and DuckDuckGo.
 - **YouTube Restricted Mode** has three levels: off (videos play as usual), moderate (hides
   most videos meant for adults) and strict (hides more, including some mature topics; best
   for younger kids).
@@ -145,8 +211,9 @@ nothing to install, because Home Radar sends the device to the search engine's o
 address. If that safe address cannot be reached, the search site fails to load rather than
 quietly opening unfiltered.
 
-Other search engines are not covered, and a device that skips Home Radar's lookups skips
-this too.
+Other search engines (Yahoo, Brave, Yandex and so on) are not covered, and a device that
+skips Home Radar's lookups skips this too. For YouTube, the addresses the YouTube apps
+use are covered as well as the website.
 
 ## Always-allowed websites and "Check a website"
 
@@ -175,13 +242,19 @@ Set it up in **Settings** under "Weekly email":
 
 1. Enter the address under "Send the summary to" and save. With no address the email stays
    off.
-2. Home Radar needs your mail server details to send anything. Until those are added, the
-   weekly email is off. Use the test email to check they work.
+2. Home Radar sends through your own mail provider, so it needs that provider's server
+   details. Until those are added, the weekly email is off.
 3. Under "Security summary" you can preview what this week's email would say, or send it
    now.
 
-It goes out weekly, on Sunday at 6:00 PM household time unless the schedule is changed. The
-same summary is shown on the Home page.
+It goes out weekly, on Sunday at 6:00 PM household time unless the schedule is changed. If
+a send fails, Home Radar tries again no sooner than an hour later and never sends the same
+week twice. The same summary is shown on the Home page.
+
+**Dashboard status:** the mail-server details and the send day and time do not have a
+dashboard form in this version. They are set by whoever installed Home Radar, through
+`/settings/email` and `/settings/digest-schedule` or the `HOMERADAR_SMTP_*` settings in
+[CONFIGURATION.md](CONFIGURATION.md).
 
 ## "Am I protected?" and DNS setup
 
@@ -258,7 +331,7 @@ and how many of those requests Home Radar blocked.
   to turn it off, and what Home Radar never sends.
 - **How long to keep history**: website lookups (30 days by default), alerts (180 days)
   and internet checks (14 days). Change the number of days or choose "Use recommended".
-  Older history is cleared automatically each night.
+  Older history is cleared automatically.
 - **Download my data**: a copy of everything stored (devices, alerts, website lookups and
   settings) as JSON or as spreadsheets in a ZIP. Passwords and keys are never included.
 - **Delete history**: choose what to delete (website lookups, alerts, device events,
@@ -272,6 +345,8 @@ choice.
 ## Quick answers
 
 - **A site will not open.** Traffic, then "Check a website".
+- **I want Spanish.** Use the language picker at the bottom of the side menu, or in
+  Settings. Dark mode is next to it.
 - **A device ignores the rules.** Check "Am I protected?", then the "Stop apps from
   skipping Home Radar" switches. A phone on mobile data is outside your network.
 - **The grade dropped.** Open the Alerts page and any device marked "Needs review".
