@@ -47,7 +47,7 @@ describe("Family page", () => {
     expect(within(mia).getByText("👧")).toBeInTheDocument();
     expect(within(mia).getByText("Kid")).toBeInTheDocument();
     expect(within(mia).getByText("Mia's tablet")).toBeInTheDocument();
-    expect(within(mia).getByText(/School nights 21:00–07:00/)).toBeInTheDocument();
+    expect(within(mia).getByText(/^School nights, 9:00\sPM to 7:00\sAM$/)).toBeInTheDocument();
     expect(within(mia).getByRole("button", { name: "Pause internet" })).toBeInTheDocument();
     const leo = screen.getByRole("listitem", { name: "Leo" });
     expect(within(leo).getByText("Teen")).toBeInTheDocument();
@@ -154,6 +154,38 @@ describe("Family page", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Set both a bedtime and a wake-up time");
     expect(calls).toEqual([]);
+  });
+
+  it("starts from an empty home with one clear way in, and gives the keyboard back", async () => {
+    const user = userEvent.setup();
+    mockApi([]);
+    render(<Family />);
+    const add = await screen.findByRole("button", { name: "Add a person" });
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    await user.click(add);
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add a person" })).toHaveFocus();
+  });
+
+  it("closes the pause choices and the remove question with Escape, back to where they opened", async () => {
+    const user = userEvent.setup();
+    mockApi([person()]);
+    render(<Family />);
+    const mia = await screen.findByRole("listitem", { name: "Mia" });
+    const pause = within(mia).getByRole("button", { name: "Pause internet" });
+    await user.click(pause);
+    await user.tab();
+    await user.keyboard("{Escape}");
+    expect(within(mia).queryByRole("group")).toBeNull();
+    expect(pause).toHaveFocus();
+    await user.click(within(mia).getByRole("button", { name: "Remove" }));
+    await user.keyboard("{Escape}");
+    expect(within(mia).queryByRole("alertdialog")).toBeNull();
+    expect(within(mia).getByRole("button", { name: "Remove" })).toHaveFocus();
+    await user.click(within(mia).getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(within(screen.getByRole("listitem", { name: "Mia" })).getByRole("button", { name: "Edit" })).toHaveFocus();
   });
 
   it("deletes a person only after confirming", async () => {

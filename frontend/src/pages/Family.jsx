@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { DeviceIcon, Icon } from "../icons";
 import { deviceName as baseName } from "../insights";
 import { friendlyError } from "../lib/format";
-import { t, getLanguage } from "../lib/i18n";
+import { bedtimeNights } from "../lib/bedtime";
+import { clockTime } from "../lib/clock";
+import { t } from "../lib/i18n";
 
 export const ROLES = [
   { id: "kid", label: "Kid" },
@@ -23,7 +26,8 @@ const DEFAULT_EMOJI = { kid: "🧒", teen: "🙂", adult: "👤", guest: "👋" 
 const SCHEDULE_KEYS = ["school_start", "school_end", "weekend_start", "weekend_end"];
 
 const deviceName = (device) => device?.display_name || baseName(device);
-const clock = (value) => (value ? String(value).slice(0, 5) : "");
+// What a time input needs: "20:30". On screen times go through lib/clock.js.
+const inputTime = (value) => (value ? String(value).slice(0, 5) : "");
 const blankDraft = () => ({ id: null, name: "", emoji: "", role: "kid", device_ids: [], school_start: "", school_end: "", weekend_start: "", weekend_end: "" });
 
 function draftFrom(person) {
@@ -34,7 +38,7 @@ function draftFrom(person) {
     emoji: person.emoji || "",
     role: person.role || "kid",
     device_ids: [...(person.device_ids || [])],
-    ...Object.fromEntries(SCHEDULE_KEYS.map((key) => [key, clock(schedule[key])])),
+    ...Object.fromEntries(SCHEDULE_KEYS.map((key) => [key, inputTime(schedule[key])])),
   };
 }
 
@@ -43,8 +47,7 @@ export function pauseLabel(person) {
   if (person.paused_indefinitely || !person.paused_until) return t("Internet paused until you resume");
   const until = new Date(person.paused_until);
   if (Number.isNaN(until.getTime())) return t("Internet paused");
-  const locale = getLanguage() === "es" ? "es-US" : undefined;
-  return t("Internet paused until {time}", { time: until.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) });
+  return t("Internet paused until {time}", { time: clockTime(until) });
 }
 
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {
@@ -115,15 +118,26 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
 function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume }) {
   const [confirming, setConfirming] = useState(false);
   const [pausing, setPausing] = useState(false);
+  const pauseButton = useRef(null);
+  const removeButton = useRef(null);
+  // The pause choices and the "remove?" question disappear once answered, so hand the
+  // keyboard back to the button they came from.
+  const closePausing = () => { setPausing(false); pauseButton.current?.focus(); };
+  const closeConfirm = () => { setConfirming(false); removeButton.current?.focus(); };
+  const onKeyDown = (event) => {
+    if (event.key !== "Escape" || !(pausing || confirming)) return;
+    event.stopPropagation();
+    if (confirming) closeConfirm(); else closePausing();
+  };
   const owned = (person.device_ids || []).map((id) => devices.find((device) => device.id === id)).filter(Boolean);
   const role = ROLES.find((entry) => entry.id === person.role);
   const schedule = person.schedule || {};
-  const bedtimes = [
-    schedule.school_start && schedule.school_end && t("School nights {start}–{end}", { start: clock(schedule.school_start), end: clock(schedule.school_end) }),
-    schedule.weekend_start && schedule.weekend_end && t("Weekends {start}–{end}", { start: clock(schedule.weekend_start), end: clock(schedule.weekend_end) }),
-  ].filter(Boolean);
+  const bedtimes = bedtimeNights({ nights: [
+    { when: "school", start: schedule.school_start, end: schedule.school_end },
+    { when: "weekend", start: schedule.weekend_start, end: schedule.weekend_end },
+  ] });
 
-  return <li className={`panel family-card${person.paused ? " paused" : ""}`} aria-label={person.name}>
+  return <li className={`panel family-card${person.paused ? " paused" : ""}`} aria-label={person.name} onKeyDown={onKeyDown}>
     <div className="family-card-head">
       <span className="family-avatar" aria-hidden="true" style={person.color ? { background: person.color } : undefined}>{person.emoji || DEFAULT_EMOJI[person.role] || "🙂"}</span>
       <div className="family-card-title">
@@ -132,27 +146,28 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
       </div>
       {person.paused && <span className="family-paused-badge" role="status">{pauseLabel(person)}</span>}
     </div>
-    <p className="family-devices subtle">
-      {owned.length === 0 && (person.device_ids || []).length === 0
-        ? t("No devices yet")
-        : owned.length > 0 ? owned.map(deviceName).join(", ") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}
-    </p>
-    {bedtimes.length > 0 && <p className="family-bedtimes subtle">{t("Bedtime")}: {bedtimes.join(" · ")}</p>}
+    {owned.length > 0
+      ? <ul className="family-devices" aria-label={t("Their devices")}>{owned.map((device) => <li key={device.id}><DeviceIcon type={device.device_type} /><span>{deviceName(device)}</span></li>)}</ul>
+      : <p className="subtle family-note">{(person.device_ids || []).length === 0 ? t("No devices yet") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}</p>}
+    {bedtimes.length > 0 && <div className="family-bedtimes">
+      <h3><Icon name="moon" />{t("Bedtime")}</h3>
+      <ul>{bedtimes.map((line) => <li key={line}>{line}</li>)}</ul>
+    </div>}
     <div className="family-actions">
       {person.paused
-        ? <button className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
-        : <button disabled={busy} aria-expanded={pausing} onClick={() => setPausing((open) => !open)}>{t("Pause internet")}</button>}
-      <button disabled={busy} onClick={() => onEdit(person)}>{t("Edit")}</button>
-      <button disabled={busy} onClick={() => setConfirming(true)}>{t("Remove")}</button>
+        ? <button ref={pauseButton} className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
+        : <button ref={pauseButton} disabled={busy} aria-expanded={pausing} onClick={() => setPausing((open) => !open)}>{t("Pause internet")}</button>}
+      <button disabled={busy} data-edit-person={person.id} onClick={() => onEdit(person)}>{t("Edit")}</button>
+      <button ref={removeButton} disabled={busy} onClick={() => setConfirming(true)}>{t("Remove")}</button>
     </div>
     {pausing && !person.paused && <div className="chips family-pause-options" role="group" aria-label={t("Pause internet for {name}", { name: person.name })}>
-      {PAUSE_OPTIONS.map((option) => <button key={option.id} className="chip" disabled={busy} onClick={() => { setPausing(false); onPause(person, option.id); }}>{t(option.label)}</button>)}
+      {PAUSE_OPTIONS.map((option) => <button key={option.id} className="chip" disabled={busy} onClick={() => { closePausing(); onPause(person, option.id); }}>{t(option.label)}</button>)}
     </div>}
     {confirming && <div className="family-confirm" role="alertdialog" aria-label={t("Remove {name}?", { name: person.name })}>
       <p>{t("Remove {name}? Their devices stay on your network but won't belong to anyone.", { name: person.name })}</p>
       <div className="family-form-actions">
         <button className="danger-button" disabled={busy} onClick={() => { setConfirming(false); onDelete(person); }}>{t("Yes, remove")}</button>
-        <button disabled={busy} autoFocus onClick={() => setConfirming(false)}>{t("Keep")}</button>
+        <button disabled={busy} autoFocus onClick={closeConfirm}>{t("Keep")}</button>
       </div>
     </div>}
   </li>;
@@ -166,6 +181,18 @@ export function Family() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageError, setPageError] = useState("");
+
+  const page = useRef(null);
+  // Closing the form or removing someone takes the focused control away with it: go to that
+  // person's Edit button, else to "Add a person".
+  const formOpen = draft !== null;
+  const wasOpen = useRef(false);
+  const lastPerson = useRef(null);
+  useEffect(() => {
+    if (formOpen) lastPerson.current = draft.id;
+    else if (wasOpen.current) (page.current?.querySelector(`[data-edit-person="${lastPerson.current}"]`) || page.current?.querySelector("[data-add-person]"))?.focus();
+    wasOpen.current = formOpen;
+  }, [formOpen, draft?.id]);
 
   const load = useCallback(async () => {
     try {
@@ -199,6 +226,7 @@ export function Family() {
   const remove = (person) => act(async () => {
     await api(`/people/${person.id}`, { method: "DELETE" });
     setPeople((list) => list.filter((entry) => entry.id !== person.id));
+    page.current?.querySelector("h1")?.focus();
   });
 
   const save = async () => {
@@ -234,10 +262,10 @@ export function Family() {
 
   const startEdit = (person) => { setFormError(""); setDraft(person ? draftFrom(person) : blankDraft()); };
 
-  return <section className="family-page">
+  return <section className="family-page" ref={page}>
     <div className="page-heading">
-      <div><h1>{t("Family")}</h1><p className="subtle">{t("Group devices by person, pause someone's internet in one tap and set bedtimes.")}</p></div>
-      {status === "ready" && !draft && <button className="primary" onClick={() => startEdit(null)}>{t("Add a person")}</button>}
+      <div><h1 tabIndex={-1}>{t("Family")}</h1><p className="subtle">{t("Group devices by person, pause someone's internet in one tap and set bedtimes.")}</p></div>
+      {status === "ready" && !draft && people.length > 0 && <button className="primary" data-add-person onClick={() => startEdit(null)}>{t("Add a person")}</button>}
     </div>
     {pageError && <p className="danger-text" role="alert">{pageError}</p>}
     {status === "loading" && <p className="subtle" role="status">{t("Loading your family…")}</p>}
@@ -247,9 +275,16 @@ export function Family() {
       <button onClick={() => { setStatus("loading"); load(); }}>{t("Try again")}</button>
     </div>}
     {draft && <PersonForm draft={draft} devices={devices} people={people} busy={busy} error={formError} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />}
-    {status === "ready" && people.length === 0 && !draft && <div className="panel empty-state">
+    {status === "ready" && people.length === 0 && !draft && <div className="panel empty-state family-empty">
+      <Icon name="family" />
       <h2>{t("No one here yet")}</h2>
       <p className="subtle">{t("Add the people in your home so you can pause their internet or set a bedtime for all their devices at once.")}</p>
+      <button className="primary" data-add-person onClick={() => startEdit(null)}>{t("Add a person")}</button>
+      <ol className="family-steps">
+        <li><b>{t("Add a person")}</b><span className="subtle">{t("A name and a picture are enough to start.")}</span></li>
+        <li><b>{t("Pick their devices")}</b><span className="subtle">{t("Their phone, tablet, laptop or game console.")}</span></li>
+        <li><b>{t("Pause or set a bedtime")}</b><span className="subtle">{t("One tap covers everything that belongs to them.")}</span></li>
+      </ol>
     </div>}
     {status === "ready" && people.length > 0 && <ul className="family-list">
       {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} />)}
