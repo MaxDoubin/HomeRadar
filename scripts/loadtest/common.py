@@ -29,7 +29,7 @@ def roster(n: int, seed: int = 7):
     out = []
     for i in range(n):
         kind = DEVICE_KINDS[i % len(DEVICE_KINDS)]
-        ip = f"127.0.{1 + i // 250}.{1 + i % 250}"
+        ip = "127.0.%d.%d" % (1 + i // 250, 1 + i % 250)
         mac = "02:00:%02X:%02X:%02X:%02X" % (rnd.randrange(256), rnd.randrange(256), i // 256, i % 256)
         out.append({"i": i, "ip": ip, "mac": mac, "type": kind[0], "vendor": kind[1],
                     "hostname": f"{kind[2]}-{i}", "weight": kind[3] * rnd.uniform(0.6, 1.4)})

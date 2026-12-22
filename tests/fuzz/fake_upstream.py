@@ -13,6 +13,7 @@ Behaviour is chosen by the FIRST label of the query name so tests are determinis
 Run standalone:  python -m tests.fuzz.fake_upstream --port 45353
 Import:          start(port) -> FakeUpstream (thread-based, .stop(), .counts)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,7 +52,9 @@ class FakeUpstream:
     def __init__(self, port: int, host: str = "127.0.0.1", force: str | None = None):
         assert host.startswith("127."), "fake upstream must stay on loopback"
         self.addr = (host, port)
-        self.force = force  # e.g. 'garbage': answer EVERY query as if its first label started with this
+        self.force = (
+            force  # e.g. 'garbage': answer EVERY query as if its first label started with this
+        )
         self.counts: dict[str, int] = {}
         self._stop = threading.Event()
         self._heap: list = []
@@ -65,7 +68,10 @@ class FakeUpstream:
         self._tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._tcp.bind(self.addr)
         self._tcp.listen(256)
-        self._threads = [threading.Thread(target=t, daemon=True) for t in (self._udp_loop, self._sched_loop, self._tcp_loop)]
+        self._threads = [
+            threading.Thread(target=t, daemon=True)
+            for t in (self._udp_loop, self._sched_loop, self._tcp_loop)
+        ]
         for t in self._threads:
             t.start()
 
@@ -79,8 +85,10 @@ class FakeUpstream:
             req = DNSRecord.parse(data)
             q = req.q
         except Exception:
-            self._count("unparseable"); return 0, None, False
-        qname = str(q.qname); first = (self.force or qname.split(".")[0]).lower()
+            self._count("unparseable")
+            return 0, None, False
+        qname = str(q.qname)
+        first = (self.force or qname.split(".")[0]).lower()
         self._count("queries")
         if first.startswith("slow"):
             digits = "".join(c for c in first[4:] if c.isdigit()) or "1000"
@@ -90,14 +98,18 @@ class FakeUpstream:
         if first.startswith("drop"):
             return 0, None, False
         if first.startswith("wrongid"):
-            r = _answer(req, qname, q.qtype); r.header.id ^= 0xFFFF
+            r = _answer(req, qname, q.qtype)
+            r.header.id ^= 0xFFFF
             return 0, r.pack(), False
         if first.startswith("wrongq"):
-            evil = DNSRecord.question("attacker.example", "A"); evil.header.id = req.header.id
-            r = evil.reply(); r.add_answer(RR("attacker.example", QTYPE.A, ttl=300, rdata=A("6.6.6.6")))
+            evil = DNSRecord.question("attacker.example", "A")
+            evil.header.id = req.header.id
+            r = evil.reply()
+            r.add_answer(RR("attacker.example", QTYPE.A, ttl=300, rdata=A("6.6.6.6")))
             return 0, r.pack(), False
         if first.startswith("tc") and not tcp:
-            r = req.reply(); r.header.tc = 1
+            r = req.reply()
+            r.header.tc = 1
             return 0, r.pack(), False
         if first.startswith("big"):
             r = req.reply()
@@ -110,7 +122,8 @@ class FakeUpstream:
             r.add_answer(RR("ads.blocked.test", QTYPE.A, ttl=60, rdata=A("198.51.100.66")))
             return 0, r.pack(), False
         if first.startswith("nxdomain"):
-            r = req.reply(); r.header.rcode = RCODE.NXDOMAIN
+            r = req.reply()
+            r.header.rcode = RCODE.NXDOMAIN
             return 0, r.pack(), False
         ttl = 60
         if first.startswith("ttl") and first[3:].isdigit():
@@ -130,24 +143,32 @@ class FakeUpstream:
             try:
                 delay, reply, alt = self.respond(data)
             except Exception:
-                self._count("respond_errors"); continue
+                self._count("respond_errors")
+                continue
             if reply is None:
                 continue
             sock = self._alt if alt else self._udp
             if delay:
                 with self._cv:
-                    heapq.heappush(self._heap, (time.monotonic() + delay, id(reply), sock, reply, peer)); self._cv.notify()
+                    heapq.heappush(
+                        self._heap, (time.monotonic() + delay, id(reply), sock, reply, peer)
+                    )
+                    self._cv.notify()
             else:
-                try: sock.sendto(reply, peer)
-                except OSError: pass
+                try:
+                    sock.sendto(reply, peer)
+                except OSError:
+                    pass
 
     def _sched_loop(self):
         while not self._stop.is_set():
             with self._cv:
                 while self._heap and self._heap[0][0] <= time.monotonic():
                     _, _, sock, reply, peer = heapq.heappop(self._heap)
-                    try: sock.sendto(reply, peer)
-                    except OSError: pass
+                    try:
+                        sock.sendto(reply, peer)
+                    except OSError:
+                        pass
                 self._cv.wait(0.05)
 
     def _tcp_loop(self):
@@ -169,7 +190,8 @@ class FakeUpstream:
                 data = b""
                 while len(data) < n:
                     c = conn.recv(n - len(data))
-                    if not c: return
+                    if not c:
+                        return
                     data += c
                 try:
                     delay, reply, _ = self.respond(data, tcp=True)
@@ -184,8 +206,10 @@ class FakeUpstream:
     def stop(self):
         self._stop.set()
         for s in (self._udp, self._alt, self._tcp):
-            try: s.close()
-            except OSError: pass
+            try:
+                s.close()
+            except OSError:
+                pass
 
 
 def start(port: int, host: str = "127.0.0.1", force: str | None = None) -> FakeUpstream:
@@ -193,7 +217,8 @@ def start(port: int, host: str = "127.0.0.1", force: str | None = None) -> FakeU
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=45353)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=45353)
     a = ap.parse_args()
     f = start(a.port)
     print(f"fake upstream on 127.0.0.1:{a.port}", flush=True)

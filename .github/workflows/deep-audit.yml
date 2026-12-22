@@ -159,7 +159,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 2>&1 | tee actionlint.log
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 2>&1 | tee actionlint.log
       - id: hadolint
         name: Lint Dockerfile
         continue-on-error: true
