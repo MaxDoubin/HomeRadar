@@ -112,9 +112,12 @@ fun explainAlert(alert: Alert): AlertExplanation {
 /** Hostname that is blank counts as missing (CONTRACT: blank strings are null). */
 private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
+/** The maker to show: the everyday name when the appliance sends it, else the registry text. */
+fun deviceMaker(device: Device): String? = device.vendor_name.clean() ?: device.vendor.clean()
+
 /** Prefer the owner-chosen name, then hostname|model|vendor, then a friendly fallback. */
 fun deviceName(device: Device): String =
-    device.display_name.clean() ?: device.hostname.clean() ?: device.model.clean() ?: device.vendor.clean() ?: "Unknown device"
+    device.display_name.clean() ?: device.hostname.clean() ?: device.model.clean() ?: deviceMaker(device) ?: "Unknown device"
 
 fun deviceTypeLabel(type: String?): String {
     val words = (type?.takeIf { it.isNotBlank() } ?: "unknown").split("_").map {

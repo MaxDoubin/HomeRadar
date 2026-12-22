@@ -21,6 +21,7 @@ from backend.discovery.neighbor_scanner import scan as neighbor_scan
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
+from backend.insights.naming import compute_display_name
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -382,28 +383,16 @@ def _find_rotation_candidate(conn, info: dict) -> str | None:
         return None
     name = info.get("friendly_name")
     row = conn.execute(
-        """SELECT COALESCE(friendly_name, hostname, model) AS label FROM devices
+        """SELECT * FROM devices
            WHERE mac != ? AND mac_randomized = 1
              AND ((? IS NOT NULL AND (friendly_name = ? OR hostname = ?)) OR ip = ?)
            ORDER BY last_seen DESC LIMIT 1""",
         (info["mac"], name, name, name, info["ip"]),
     ).fetchone()
-    return (row["label"] or "an existing device") if row else None
-
-
-def device_label(info: dict) -> str:
-    """Human label for alerts; never a placeholder vendor string."""
-    for key in ("friendly_name", "hostname", "model"):
-        if info.get(key):
-            return str(info[key])
-    vendor = info.get("vendor")
-    if vendor and not is_placeholder_vendor(vendor):
-        kind = str(info.get("device_type") or "device")
-        return f"{vendor} {kind.replace('_', ' ')}" if kind != "unknown" else str(vendor)
-    if info.get("mac_randomized"):
-        kind = str(info.get("device_type") or "unknown")
-        return "Device (private address)" if kind == "unknown" else f"{kind.replace('_', ' ').title()} (private address)"
-    return "Unknown device"
+    if row is None:
+        return None
+    named = any(row[key] for key in ("custom_name", "friendly_name", "hostname", "model"))
+    return compute_display_name(dict(row)) if named else "an existing device"
 
 
 def create_first_scan_summary(conn, devices: list[dict]) -> int:
@@ -425,7 +414,7 @@ def create_first_scan_summary(conn, devices: list[dict]) -> int:
 def create_new_device_alert(
     conn, device_id: int, info: dict, note: str = "", rotation_hint: str | None = None
 ) -> int:
-    label = device_label(info)
+    label = compute_display_name(info)
     kind = info.get("device_type") or "unknown"
     if kind == "unknown":
         classified = "and could not be identified yet"

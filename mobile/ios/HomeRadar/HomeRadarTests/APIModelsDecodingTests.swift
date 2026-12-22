@@ -409,6 +409,8 @@ final class APIModelsDecodingTests: XCTestCase {
         XCTAssertEqual(device.friendlyName, "Kitchen Echo")
         let noName = try decoder.decode(Device.self, from: #"{"id": 2, "hostname": "", "vendor": "Amazon"}"#.data(using: .utf8)!)
         XCTAssertEqual(noName.friendlyName, "Amazon")
+        let maker = try decoder.decode(Device.self, from: #"{"id": 4, "vendor": "Apple, Inc.", "vendor_name": "Apple"}"#.data(using: .utf8)!)
+        XCTAssertEqual(maker.vendor, "Apple")
         let typed = try decoder.decode(Device.self, from: #"{"id": 3, "device_type": "smart_tv"}"#.data(using: .utf8)!)
         XCTAssertEqual(typed.friendlyName, "Smart TV (unnamed)")
     }

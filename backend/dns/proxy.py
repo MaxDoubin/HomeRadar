@@ -1227,7 +1227,7 @@ class DNSProxy:
         )
         bypass.detect(conn, device, query.domain)
         if is_threat:
-            who = (device.get("hostname") if device else None) or client_ip
+            who = (device.get("display_name") if device else None) or client_ip
             models.create_alert_once(
                 conn,
                 device_id=device["id"] if device else None,

@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.dns import categories
+from backend.insights.naming import display_names
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -57,11 +58,6 @@ _EVENT_KIND_SQL = """CASE
     WHEN e.event_type LIKE '%paused' OR e.event_type LIKE '%resumed'
          OR e.event_type LIKE 'bedtime%' OR e.event_type LIKE 'pause%' THEN 'pause'
     ELSE 'activity' END"""
-
-_DEVICE_NAME_SQL = (
-    "COALESCE(NULLIF(d.hostname, ''), CASE WHEN d.vendor IS NOT NULL AND d.vendor != '' "
-    "THEN d.vendor || ' device' END, d.ip, d.mac)"
-)
 
 
 def _utc_iso(value: str | datetime | None) -> str | None:
@@ -173,9 +169,13 @@ def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, me
     }
 
 
-def _event_item(row) -> dict[str, Any]:
+def _names(conn, rows) -> dict[Any, str]:
+    """Display names (the same ones Devices shows) for the devices behind ``rows``."""
+    return display_names(conn, (row["device_id"] for row in rows))
+
+
+def _event_item(row, name: str | None) -> dict[str, Any]:
     kind = row["kind"]
-    name = row["device_name"]
     who = _who(name)
     raw = row["detail"] or ""
     severity = "info"
@@ -212,7 +212,7 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
     rs, rp = _range("e.created_at", since, until)
     sql = (
         f"SELECT e.id, e.created_at AS ts, e.event_type, e.detail, e.meta, e.device_id, "  # nosec B608: fixed fragments only
-        f"{_EVENT_KIND_SQL} AS kind, {_DEVICE_NAME_SQL} AS device_name "
+        f"{_EVENT_KIND_SQL} AS kind "
         "FROM events e LEFT JOIN devices d ON d.id = e.device_id "
         f"WHERE e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})"
     )
@@ -237,7 +237,9 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
     order = "DESC" if direction == "before" else "ASC"
     sql += f" ORDER BY e.created_at {order}, e.id {order} LIMIT ?"
     params.append(n)
-    return [_event_item(r) for r in conn.execute(sql, params).fetchall()]
+    rows = conn.execute(sql, params).fetchall()
+    names = _names(conn, rows)
+    return [_event_item(r, names.get(r["device_id"])) for r in rows]
 
 
 def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
@@ -247,7 +249,7 @@ def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, sin
     rs, rp = _range("a.created_at", since, until)
     sql = (
         "SELECT a.id, a.created_at AS ts, a.severity, a.title, a.description, a.device_id, "  # nosec B608: fixed fragments only
-        f"a.is_resolved, {_DEVICE_NAME_SQL} AS device_name "
+        "a.is_resolved "
         "FROM alerts a LEFT JOIN devices d ON d.id = a.device_id WHERE 1 = 1"
     )
     params: list[Any] = []
@@ -263,12 +265,15 @@ def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, sin
     sql += f" ORDER BY a.created_at {order}, a.id {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
+    rows = conn.execute(sql, params).fetchall()
+    names = _names(conn, rows)
+    for r in rows:
+        name = names.get(r["device_id"])
         severity = "warning" if r["severity"] in ("warning", "critical") else "info"
         items.append(_item(
             f"alert:{r['id']}", r["ts"], "alert_raised", severity,
             f"New alert: {r['title']}", r["description"] or r["title"],
-            r["device_id"], r["device_name"],
+            r["device_id"], name,
             {"alert_id": r["id"], "alert_severity": r["severity"], "resolved": bool(r["is_resolved"])},
         ))
     return items
@@ -291,8 +296,7 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
         params.append(device_id)
     order = "DESC" if direction == "before" else "ASC"
     sql = (
-        "SELECT x.id, x.created_at AS ts, x.score, x.prev_score, x.reason, x.device_id, "  # nosec B608: fixed fragments only
-        f"{_DEVICE_NAME_SQL} AS device_name "
+        "SELECT x.id, x.created_at AS ts, x.score, x.prev_score, x.reason, x.device_id "  # nosec B608: fixed fragments only
         f"FROM ({inner}) x LEFT JOIN devices d ON d.id = x.device_id "
         f"WHERE x.prev_score IS NOT NULL AND ABS(x.score - x.prev_score) >= {SCORE_CHANGE_MIN}"
     )
@@ -302,8 +306,11 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
     sql += f" ORDER BY x.created_at {order}, x.id {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
-        who = _who(r["device_name"])
+    rows = conn.execute(sql, params).fetchall()
+    names = _names(conn, rows)
+    for r in rows:
+        name = names.get(r["device_id"])
+        who = _who(name)
         delta = r["score"] - r["prev_score"]
         went = "improved" if delta > 0 else "dropped"
         severity = "notice" if delta <= -15 else "info"
@@ -313,7 +320,7 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
         items.append(_item(
             f"score:{r['id']}", r["ts"], "score_change", severity,
             f"{who}'s safety score {went} to {r['score']}", detail,
-            r["device_id"], r["device_name"],
+            r["device_id"], name,
             {"old_score": r["prev_score"], "new_score": r["score"], "reason": r["reason"]},
         ))
     return items
@@ -339,7 +346,7 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     sql = (
         "SELECT substr(t.created_at, 1, 13) || ':00:00+00:00' AS ts, MIN(t.id) AS gid, "  # nosec B608: fixed fragments only
         "t.device_id AS device_id, COUNT(*) AS n, COUNT(DISTINCT t.domain) AS domains, "
-        f"MIN(t.domain) AS example, {_DEVICE_NAME_SQL} AS device_name "
+        "MIN(t.domain) AS example "
         "FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id "
         "WHERE t.block_category = ?"
     )
@@ -372,8 +379,11 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     sql += f" ORDER BY ts {order}, gid {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
-        who = _who(r["device_name"])
+    rows = conn.execute(sql, params).fetchall()
+    names = _names(conn, rows)
+    for r in rows:
+        name = names.get(r["device_id"])
+        who = _who(name)
         count = r["n"]
         noun = "dangerous connection" if count == 1 else "dangerous connections"
         detail = (
@@ -384,9 +394,9 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             detail += f" Example: {r['example']}."
         items.append(_item(
             f"threat:{r['gid']}", r["ts"], "threat_blocked", "warning",
-            f"Stopped {count} {noun}" + (f" from {who}" if r["device_name"] else ""),
+            f"Stopped {count} {noun}" + (f" from {who}" if name else ""),
             detail + " It was blocked before it could cause harm.",
-            r["device_id"], r["device_name"],
+            r["device_id"], name,
             {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
         ))
     return items
@@ -567,27 +577,28 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
     out: list[str] = []
     if c["threats_stopped"]:
         top = conn.execute(
-            f"""SELECT {_DEVICE_NAME_SQL} AS name, COUNT(*) AS n
-               FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id
-               WHERE t.block_category = ? AND t.created_at >= ? AND t.created_at < ?
-               GROUP BY t.device_id ORDER BY n DESC LIMIT 1""",  # nosec B608
+            """SELECT device_id, COUNT(*) AS n FROM traffic_logs
+               WHERE block_category = ? AND created_at >= ? AND created_at < ?
+               GROUP BY device_id ORDER BY n DESC LIMIT 1""",
             (categories.THREAT, start, end),
         ).fetchone()
         line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
-        if top and top["name"] and top["n"] < c["threats_stopped"]:
-            line += f" Most came from {top['name']}."
+        name = _names(conn, [top]).get(top["device_id"]) if top else None
+        if name and top["n"] < c["threats_stopped"]:
+            line += f" Most came from {name}."
         out.append(line)
     if c["new_devices"]:
-        names = [
-            r[0] for r in conn.execute(
-                f"""SELECT {_DEVICE_NAME_SQL} FROM events e LEFT JOIN devices d ON d.id = e.device_id
-                    WHERE e.event_type = 'new_device' AND e.created_at >= ? AND e.created_at < ?
-                    ORDER BY e.created_at DESC, e.id DESC LIMIT 3""",  # nosec B608
-                (start, end),
-            ).fetchall()
-        ]
+        joined = conn.execute(
+            """SELECT device_id FROM events
+               WHERE event_type = 'new_device' AND created_at >= ? AND created_at < ?
+                 AND device_id IS NOT NULL
+               GROUP BY device_id ORDER BY MAX(created_at) DESC, MAX(id) DESC LIMIT 3""",
+            (start, end),
+        ).fetchall()
+        by_id = _names(conn, joined)
+        names = [by_id[row["device_id"]] for row in joined if row["device_id"] in by_id]
         line = f"{_plural(c['new_devices'], 'new device')} joined your network"
-        out.append(line + (f": {', '.join(n for n in names if n)}." if names else "."))
+        out.append(line + (f": {', '.join(names)}." if names else "."))
     if c["blocks"]:
         out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
     if c["alerts_raised"]:

@@ -63,6 +63,7 @@ describe("translateBackend in Spanish", () => {
 
   it("translates threat, Wi-Fi and simulated alert descriptions", () => {
     expect(tb("192.168.1.5 contacted 203.0.113.9; AbuseIPDB confidence 90%.")).toBe("192.168.1.5 contactó con 203.0.113.9; confianza de AbuseIPDB: 90%.");
+    expect(tb("Espressif smart device contacted 203.0.113.9; AbuseIPDB confidence 90%.")).toBe("Dispositivo inteligente Espressif contactó con 203.0.113.9; confianza de AbuseIPDB: 90%.");
     expect(tb("192.0.2.137 contacted 203.0.113.227; demo confidence 98%. (Simulated for demonstration -- no real threat-intel lookup was performed.)"))
       .toBe("192.0.2.137 contactó con 203.0.113.227; confianza de demo: 98%. (Simulado para la demostración: no se hizo ninguna consulta real de amenazas.)");
     expect(tb("Home Radar saw 34 Wi-Fi disconnect (deauthentication) frames aimed at many devices or broadcast to all of them in a short window (34 in all). This can be ordinary roaming or a router restarting its Wi-Fi, but a sustained burst can also mean something is trying to knock devices off the network. If devices keep dropping, restart the router and check that its Wi-Fi password and firmware are up to date. (Simulated for demonstration.)"))

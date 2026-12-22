@@ -69,6 +69,8 @@ data class Device(
     val first_seen: String = "",
     val last_seen: String = "",
     val trust: DeviceTrust? = null,
+    /** The maker as people say it ("Apple"); [vendor] is the raw registry text. Newer appliances only. */
+    val vendor_name: String? = null,
 )
 
 /**

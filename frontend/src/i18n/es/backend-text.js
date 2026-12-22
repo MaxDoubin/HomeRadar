@@ -230,6 +230,7 @@ export const names = [
   [/^A device$/, () => "Un dispositivo"],
   [/^Unknown device$/, () => "Dispositivo desconocido"],
   [/^Device \(private address\)$/, () => "Dispositivo (dirección privada)"],
+  [/^(.+) smart device$/, (m) => `Dispositivo inteligente ${m[1]}`],
   [/^(.+) \(private address\)$/, (m, { type }) => `${type(m[1])} (dirección privada)`],
 ];
 
@@ -289,7 +290,7 @@ export const patterns = [
   [/^(.+) joined the network at (\S+) \((\S+)\) and looks like an? (.+?)(?: \((\d+)% sure\))?\.$/,
     (m, { name, type, lowerFirst }) => `${name(m[1])} se conectó a la red en ${m[2]} (${m[3]}) y parece ser: ${lowerFirst(type(m[4]))}${m[5] ? ` (${m[5]}% de certeza)` : ""}.`],
   [/^It may be (.+) reconnecting with a new private address\.$/, (m) => `Puede ser ${m[1]} volviendo a conectarse con una nueva dirección privada.`],
-  [/^(\S+) contacted (\S+); (.+) confidence (\d+)%\.$/, (m) => `${m[1]} contactó con ${m[2]}; confianza de ${m[3]}: ${m[4]}%.`],
+  [/^(.+?) contacted (\S+); (.+) confidence (\d+)%\.$/, (m, { name }) => `${name(m[1])} contactó con ${m[2]}; confianza de ${m[3]}: ${m[4]}%.`],
   [/^Home Radar saw (\d+) Wi-Fi disconnect \(deauthentication\) frames (aimed at many devices or broadcast to all of them|from one source) in a short window \((\d+) in all\)\.$/,
     (m) => `Home Radar vio ${m[1]} órdenes de desconexión de Wi-Fi (desautenticación) ${m[2] === "from one source" ? "desde un mismo origen" : "dirigidas a muchos dispositivos o a todos a la vez"} en poco tiempo (${m[3]} en total).`],
   [/^(.+) tried to reach (\S+), which is on a list of known malware, phishing or scam sites\.$/,

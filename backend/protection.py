@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config
+from backend.insights.naming import identity_fields
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -58,10 +59,6 @@ def _parse(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def device_name(row) -> str:
-    return row["hostname"] or " ".join(p for p in (row["vendor"], row["model"]) if p) or row["ip"] or "Unknown device"
-
-
 def compute_devices(conn, now: datetime | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(minutes=COVERAGE_WINDOW_MINUTES)).isoformat()
@@ -86,9 +83,11 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
             coverage = "unknown"
         else:
             coverage = "not_covered"
+        named = identity_fields(dict(row))
         result.append({
+            **named,
             "device_id": row["id"],
-            "name": device_name(row),
+            "name": named["display_name"],
             "ip": row["ip"],
             "coverage": coverage,
             "last_query_at": last_at,
