@@ -84,6 +84,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          # Without this every run downloads everything again and Maven answers
+          # "too many requests".
+          cache: gradle
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           # The v3 default also installs the long-removed "tools" package, which
