@@ -74,7 +74,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-build.txt
 
       - name: Build dashboard
         working-directory: frontend
@@ -85,16 +87,8 @@ jobs:
       - name: Package backend
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt pyinstaller
-          python -m PyInstaller --clean --noconfirm --name homeradar-backend --onefile --add-data "backend/db/schema.sql:backend/db" --add-data "backend/discovery/data/oui_vendors.json:backend/discovery/data" backend/main.py
-          mkdir -p desktop/resources/frontend
-          cp -R frontend/dist desktop/resources/frontend/dist
-          if [[ -f dist/homeradar-backend.exe ]]; then
-            cp dist/homeradar-backend.exe desktop/resources/homeradar-backend.exe
-          else
-            cp dist/homeradar-backend desktop/resources/homeradar-backend
-            chmod +x desktop/resources/homeradar-backend
-          fi
+          python -m pip install -r backend/requirements-build.txt
+          python scripts/package_backend.py
 
       - name: Smoke-test packaged backend
         run: |

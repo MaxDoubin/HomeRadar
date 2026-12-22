@@ -38,10 +38,6 @@ echo "Building Home Radar dashboard..."
   npm run build
 )
 
-rm -rf desktop/resources
-mkdir -p desktop/resources/frontend
-cp -R frontend/dist desktop/resources/frontend/dist
-
 echo "Packaging Home Radar backend..."
 # A dedicated venv keeps PyInstaller out of the developer's test .venv.
 build_venv=".build-venv"
@@ -52,33 +48,9 @@ else
   python_cmd="${build_venv}/bin/python"
 fi
 "${python_cmd}" -m pip install --upgrade pip
-"${python_cmd}" -m pip install -r backend/requirements.txt pyinstaller
+"${python_cmd}" -m pip install -r backend/requirements-build.txt
 
-# PyInstaller's --add-data separator is ';' on Windows and ':' elsewhere.
-if [[ "${OS:-}" == "Windows_NT" || "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGWIN* ]]; then
-  sep=";"
-else
-  sep=":"
-fi
-
-"${python_cmd}" -m PyInstaller \
-  --clean \
-  --noconfirm \
-  --name homeradar-backend \
-  --onefile \
-  --add-data "backend/db/schema.sql${sep}backend/db" \
-  --add-data "backend/discovery/data/oui_vendors.json${sep}backend/discovery/data" \
-  backend/main.py
-
-if [[ -f dist/homeradar-backend.exe ]]; then
-  cp dist/homeradar-backend.exe desktop/resources/homeradar-backend.exe
-elif [[ -f dist/homeradar-backend ]]; then
-  cp dist/homeradar-backend desktop/resources/homeradar-backend
-  chmod +x desktop/resources/homeradar-backend
-else
-  echo "PyInstaller did not produce the expected backend executable." >&2
-  exit 1
-fi
+"${python_cmd}" scripts/package_backend.py
 
 echo "Smoke-testing packaged backend..."
 "${python_cmd}" scripts/smoke_packaged_backend.py desktop/resources/homeradar-backend*
