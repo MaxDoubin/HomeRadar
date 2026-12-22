@@ -69,7 +69,7 @@ describe("DeviceDrawer trust", () => {
     setLanguage("es");
     open();
     expect(screen.getByRole("heading", { name: "Dispositivo IoT Espressif" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Bloqueado al intentar entrar en sitios de malware conocidos 1 vez")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Se le bloqueó la entrada a sitios de malware conocidos 1 vez")).toBeInTheDocument());
     expect(await screen.findByText("Administración por Telnet expuesta")).toBeInTheDocument();
     expect(screen.getByText("Identificado en parte (62% de certeza)")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Starting point|Telnet management exposed|Review this device/);

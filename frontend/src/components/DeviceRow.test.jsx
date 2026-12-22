@@ -94,10 +94,10 @@ describe("TrustBreakdown", () => {
   it("shows the backend's factors in Spanish", () => {
     setLanguage("es");
     const { container } = render(<TrustBreakdown device={{ ...base, is_authorized: 0, ...trust(94, "unreviewed", [start, malware]) }} />);
-    expect(lines(container).slice(0, 2)).toEqual(["Punto de partida100", "Bloqueado al intentar entrar en sitios de malware conocidos 2 veces−6"]);
+    expect(lines(container).slice(0, 2)).toEqual(["Punto de partida100", "Se le bloqueó la entrada a sitios de malware conocidos 2 veces−6"]);
     expect(lines(container)[2]).toMatch(/confianza94 \/ 100$/);
     expect(container.textContent).toContain("Qué hacer: Revisa qué se está ejecutando en este dispositivo y pásale un antivirus.");
-    expect(container.textContent).toContain("Revisa este dispositivo y pulsa Confiar si es tuyo.");
+    expect(container.textContent).toContain("Revisa este dispositivo y toca Confiar si es tuyo.");
     expect(container.textContent).not.toMatch(/Starting point|Blocked from|Review this device/);
   });
 });

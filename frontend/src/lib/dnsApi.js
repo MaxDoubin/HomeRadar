@@ -2,6 +2,7 @@
 // Every caller treats a 404 as "this Home Radar is too old for the feature": use
 // isMissing(err) to hide the control instead of showing an error.
 import { api } from "../api";
+import { t } from "./i18n";
 
 export const isMissing = (err) => err?.status === 404;
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -53,7 +54,11 @@ export const DURATIONS = [
   { value: "10080", label: "For 1 week" },
 ];
 
-export const deviceLabel = (device) => device?.display_name || device?.name || device?.hostname || device?.ip || `Device ${device?.id}`;
+export function deviceLabel(device) {
+  // "Unknown device" is the appliance's stand-in for a missing name, so it isn't a name to keep.
+  const name = device?.display_name === "Unknown device" ? t("Unknown device") : device?.display_name;
+  return name || device?.name || device?.hostname || device?.ip || t("Device {id}", { id: device?.id });
+}
 
 // Light client-side check; the server does the real validation.
 export function looksLikeDomain(value) {

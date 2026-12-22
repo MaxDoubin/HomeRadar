@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { translateBackend } from "../lib/backendText";
+import { t } from "../lib/i18n";
 
 export const FRESH_MS = 8000;
 
@@ -33,9 +35,11 @@ export function useAlertTracking(alerts, notificationsEnabled) {
     if (!fresh.length) return;
 
     setFreshAlertIds((current) => new Set([...current, ...fresh.map((alert) => alert.id)]));
-    setAnnouncement(fresh.length === 1
-      ? `New alert: ${fresh[0].title}`
-      : `${fresh.length} new alerts: ${fresh.slice(0, 3).map((alert) => alert.title).join(", ")}${fresh.length > 3 ? ", and more" : ""}`);
+    const titles = fresh.map((alert) => translateBackend(alert.title));
+    const several = { count: fresh.length, titles: titles.slice(0, 3).join(", ") };
+    setAnnouncement(fresh.length === 1 ? t("New alert: {title}", { title: titles[0] })
+      : fresh.length > 3 ? t("{count} new alerts: {titles}, and more", several)
+      : t("{count} new alerts: {titles}", several));
     for (const alert of fresh) {
       const timer = setTimeout(() => {
         timers.current.delete(alert.id);
@@ -52,9 +56,9 @@ export function useAlertTracking(alerts, notificationsEnabled) {
     if (enabled.current && typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         if (fresh.length === 1) {
-          new Notification(`Home Radar: ${fresh[0].title}`, { body: fresh[0].description || "Open the dashboard for details.", tag: "homeradar-alerts" });
+          new Notification(`Home Radar: ${titles[0]}`, { body: translateBackend(fresh[0].description) || t("Open the dashboard for details."), tag: "homeradar-alerts" });
         } else {
-          new Notification(`Home Radar: ${fresh.length} new alerts`, { body: fresh.slice(0, 3).map((alert) => alert.title).join("\n"), tag: "homeradar-alerts" });
+          new Notification(t("Home Radar: {count} new alerts", { count: fresh.length }), { body: titles.slice(0, 3).join("\n"), tag: "homeradar-alerts" });
         }
       } catch {
         // Some webviews expose Notification but refuse to construct it.

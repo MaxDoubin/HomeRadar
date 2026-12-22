@@ -111,4 +111,5 @@ export default {
   "{label} is on.": "{label}: activado.",
   "{label} is off.": "{label}: desactivado.",
   "In the last 7 days these devices tried to use outside private DNS:": "En los últimos 7 días, estos dispositivos intentaron usar DNS privado externo:",
+  "Device {id}": "Dispositivo {id}",
 };

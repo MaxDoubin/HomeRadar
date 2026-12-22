@@ -124,7 +124,7 @@ describe("pages in Spanish leave no English behind", () => {
     const { container, englishTexts } = await renderBoth(<InternetHealth />, () => screen.findByRole("heading", { name: "UPnP is turned on" }));
     expect(await screen.findByRole("heading", { name: "Tu internet está caído" })).toBeInTheDocument();
     expect(await screen.findByText("Tu internet está caído. Tu router está bien, así que puede que tu proveedor de internet tenga un problema.")).toBeInTheDocument();
-    expect(await screen.findByText("Tu internet estuvo caído durante 10 minutos, a las 3:05 PM")).toBeInTheDocument();
+    expect(await screen.findByText("Tu internet estuvo caído durante 10 minutos, desde las 3:05 p. m.")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "El puerto 8080 está abierto hacia internet para Living room TV" })).toBeInTheDocument();
     expect(screen.getByText("Requiere atención pronto. Cosas por revisar en tu router: 4. Puertos abiertos hacia internet: 1.")).toBeInTheDocument();
     expect(leftoverEnglish(container, englishTexts)).toEqual([]);
@@ -145,7 +145,7 @@ describe("pages in Spanish leave no English behind", () => {
   it("What happened, with every kind of entry", async () => {
     serve({ "/timeline": timeline });
     const { container, englishTexts } = await renderBoth(<Timeline onOpenDevice={vi.fn()} />, () => screen.findByText("Living room TV was approved"));
-    expect(await screen.findByText("Living room TV se unió a tu red")).toBeInTheDocument();
+    expect(await screen.findByText("Living room TV se conectó a tu red")).toBeInTheDocument();
     expect(screen.getByText("Se bloqueó: Living room TV")).toBeInTheDocument();
     expect(screen.getByText("Alerta nueva: Se conectó un dispositivo nuevo")).toBeInTheDocument();
     expect(screen.getByText("Se detuvieron 3 conexiones peligrosas de Living room TV")).toBeInTheDocument();

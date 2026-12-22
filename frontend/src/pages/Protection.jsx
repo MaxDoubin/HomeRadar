@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { plural } from "../insights";
 import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 import { timeAgo } from "../lib/time";
 
 // One calm description per level. "off" never claims anything is protected.

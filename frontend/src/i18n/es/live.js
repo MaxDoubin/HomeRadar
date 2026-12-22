@@ -74,7 +74,6 @@ export default {
   "This is called a deauthentication attack. Cheap tools can send these signals from outside your home, and they don't need your Wi-Fi password.": "Esto se llama ataque de desautenticación. Herramientas baratas pueden enviar estas señales desde fuera de tu casa y no necesitan la contraseña de tu wifi.",
   "Unusual for this device": "Inusual para este dispositivo",
   "{name} is active at an odd hour": "{name} está activo a una hora extraña",
-  "A device": "Un dispositivo",
   "Bars show when this device is normally active.": "Las barras muestran cuándo suele estar activo este dispositivo.",
   "The highlighted bar is {hour}, when this happened.": "La barra resaltada es la de {hour}, cuando ocurrió esto.",
   "How unusual": "Qué tan inusual",

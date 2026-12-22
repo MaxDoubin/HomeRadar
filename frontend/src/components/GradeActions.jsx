@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { deviceName } from "../insights";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
 
 // "How to raise your grade" card for Home.
 //
@@ -38,7 +39,7 @@ function wording(action, device) {
     case "download-blocklists": return [t("Download the blocklists"), t("Home Radar needs its lists of dangerous websites before it can block them.")];
     case "update-blocklists": return [t("Update the blocklists"), t("The lists of dangerous websites are more than 14 days old.")];
     case "more-improvements": return [pick(count, "{count}\u00a0more small improvement", "{count}\u00a0more small improvements"), ""];
-    default: return [t(String(action.title || "")), t(String(action.detail || ""))];
+    default: return [translateBackend(String(action.title || "")), translateBackend(String(action.detail || ""))];
   }
 }
 

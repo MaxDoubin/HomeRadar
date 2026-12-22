@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api } from "../../api";
 import { t } from "../../lib/i18n";
+import { rawMessage } from "../../lib/format";
 import { friendlyError } from "../../insights";
 import { Notice } from "../../components/Notice";
 import { EmailSettings } from "../../components/EmailSettings";
@@ -22,7 +23,7 @@ export function WeeklyEmailSection({ settings, setSettings }) {
     try {
       setDigestPreview(await api("/digest/preview"));
     } catch (err) {
-      setDigestNotice({ tone: "warn", text: friendlyError(err.message), detail: err.message });
+      setDigestNotice({ tone: "warn", text: friendlyError(rawMessage(err)), detail: err.message });
     } finally {
       setPreviewBusy(false);
     }
@@ -34,7 +35,7 @@ export function WeeklyEmailSection({ settings, setSettings }) {
       await api("/digest/send", { method: "POST" });
       setDigestNotice({ tone: "good", text: t("Sent. Check your inbox.") });
     } catch (err) {
-      setDigestNotice({ tone: "warn", text: friendlyError(err.message), detail: err.message });
+      setDigestNotice({ tone: "warn", text: friendlyError(rawMessage(err)), detail: err.message });
     } finally {
       setDigestBusy(false);
     }
@@ -54,7 +55,7 @@ export function WeeklyEmailSection({ settings, setSettings }) {
         <div className="button-pair">{!digestPreview && <button onClick={loadDigestPreview} disabled={previewBusy}>{previewBusy ? t("Loading…") : t("Preview")}</button>}<button onClick={sendDigest} disabled={digestBusy}>{digestBusy ? t("Sending…") : t("Send now")}</button></div>
       </div>
       <Notice {...(digestNotice || {})} />
-      {digestPreview && <div className="email-preview"><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
+      {digestPreview && <div className="email-preview" lang="en"><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
     </div>
     <div className="panel"><EmailSettings recipient={settings?.digest_email || ""} /></div>
   </SettingsGroup>;

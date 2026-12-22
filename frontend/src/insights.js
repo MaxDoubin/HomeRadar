@@ -1,3 +1,4 @@
+import { translateBackend } from "./lib/backendText";
 import { t } from "./lib/i18n";
 
 const GRADE_CUTOFFS = [
@@ -277,7 +278,7 @@ export function vulnerabilitySummary(entry) {
       ? t("{count} known exploited vulnerability affects products from {maker}.", { count: entry.kev_count, maker })
       : t("{count} known exploited vulnerabilities affect products from {maker}.", { count: entry.kev_count, maker });
   }
-  return entry.advice || "";
+  return translateBackend(entry.advice || "");
 }
 
 export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {

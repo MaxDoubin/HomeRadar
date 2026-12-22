@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { getLanguage, t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
+import { rawMessage } from "../lib/format";
 import { Notice } from "./Notice";
 
 // SMTP settings, test-send and the weekly digest schedule (backend/api/email_routes.py).
@@ -123,9 +124,10 @@ export function EmailSettings({ recipient }) {
   };
 
   const fail = (err, setter) => {
-    const fields = err.fields || {};
+    // The server's own words: serverMessage() gives them this form's plainer wording.
+    const fields = err.rawFields || err.fields || {};
     setFieldErrors(fields);
-    setter({ tone: "warn", text: Object.keys(fields).length ? t("Fix the highlighted fields, then try again.") : (err.message || t("Something went wrong.")) });
+    setter({ tone: "warn", text: Object.keys(fields).length ? t("Fix the highlighted fields, then try again.") : (serverMessage(rawMessage(err), form, to) || t("Something went wrong.")) });
   };
 
   const save = async (event) => {
@@ -180,7 +182,7 @@ export function EmailSettings({ recipient }) {
       applySchedule(await api("/settings/digest-schedule", { method: "PUT", body: JSON.stringify({ enabled: draft.enabled, day: draft.day, time: draft.time }) }));
       setScheduleNotice({ tone: "good", text: t("Schedule saved.") });
     } catch (err) {
-      setScheduleNotice({ tone: "warn", text: serverMessage(err.message) || t("Something went wrong.") });
+      setScheduleNotice({ tone: "warn", text: serverMessage(rawMessage(err)) || t("Something went wrong.") });
     } finally {
       setBusy(null);
     }

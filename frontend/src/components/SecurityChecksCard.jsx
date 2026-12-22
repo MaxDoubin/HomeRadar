@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { friendlyError, vulnerabilitySummary } from "../insights";
 import { catalogDate } from "../lib/format";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
 import { deviceCount, entryCount } from "./counts";
 
 export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
@@ -27,7 +28,7 @@ export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
     <header><h2>{t("Security checks")}</h2></header>
     {!data && <p className="empty">{t("Checking…")}</p>}
     {data?.status === "catalog_empty" && <>
-      <p className="subtle">{data.message}</p>
+      <p className="subtle">{translateBackend(data.message)}</p>
       <div className="row-start"><button onClick={update} disabled={busy}>{busy ? t("Updating…") : t("Update catalog")}</button></div>
     </>}
     {data?.status === "ok" && <>

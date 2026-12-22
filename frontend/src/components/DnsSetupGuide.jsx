@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { getProtectionSetup } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 
 const DEVICE_TABS = [
   { key: "windows", label: "Windows" },

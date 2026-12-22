@@ -1,52 +1,128 @@
-// Translates text the backend writes in English (alert titles and descriptions,
-// trust-score reasons, exposure findings, timeline items, protection and
-// internet-health headlines) into the interface language.
+// The one place that puts text written by the appliance into the interface language:
+// alerts, the timeline, the weekly summary, trust reasons, check results, refusals...
 //
-// The backend builds these from a small set of sentence shapes, so each
-// language supplies, in src/i18n/<lang>/backend-text.js:
-//   - fixed sentences, in its default export (the normal dictionary), and
-//   - `patterns` for sentences that carry a name, a number or an address.
-// A description is usually several such sentences glued together, so it is
-// translated sentence by sentence. Anything not recognised is returned as it
-// came: a new backend sentence stays in English until someone translates it,
-// and a device name the family chose is never run through the dictionary.
+// The backend writes English, built from a known set of sentence shapes. Each language
+// supplies them in src/i18n/<lang>/backend-*.js, which are ordinary dictionaries:
+//   - a fixed sentence is a plain entry;
+//   - an entry with {placeholders} matches any sentence of that shape. The placeholder's
+//     name says what may stand there and how it is treated (see SLOTS);
+//   - `patterns` and `names` (backend-patterns.js) cover the few cases that need code.
+//
+// A description is usually several sentences glued together, so what isn't known as a
+// whole is translated sentence by sentence. Three promises, each with tests:
+//   - text nobody has translated comes back exactly as it was sent;
+//   - a name the family or the device chose is never translated;
+//   - a sentence with one unknown part stays whole rather than half and half.
+// tests/test_backend_copy.py fails when the backend gains a sentence with no entry here.
 import { deviceTypeLabel } from "../insights";
 import { getLanguage, t } from "./i18n";
-import { names as esNames, patterns as esPatterns } from "../i18n/es/backend-text";
 
-const LANGUAGES = { es: { patterns: esPatterns, names: esNames } };
 const MAX_DEPTH = 4;
+// Far longer than anything the backend writes; keeps odd input from costing time.
+const MAX_LENGTH = 4000;
 
 // A sentence ends at . ! or ? (optionally inside a closing bracket) when the next
 // one starts with a capital, a digit, a quote or a bracket. "vs. about" is not a break.
-const SENTENCE_BREAK = /(?<=[.!?]\)?)\s+(?=[A-Z0-9("«])/;
+const SENTENCE_BREAK = /(?<=[.!?]\)?)\s+(?=[A-Z0-9("“])/;
+
+// What the backend calls a device, person or place it has no name for.
+const STAND_INS = new Set([
+  "A device", "a device", "a device on your network", "Unknown device", "Unrecognized device",
+  "this appliance's IP address", "the whole household", "one device",
+]);
 
 const upperFirst = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+// "NAS" and "TV" keep their capitals.
 const lowerFirst = (text) => (/^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function helpers(language, depth) {
-  const tr = (piece) => translateWhole(piece, language, depth + 1);
+const NUMBER = "-?[\\d,.]+?";
+const ANYTHING = "[\\s\\S]+?";
+// How each {placeholder} is matched and shown. One that isn't listed takes anything
+// and is copied as it is (an address, a website, a person's name).
+const SLOTS = {
+  ...Object.fromEntries([
+    "count", "total", "covered", "open", "opened", "enabled", "percent", "score", "before", "after", "limit",
+    "amount", "usual", "ratio", "port", "internal", "code", "status", "id", "min", "max",
+  ].map((name) => [name, { match: NUMBER }])),
+  who: { show: (value, h, opens) => h.called(value, opens) },
+  address: { show: (value, h, opens) => h.called(value, opens) },
+  list: { show: (value, h) => value.split(", ").map(h.name).join(", ") },
+  title: { show: (value, h) => h.tr(value) },
+  message: { show: (value, h) => h.tr(value) },
+  a_type: { match: `an? ${ANYTHING}`, show: (value, h) => lowerFirst(h.type(value.replace(/^an? /, ""))) },
+};
+
+function compile(template) {
+  const slots = [];
+  const parts = template.split(/\{(\w+)\}/);
+  const source = parts.map((part, index) => {
+    if (index % 2 === 0) return escapeRegex(part);
+    const seen = slots.indexOf(part);
+    if (seen !== -1) return `\\${seen + 1}`; // the same value again
+    slots.push(part);
+    return `(${SLOTS[part]?.match || ANYTHING})`;
+  }).join("");
   return {
-    // Translate a nested piece of backend text (an alert title inside a timeline item).
-    tr,
-    // Every piece translated, or null if any is not recognised, so a pattern can give up.
-    all: (pieces) => { const out = pieces.map(tr); return out.every((value, index) => value !== pieces[index]) ? out : null; },
-    // A device name: only the backend's own stand-ins ("A device", "Unknown device",
-    // "Phone (private address)") are translated; real names are kept exactly.
-    name: (piece) => translateFrom(piece, language.names, language, depth + 1) ?? piece,
-    // "smart tv" / "iot_device" -> the device type as shown elsewhere in the app.
-    type: (words) => deviceTypeLabel(String(words).trim().toLowerCase().replace(/\s+/g, "_")),
-    upperFirst,
-    lowerFirst,
+    template, slots, regex: new RegExp(`^${source}$`), anchored: parts[0] !== "",
+    literal: parts.reduce((sum, part, index) => sum + (index % 2 ? 0 : part.length), 0),
   };
 }
 
-function translateFrom(text, patterns, language, depth) {
+// The most telling shape is tried first: "Simulated: Tablet was blocked" is a simulated
+// something, not a device called "Simulated: Tablet".
+const mostSpecificFirst = (a, b) => (b.anchored - a.anchored) || (b.literal - a.literal);
+
+const LANGUAGES = {};
+for (const [path, mod] of Object.entries(import.meta.glob("../i18n/*/backend-*.js", { eager: true }))) {
+  const code = path.split("/").at(-2);
+  const language = (LANGUAGES[code] ??= { templates: [], patterns: [], names: [] });
+  language.templates.push(...Object.keys(mod.default).filter((key) => /\{\w+\}/.test(key)).map(compile));
+  language.patterns.push(...(mod.patterns || []));
+  language.names.push(...(mod.names || []));
+}
+Object.values(LANGUAGES).forEach((language) => language.templates.sort(mostSpecificFirst));
+
+function helpers(language, depth) {
+  const tr = (piece) => translate(piece, language, depth + 1);
+  const h = {
+    // A nested piece of backend text (an alert title inside a timeline entry).
+    tr,
+    // Every piece translated, or null if any is not recognised, so a pattern can give up.
+    all: (pieces) => { const out = pieces.map((piece) => translateWhole(piece, language, depth + 1)); return out.every((value, index) => value !== pieces[index]) ? out : null; },
+    name: (piece) => (STAND_INS.has(piece) ? t(piece) : fromPatterns(piece, language.names, h) ?? piece),
+    // The same, with the capital it needs where it stands: "Se bloqueó: un dispositivo".
+    called: (piece, opens) => { const out = h.name(piece); return out === piece ? piece : (opens ? upperFirst : lowerFirst)(out); },
+    // "smart TV" / "iot device" -> the device type as shown elsewhere in the app.
+    type: (words) => deviceTypeLabel(String(words).trim().toLowerCase().replace(/\s+/g, "_")),
+    // "9:05 PM" -> "9:05 p. m.", as formatClock() writes it.
+    clock: (text) => text.replace(/\b([AP]M)\b/g, (suffix) => t(suffix)),
+    upperFirst,
+    lowerFirst,
+  };
+  return h;
+}
+
+function fromPatterns(text, patterns, h) {
   for (const [regex, render] of patterns) {
     const match = regex.exec(text);
-    if (!match) continue;
-    const out = render(match, helpers(language, depth));
+    const out = match && render(match, h);
     if (typeof out === "string") return out;
+  }
+  return null;
+}
+
+function fromTemplates(text, language, h) {
+  for (const { template, slots, regex } of language.templates) {
+    const match = regex.exec(text);
+    if (!match) continue;
+    const translated = t(template);
+    const shown = {};
+    slots.forEach((slot, index) => {
+      const value = match[index + 1];
+      shown[slot] = SLOTS[slot]?.show?.(value, h, translated.startsWith(`{${slot}}`)) ?? value;
+    });
+    return t(template, shown);
   }
   return null;
 }
@@ -54,7 +130,8 @@ function translateFrom(text, patterns, language, depth) {
 function translateWhole(text, language, depth) {
   const exact = t(text);
   if (exact !== text || depth > MAX_DEPTH) return exact;
-  const matched = translateFrom(text, language.patterns, language, depth);
+  const h = helpers(language, depth);
+  const matched = fromTemplates(text, language, h) ?? fromPatterns(text, language.patterns, h);
   if (matched !== null) return matched;
   // "Telnet management exposed." is the title "Telnet management exposed" plus a full stop.
   if (text.endsWith(".") && !text.endsWith("..")) {
@@ -63,19 +140,40 @@ function translateWhole(text, language, depth) {
   }
   // "First finding; Second finding": translated only when every part is known.
   if (text.includes("; ")) {
-    const parts = helpers(language, depth).all(text.split("; "));
+    const parts = h.all(text.split("; "));
     if (parts) return parts.join("; ");
   }
   return text;
 }
 
-export function translateBackend(text) {
-  if (typeof text !== "string" || !text) return text;
-  const language = LANGUAGES[getLanguage()];
-  if (!language) return text;
-  const whole = translateWhole(text, language, 0);
+function translate(text, language, depth) {
+  const whole = translateWhole(text, language, depth);
   if (whole !== text) return whole;
   const sentences = text.split(SENTENCE_BREAK);
-  if (sentences.length < 2) return text;
-  return sentences.map((sentence) => translateWhole(sentence, language, 0)).join(" ");
+  return sentences.length < 2 ? text : sentences.map((sentence) => translateWhole(sentence, language, depth)).join(" ");
+}
+
+export function translateBackend(text) {
+  const language = LANGUAGES[getLanguage()];
+  if (!language || typeof text !== "string" || !text || text.length > MAX_LENGTH) return text;
+  return translate(text, language, 0);
+}
+
+// For text that arrives with values the caller already knows baked in ("Enter
+// 192.168.1.50 as the Preferred DNS and save."). If translateBackend() has no entry,
+// each known value is swapped back to its {placeholder}, which also finds entries
+// kept in the other dictionaries. Text with no entry at all is returned as it was sent.
+export function tServer(text, vars) {
+  const known = translateBackend(text);
+  if (known !== text || typeof text !== "string" || !vars) return known;
+  let key = text;
+  const used = {};
+  for (const [name, value] of Object.entries(vars)) {
+    if (value === null || value === undefined || value === "") continue;
+    // Whole values only: 1 must not match inside 12, nor 192.168.1.5 inside 192.168.1.50.
+    const next = key.replace(new RegExp(`(?<![\\w.])${escapeRegex(value)}(?![\\w]|\\.\\w)`, "g"), `{${name}}`);
+    if (next !== key) used[name] = value;
+    key = next;
+  }
+  return t(key, used);
 }

@@ -1,6 +1,7 @@
 import React from "react";
 import { Icon } from "../icons";
 import { explainAlert, overviewHeadline } from "../insights";
+import { translateBackend } from "../lib/backendText";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
 import { t, tc } from "../lib/i18n";
@@ -88,7 +89,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
           const severity = severityInfo(alert.severity);
           return <button key={alert.id} className={`attention-row${freshAlertIds.has(alert.id) ? " alert-new" : ""}`} onClick={() => onNavigate("Alerts")}>
             <i className={`sev ${severity.tone}`} aria-hidden="true" />
-            <span><strong>{alert.title}</strong><SimulatedTag alert={alert} /><small>{explainAlert(alert).meaning}</small></span>
+            <span><strong>{translateBackend(alert.title)}</strong><SimulatedTag alert={alert} /><small>{explainAlert(alert).meaning}</small></span>
             <time>{timeAgo(alert.created_at)}</time>
           </button>;
         })}

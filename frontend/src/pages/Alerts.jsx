@@ -4,6 +4,7 @@ import { explainAlert } from "../insights";
 import { severityInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
 import { getLanguage, t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
@@ -105,9 +106,9 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
           <i className={`sev ${severity.tone}`} aria-hidden="true" />
           <div className="alert-body">
             <p className="alert-meta"><span className={`${severity.tone}-text`}>{t(severity.label)}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{t("{count} times", { count: items.length })}</span>}<time dateTime={lead.created_at}>{many ? t("Latest {time}", { time: when(lead) }) : when(lead)}</time></p>
-            <h3>{lead.title}</h3>
+            <h3>{translateBackend(lead.title)}</h3>
             <AlertGuide alert={lead} onAct={onAlertAction} onResolve={onResolve} />
-            <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{lead.description}</p></details>
+            <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{translateBackend(lead.description)}</p></details>
             {many && <>
               <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? t("Hide the repeats") : t("Show all {count}", { count: items.length })}</button>
               {open && <ul className="alert-repeats">

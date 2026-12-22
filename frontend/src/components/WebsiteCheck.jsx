@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
+import { rawMessage } from "../lib/format";
 import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
@@ -38,7 +40,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     try {
       setResult(await checkDomain(text, deviceId));
     } catch (err) {
-      if (isMissing(err) && !/device/i.test(err.message || "")) setMissing(true);
+      if (isMissing(err) && !/device/i.test(rawMessage(err))) setMissing(true);
       else setError(err.message || t("Couldn't check that website just now. Try again in a moment."));
     } finally {
       setBusy(false);
@@ -68,7 +70,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       toast.success(t("{domain} is now allowed.", { domain: result.domain }));
       onAllowed?.(result.domain);
     } catch (err) {
-      if (err.status === 409 && /malware|phishing|scam/i.test(err.message || "")) setConfirming(true);
+      if (err.status === 409 && /malware|phishing|scam/i.test(rawMessage(err))) setConfirming(true);
       else setError(err.message || t("Couldn't allow that website. Try again."));
     } finally {
       setAllowing(false);
@@ -95,7 +97,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
-      {result.explanation && <p className="subtle">{result.explanation}</p>}
+      {result.explanation && <p className="subtle">{translateBackend(result.explanation)}</p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {canAllow && !allowed && !confirming && <div className="allow-controls">
         {deviceId == null && <label className="field"><span>{t("Allow for")}</span>
@@ -124,7 +126,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
 }
 
 function explainBlock(result) {
-  const why = categoryWords(result.category);
+  const why = t(categoryWords(result.category));
   if (result.category === "threat") return t("It's on {why}, so Home Radar stops devices from reaching it to keep your family safe.", { why });
   return t("It's blocked because of {why}.", { why });
 }

@@ -1,15 +1,18 @@
-// Spanish for sentences the appliance writes on the Protection page: the headline, the
-// self-test results and the DNS setup steps (backend/protection.py). The keys are the
-// server's English sentences with the values it bakes in ({address}, {total}…) put back
-// as placeholders; see lib/serverText.js. Keep them in step with backend/protection.py.
+// Spanish for the sentences the appliance writes on the Protection page (backend/protection.py):
+// the headline, the self-test results and the DNS setup steps. Used through translateBackend()
+// and tServer() (src/lib/backendText.js); see backend-activity.js.
 export default {
   // Headline under "Am I protected?"
   "Web filtering is turned off, so none of your devices are being protected by Home Radar.": "El filtrado web está desactivado, así que Home Radar no está protegiendo ninguno de tus dispositivos.",
-  "Web filtering is switched on but isn't running right now, so your devices are not protected.": "El filtrado web está activado pero ahora mismo no está funcionando, así que tus dispositivos no están protegidos.",
+  "Web filtering is switched on but isn't running right now, so your devices are not protected.": "El filtrado web está activado pero en este momento no está funcionando, así que tus dispositivos no están protegidos.",
   "No devices have been found on your network yet, so nothing is protected yet.": "Aún no se ha encontrado ningún dispositivo en tu red, así que todavía no hay nada protegido.",
+  "All 1 of your devices are protected.": "Tu único dispositivo está protegido.",
   "All {total} of your devices are protected.": "Tus {total} dispositivos están protegidos.",
+  "None of your 1 devices are using Home Radar's protection yet.": "Tu único dispositivo todavía no usa la protección de Home Radar.",
   "None of your {total} devices are using Home Radar's protection yet.": "Ninguno de tus {total} dispositivos usa todavía la protección de Home Radar.",
-  "{covered} of your {total} devices are protected. The rest still need to be pointed at Home Radar.": "{covered} de tus {total} dispositivos están protegidos. Los demás todavía tienen que apuntar a Home Radar.",
+  "1 of your {total} devices are protected.": "1 de tus {total} dispositivos está protegido.",
+  "{covered} of your {total} devices are protected.": "{covered} de tus {total} dispositivos están protegidos.",
+  "The rest still need to be pointed at Home Radar.": "Los demás todavía tienen que apuntar a Home Radar.",
 
   // Self-test
   "Web filtering is turned off, so there is nothing to test. Turn it on first.": "El filtrado web está desactivado, así que no hay nada que probar. Actívalo primero.",
@@ -26,7 +29,6 @@ export default {
   "No answer came back in time.": "No llegó ninguna respuesta a tiempo.",
 
   // Setup guide
-  "this appliance's IP address": "la dirección IP del equipo de Home Radar",
   "Home Radar is listening for DNS on port {port}, not the standard port 53. Routers and phones can only send DNS to port 53, so they can't use it yet. Ask whoever set up the appliance to run it on port 53, or forward port 53 to port {port} on this machine.": "Home Radar está atendiendo las consultas DNS en el puerto {port}, no en el puerto estándar 53. Los routers y los teléfonos solo pueden enviar DNS al puerto 53, así que todavía no pueden usarlo. Pídele a quien instaló el equipo que lo ponga en el puerto 53, o que redirija el puerto 53 al puerto {port} de esta máquina.",
   "Open your router's settings page (often 192.168.0.1 or 192.168.1.1) and sign in.": "Abre la página de configuración de tu router (suele ser 192.168.0.1 o 192.168.1.1) e inicia sesión.",
   "Find the DNS settings. They are usually under Internet, WAN, LAN or DHCP.": "Busca la configuración de DNS. Suele estar en Internet, WAN, LAN o DHCP.",
