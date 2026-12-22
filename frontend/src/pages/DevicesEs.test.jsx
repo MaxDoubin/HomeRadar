@@ -39,7 +39,7 @@ describe("Devices in Spanish", () => {
     render(<DeviceDrawer device={device} onClose={() => {}} onUpdate={() => {}} />);
     expect(screen.getByRole("button", { name: "Confiar en este dispositivo" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Bloquear este dispositivo" })).toBeTruthy();
-    expect(screen.getByText("Puntuación de confianza 40 / 100")).toBeTruthy();
+    expect(screen.getAllByTitle("Puntuación de confianza 40 / 100").length).toBeTruthy();
     expect(screen.getByText("50% de certeza")).toBeTruthy();
     expect(await screen.findByText("Hora de dormir")).toBeTruthy();
     await waitFor(() => expect(screen.getByText(/Aún está aprendiendo: 5 de 48 horas/)).toBeTruthy());

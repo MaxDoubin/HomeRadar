@@ -17,7 +17,8 @@ const code = Object.entries(import.meta.glob('../**/*.{js,jsx}', { eager: true, 
   .filter(([path]) => !/\.test\.jsx?$/.test(path) && !path.includes('/i18n/'))
   .map(([path, source]) => ({ name: path.replace('../', ''), source: source.replace(/^\s*\/\/.*$/gm, '') }))
 
-const placeholders = (text) => (String(text).match(/\{[^{}]*\}/g) || []).sort()
+// {Type} is {type} with a capital, for a word that opens the Spanish phrase.
+const placeholders = (text) => (String(text).match(/\{[^{}]*\}/g) || []).map((name) => name.toLowerCase()).sort()
 // "device|blocked" is the word "blocked" in the "device" context (see tc() in lib/i18n.js).
 const CONTEXT = /^([a-z][a-z-]*)\|(.+)$/s
 const english = (key) => (CONTEXT.test(key) ? key.match(CONTEXT)[2] : key)
@@ -56,7 +57,8 @@ describe('Spanish dictionaries', () => {
     for (const { name, source } of files) {
       const seen = new Set()
       // Walk every double-quoted string in order; the ones followed by a colon are keys.
-      for (const match of source.replace(/^\s*\/\/.*$/gm, '').matchAll(/("(?:[^"\\\n]|\\.)*")(\s*:)?/g)) {
+      const dictionary = source.slice(source.indexOf('export default')).split(/^\};/m)[0]
+      for (const match of dictionary.replace(/^\s*\/\/.*$/gm, '').matchAll(/("(?:[^"\\\n]|\\.)*")(\s*:)?/g)) {
         if (!match[2]) continue
         const key = unquote(match[1])
         if (seen.has(key)) repeated.push(`${name}: "${key}"`)

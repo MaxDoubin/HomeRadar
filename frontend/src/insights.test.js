@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, vendorHint, vulnerabilitySummary } from "./insights";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLanguage } from "./lib/i18n";
+import { deviceMaker, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, usesPrivateAddress, vendorHint, vulnerabilitySummary } from "./insights";
 
 describe("deviceTypeLabel", () => {
   it("formats device types for people, keeping acronyms intact", () => {
@@ -158,5 +159,87 @@ describe("overviewHeadline counts", () => {
     expect(overviewHeadline({ alerts, devices: [], openAlerts: 3 }).text).toMatch(/caught something\. 3\salerts need you/i);
     expect(overviewHeadline({ alerts: [{ severity: "warn" }], devices: [], openAlerts: 4 }).text).toMatch(/4\salerts need your review/i);
     expect(overviewHeadline({ alerts: [{ severity: "warn" }], devices: [{ is_authorized: 0 }] }).text).toMatch(/1\salert needs your review/i);
+  });
+});
+
+describe("deviceName", () => {
+  afterEach(() => setLanguage("en"));
+  const full = { display_name: "Dad's phone", friendly_name: "Pixel 8", hostname: "pixel-8", model: "GKWS6", vendor: "Google", device_type: "phone", mac_randomized: 1 };
+
+  it("prefers display name, then friendly name, hostname and model", () => {
+    expect(deviceName(full)).toBe("Dad's phone");
+    expect(deviceName({ ...full, display_name: "" })).toBe("Pixel 8");
+    expect(deviceName({ ...full, display_name: null, friendly_name: " " })).toBe("pixel-8");
+    expect(deviceName({ ...full, display_name: null, friendly_name: null, hostname: null })).toBe("GKWS6");
+  });
+
+  it("names an unnamed private-address device by its type", () => {
+    expect(deviceName({ device_type: "phone", mac_randomized: true, vendor: "Apple" })).toBe("Phone (private address)");
+    expect(deviceName({ device_type: "unknown", mac_randomized: 1 })).toBe("Device (private address)");
+  });
+
+  it("falls back to maker plus type, then the maker alone, then unknown", () => {
+    expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Apple phone");
+    expect(deviceName({ vendor: "Samsung", device_type: "smart_tv" })).toBe("Samsung smart TV");
+    expect(deviceName({ vendor: "Acme", device_type: "iot_camera" })).toBe("Acme IoT camera");
+    expect(deviceName({ vendor: "Shenzhen Foo", brand: "Wyze", device_type: "iot_camera" })).toBe("Wyze IoT camera");
+    expect(deviceName({ vendor: "Wi-Fi Alliance" })).toBe("Wi-Fi Alliance");
+    expect(deviceName({})).toBe("Unknown device");
+    expect(deviceName(undefined)).toBe("Unknown device");
+  });
+
+  it("never shows the legacy randomized-MAC placeholder as a name or maker", () => {
+    const legacy = { vendor: "Private / randomized MAC", device_type: "tablet" };
+    expect(deviceName(legacy)).toBe("Tablet (private address)");
+    expect(deviceName({ vendor: "Private / randomized MAC" })).toBe("Device (private address)");
+    expect(deviceMaker(legacy)).toBe("");
+    expect(deviceSubtitle(legacy)).toBe("Tablet · Uses a private Wi-Fi address");
+    expect(deviceSubtitle(legacy)).not.toMatch(/randomized/i);
+  });
+
+  it("builds the maker subtitle from brand, product family and vendor", () => {
+    expect(deviceMaker({ brand: "Amazon", product_family: "Echo", vendor: "Amazon Technologies Inc." })).toBe("Amazon Echo");
+    expect(deviceMaker({ brand: "Apple", product_family: "Apple TV" })).toBe("Apple TV");
+    expect(deviceMaker({ vendor: "Dell" })).toBe("Dell");
+    expect(deviceSubtitle({ device_type: "laptop", vendor: "Dell" })).toBe("Laptop · Dell");
+    expect(deviceMakerLabel({ mac_randomized: 1, brand: "Apple" })).toBe("Apple");
+    expect(deviceMakerLabel({ mac_randomized: 1 })).toBe("Uses a private Wi-Fi address");
+    expect(deviceMakerLabel({})).toBe("Unknown maker");
+  });
+
+  it("uses the backend's display_name when it is a real name", () => {
+    const base = { custom_name: null, friendly_name: null, hostname: null, model: null, vendor: "Apple", device_type: "phone" };
+    expect(deviceName({ ...base, custom_name: "Mamá", display_name: "Mamá" })).toBe("Mamá");
+    // The backend tidies announced names ("Anas-iPhone.local" -> "Anas iPhone").
+    expect(deviceName({ ...base, hostname: "Anas-iPhone.local", display_name: "Anas iPhone" })).toBe("Anas iPhone");
+    expect(deviceName({ ...base, friendly_name: "Living Room TV", hostname: "tizen-1", display_name: "Living Room TV" })).toBe("Living Room TV");
+  });
+
+  it("rebuilds the backend's made-up descriptions so they follow the language", () => {
+    const base = { custom_name: null, friendly_name: null, hostname: null, model: null };
+    const plug = { ...base, vendor: "Espressif", device_type: "iot_device", display_name: "Espressif smart device", uses_private_address: false };
+    const tv = { ...base, vendor: "Samsung Electronics Co.,Ltd", device_type: "smart_tv", display_name: "Samsung TV" };
+    const hidden = { ...base, vendor: null, device_type: "unknown", display_name: "Unknown device", uses_private_address: true };
+    const junkHost = { ...base, hostname: "unknown", vendor: "Dell", device_type: "laptop", display_name: "Dell device" };
+    expect(deviceName(plug)).toBe("Espressif IoT device");
+    expect(deviceName(tv)).toBe("Samsung smart TV");
+    expect(deviceName(hidden)).toBe("Device (private address)");
+    expect(deviceName(junkHost)).toBe("Dell laptop");
+    expect(deviceName({ ...base, vendor: null, device_type: "printer", display_name: "Printer" })).toBe("Printer");
+    expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Unknown device");
+    expect(usesPrivateAddress(hidden)).toBe(true);
+    expect(deviceSubtitle(hidden)).toBe("Unknown · Uses a private Wi-Fi address");
+    setLanguage("es");
+    expect(deviceName(plug)).toBe("Dispositivo IoT Espressif");
+    expect(deviceName(hidden)).toBe("Dispositivo (dirección privada)");
+    expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Dispositivo desconocido");
+  });
+
+  it("translates the generated names into Spanish", () => {
+    setLanguage("es");
+    expect(deviceName({ device_type: "phone", mac_randomized: 1 })).toBe("Teléfono (dirección privada)");
+    expect(deviceName({ device_type: "unknown", mac_randomized: 1 })).toBe("Dispositivo (dirección privada)");
+    expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Teléfono Apple");
+    expect(deviceSubtitle({ device_type: "phone", mac_randomized: 1 })).toBe("Teléfono · Usa una dirección Wi-Fi privada");
   });
 });

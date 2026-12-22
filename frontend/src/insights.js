@@ -88,8 +88,103 @@ export function deviceTypeLabel(type) {
   return t(label.charAt(0).toUpperCase() + label.slice(1));
 }
 
+// The backend stores this placeholder in `vendor` for phones that hide their
+// real hardware address. It is not a maker, so it is never shown as one.
+const PRIVATE_MAC_VENDOR = /private\s*\/\s*randomi[sz]ed|randomi[sz]ed mac/i;
+
+const clean = (value) => (typeof value === "string" ? value.trim() : "");
+
+function realVendor(device) {
+  const vendor = clean(device?.vendor);
+  return PRIVATE_MAC_VENDOR.test(vendor) ? "" : vendor;
+}
+
+// True when the device uses a private (randomized) Wi-Fi address. The backend
+// says so in `uses_private_address`; the other checks cover older payloads.
+export function usesPrivateAddress(device) {
+  return Boolean(device?.uses_private_address) || Boolean(device?.mac_randomized) || PRIVATE_MAC_VENDOR.test(clean(device?.vendor));
+}
+
+const hasKnownType = (device) => Boolean(device?.device_type) && device.device_type !== "unknown";
+
+// "Phone" -> "phone", but "IoT camera" and "TV" keep their capitals.
+const midSentence = (label) => (/^[A-Z][a-z]+(\s|$)/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label);
+
+// The maker to show for a device: the recognized brand (plus product family
+// when known), else the hardware vendor. Empty when nothing real is known.
+export function deviceMaker(device) {
+  const brand = clean(device?.brand);
+  const family = clean(device?.product_family);
+  if (brand) return family && !family.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${family}` : family || brand;
+  return family || realVendor(device);
+}
+
+// Letters and digits only, so "Anas-iPhone.local" and "Anas iPhone" compare equal.
+const nameKey = (value) => clean(value).normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const NAME_SOURCES = ["custom_name", "friendly_name", "hostname", "model"];
+
+// The backend's `display_name` is either a real name (one the family typed, or
+// one the device announced, tidied up) or an English description it made up
+// from the maker and type ("Espressif smart device", "Unknown device").
+// Returns "name" or "description" so a description can be shown in the
+// reader's language instead.
+function displayNameKind(device) {
+  const shown = nameKey(device?.display_name);
+  if (!shown) return "";
+  if (NAME_SOURCES.some((field) => { const source = nameKey(device[field]); return source && source.startsWith(shown); })) return "name";
+  if (clean(device.display_name) === "Unknown device") return "description";
+  // Every real device payload carries custom_name; with no matching source the name was made up.
+  if ("custom_name" in device) return "description";
+  const maker = realVendor(device).split(/\s+/)[0].toLowerCase();
+  return maker && clean(device.display_name).toLowerCase().startsWith(maker) ? "description" : "name";
+}
+
+// The short maker name the backend used in its description ("Samsung" out of
+// "Samsung Electronics Co.,Ltd"), else the brand or vendor as given.
+function shortMaker(device) {
+  const vendor = realVendor(device);
+  if (vendor && displayNameKind(device) === "description") {
+    const known = vendor.toLowerCase();
+    const words = [];
+    for (const word of clean(device.display_name).split(/\s+/)) {
+      if (!known.includes(word.toLowerCase())) break;
+      words.push(word);
+    }
+    if (words.length) return words.join(" ");
+  }
+  return clean(device?.brand) || vendor;
+}
+
+// Name order: the family's own name or the name the device announced (the
+// backend's display_name), then friendly name, hostname and model for older
+// payloads, "<Type> (private address)" for unnamed devices that hide their
+// address, maker + type, then "Unknown device".
 export function deviceName(device) {
-  return device?.hostname || device?.model || device?.vendor || t("Unknown device");
+  const kind = displayNameKind(device);
+  if (kind === "name") return clean(device.display_name);
+  const named = clean(device?.custom_name) || clean(device?.friendly_name) || clean(device?.hostname) || clean(device?.model);
+  if (named && !kind) return named;
+  const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
+  // A private address says nothing about the maker, so the type is the honest name.
+  if (usesPrivateAddress(device)) return t("{type} (private address)", { type: type || t("Device") });
+  const maker = shortMaker(device);
+  if (maker) return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : maker;
+  return type || t("Unknown device");
+}
+
+// True when the family chose this device's name themselves.
+export function hasCustomName(device) {
+  return Boolean(clean(device?.custom_name));
+}
+
+// The maker part of a device's subtitle. A private address gets a plain hint
+// instead of a maker, because the address says nothing about who made it.
+export function deviceMakerLabel(device) {
+  return deviceMaker(device) || (usesPrivateAddress(device) ? t("Uses a private Wi-Fi address") : t("Unknown maker"));
+}
+
+export function deviceSubtitle(device) {
+  return `${deviceTypeLabel(device?.device_type)} · ${deviceMakerLabel(device)}`;
 }
 
 // Non-breaking space keeps a number on the same line as its noun.

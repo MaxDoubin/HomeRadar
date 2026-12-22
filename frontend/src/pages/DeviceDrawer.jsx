@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName, deviceTypeLabel } from "../insights";
+import { deviceName, deviceSubtitle, hasCustomName } from "../insights";
+import { translateBackend } from "../lib/backendText";
 import { t } from "../lib/i18n";
-import { stateLabel, tone } from "../lib/status";
+import { identificationLabel, signedPoints, stateLabel, trustFactors, trustScore, trustStatus } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { DeviceBedtime } from "../components/DeviceBedtime";
 import { DevicePrivacy } from "../components/DevicePrivacy";
 import { DeviceVulnerabilities } from "../components/DeviceVulnerabilities";
 import { HabitProfile } from "../components/HabitProfile";
 import { Modal } from "../components/Modal";
+import { TrustBand } from "../components/TrustBand";
 import { DeviceProtection } from "../components/DeviceProtection";
 
 // Loads one per-device resource. The drawer body is keyed by device id, so state never
@@ -33,6 +35,86 @@ function Group({ id, title, children }) {
   return <section className="drawer-group" aria-labelledby={`drawer-${id}`}><h3 className="drawer-group-title" id={`drawer-${id}`}>{title}</h3>{children}</section>;
 }
 
+// "Why this trust score": the stored breakdown, starting point first, then the total, so
+// the numbers add up. `device.trust` holds exactly what the backend stored for the score.
+export function TrustBreakdown({ device, reasons = [], loading }) {
+  const factors = trustFactors(device);
+  const score = trustScore(device);
+  if (!factors) {
+    // Older payloads only carry plain reasons.
+    if (!reasons.length) return <p className="subtle">{loading ? t("Calculating…") : t("No notable signals yet.")}</p>;
+    return <ul className="reasons">{reasons.map((reason) => <li key={reason}>{translateBackend(reason)}</li>)}</ul>;
+  }
+  const sum = factors.reduce((total, factor) => total + factor.points, 0);
+  const total = score ?? Math.max(0, Math.min(100, sum));
+  const clean = factors.every((factor) => factor.kind === "base");
+  const action = trustStatus(device) === "unreviewed" ? (device.trust?.status_action || "Review this device and tap Trust if it is yours") : "";
+  return <>
+    <ul className="trust-breakdown">
+      {factors.map((factor) => <li key={factor.label} className={`trust-factor ${factor.kind}`}>
+        <span className="trust-line"><span>{translateBackend(factor.label)}</span><b>{factor.kind === "base" ? factor.points : signedPoints(factor.points)}</b></span>
+        {factor.detail && <small>{translateBackend(factor.detail)}</small>}
+        {factor.kind !== "base" && factor.action && <small className="trust-action"><b>{t("What to do:")}</b> {translateBackend(factor.action)}</small>}
+      </li>)}
+      {clean && <li className="trust-factor"><span className="trust-line"><span>{t("No problems seen, so nothing was taken off")}</span><b>0</b></span></li>}
+      {sum !== total && <li className="trust-factor"><small>{t("Scores stay between 0 and 100")}</small></li>}
+      <li className="trust-total"><span className="trust-line"><span>{t("Trust score")}</span><b>{t("{score} / 100", { score: total })}</b></span></li>
+    </ul>
+    {action && <p className="subtle small-note">{t("The score only counts problems Home Radar has seen. It can't tell whose device this is.")} {translateBackend(action)}.</p>}
+  </>;
+}
+
+const MAX_DEVICE_NAME = 40; // the backend's limit for a family-chosen name
+
+// Lets the family give a device a name they recognize. Saving an empty name goes back to
+// the automatic one.
+function RenameDevice({ device, onUpdate }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const input = useRef(null);
+  const opener = useRef(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing) { input.current?.focus(); input.current?.select(); }
+    else if (wasEditing.current) opener.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  const open = () => { setName(hasCustomName(device) ? device.custom_name : deviceName(device)); setError(""); setSaved(""); setEditing(true); };
+  const save = async (next) => {
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await api(`/devices/${device.id}/name`, { method: "PATCH", body: JSON.stringify({ name: next.trim() || null }) });
+      onUpdate(updated);
+      setSaved(next.trim() ? t("Name saved.") : t("Back to the automatic name."));
+      setEditing(false);
+    } catch (err) {
+      setError(err?.status === 422 ? t("That name can't be used. Keep it under {max} characters.", { max: MAX_DEVICE_NAME }) : t("Couldn't save the name. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (!editing) {
+    return <p className="rename-row"><button type="button" className="link-button" ref={opener} onClick={open}>{t("Rename")}</button><span className="good-text" role="status">{saved}</span></p>;
+  }
+  // Escape closes just this form, not the whole drawer.
+  const onKeyDown = (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setEditing(false); } };
+  return <form className="rename-form" onSubmit={(event) => { event.preventDefault(); save(name); }} onKeyDown={onKeyDown}>
+    <label className="field"><span>{t("Device name")}</span>
+      <input ref={input} value={name} maxLength={MAX_DEVICE_NAME} onChange={(event) => setName(event.target.value)} aria-describedby="rename-hint" autoComplete="off" /></label>
+    <p className="subtle small-note" id="rename-hint">{t("Pick a name your family will recognize, like “Dad's phone”.")}</p>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    <div className="rename-actions">
+      <button type="submit" className="primary" disabled={saving}>{saving ? t("Saving…") : t("Save name")}</button>
+      {hasCustomName(device) && <button type="button" disabled={saving} onClick={() => save("")}>{t("Use the automatic name")}</button>}
+      <button type="button" disabled={saving} onClick={() => setEditing(false)}>{t("Cancel")}</button>
+    </div>
+  </form>;
+}
+
 function DrawerBody({ device, onClose, onUpdate }) {
   const [trust, trustStatus] = useDeviceResource(device.id, "trust");
   const [traffic, trafficStatus] = useDeviceResource(device.id, "traffic?limit=30");
@@ -43,6 +125,8 @@ function DrawerBody({ device, onClose, onUpdate }) {
   const [policyError, setPolicyError] = useState("");
   const [decision, setDecision] = useState({ message: "", error: false });
   const state = stateLabel(device);
+  // The trust details are re-scored when the drawer opens, so they can be newer than the list's copy.
+  const scored = trust?.trust ? { ...device, trust: trust.trust, trust_score: trust.trust.score } : device;
   const changeState = async (next, message) => {
     setDecision({ message: "", error: false });
     try {
@@ -68,13 +152,14 @@ function DrawerBody({ device, onClose, onUpdate }) {
     <header className="drawer-top">
       <div className="drawer-head">
         <span className={`device-avatar large ${state.key}`}><DeviceIcon type={device.device_type} /></span>
-        <div><h2 id="device-drawer-title" tabIndex={-1} data-modal-initial>{deviceName(device)}</h2><p className="subtle">{deviceTypeLabel(device.device_type)} · {device.vendor || t("Unknown maker")}{device.model ? ` ${device.model}` : ""}</p></div>
+        <div><h2 id="device-drawer-title" tabIndex={-1} data-modal-initial>{deviceName(device)}</h2><p className="subtle">{deviceSubtitle(device)}{device.model && device.model !== deviceName(device) ? ` ${device.model}` : ""}</p></div>
         <button className="close" onClick={onClose} aria-label={t("Close")}><Icon name="close" /></button>
       </div>
       <div className="drawer-summary">
         <span className={`status ${state.key}`}>{t(state.label)}</span>
-        <span className={`drawer-trust ${tone(device.trust_score)}-text`}>{t("Trust score {score} / 100", { score: device.trust_score })}</span>
+        <TrustBand device={scored} className="drawer-trust" />
       </div>
+      <RenameDevice device={device} onUpdate={onUpdate} />
     </header>
 
     <section className="drawer-decision" aria-label={t("Decide about this device")}>
@@ -90,8 +175,8 @@ function DrawerBody({ device, onClose, onUpdate }) {
     <Group id="overview" title={t("Overview")}>
       <dl className="facts">
         <div><dt>{t("Status")}</dt><dd><span className={`status ${state.key}`}>{t(state.label)}</span></dd></div>
-        <div><dt>{t("Trust score")}</dt><dd className={`${tone(device.trust_score)}-text`}>{device.trust_score} / 100</dd></div>
-        <div><dt>{t("Identification")}</dt><dd>{t("{percent}% confident", { percent: Math.round((device.fingerprint_confidence || 0) * 100) })}</dd></div>
+        <div><dt>{t("Trust score")}</dt><dd><TrustBand device={scored} /></dd></div>
+        <div><dt>{t("Identification")}</dt><dd>{identificationLabel(scored)}</dd></div>
         <div><dt>{t("First seen")}</dt><dd>{timeAgo(device.first_seen)}</dd></div>
       </dl>
       <details className="tech-details">
@@ -102,15 +187,14 @@ function DrawerBody({ device, onClose, onUpdate }) {
         </dl>
       </details>
       <h4>{t("Why this trust score")}</h4>
-      {trustStatus === "error" ? loadError(t("Couldn't load the trust details right now."))
-        : trust?.reasons?.length ? <ul className="reasons">{trust.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-          : <p className="subtle">{trustStatus === "loading" ? t("Calculating…") : t("No notable signals yet.")}</p>}
+      {trustStatus === "error" && !trustFactors(scored) ? loadError(t("Couldn't load the trust details right now."))
+        : <TrustBreakdown device={scored} reasons={trust?.reasons} loading={trustStatus === "loading"} />}
     </Group>
 
     <Group id="activity" title={t("Activity & habits")}>
       {habits && <div className="habits"><h4>{t("Learned habits")}</h4>
         {habits.status === "ready"
-          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{habits.last_explanation || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
+          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
           : <p className="subtle">{t("Still learning: {samples} of {needed} hours observed. Home Radar learns each device's normal routine before judging it.", { samples: habits.samples ?? 0, needed: habits.samples_needed ?? 48 })}</p>}
       </div>}
       <h4>{t("Recent websites")}</h4>
@@ -142,7 +226,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
         {findingsStatus === "loading" && <p className="subtle">{t("Checking…")}</p>}
         {findingsStatus === "error" && loadError(t("Couldn't load the exposure check right now."))}
         {findingsStatus === "ready" && <>
-          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{finding.title}</b><p>{finding.description}</p><small>{finding.recommendation}</small></div>)}
+          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{translateBackend(finding.title)}</b><p>{translateBackend(finding.description)}</p><small>{translateBackend(finding.recommendation)}</small></div>)}
           {!findings?.length && <p className="subtle">{t("Nothing risky found on this device.")}</p>}
         </>}
       </section>
