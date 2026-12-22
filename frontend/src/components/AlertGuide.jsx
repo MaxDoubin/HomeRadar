@@ -7,14 +7,15 @@ export function SimulatedTag({ alert }) {
   return explainAlert(alert).simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
 }
 
-// Server-provided actions are data, not trusted code: only these API areas and verbs may be called.
-const ACTION_PATHS = ["/devices/", "/alerts/"];
+// Server-provided actions are data, not trusted code. Only a write to one numbered device
+// or alert (optionally one sub-resource, e.g. /devices/5/authorization) may be called:
+// no query strings, encoded characters, absolute URLs or other API areas.
+const ACTION_PATH = /^\/(devices|alerts)\/[0-9]{1,12}(\/[a-z][a-z-]{0,40})?$/;
 const ACTION_METHODS = new Set(["PATCH", "POST", "PUT", "DELETE"]);
 
 export function isSafeAction(action) {
-  if (!action || typeof action.path !== "string" || typeof action.label !== "string" || !action.label) return false;
-  if (!ACTION_PATHS.some((prefix) => action.path.startsWith(prefix))) return false;
-  if (action.path.includes("..") || action.path.includes("\\")) return false;
+  if (!action || typeof action.path !== "string" || typeof action.label !== "string" || !action.label.trim()) return false;
+  if (!ACTION_PATH.test(action.path)) return false;
   return ACTION_METHODS.has(String(action.method || "").toUpperCase());
 }
 

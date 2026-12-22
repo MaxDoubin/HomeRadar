@@ -27,6 +27,11 @@ describe("AlertGuide server-provided actions", () => {
     expect(isSafeAction({ ...ok, path: "https://evil.example/devices/1" })).toBe(false);
     expect(isSafeAction({ ...ok, path: "/devices/../settings" })).toBe(false);
     expect(isSafeAction({ ...ok, path: "/devices" })).toBe(false);
+    expect(isSafeAction({ ...ok, path: "/devices/5/authorization" })).toBe(true);
+    for (const bad of ["/devices/5/authorization?x=1", "/devices/5#x", "/devices/%2e%2e/settings", "//evil.example/devices/1", "/devices/5/a/b", "/devices/abc", "/alerts/3/", "/devices/5/Authorization", " /alerts/3"]) {
+      expect(isSafeAction({ ...ok, path: bad }), bad).toBe(false);
+    }
+    expect(isSafeAction({ ...ok, label: "   " })).toBe(false);
     expect(isSafeAction({ ...ok, method: "GET" })).toBe(false);
     expect(isSafeAction({ ...ok, label: "" })).toBe(false);
     expect(serverActions({ actions: "nope" })).toEqual([]);
