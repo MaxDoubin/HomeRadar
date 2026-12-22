@@ -82,6 +82,9 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _DEVICE_COLUMNS.items():
             if column not in existing:
                 conn.execute(f"ALTER TABLE devices ADD COLUMN {column} {definition}")
+        # Older releases stored everything a device announced, without a limit, and read
+        # it back every few seconds. The next scan fills in the real list again.
+        conn.execute("UPDATE devices SET services = '[]' WHERE length(services) > 16384")
         traffic_existing = {
             row[1] for row in conn.execute("PRAGMA table_info(traffic_logs)").fetchall()
         }
@@ -256,7 +259,9 @@ def upsert_device(
                ip = ?,
                hostname = COALESCE(?, hostname),
                vendor = COALESCE(?, vendor),
-               model = COALESCE(?, model),
+               -- What an approved device is called must not change because of what
+               -- something on the network announces.
+               model = CASE WHEN is_authorized = 1 THEN COALESCE(model, ?) ELSE COALESCE(?, model) END,
                device_type = CASE WHEN ? = 'unknown' THEN device_type ELSE ? END,
                fingerprint_confidence = CASE
                    WHEN ? = 'unknown' THEN fingerprint_confidence ELSE ?
@@ -268,7 +273,7 @@ def upsert_device(
                last_seen = ?
            WHERE id = ?""",
         (
-            ip, hostname, vendor, model, device_type, device_type,
+            ip, hostname, vendor, model, model, device_type, device_type,
             device_type, confidence,
             ports_json, services_json, sources_json, fingerprint_json, now, device_id,
         ),
@@ -531,8 +536,26 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
 
 
 def find_device_by_ip(conn, ip: str) -> dict | None:
-    row = conn.execute("SELECT * FROM devices WHERE ip = ?", (ip,)).fetchone()
+    """The device seen most recently at ``ip`` (routers reuse addresses)."""
+    row = conn.execute(
+        "SELECT * FROM devices WHERE ip = ? ORDER BY last_seen DESC, id DESC LIMIT 1", (ip,)
+    ).fetchone()
     return _device_dict(row) if row else None
+
+
+def move_known_device(conn, mac: str, ip: str) -> bool:
+    """Record that a device already known by MAC address is at ``ip`` now.
+
+    False for an unknown device: the next scan identifies those first.
+    """
+    row = conn.execute("SELECT id, ip FROM devices WHERE mac = ?", (mac.upper(),)).fetchone()
+    if row is None:
+        return False
+    now = _now()
+    conn.execute("UPDATE devices SET ip = ?, last_seen = ? WHERE id = ?", (ip, now, row["id"]))
+    if row["ip"] != ip:
+        record_event(conn, "ip_changed", f"{row['ip']} -> {ip}", device_id=row["id"], created_at=now)
+    return True
 
 
 def log_traffic(
@@ -762,6 +785,18 @@ def get_device_policy(conn, device_id: int) -> dict:
             "pause_source": None,
             "schedule_source": None,
         }
+    return _policy_dict(row)
+
+
+def get_device_policies(conn) -> dict[int, dict]:
+    """The stored policy of every device that has one, in one query."""
+    return {
+        row["device_id"]: _policy_dict(row)
+        for row in conn.execute("SELECT * FROM device_policies").fetchall()
+    }
+
+
+def _policy_dict(row) -> dict:
     policy = dict(row)
     policy["internet_enabled"] = bool(policy["internet_enabled"])
     for field in ("blocked_domains", "allowed_domains"):

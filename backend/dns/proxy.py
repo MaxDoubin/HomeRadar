@@ -16,6 +16,7 @@ from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCOD
 
 from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
+from backend.discovery import neighbor_scanner
 from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import (
@@ -23,7 +24,7 @@ from backend.dns.cache import (
     request_cache_key,
 )
 from backend.dns import categories as dns_categories
-from backend.dns.category_lists import CategoryManager, device_modes
+from backend.dns.category_lists import CategoryManager, all_device_modes
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
 from backend.dns.policy import household_now
 
@@ -31,6 +32,11 @@ logger = logging.getLogger("homeradar.dns")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 # One alert per device and dangerous domain per day, however often it retries.
 ALERT_WINDOW_MINUTES = 24 * 60
+# Lookups stored in the history per client address. Far above what a person browsing
+# causes; a device in a loop (or trying to fill the disk) is still answered and
+# filtered, but no longer written down line by line.
+LOG_ROWS_PER_SECOND = 20.0
+LOG_ROWS_BURST = 600.0
 
 
 def block_alert_key(category: str | None, domain: str | None) -> str:
@@ -208,6 +214,66 @@ def overload_reply(payload: bytes) -> bytes | None:
     return struct.pack("!HHHHHH", ident, out_flags, 1, 0, 0, 0) + payload[12:end + 4]
 
 
+def plain_query_counts(payload: bytes) -> bool:
+    """True when the header announces one question, no answers and at most one extra
+    record (the EDNS OPT), which is all a real client ever sends.
+
+    Checked BEFORE parsing: a 4 KB packet with hundreds of records whose names are
+    chained compression pointers takes the parser half a second, so a few of them a
+    second would stop DNS for the whole home.
+    """
+    if len(payload) < 12:
+        return False
+    questions, answers, authority, additional = struct.unpack("!HHHH", payload[4:12])
+    return questions == 1 and answers == 0 and authority == 0 and additional <= 1
+
+
+def upstream_query(payload: bytes, request: DNSRecord, ident: int) -> bytes:
+    """The packet sent to the upstream: the question, and only the EDNS buffer size and
+    DNSSEC flag of the client's extra record.
+
+    EDNS options can name the device that asked (some routers add its MAC address or
+    its private IP when they forward DNS), and the upstream has no use for them.
+    """
+    end = question_end(payload)
+    if end is None or len(payload) < end + 4:
+        return ident.to_bytes(2, "big") + payload[2:]
+    opt = next((r for r in request.ar if r.rtype == QTYPE.OPT), None)
+    extra = b"" if opt is None else struct.pack(
+        "!BHHIH", 0, QTYPE.OPT, max(_CLASSIC_UDP_LIMIT, int(opt.rclass)), opt.ttl & 0x8000, 0
+    )
+    header = struct.pack("!H", ident) + payload[2:4] + struct.pack("!HHHH", 1, 0, 0, 1 if extra else 0)
+    return header + payload[12:end + 4] + extra
+
+
+_HOME_SUFFIXES = (".local", ".localhost", ".localdomain", ".lan", ".home", ".internal", ".home.arpa")
+# Asked about top-level domains themselves by validating clients; never about a home name.
+_ZONE_TYPES = frozenset({QTYPE.NS, QTYPE.SOA, QTYPE.DS, QTYPE.DNSKEY})
+
+
+def is_home_name(domain: str, qtype: int) -> bool:
+    """True for names that only mean something inside a home: "emma-iphone.lan", "wpad",
+    or the reverse lookup of a private address (RFC 6303, 6761, 6762, 8375)."""
+    if not domain:
+        return False
+    if "." not in domain:
+        return qtype not in _ZONE_TYPES
+    if domain.endswith(_HOME_SUFFIXES) or domain == "home.arpa":
+        return True
+    if domain.endswith(".in-addr.arpa"):
+        labels = domain.split(".")[-4:-2][::-1]
+        first = labels[0]
+        second = int(labels[1]) if len(labels) > 1 and labels[1].isdecimal() else -1
+        return (
+            first in ("10", "127") or (first == "192" and second == 168)
+            or (first == "169" and second == 254) or (first == "172" and 16 <= second <= 31)
+        )
+    if domain.endswith(".ip6.arpa"):
+        start = "".join(domain.split(".")[:-2][::-1])
+        return start.startswith(("fc", "fd", "fe8", "fe9", "fea", "feb")) or start == "0" * 31 + "1"
+    return False
+
+
 def classify_request(payload: bytes) -> tuple[DNSRecord | None, bytes | None]:
     """Return ``(request, None)`` for a normal query, or ``(None, reply_or_None)``.
 
@@ -222,11 +288,13 @@ def classify_request(payload: bytes) -> tuple[DNSRecord | None, bytes | None]:
         return None, None
     if (flags >> 11) & 0xF != 0:
         return None, header_reply(payload, RCODE.NOTIMP)
+    if not plain_query_counts(payload):
+        return None, header_reply(payload, RCODE.FORMERR)
     try:
         request = DNSRecord.parse(payload)
     except Exception:
         return None, header_reply(payload, RCODE.FORMERR)
-    if len(request.questions) != 1 or struct.unpack("!H", payload[4:6])[0] != 1:
+    if len(request.questions) != 1:
         return None, header_reply(payload, RCODE.FORMERR)
     return request, None
 
@@ -317,15 +385,17 @@ class _BoundedPool:
 class _RateLimiter:
     """Per-client-IP token bucket. Generous by default; only a runaway client hits it."""
 
-    def __init__(self):
+    def __init__(self, rate: float | None = None, burst: float | None = None):
+        self._rate = rate  # None: read the query limits from the configuration
+        self._burst = burst
         self._buckets: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
     def allow(self, ip: str) -> bool:
-        rate = config.DNS_RATE_LIMIT_QPS
+        rate = config.DNS_RATE_LIMIT_QPS if self._rate is None else self._rate
         if rate <= 0:
             return True
-        burst = max(1.0, config.DNS_RATE_LIMIT_BURST)
+        burst = max(1.0, config.DNS_RATE_LIMIT_BURST if self._burst is None else self._burst)
         now = time.monotonic()
         with self._lock:
             bucket = self._buckets.get(ip)
@@ -408,16 +478,20 @@ class DNSProxy:
         self._inflight: dict[tuple, _Flight] = {}
         self._inflight_lock = threading.Lock()
         self._limiter = _RateLimiter()
+        self._log_limiter = _RateLimiter(LOG_ROWS_PER_SECOND, LOG_ROWS_BURST)
         self._tcp_active: dict[str, int] = {}
         self._tcp_lock = threading.Lock()
         self._snapshot: _Snapshot | None = None
         self._snapshot_lock = threading.Lock()
+        self._learn_lock = threading.Lock()
+        self._learn_after = 0.0
+        self._learn_tried: dict[str, float] = {}
         self._log_queue: queue.Queue = queue.Queue(maxsize=max(1, config.DNS_LOG_QUEUE_SIZE))
         self._writer: threading.Thread | None = None
         self._writer_lock = threading.Lock()
         self._counters: dict[str, int] = {
             "rate_limited": 0, "not_allowed": 0, "queue_full": 0, "stale": 0,
-            "upstream_busy": 0, "log_dropped": 0, "log_written": 0, "spoofed_replies": 0,
+            "upstream_busy": 0, "log_dropped": 0, "log_limited": 0, "log_written": 0, "spoofed_replies": 0,
             "tcp_rejected": 0, "tcp_timeouts": 0, "listener_restarts": 0, "snapshot_errors": 0,
         }
         self._counter_lock = threading.Lock()
@@ -626,12 +700,9 @@ class DNSProxy:
     def _load_snapshot(self) -> _Snapshot:
         with get_conn() as conn:
             settings = models.get_settings(conn)
-            devices = sorted(models.list_devices(conn), key=lambda item: item["id"])
-            policies = {item["id"]: models.get_device_policy(conn, item["id"]) for item in devices}
-            modes = (
-                {item["id"]: device_modes(conn, item["id"]) for item in devices}
-                if self.categories else {}
-            )
+            devices = models.list_devices(conn)
+            policies = models.get_device_policies(conn)
+            modes = all_device_modes(conn) if self.categories else {}
             try:
                 waiting = frozenset(
                     row["device_id"] for row in conn.execute(
@@ -640,10 +711,12 @@ class DNSProxy:
                 )
             except Exception:
                 waiting = frozenset()
+        # Routers hand addresses out again, so several rows can hold the same one. It
+        # belongs to whoever was seen there last; an old owner must not lend its rules.
         by_ip: dict[str, dict] = {}
-        for device in devices:
+        for device in sorted(devices, key=lambda item: (item.get("last_seen") or "", item["id"])):
             if device.get("ip"):
-                by_ip.setdefault(device["ip"], device)
+                by_ip[device["ip"]] = device
         return _Snapshot(
             settings=settings, devices_by_ip=by_ip, policies=policies, modes=modes,
             quarantined=waiting,
@@ -685,6 +758,37 @@ class DNSProxy:
         finally:
             self._snapshot_lock.release()
 
+    def _learn_address(self, client_ip: str) -> None:
+        """Somebody asked from an address no device is known at. A known device may just
+        have moved there, so look it up in the system's neighbour table now instead of
+        leaving it without its rules until the next scan. Runs in the background, at most
+        once per address and minute."""
+        if self._udp_state != "listening" or ipaddress.ip_address(client_ip).is_loopback:
+            return
+        now = time.monotonic()
+        with self._learn_lock:
+            if now < self._learn_after or now < self._learn_tried.get(client_ip, 0.0):
+                return
+            self._learn_after = now + 2.0
+            if len(self._learn_tried) >= 1024:
+                self._learn_tried.clear()
+            self._learn_tried[client_ip] = now + 60.0
+        threading.Thread(
+            target=self._learn_now, args=(client_ip,), daemon=True, name="dns-neighbours"
+        ).start()
+
+    def _learn_now(self, client_ip: str) -> None:
+        self._stop.wait(0.5)  # our answer to the client is what puts it in the table
+        try:
+            macs = [item["mac"] for item in neighbor_scanner.scan() if item["ip"] == client_ip]
+            with get_conn() as conn:
+                moved = bool(macs) and models.move_known_device(conn, macs[0], client_ip)
+        except Exception:
+            logger.debug("Could not read the neighbour table", exc_info=True)
+            return
+        if moved:
+            self.invalidate_snapshot()
+
     # --- upstreams ------------------------------------------------------------------
 
     def _upstreams(self) -> list[tuple[str, int]]:
@@ -717,6 +821,11 @@ class DNSProxy:
 
         with self._stats_lock:
             return sorted(valid, key=health)
+
+    def _upstream_is_home(self) -> bool:
+        """True when every configured upstream is itself on a private address (usually the
+        family's own router), which may well know the names of devices in the home."""
+        return all(ipaddress.ip_address(address).is_private for address, _port in self._upstreams())
 
     def _record_upstream(
         self, address: str, elapsed: float | None, error: str | None = None
@@ -779,7 +888,7 @@ class DNSProxy:
         question = request.q
         expect = (str(question.qname).lower(), question.qtype, question.qclass)
         upstream_id = secrets.randbits(16)
-        outgoing = upstream_id.to_bytes(2, "big") + payload[2:]
+        outgoing = upstream_query(payload, request, upstream_id)
         family = socket.AF_INET6 if ":" in upstream[0] else socket.AF_INET
         deadline = time.monotonic() + timeout
         reply: DNSRecord | None = None
@@ -882,6 +991,7 @@ class DNSProxy:
                 "stale": counters["stale"],
                 "upstream_busy": counters["upstream_busy"],
                 "log_queue_full": counters["log_dropped"],
+                "log_rate_limited": counters["log_limited"],
                 "spoofed_upstream_replies": counters["spoofed_replies"],
             },
             "queues": {
@@ -931,6 +1041,8 @@ class DNSProxy:
         return reply.pack()
 
     def _safe_error(self, payload: bytes, rcode: int) -> bytes | None:
+        if not plain_query_counts(payload):
+            return header_reply(payload, rcode)  # not worth (or safe) parsing
         try:
             return error_response(payload, rcode)
         except Exception:
@@ -958,6 +1070,8 @@ class DNSProxy:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
         device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
+        if device is None:
+            self._learn_address(client_ip)
         quarantined = None  # Group C: family
         if device and device["id"] in snapshot.quarantined:
             # Only devices that were waiting for approval when the snapshot loaded pay
@@ -1001,6 +1115,10 @@ class DNSProxy:
             return _Pending(request, payload, query, decision, device, client_ip, ctx)
         else:
             response = self._answer_custom(request, snapshot.custom)
+            if response is None and is_home_name(domain, question.qtype) and not self._upstream_is_home():
+                # Only the home network could answer this; asking a public resolver would
+                # tell it the names of the family's devices (and let it invent an answer).
+                response = self._safe_error(payload, RCODE.NXDOMAIN)
             if response is None:
                 # ANY is never served from here: over UDP it gets the minimal RFC 8482
                 # answer (_handle), over TCP _finish resolves it (cache included).
@@ -1139,6 +1257,10 @@ class DNSProxy:
 
     def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
         """Queue the lookup for the log writer. Never blocks, never raises."""
+        # Dangerous sites have their own allowance, so ordinary noise cannot hide them.
+        if not self._log_limiter.allow(f"{client_ip} threat" if decision.is_threat else client_ip):
+            self._count("log_limited")
+            return
         item = (query, decision, device, client_ip, len(payload), len(response))
         try:
             self._log_queue.put_nowait(item)
