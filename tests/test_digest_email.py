@@ -226,11 +226,11 @@ def test_test_email_override_is_not_saved(client, auth_headers, smtp_stub, db_pa
 
 def test_test_email_auth_rejected_is_sanitized(client, auth_headers, smtp_stub, caplog):
     caplog.set_level(logging.DEBUG)
-    body = _smtp_body(smtp_stub.port, password="wrong-pass-123")
+    body = _smtp_body(smtp_stub.port, password="wrong-password")
     resp = client.post("/settings/email/test", json=body, headers=auth_headers)
     data = resp.json()
     assert data == {"ok": False, "message": "Login was rejected"}
-    assert "wrong-pass-123" not in resp.text + caplog.text
+    assert "wrong-password" not in resp.text + caplog.text
     assert "535" not in resp.text and "Traceback" not in resp.text
 
 
