@@ -43,8 +43,8 @@ the finding in that record that the change addresses.
 - **Safer to install and ship.** Hardened desktop app, installer, Docker image and USB
   appliance, and releases are only published after tests pass.
 - **Home Radar itself was attacked and hardened.** Two fuzzing harnesses (API and DNS) and
-  a route-by-route review of who can read what. Every API finding is fixed; four DNS
-  findings are still tracked and listed in [SECURITY.md](SECURITY.md).
+  a route-by-route review of who can read what. Every finding of both is fixed; what is
+  open by design is listed in [SECURITY.md](SECURITY.md).
 
 ### Added
 
@@ -57,9 +57,11 @@ the finding in that record that the change addresses.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
   (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category has a small built-in
-  list and, where a freely licensed one exists, a downloaded list. The category switches
-  have no dashboard screen yet.
+  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category except malware & phishing
+  has a small built-in list, and all but streaming have a downloaded one.
+- "What to block", the screen for those categories: for the home on the Protection page,
+  for one device in its panel under Rules, and for a person's devices on the Family page,
+  with starting points by age.
 - Household and per-device allow lists that actually unblock sites. A site on the malware
   list needs an explicit confirmation, and a confirmed household entry applies even when a
   device also lists the site.
@@ -159,8 +161,7 @@ the finding in that record that the change addresses.
 - API fuzzing and attack harness (`tests/fuzz_api/`) with one regression test per finding
   (FZ-01 to FZ-08). All eight are fixed and run as ordinary tests.
 - DNS fuzz harness (`tests/fuzz/`) with one regression test per finding (DNS-FZ-01 to
-  DNS-FZ-21). Seventeen are fixed; DNS-FZ-03, -13, -15 and -20 are still open and marked
-  `xfail(strict=True)`.
+  DNS-FZ-24). All are fixed and run as ordinary tests.
 - `tests/test_trust_boundary_review.py` enumerates every API route and fails if one is not
   behind the pairing boundary.
 - Mutation testing of the security, pairing and DNS policy modules with new tests for the
@@ -247,7 +248,7 @@ the finding in that record that the change addresses.
 - Internet health: a restart after a power cut no longer turns one bad sample into a long
   false outage, and a crashing probe records "unknown" instead of a failure.
 - Protection self-test no longer reports a false positive when the upstream resolver
-  answers NXDOMAIN.
+  answers NXDOMAIN, and recognises Home Radar's own blocked answer by its signature.
 - The desktop app stops its backend when it quits, including on Windows, and the backend
   exits if its parent disappears (`SHIP-02`).
 - Desktop startup failures show one error page with retry and open-log actions instead of
@@ -300,9 +301,18 @@ the finding in that record that the change addresses.
   secrets; `scripts/restore_backup.py` validates and restores one (`REL-10`).
 - Upstream DNS replies are validated (source, transaction ID, question) before being
   relayed or cached (`DNS-03`).
-- Still open and tracked with tests: DNS-FZ-03 (stored wildcard per-device rules never
-  match), DNS-FZ-13 (CNAME cloaking), DNS-FZ-15 (cached replies do not echo 0x20 case),
-  DNS-FZ-20 (UDP amplification ratio). Upstream DNS is still plaintext. See
+- Names hidden behind other names (CNAME cloaking) are checked: if a site's answer points
+  at a name that is blocked for that device, the site is blocked too. A site the family
+  allowed keeps working, unless it points at a dangerous name (`DNS-FZ-13`).
+- UDP answers are at most 1232 bytes (512 without EDNS), longer ones move to TCP, and `ANY`
+  gets one small local record, so the DNS port cannot be used to flood another host
+  (`DNS-FZ-20`).
+- Replies copy the question exactly as asked (`DNS-FZ-15`); older per-device rules written
+  as `*.site.com` work again (`DNS-FZ-03`); stray response packets are never answered
+  (`DNS-FZ-22`); list lines that look like broken IP addresses are not stored
+  (`DNS-FZ-23`); a damaged rule list no longer lets a device's lookups through unchecked
+  (`DNS-FZ-24`).
+- Upstream DNS is still plaintext, and the dashboard is plain HTTP on the home network. See
   [SECURITY.md](SECURITY.md).
 
 ### Docs

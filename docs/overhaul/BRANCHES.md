@@ -9,10 +9,10 @@ sets, described further down. What was verified and what was not is in
 ## Helper sessions (larger work)
 | Branch | What it holds |
 |---|---|
-| claude/overhaul-group-a | DONE at 0d8dccb (1164 backend tests pass). Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
-| claude/overhaul-group-b | DONE at 6450b22 (959 tests pass). The category list URLs were checked on 2026-12-08 and six of seven were dead; they now point at HaGeZi `wildcard/*-onlydomains.txt` (medium threat and gambling variants) and the URLhaus source is removed because abuse.ch needs an Auth-Key. Before release: confirm that downloading the GPL-3.0 HaGeZi lists at runtime is acceptable. DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
+| claude/overhaul-group-a | MERGED (0d8dccb). Honest trust scores (one computation, explicit base), fair grade with "how to raise it", threats vs trackers stats, blocklist status, device renaming |
+| claude/overhaul-group-b | MERGED (6450b22). The category list URLs were checked on 2026-12-08 and six of seven were dead; they now point at HaGeZi `wildcard/*-onlydomains.txt` (medium threat and gambling variants) and the URLhaus source is removed because abuse.ch needs an Auth-Key. Before release: confirm that downloading the GPL-3.0 HaGeZi lists at runtime is acceptable. DNS: decision pipeline, allowlists, SafeSearch, bypass detection (already merged in part), plus hardening for slow TCP clients, async logging, upstream reply validation, blocklist reload, failover |
 | claude/overhaul-group-f | MERGED (87c2fc6). Host/Origin allow-list (DNS rebinding), WebSocket Origin check, CSRF on /pair/start, shared snapshot off the event loop, sargable queries and covering index, size limits. All API fuzz regressions (FZ-01..08) now run as ordinary tests; FZ-06 (`path` in GET /blocklists) was fixed during the merge |
-| claude/overhaul-fuzz-dns | DONE at ef3a2e7: 28 strict-xfail regressions (DNS-FZ-01..21). Group B should fix them. DNS fuzz harness (tests/fuzz/) and strict-xfail regression tests |
+| claude/overhaul-fuzz-dns | MERGED (ef3a2e7). DNS fuzz harness (tests/fuzz/) with one regression test per finding (DNS-FZ-01..21). Most were fixed by group B, the last four by the `dnsfix` set |
 | claude/overhaul-soak | Load and endurance harness (scripts/loadtest/) and docs/perf/ |
 | claude/overhaul-mutation | Mutation-testing config, new tests, docs/quality/MUTATION_TESTING.md |
 
@@ -45,7 +45,7 @@ the integration head, is finished and tested there, and is then merged in turn:
 | `backend` | Demo household and demo responses, integration tests, DNS decision matrix tests |
 | `docs` | README (English and Spanish), family guide, changelog, architecture, security policy, [RESULTS.md](RESULTS.md) |
 | `mobile` | Mobile protection card, bilingual kiosk, end-to-end specs |
-| `dnsfix` | Fixes for the four DNS fuzz findings still marked xfail (DNS-FZ-03, -13, -15, -20) |
+| `dnsfix` | MERGED. The last four DNS fuzz findings (DNS-FZ-03, -13, -15, -20) and three found while fixing them (DNS-FZ-22, -23, -24). Nothing in the DNS regression file is marked as an expected failure any more |
 
 Several sets touch the same files (`App.jsx`, Overview, the device drawer, settings
 sections, the Spanish dictionaries, the README), so they are merged one at a time with the
@@ -69,5 +69,8 @@ Status of the gaps recorded while the groups were being built:
 - **Runtime download of the GPL-3.0 HaGeZi lists.** The position is stated in
   [NOTICE.md](../../NOTICE.md): the lists are fetched by each appliance and are not
   shipped. Still worth the owner's confirmation before a release.
-- **Still open:** the four DNS fuzz findings (set `dnsfix`), a dashboard screen for the
-  category switches, and the load drills that never ran ([RESULTS.md](RESULTS.md)).
+- **DNS fuzz findings.** Fixed by the `dnsfix` set; the list is in
+  [SECURITY.md](../../SECURITY.md#fixed).
+- **Category switches had no dashboard screen.** Added after these sets as the "What to
+  block" panel (Protection page, each device, each person).
+- **Still open:** the load drills that never ran ([RESULTS.md](RESULTS.md)).
