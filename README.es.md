@@ -6,9 +6,9 @@
 
 [English](README.md) · **Español**
 
-Descubre qué dispositivos están conectados, bloquea sitios peligrosos, recibe alertas en tiempo real y cuida a tu familia desde un panel fácil de usar. Sin suscripción. Sin cuenta en la nube. De código abierto.
+Mira todos los dispositivos de tu Wi-Fi, bloquea sitios peligrosos y los que no quieres en casa, pon hora de dormir y pausas para los niños, y recibe respuestas en palabras sencillas. En español y en inglés. Sin suscripción. Sin cuenta en la nube. De código abierto.
 
-**Creado para el Congressional App Challenge 2026, Distrito 3 de Nevada.**
+**Tercer lugar en el Congressional App Challenge 2026, Distrito 3 de Nevada.** La versión 2.0 es la renovación hecha después de la competencia.
 
 <img src="docs/images/dashboard.jpg" alt="El panel de Home Radar con una calificación de seguridad A, 10 dispositivos protegidos y ninguna alerta abierta" width="860">
 
@@ -18,15 +18,19 @@ Descubre qué dispositivos están conectados, bloquea sitios peligrosos, recibe 
 
 ## ¿Qué es Home Radar?
 
-Home Radar es un programa gratuito que vigila la red Wi-Fi de tu casa para que tú no tengas que hacerlo. Lo instalas en una computadora que ya tengas (esa laptop vieja guardada en el clóset sirve muy bien) y desde ahí:
+Home Radar es un programa gratuito que cuida la red Wi-Fi de tu casa. Lo instalas en una computadora que ya tengas (esa laptop vieja guardada en el clóset sirve muy bien). Cuando tus dispositivos lo usan para buscar los nombres de los sitios web (un solo ajuste en tu router), Home Radar puede:
 
-- **Te muestra todo lo que está conectado.** Teléfonos, computadoras, televisores, cámaras, consolas, bocinas inteligentes y más. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
-- **Bloquea sitios peligrosos.** Corta las conexiones a dominios conocidos de malware, fraude (phishing) y rastreo antes de que carguen.
-- **Te explica el riesgo en palabras sencillas.** Cada dispositivo recibe una puntuación de confianza y el panel te dice *por qué*, no solo un número misterioso.
-- **Te avisa cuando algo cambia.** Un dispositivo nuevo en tu red, una conexión sospechosa o un comportamiento fuera de lo normal.
-- **Te da controles para la familia.** Horarios para dormir por dispositivo, horas de silencio y pausar el internet de un aparato con un clic.
+- **Mostrarte todo lo que está conectado.** Teléfonos, televisores, cámaras, consolas y los aparatos que ya ni recordabas, cada uno con una puntuación de salud y sus motivos en palabras sencillas. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
+- **Detener sitios conocidos de malware y fraude (phishing)**, y bloquear anuncios y rastreadores. También puedes apagar tipos completos de sitios: contenido para adultos, apuestas, redes sociales, videojuegos, streaming.
+- **Dar a los niños una hora de dormir y un botón de pausa.** Por dispositivo, o por persona en todos sus dispositivos, con horarios distintos para noches de escuela y fines de semana.
+- **Activar la búsqueda segura** en Google, Bing y DuckDuckGo, y el Modo restringido en YouTube, en cualquier navegador o app y sin instalar nada.
+- **Retener los dispositivos nuevos hasta que los apruebes** (opcional), con pases de invitado para las visitas.
+- **Contarte qué pasó**, en orden y con palabras normales, y responder "¿es el Wi-Fi o es el internet?" cuando todo va lento.
+- **Guardar los datos de tu familia en tu casa.** Tú decides cuánto tiempo se conservan, y puedes descargarlos o borrarlos.
 
 Home Radar no intenta adivinar contraseñas, no ataca tus dispositivos y no hace escaneos invasivos.
+
+¿Empiezas desde cero? Lee la **[guía familiar](docs/es/GUIA_FAMILIAR.md)** ([in English](docs/FAMILY_GUIDE.md)). Explica cada función sin términos de redes y dice con honestidad lo que Home Radar no puede hacer.
 
 ---
 
@@ -44,7 +48,26 @@ docker run --rm -p 8000:8000 \
 
 `America/Los_Angeles` es la hora de Nevada. Si vives en otra zona, cámbiala por la tuya para que las horas de silencio y los horarios de dormir sigan tu reloj.
 
-Abre <http://127.0.0.1:8000>, ve a **Configuración** y, en el modo de presentación, carga la actividad de ejemplo. Todo lo que agrega el modo demostración aparece marcado como *simulado*.
+Abre <http://127.0.0.1:8000>, ve a **Configuración**, **Modo de presentación**, y elige **Reproducir historia de demostración** o **Cargar actividad de ejemplo del hogar**. Todo lo que agrega el modo demostración aparece marcado como *simulado*.
+
+El modo demostración deja que cualquier visitante vea el panel sin vincularse, así que nunca lo actives en el Home Radar de una casa real.
+
+¿Eres juez o evaluador? El [inicio rápido para evaluadores](docs/EVALUATOR_QUICKSTART.md) y el resumen de [qué cambió en la 2.0 y cómo se verificó](docs/overhaul/RESULTS.md) están en inglés.
+
+---
+
+## Novedades de la versión 2.0
+
+Después de la competencia se auditó todo el proyecto, área por área ([registro de la auditoría](docs/overhaul/README.md), en inglés), y la 2.0 se construyó a partir de lo que se encontró. Todavía no se ha publicado; la lista completa está en el [registro de cambios](CHANGELOG.md).
+
+- **Números honestos.** Solo las amenazas reales se llaman amenazas. Los anuncios y rastreadores bloqueados, las horas de dormir y las pausas se cuentan aparte, como decisiones de la familia. La puntuación de cada dispositivo empieza en 100 y solo baja por problemas concretos que se pueden arreglar, y la calificación de la casa viene con lo que la subiría.
+- **Protección que puedes comprobar.** La página Protección muestra qué dispositivos de verdad usan Home Radar, hace una prueba y te guía paso a paso para configurar el DNS, con una hoja para imprimir. **Revisar un sitio web** te dice si un sitio se bloquearía y por qué, y te deja permitirlo.
+- **Controles para la familia.** Una página Familia con personas y sus dispositivos, pausas con tiempo, horas de dormir para noches de escuela y fines de semana, aprobación de dispositivos nuevos y pases de invitado, búsqueda segura, Modo restringido de YouTube y bloqueo por categorías.
+- **Más difícil de saltarse.** Detecta los dispositivos que buscan un DNS cifrado externo, y puede bloquearlo.
+- **Qué pasó, y ¿está bien el internet?** Una línea de tiempo de la actividad, un resumen y un correo semanales, la salud del internet con historial de cortes, y una revisión del router que solo lee.
+- **Tus datos.** Mira cada servicio externo con el que habla Home Radar, decide cuánto tiempo se guarda el historial, descárgalo, bórralo.
+- **Español, modo oscuro, teléfonos, accesibilidad.** Selector de idioma, temas automático, claro y oscuro, un diseño para teléfono que llega a todas las páginas, atajos de teclado y soporte para lectores de pantalla.
+- **Una revisión de seguridad del propio Home Radar.** Se atacó la interfaz de administración con dos herramientas de pruebas (fuzzing) y se reforzó; [SECURITY.md](SECURITY.md) (en inglés) lista lo que se arregló y los cuatro hallazgos de DNS que siguen en seguimiento.
 
 ---
 
@@ -127,7 +150,7 @@ sudo ./scripts/setup.sh
 
 En la misma computadora donde lo instalaste, abre `http://127.0.0.1:8000` en el navegador y Home Radar te guiará por la configuración inicial.
 
-Desde otro dispositivo de tu casa (tu teléfono, por ejemplo), abre `http://<dirección-del-equipo>:8000`. Te pedirá un **código de vinculación** de seis dígitos que se usa una sola vez y vence a los diez minutos. Así nadie más en tu red puede entrar a tu panel sin tu permiso.
+Desde otro dispositivo de tu casa (tu teléfono, por ejemplo), abre `http://<dirección-del-equipo>:8000`. Te pedirá un **código de vinculación** de seis dígitos que se usa una sola vez y vence a los diez minutos. Así nadie más en tu red puede entrar a tu panel sin tu permiso: un dispositivo sin vincular solo puede ver que Home Radar está encendido. Después de cinco códigos equivocados, ese dispositivo tiene que esperar cinco minutos.
 
 Todos los detalles están en la [guía de instalación](docs/INSTALL.md) (en inglés).
 
@@ -142,14 +165,16 @@ Para que Home Radar pueda bloquear sitios peligrosos, tus dispositivos tienen qu
 1. **Anota la dirección de tu Home Radar.** Es la dirección IP de la computadora donde lo instalaste, por ejemplo `192.168.1.50`. En Linux la ves con el comando `hostname -I`. En tu router, resérvale una dirección fija (reserva DHCP) para que nunca cambie.
 2. **Revisa que todo esté sano.** Abre `http://<dirección-del-equipo>:8000/health` y confirma que el servicio y la base de datos estén bien. Echa un vistazo a la lista de dispositivos.
 3. **Prueba con un solo dispositivo.** En un teléfono o computadora, entra a los ajustes de Wi-Fi, cambia el DNS a "manual" y escribe la dirección de tu Home Radar.
-4. **Navega como siempre.** Confirma que tus páginas de costumbre cargan bien y que las consultas aparecen en el panel.
+4. **Navega como siempre.** Confirma que tus páginas de costumbre cargan bien. En el panel, abre la página **Protección** y usa **Probar mi protección**.
 5. **Ahora sí, toda la casa.** Entra a la configuración de tu router y, en la sección de DHCP, pon la dirección de tu Home Radar como **servidor DNS**. Los demás dispositivos lo irán tomando solos al reconectarse.
 6. **Guarda el valor anterior.** Antes de cambiar el DNS del router, apunta el que tenía. Si algo falla o la computadora de Home Radar se apaga, lo vuelves a poner y todo regresa a como estaba.
 
 Ten en cuenta:
 
 - Si la computadora de Home Radar está apagada, los dispositivos que solo usan su DNS pueden quedarse sin poder abrir páginas por un rato. Por eso conviene dejarla siempre encendida y conectada al router por cable.
-- El bloqueo por DNS no detiene a una app que se conecta directo a una dirección IP sin preguntar por el nombre del sitio.
+- Un dispositivo solo queda filtrado si usa Home Radar como DNS. La página Protección te muestra cuáles lo hacen.
+- El bloqueo por DNS no detiene a una app que se conecta directo a una dirección IP sin preguntar por el nombre del sitio, ni a un dispositivo que usa una VPN o un DNS cifrado propio que Home Radar no reconoce.
+- Una pausa o una hora de dormir detiene las búsquedas nuevas. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
 - Las apps de escritorio (Windows, Mac) no ofrecen el servicio de DNS a la casa de forma predeterminada. Para proteger a toda la familia, usa la instalación en Linux.
 
 ¿Algo no funciona? Consulta la [solución de problemas](docs/TROUBLESHOOTING.md) (en inglés).
@@ -160,7 +185,7 @@ Ten en cuenta:
 
 El panel de Home Radar ya viene en español. Si tu navegador está en español, lo más probable es que se muestre así desde el principio. Si lo ves en inglés:
 
-1. Busca el selector **Language · Idioma** en la barra lateral del panel.
+1. Busca el selector de idioma (**Language**) al final de la barra lateral del panel.
 2. Elige **Español**.
 
 También lo encuentras en **Settings → Household** (**Configuración → Hogar**). El cambio se aplica al instante y se guarda en ese dispositivo, así que cada persona de la familia puede usar el idioma que prefiera en su propio teléfono o computadora.
@@ -173,31 +198,69 @@ La información de tu familia se queda en tu casa.
 
 - **Todo se guarda en tu equipo.** El historial de tu red y la lista de tus dispositivos viven en una base de datos local, en la computadora donde instalaste Home Radar. No hay cuenta en la nube ni servidores nuestros.
 - **Sin suscripción y sin letra chiquita.** Home Radar es gratis y de código abierto bajo la [licencia MIT](LICENSE). Cualquiera puede revisar exactamente qué hace.
-- **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales.
+- **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales. La página Privacidad lista cada servicio externo con el que habla Home Radar, qué le envía y cómo apagarlo.
 - **Tu panel es tuyo.** Cada navegador o teléfono tiene que vincularse con un código antes de poder ver datos sensibles o cambiar algo.
-- **No guardamos datos para siempre.** De forma predeterminada, el historial de DNS y de tráfico se conserva 30 días y las alertas resueltas, 180 días.
+- **No guardamos datos para siempre.** De forma predeterminada, el historial de búsquedas de sitios se conserva 30 días, las alertas 180 días y las revisiones de internet 14 días. Puedes cambiar esos plazos, descargar tus datos o borrar el historial desde la página Privacidad.
 
 Home Radar está pensado para la red de tu casa. No lo publiques directamente en internet; lee [SECURITY.md](SECURITY.md) (en inglés) antes de abrirlo más allá de tu red de confianza.
 
 ---
 
+## Listas de bloqueo y sus licencias
+
+El código propio de Home Radar tiene licencia MIT. Las listas grandes de bloqueo **no forman parte de este repositorio ni de ninguna descarga de Home Radar**. Cada instalación las descarga de sus autores cuando está funcionando, a tu propia computadora, y las guarda en su carpeta de datos. Siguen bajo sus propias licencias:
+
+| Lista | Para qué se usa | Licencia que declara su autor |
+|---|---|---|
+| [StevenBlack/hosts](https://github.com/StevenBlack/hosts) | Anuncios y rastreadores; sus extensiones de pornografía y apuestas para esas categorías | MIT |
+| [OISD big](https://oisd.nl) | Anuncios y rastreadores | GPL-3.0, según el proyecto OISD |
+| [HaGeZi DNS blocklists](https://github.com/hagezi/dns-blocklists): amenazas (versión media), NSFW, apuestas (versión media), redes sociales | Malware y phishing, contenido para adultos, apuestas, redes sociales | GPL-3.0 |
+
+Dicho de forma sencilla, y sin ser asesoría legal:
+
+- Home Radar lee esas listas como datos. No las copia en su código, en su imagen de Docker, en sus instaladores ni en sus versiones publicadas.
+- Si tú redistribuyes una lista, por ejemplo armando una imagen que ya la trae adentro, la licencia de esa lista aplica a tu copia; léela antes.
+- Las listas pequeñas incluidas (los servicios más grandes de redes sociales, videojuegos y streaming, unos cuantos sitios de adultos y de apuestas, y la tabla de empresas de rastreo) se escribieron para este proyecto.
+- La lista URLhaus de abuse.ch ya no se descarga, porque ahora pide una clave personal. En su lugar se usa la lista de amenazas de HaGeZi.
+
+Lo mismo, con más detalle, está en [NOTICE.md](NOTICE.md) (en inglés).
+
+---
+
+## Estado del proyecto
+
+Home Radar está en la versión 2.0.0, que **todavía no se ha publicado**.
+
+- Lo único de la lista de funciones que no tiene pantalla en el panel son los interruptores por categoría (adultos, apuestas, redes sociales, videojuegos, streaming); por ahora se cambian con la API (`/dns/categories`). Sin cambiar nada, se bloquean malware y phishing y anuncios y rastreadores.
+- Cuatro hallazgos de las pruebas de DNS siguen abiertos y en seguimiento con pruebas; están en [SECURITY.md](SECURITY.md).
+- Home Radar reenvía las búsquedas a internet por DNS normal (puerto 53), sin cifrar, y el panel usa HTTP sin cifrar dentro de tu red.
+- Antes de llamarlo listo para producción, todavía falta validarlo en redes reales con varias computadoras viejas y hacer una prueba de una semana completa en una casa. Las pruebas de carga se hicieron solo en parte ([docs/perf/SUMMARY.md](docs/perf/SUMMARY.md), en inglés).
+
+---
+
 ## Documentación
 
-La documentación detallada está en inglés por ahora.
+En español:
+
+- [Guía familiar](docs/es/GUIA_FAMILIAR.md)
+
+En inglés por ahora:
 
 - [Instalación y cómo revertir el DNS](docs/INSTALL.md)
 - [Guía para laptops viejas](docs/OLD_LAPTOP_GUIDE.md)
-- [Inicio rápido para evaluadores](docs/EVALUATOR_QUICKSTART.md)
 - [Solución de problemas](docs/TROUBLESHOOTING.md)
 - [Referencia de configuración](docs/CONFIGURATION.md)
-- [Cómo se calcula la puntuación de confianza](docs/TRUST_SCORE.md)
+- [Seguridad: modelo de amenazas y estado](SECURITY.md)
+- [Registro de cambios](CHANGELOG.md)
+- [Avisos de terceros](NOTICE.md)
+- [Inicio rápido para evaluadores](docs/EVALUATOR_QUICKSTART.md)
+- [Qué cambió en la 2.0 y cómo se verificó](docs/overhaul/RESULTS.md)
+- [Cómo se calculan las puntuaciones](docs/TRUST_SCORE.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Identificación de dispositivos](docs/DEVICE_FINGERPRINTING.md)
-- [Seguridad](SECURITY.md)
-- [Registro de cambios](CHANGELOG.md)
 - [Cómo contribuir](docs/CONTRIBUTING.md)
 - [README completo en inglés](README.md)
 
 ## Licencia
 
-Home Radar se publica bajo la [licencia MIT](LICENSE).
+Home Radar se publica bajo la [licencia MIT](LICENSE). Las listas de bloqueo que se descargan al usarlo conservan sus propias licencias; mira [Listas de bloqueo y sus licencias](#listas-de-bloqueo-y-sus-licencias).
