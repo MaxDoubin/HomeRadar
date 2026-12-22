@@ -173,6 +173,27 @@ def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, me
     }
 
 
+def _device_note(event_type: str, who: str, raw: str) -> tuple[str, str] | None:
+    """(title, detail) for events that store only a short note ("ended early", or a bare name)."""
+    if event_type == "renamed":
+        title = (f"{who} went back to its automatic name" if raw == "reverted to automatic name"
+                 else f"A device is now called \"{raw}\"")
+        return title, title
+    if event_type == "device_quarantined":
+        return f"{who} is waiting for approval", "It has not been approved yet."
+    if event_type == "device_approved":
+        title = f"{who} no longer has to wait for approval"
+        return title, title
+    if event_type == "guest_pass_started":
+        hours = raw.split(" ", 1)[0]
+        title = f"{who} got a guest pass for {hours} {'hour' if hours == '1' else 'hours'}"
+        return title, "It can use the internet until the pass runs out."
+    if event_type == "guest_pass_expired":
+        title = f"{who}'s guest pass was ended early" if raw == "ended early" else f"{who}'s guest pass ran out"
+        return title, "It is waiting for your approval again."
+    return None
+
+
 def _event_item(row) -> dict[str, Any]:
     kind = row["kind"]
     name = row["device_name"]
@@ -198,9 +219,10 @@ def _event_item(row) -> dict[str, Any]:
         title = "A protection setting changed"
         detail = raw or "A protection setting was changed."
         severity = "notice"
+    elif raw and (note := _device_note(row["event_type"], who, raw)):
+        title, detail = note
     else:  # pause and anything another track records
-        title = raw or _humanize(row["event_type"])
-        detail = raw or _humanize(row["event_type"])
+        title = detail = raw or _humanize(row["event_type"])
     return _item(
         f"event:{row['id']}", row["ts"], kind, severity, title, detail,
         row["device_id"], name, {**_meta(row["meta"]), "event_type": row["event_type"]},

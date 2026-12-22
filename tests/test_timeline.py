@@ -76,6 +76,23 @@ def test_settings_change_records_protection_event(client, auth_headers, db_path)
     assert [r[0] for r in rows] == ["Security notifications were turned off"]
 
 
+@pytest.mark.parametrize("event_type,note,title,detail", [
+    ("renamed", "Printer", 'A device is now called "Printer"', None),
+    ("renamed", "reverted to automatic name", "host1 went back to its automatic name", None),
+    ("device_quarantined", "waiting for approval", "host1 is waiting for approval", "It has not been approved yet."),
+    ("device_approved", "quarantine lifted", "host1 no longer has to wait for approval", None),
+    ("guest_pass_started", "1 hour(s)", "host1 got a guest pass for 1 hour", "It can use the internet until the pass runs out."),
+    ("guest_pass_started", "24 hour(s)", "host1 got a guest pass for 24 hours", "It can use the internet until the pass runs out."),
+    ("guest_pass_expired", "ended early", "host1's guest pass was ended early", "It is waiting for your approval again."),
+    ("guest_pass_expired", "returned to quarantine", "host1's guest pass ran out", "It is waiting for your approval again."),
+])
+def test_bare_event_notes_become_sentences(conn, event_type, note, title, detail):
+    device = add_device(conn)
+    record_event(conn, event_type, note, device_id=device)
+    item = timeline.get_timeline(conn, limit=1)["items"][0]
+    assert (item["title"], item["detail"]) == (title, detail or title)
+
+
 # --- feed ---------------------------------------------------------------------
 
 
