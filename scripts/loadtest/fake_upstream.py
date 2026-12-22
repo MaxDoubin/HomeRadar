@@ -3,7 +3,11 @@
 Multiple SO_REUSEPORT UDP sockets, one thread each. TTL is deterministic per name in
 [30, 600] so the proxy's cache sees realistic expiry churn. Optional TCP is not needed.
 """
-import argparse, socket, struct, threading, zlib
+
+import argparse
+import socket
+import threading
+import zlib
 
 from dnslib import A, AAAA, DNSRecord, QTYPE, RR
 
@@ -27,9 +31,18 @@ def serve():
             ttl = 30 + h % 570
             r = q.reply()
             if qn.qtype == QTYPE.AAAA:
-                r.add_answer(RR(qn.qname, QTYPE.AAAA, ttl=ttl, rdata=AAAA("2001:db8::%x" % (h & 0xffff))))
+                r.add_answer(
+                    RR(qn.qname, QTYPE.AAAA, ttl=ttl, rdata=AAAA("2001:db8::%x" % (h & 0xFFFF)))
+                )
             else:
-                r.add_answer(RR(qn.qname, QTYPE.A, ttl=ttl, rdata=A("93.184.%d.%d" % ((h >> 8) & 255, h & 255))))
+                r.add_answer(
+                    RR(
+                        qn.qname,
+                        QTYPE.A,
+                        ttl=ttl,
+                        rdata=A("93.184.%d.%d" % ((h >> 8) & 255, h & 255)),
+                    )
+                )
             s.sendto(r.pack(), peer)
             count[0] += 1
         except Exception:
