@@ -97,7 +97,7 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChan
       {setup.port_note && <div className="notice warn" role="note"><p>{tServer(setup.port_note, { port: setup.dns_port })}</p></div>}
     </div>
     <KeepAddress address={setup.address} as={Sub} onChange={(next) => { setSetup((current) => ({ ...current, address: next })); onAddressChange?.(next); }} />
-    {setup.undo_steps && <div className="dns-guide-step" data-testid="rescue-offer">
+    {setup.undo_steps && <div className="dns-guide-step rescue-offer" data-testid="rescue-offer">
       <Sub>{t("Before you change anything: the rescue card")}</Sub>
       <p>{t("If this computer ever stops, websites won't open at home until someone changes the setting back. This one-page card tells anyone in the house what to do. Print it now, while the internet works, and write your old DNS value on it.")}</p>
       <p><RescueCardButton setup={setup} /></p>

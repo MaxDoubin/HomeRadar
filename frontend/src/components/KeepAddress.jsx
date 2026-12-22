@@ -60,14 +60,14 @@ export function KeepAddress({ address, as: Heading = "h3", onChange }) {
     }
   };
   const title = <Heading>{t("Keep this address")}</Heading>;
-  if (address.state === "unknown") return <div className="dns-guide-step" data-testid="keep-address">
+  if (address.state === "unknown") return <div className="dns-guide-step keep-address" data-testid="keep-address">
     {title}
     <p>{t("Home Radar runs inside a container (Docker), so it can't see this computer's address or warn you when it changes. Reserve the address of the computer that runs Docker in your router, so it always stays the same.")}</p>
   </div>;
 
   // Right after a move the address can already be a fixed one: only the router is behind.
   const steady = address.state === "steady" || address.reserved || address.temporary === false;
-  return <div className="dns-guide-step" data-testid="keep-address">
+  return <div className="dns-guide-step keep-address" data-testid="keep-address">
     {title}
     {address.simulated && <p><em className="sim-tag">{t("Simulated")}</em> {t("This is a demo, so these addresses are made up.")}</p>}
     <div role="status">{steady && <p className="notice good address-steady"><Icon name="check" /><span>{address.reserved
