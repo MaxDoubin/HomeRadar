@@ -89,7 +89,7 @@ points at, with the same `decide()` from stop 2.
 - [`backend/dns/cache.py`](../backend/dns/cache.py): `alias_targets` collects those names.
 - [`backend/dns/proxy.py`](../backend/dns/proxy.py): `_screen_aliases` and `_alias_decision`
   judge them. Read what happens when the family allowed the first name themselves.
-- [`SECURITY.md`](../SECURITY.md#fixed) lists this under `DNS-FZ-03`: it was a real gap, found
+- [`SECURITY.md`](../SECURITY.md#fixed) lists this under `DNS-FZ-13`: it was a real gap, found
   by a program that sends odd messages on purpose.
 
 **Exercise.** Make `alias_targets` return `()` right away, as if this protection did not
