@@ -22,6 +22,13 @@ describe("one way to write a time", () => {
     expect(formatNumber(12345)).toBe("12,345");
   });
 
+  it("ends a sentence with one full stop, also after \"a. m.\"", () => {
+    const entry = { name: "Tablet", nights: [{ when: "every", start: "20:30", end: "07:00" }] };
+    expect(bedtimeSentence(entry)).toMatch(/7:00\sAM\.$/);
+    setLanguage("es");
+    expect(bedtimeSentence(entry)).toMatch(/7:00\sa\.\sm\.$/);
+  });
+
   it("does not switch to a 24-hour clock or another language with the browser", () => {
     vi.stubGlobal("navigator", { language: "de-DE" });
     expect(localeFor()).toBe("en-US");

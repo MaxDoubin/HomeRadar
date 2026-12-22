@@ -40,6 +40,11 @@ export function clockRange(start, end) {
   return from && to ? t("{from} to {to}", { from, to }) : "";
 }
 
+// Ends a sentence once: "… a 7:00 a. m." already ends in a full stop.
+export function endSentence(text) {
+  return text.replace(/\.*$/, ".");
+}
+
 // A date with its time: "Tue, Dec 22, 8:30 PM". `options` picks the date part.
 export function dateTimeLabel(date, options = { month: "short", day: "numeric", year: "numeric" }) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";

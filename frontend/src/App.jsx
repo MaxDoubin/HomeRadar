@@ -34,6 +34,8 @@ import { Traffic } from "./pages/Traffic";
 // Screens live in ./pages, shared pieces in ./components, ./hooks and ./lib.
 const DEMO_STORY = SCENARIOS.map((scenario) => scenario.kind);
 const STORY_DELAYS = [800, 9000, 7000];
+// A short drop (a phone waking up, a restart) is not worth a word; a longer one is.
+export const OFFLINE_NOTE_MS = 5000;
 
 export default function App() {
   return <ToastProvider><AppShell /></ToastProvider>;
@@ -94,6 +96,12 @@ function AppShell() {
     setData((current) => ({ ...current, ...snapshot, status: { ...current.status, ...snapshot.status } }));
     markLoaded();
   });
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (connected) { setOffline(false); return undefined; }
+    const timer = setTimeout(() => setOffline(true), OFFLINE_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [connected]);
   useEffect(() => {
     load();
     refreshSettings();
@@ -215,8 +223,9 @@ function AppShell() {
         <button className="scan-mini" onClick={scan} disabled={busy}><Icon name="scan" />{busy ? t("Scanning…") : t("Run scan")}</button>
       </div>
     </header>
+      <div className="offline-note" role="status">{offline && loadState === "ready" && <p><Icon name="alerts" />{t("Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.")}</p>}</div>
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
+        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Family" && <Family />}

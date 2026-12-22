@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-// Bedtime schedules and CISA vulnerability matches for the Home page cards.
-export function useHouseholdChecks(deviceCount) {
+// Bedtime schedules and CISA vulnerability matches for the Home page cards. `failed` says
+// which of them couldn't be loaded, so a card never keeps saying "Checking…". What was
+// loaded before stays on screen, and both are asked for again once Home Radar is back.
+export function useHouseholdChecks(deviceCount, offline = false) {
   const [bedtime, setBedtime] = useState(null);
   const [vulnerabilities, setVulnerabilities] = useState(null);
-  const loadVulnerabilities = () => api("/vulnerabilities").then(setVulnerabilities).catch(() => setVulnerabilities(null));
+  const [failed, setFailed] = useState({});
+  const ask = (key, path, set) => api(path)
+    .then((result) => { set(result); setFailed((all) => ({ ...all, [key]: false })); })
+    .catch(() => setFailed((all) => ({ ...all, [key]: true })));
+  const loadVulnerabilities = () => ask("vulnerabilities", "/vulnerabilities", setVulnerabilities);
   useEffect(() => {
-    api("/bedtime").then(setBedtime).catch(() => setBedtime(null));
+    if (offline) return;
+    ask("bedtime", "/bedtime", setBedtime);
     loadVulnerabilities();
-  }, [deviceCount]);
-  return { bedtime, vulnerabilities, loadVulnerabilities };
+  }, [deviceCount, offline]);
+  return { bedtime, vulnerabilities, failed, loadVulnerabilities };
 }

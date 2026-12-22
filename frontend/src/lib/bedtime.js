@@ -1,4 +1,4 @@
-import { clockRange, clockTime } from "./clock";
+import { clockRange, clockTime, endSentence } from "./clock";
 import { t } from "./i18n";
 
 // Says what GET /bedtime knows about one device, in the reader's language. The backend's
@@ -46,9 +46,9 @@ export function bedtimeSentence(entry) {
   const nights = Array.isArray(entry.nights) ? entry.nights : [{ when: "every", start: entry.block_start, end: entry.block_end }];
   const window = (when) => { const night = nights.find((item) => item.when === when); return night ? clockRange(night.start, night.end) : ""; };
   const [every, school, weekend] = [window("every"), window("school"), window("weekend")];
-  if (!now && every) return t("Bedtime for {name}: every night, {window}.", { name, window: every });
+  if (!now && every) return endSentence(t("Bedtime for {name}: every night, {window}.", { name, window: every }));
   if (!now && school && weekend) return t("Bedtime for {name}: {school} on school nights, {weekend} on weekends.", { name, school, weekend });
   if (!now && school) return t("Bedtime for {name}: {window} on school nights.", { name, window: school });
   if (!now && weekend) return t("Bedtime for {name}: {window} on weekends.", { name, window: weekend });
-  return `${name}: ${(now || bedtimeNow(entry)).replace(/\.$/, "")}.`;
+  return endSentence(`${name}: ${now || bedtimeNow(entry)}`);
 }

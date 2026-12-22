@@ -20,6 +20,7 @@ export default {
   // Sidebar and top bar
   "Connected": "Conectado",
   "Reconnecting…": "Reconectando…",
+  "Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.": "Home Radar no responde en este momento, así que esta página puede estar desactualizada. Se reconecta sola.",
   "Blocking {count} known bad domains": "Bloqueando {count} dominios peligrosos conocidos",
   "Demo story · {step}/{total} · simulated": "Historia de demostración · {step}/{total} · simulada",
   "Available once Home Radar has loaded your network": "Disponible cuando Home Radar termine de cargar tu red",

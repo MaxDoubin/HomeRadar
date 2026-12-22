@@ -23,9 +23,9 @@ import { ImpactCard } from "../components/ImpactCard";
 // Home shows a taste of the list; the Devices page has all of it.
 const HOME_DEVICES = 4;
 
-export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry }) {
+export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry, offline = false }) {
   const { status = {}, devices = [], traffic = {} } = data;
-  const checks = useHouseholdChecks(devices.length);
+  const checks = useHouseholdChecks(devices.length, offline);
   // One answer about protection feeds the banner, the headline and the "protected" tile.
   const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}`);
   if (loadState !== "ready") return loadState === "loading"
@@ -104,10 +104,10 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
         <header><h2>{t("Internet activity today")}</h2></header>
         <p className="figure"><b>{formatNumber(traffic.queries)}</b> {t("lookups")} · <b className="warn-text">{formatNumber(blocks.total)}</b> {tc("requests", "blocked")}</p>
         <ActivityChart timeline={traffic.timeline} />
-        <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>
+        {traffic.timeline?.length > 0 && <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>}
       </article>
-      <BedtimeCard bedtime={checks.bedtime} onOpenDevice={openDevice} />
-      <SecurityChecksCard vulnerabilities={checks.vulnerabilities} onRefresh={checks.loadVulnerabilities} />
+      <BedtimeCard bedtime={checks.bedtime} failed={checks.failed.bedtime} onOpenDevice={openDevice} />
+      <SecurityChecksCard vulnerabilities={checks.vulnerabilities} failed={checks.failed.vulnerabilities} onRefresh={checks.loadVulnerabilities} />
     </div>
 
     <div className="overview-row"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>

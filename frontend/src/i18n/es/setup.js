@@ -21,4 +21,6 @@ export default {
   "Saving…": "Guardando…",
   "Open Home Radar": "Abrir Home Radar",
   "Show me how to point devices at Home Radar": "Muéstrame cómo conectar los dispositivos a Home Radar",
+  "Home Radar couldn't save your choices. {error}": "Home Radar no pudo guardar tus opciones. {error}",
+  "Setup": "Configuración inicial",
 };

@@ -7,7 +7,7 @@ import { t } from "../lib/i18n";
 import { deviceCount, entryCount } from "./counts";
 import { formatNumber } from "../lib/clock";
 
-export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
+export function SecurityChecksCard({ vulnerabilities, failed = false, onRefresh }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const update = async () => {
@@ -26,7 +26,7 @@ export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
   const matches = (data?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   return <article className="panel security-card" data-testid="security-checks">
     <header><h2>{t("Security checks")}</h2></header>
-    {!data && <p className="empty">{t("Checking…")}</p>}
+    {!data && <p className="empty">{failed ? t("We couldn't load the security checks right now.") : t("Checking…")}</p>}
     {data?.status === "catalog_empty" && <>
       <p className="subtle">{data.message}</p>
       <div className="row-start"><button onClick={update} disabled={busy}>{busy ? t("Updating…") : t("Update catalog")}</button></div>
