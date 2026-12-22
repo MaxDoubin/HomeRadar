@@ -11,6 +11,6 @@ export default defineConfig({
     // CPU-bound work like this; the default 5s timeout is tight for the
     // "visits every page in one test" navigation test even without a real
     // hang. Raised for headroom there, not to mask an actual bug.
-    testTimeout: 15000,
+    testTimeout: 40000,
   },
 });

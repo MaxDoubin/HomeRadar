@@ -132,7 +132,7 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
     try:
         deliver(cfg, message)
     except EmailSendError as exc:
-        return {"ok": False, "message": str(exc)}
+        return {"ok": False, "message": exc.user_message}
     return {"ok": True, "message": f"Test email sent to {cfg.to}"}
 
 

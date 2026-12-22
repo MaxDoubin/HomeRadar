@@ -6,6 +6,7 @@ When a fix lands the test XPASSes, strict mode turns that into a failure, and wh
 simply deletes the ``xfail`` marker. Reproducers are minimal; run one with
 ``pytest tests/fuzz/test_dns_fuzz_regressions.py -k BUG_ID --runxfail``.
 """
+
 from __future__ import annotations
 
 import json
@@ -28,6 +29,7 @@ from backend.dns.proxy import DNSProxy
 from tests.fuzz import common
 from tests.fuzz.common import build_query, raw_query, tcp_roundtrip, udp_roundtrip
 from tests.fuzz.fake_upstream import start as start_upstream
+from tests.ports import free_port
 
 
 def _bug(bug_id: str, reason: str):
@@ -37,7 +39,10 @@ def _bug(bug_id: str, reason: str):
 
 # ------------------------------------------------------------------ pure-function bugs
 # DNS-FZ-01 (fixed; now a regression test): is_blocked() normalises the *query* name with the strict list-entry validator, so one label with a char outside [a-z0-9_-] makes a blocked parent domain resolve (blocklists.py normalize_domain/is_blocked)
-@pytest.mark.parametrize("name", ["a+b.evil.com", "*.evil.com", "x=y.evil.com", "\x00.evil.com", "é.evil.com", "a b.evil.com"])
+@pytest.mark.parametrize(
+    "name",
+    ["a+b.evil.com", "*.evil.com", "x=y.evil.com", "\x00.evil.com", "é.evil.com", "a b.evil.com"],
+)
 def test_blocked_parent_with_odd_label_chars_is_still_blocked(tmp_path, name):
     bm = BlocklistManager(tmp_path / "bl.txt")
     bm.replace({"evil.com"})
@@ -54,8 +59,16 @@ def test_device_block_rule_not_bypassed_by_odd_label():
 # or leading-dot ('.x.com') were silently ignored. New saves of the wildcard / leading-dot forms are refused by
 # the API (api/device_routes.py DevicePolicyUpdate); a rule ALREADY stored in that form (older version, restored
 # backup) is now read as the suffix rule it meant (policy.py:normalize_rule) instead of never matching.
-@pytest.mark.parametrize("rule,query", [("bücher.de", "xn--bcher-kva.de"), ("*.shop.test", "www.shop.test"), (".shop.test", "www.shop.test"),
-                                        ("*.shop.test", "shop.test"), (" *.Shop.Test. ", "a.b.shop.test")])
+@pytest.mark.parametrize(
+    "rule,query",
+    [
+        ("bücher.de", "xn--bcher-kva.de"),
+        ("*.shop.test", "www.shop.test"),
+        (".shop.test", "www.shop.test"),
+        ("*.shop.test", "shop.test"),
+        (" *.Shop.Test. ", "a.b.shop.test"),
+    ],
+)
 def test_device_rule_forms_actually_match(rule, query):
     assert POL.evaluate_policy({"blocked_domains": [rule]}, query).blocked
 
@@ -65,14 +78,33 @@ def test_device_rule_forms_actually_match(rule, query):
 @pytest.mark.parametrize("rule", ["*.shop.test", ".shop.test"])
 def test_legacy_rule_forms_in_allow_lists_and_decide(rule):
     from backend.dns.decision import QueryContext, decide
-    assert not POL.evaluate_policy({"blocked_domains": ["shop.test"], "allowed_domains": [rule]}, "www.shop.test").blocked
+
+    assert not POL.evaluate_policy(
+        {"blocked_domains": ["shop.test"], "allowed_domains": [rule]}, "www.shop.test"
+    ).blocked
     assert decide(QueryContext(domain="www.shop.test", policy={"blocked_domains": [rule]})).blocked
     for other in ("othershop.test", "test", "shop.test.evil.example", "www.shop.example"):
         assert not POL.evaluate_policy({"blocked_domains": [rule]}, other).blocked, other
-        assert not decide(QueryContext(domain=other, policy={"blocked_domains": [rule]})).blocked, other
+        assert not decide(QueryContext(domain=other, policy={"blocked_domains": [rule]})).blocked, (
+            other
+        )
 
 
-@pytest.mark.parametrize("rule", ["*", "*.", ".", "*.*", "*.com", ".com", "**.shop.test", "*shop.test", "a.*.shop.test", "*.1.2.3.4"])
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "*",
+        "*.",
+        ".",
+        "*.*",
+        "*.com",
+        ".com",
+        "**.shop.test",
+        "*shop.test",
+        "a.*.shop.test",
+        "*.1.2.3.4",
+    ],
+)
 def test_unusable_wildcard_rules_stay_inert(rule):
     assert POL.normalize_rule(rule) is None
     assert not POL.evaluate_policy({"blocked_domains": [rule]}, "www.shop.test").blocked
@@ -80,10 +112,20 @@ def test_unusable_wildcard_rules_stay_inert(rule):
 
 # DNS-FZ-24 (fixed; regression test): a damaged stored rule list (null, a bare string, non-string items)
 # raised on every lookup for that device (policy.py:_entry_set).
-@pytest.mark.parametrize("policy,blocked", [({"allowed_domains": None}, False), ({"blocked_domains": None}, False), ({"blocked_domains": [5, None, "kids.test"]}, True),
-                                            ({"blocked_domains": "kids.test"}, True), ({"blocked_domains": {"kids.test": 1}}, False)])
+@pytest.mark.parametrize(
+    "policy,blocked",
+    [
+        ({"allowed_domains": None}, False),
+        ({"blocked_domains": None}, False),
+        ({"blocked_domains": [5, None, "kids.test"]}, True),
+        ({"blocked_domains": "kids.test"}, True),
+        ({"blocked_domains": {"kids.test": 1}}, False),
+    ],
+)
 def test_damaged_rule_lists_do_not_crash(policy, blocked):
-    assert POL.evaluate_policy(policy, "www.kids.test", datetime(2025, 1, 1, 12, 0)).blocked is blocked
+    assert (
+        POL.evaluate_policy(policy, "www.kids.test", datetime(2025, 1, 1, 12, 0)).blocked is blocked
+    )
 
 
 # DNS-FZ-04 (fixed; now a regression test): adblock cosmetic filter 'site.com##.selector' is cut at '#' and the host part is blocked for the whole site (blocklists.py:parse_blocklist line.split('#'))
@@ -110,7 +152,9 @@ def test_timezone_aware_quiet_hours_do_not_crash(clock):
 # DNS-FZ-23 (fixed; regression test): a list line that looks like a mangled IP ('999.999.999.999') was stored as a
 # domain although no lookup can ever match a numeric TLD (blocklists.py:normalize_domain vs query_suffixes)
 def test_numeric_tld_entries_are_not_stored_as_domains(tmp_path):
-    assert B.parse_blocklist("999.999.999.999\n0.0.0.0 1.2.3.04\nreal.example\n") == {"real.example"}
+    assert B.parse_blocklist("999.999.999.999\n0.0.0.0 1.2.3.04\nreal.example\n") == {
+        "real.example"
+    }
     bm = BlocklistManager(tmp_path / "bl.txt")
     bm.replace(B.parse_blocklist("999.999.999.999\nreal.example\n"))
     assert bm.is_blocked("x.real.example") and not bm.is_blocked("999.999.999.999")
@@ -125,22 +169,27 @@ def test_overlong_domain_not_accepted():
 @pytest.fixture
 def live(patched_db, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 0.5)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0)); uport = s.getsockname()[1]
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
-    upstream = start_upstream(uport)
+    upstream = start_upstream(0)
+    uport = upstream.addr[1]
+    port = free_port()
     bm = BlocklistManager(tmp_path / "blocklist.txt")
     bm.replace({"blocked.test"})
-    proxy = DNSProxy(bm, host="127.0.0.1", port=port, upstream=("127.0.0.1", uport), dynamic_upstream=False)
+    proxy = DNSProxy(
+        bm, host="127.0.0.1", port=port, upstream=("127.0.0.1", uport), dynamic_upstream=False
+    )
     thread = threading.Thread(target=proxy.serve_forever, daemon=True)
     thread.start()
     addr = ("127.0.0.1", port)
     for _ in range(50):
         if udp_roundtrip(build_query("warmup.example.test"), addr, 0.2):
             break
-    yield type("Live", (), {"addr": addr, "proxy": proxy, "upstream": upstream, "uport": uport, "db": patched_db})
-    proxy.stop(); upstream.stop()
+    yield type(
+        "Live",
+        (),
+        {"addr": addr, "proxy": proxy, "upstream": upstream, "uport": uport, "db": patched_db},
+    )
+    proxy.stop()
+    upstream.stop()
 
 
 def _rcode(resp):
@@ -150,21 +199,24 @@ def _rcode(resp):
 # ------------------------------------------------------------------ wire-level bugs
 # DNS-FZ-07 (fixed; now a regression test): a packet with QR=1 (a *response*) is answered; two resolvers can ping-pong forever and it is a reflection primitive (proxy.py:_process/inspect_query never checks header.qr)
 def test_response_packets_are_dropped(live):
-    q = DNSRecord.question("x.blocked.test"); q.header.qr = 1
+    q = DNSRecord.question("x.blocked.test")
+    q.header.qr = 1
     assert udp_roundtrip(q.pack(), live.addr, 1) is None
 
 
 # DNS-FZ-08 (fixed; now a regression test): non-QUERY opcodes (IQUERY/STATUS/NOTIFY/UPDATE...) are forwarded upstream / answered NOERROR instead of NOTIMP (proxy.py:_process, error_response drops the opcode)
 def test_non_query_opcode_gets_notimp_and_is_not_forwarded(live):
     before = live.upstream.counts.get("queries", 0)
-    q = DNSRecord.question("opcode.example.test"); q.header.opcode = 1
+    q = DNSRecord.question("opcode.example.test")
+    q.header.opcode = 1
     resp = udp_roundtrip(q.pack(), live.addr, 2)
     assert _rcode(resp) == RCODE.NOTIMP and live.upstream.counts.get("queries", 0) == before
 
 
 # DNS-FZ-09 (fixed; now a regression test): only question #1 is checked against blocklist/policy but the WHOLE packet (QDCOUNT=2) is forwarded upstream, so a second, blocked question rides along (proxy.py:inspect_query uses questions[0])
 def test_multi_question_query_is_refused_not_forwarded(live):
-    q = DNSRecord.question("second.example.test"); q.add_question(DNSRecord.question("x.blocked.test").q)
+    q = DNSRecord.question("second.example.test")
+    q.add_question(DNSRecord.question("x.blocked.test").q)
     before = live.upstream.counts.get("queries", 0)
     udp_roundtrip(q.pack(), live.addr, 2)
     assert live.upstream.counts.get("queries", 0) == before
@@ -176,7 +228,9 @@ def test_reply_for_a_different_question_is_not_relayed_or_cached(live):
     if resp:
         x = DNSRecord.parse(resp)
         assert not any(str(rr.rdata) == "6.6.6.6" for rr in x.rr)
-    assert live.proxy.cache.stats()["entries"] == 0 or all("attacker" not in str(k) for k in live.proxy.cache._entries)
+    assert live.proxy.cache.stats()["entries"] == 0 or all(
+        "attacker" not in str(k) for k in live.proxy.cache._entries
+    )
     again = udp_roundtrip(build_query("wrongq1.example.test", qid=0x4243), live.addr, 3)
     assert not again or not any(str(rr.rdata) == "6.6.6.6" for rr in DNSRecord.parse(again).rr)
 
@@ -197,37 +251,59 @@ def test_garbage_from_first_upstream_fails_over_to_second(live, monkeypatch):
         # The fixture's 0.5 s budget leaves no time for a second upstream once the first has
         # used its share; give the proxy a realistic budget (production default is 3 s).
         monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 2.0)
-        assert _rcode(udp_roundtrip(build_query("warm.example.test"), live.addr, 3)) == RCODE.NOERROR
+        assert (
+            _rcode(udp_roundtrip(build_query("warm.example.test"), live.addr, 3)) == RCODE.NOERROR
+        )
         live.upstream.force = "garbage"
-        assert _rcode(udp_roundtrip(build_query("fresh1.example.test"), live.addr, 3)) == RCODE.NOERROR
+        assert (
+            _rcode(udp_roundtrip(build_query("fresh1.example.test"), live.addr, 3)) == RCODE.NOERROR
+        )
     finally:
-        live.upstream.force = None; good.stop()
+        live.upstream.force = None
+        good.stop()
 
 
 # DNS-FZ-13 (fixed; now a regression test): CNAME cloaking: an answer whose CNAME target is on the blocklist was passed to the client; responses were never inspected (proxy.py:_finish/_screen_aliases)
 def test_cname_to_blocked_domain_is_not_returned(live):
     resp = udp_roundtrip(build_query("cname1.example.test"), live.addr, 3)
-    assert resp is None or not any("blocked.test" in str(rr.rdata) or "blocked.test" in str(rr.rname) for rr in DNSRecord.parse(resp).rr)
+    assert resp is None or not any(
+        "blocked.test" in str(rr.rdata) or "blocked.test" in str(rr.rname)
+        for rr in DNSRecord.parse(resp).rr
+    )
 
 
 # DNS-FZ-13: the cloaked answer gets the SAME block reply as a direct hit, on every transport and from the
 # cache, and is logged as a block in the target's category.
 def test_cloaked_answer_is_blocked_like_a_direct_hit_and_logged(live):
-    direct = DNSRecord.parse(udp_roundtrip(build_query("ads.blocked.test", edns=1232), live.addr, 3))
-    for attempt in range(3):   # first from upstream, then twice from the cache
+    direct = DNSRecord.parse(
+        udp_roundtrip(build_query("ads.blocked.test", edns=1232), live.addr, 3)
+    )
+    for attempt in range(3):  # first from upstream, then twice from the cache
         before = live.upstream.counts.get("queries", 0)
         raw = udp_roundtrip(build_query("cname2.example.test", edns=1232), live.addr, 3)
         cloaked = DNSRecord.parse(raw)
         assert cloaked.header.rcode == RCODE.NXDOMAIN and not cloaked.rr
-        assert [QTYPE[r.rtype] for r in cloaked.auth] == [QTYPE[r.rtype] for r in direct.auth] == ["SOA"]
-        assert [o.code for r in cloaked.ar for o in r.rdata] == [o.code for r in direct.ar for o in r.rdata] == [15]
+        assert (
+            [QTYPE[r.rtype] for r in cloaked.auth]
+            == [QTYPE[r.rtype] for r in direct.auth]
+            == ["SOA"]
+        )
+        assert (
+            [o.code for r in cloaked.ar for o in r.rdata]
+            == [o.code for r in direct.ar for o in r.rdata]
+            == [15]
+        )
         if attempt:
-            assert live.upstream.counts.get("queries", 0) == before   # served (and screened) from the cache
+            assert (
+                live.upstream.counts.get("queries", 0) == before
+            )  # served (and screened) from the cache
     over_tcp = DNSRecord.parse(tcp_roundtrip(build_query("cname2.example.test"), live.addr, 3))
     assert over_tcp.header.rcode == RCODE.NXDOMAIN and not over_tcp.rr
     assert live.proxy.flush_logs()
     with models.get_conn(live.db) as c:
-        rows = c.execute("select was_blocked, block_category, threat_reason from traffic_logs where domain = 'cname2.example.test'").fetchall()
+        rows = c.execute(
+            "select was_blocked, block_category, threat_reason from traffic_logs where domain = 'cname2.example.test'"
+        ).fetchall()
     assert len(rows) == 4
     for row in rows:
         assert row["was_blocked"] == 1 and row["block_category"] == dns_categories.ADS_TRACKERS
@@ -237,6 +313,7 @@ def test_cloaked_answer_is_blocked_like_a_direct_hit_and_logged(live):
 def _proxy_with_canned_answers(tmp_path, blocked, answers):
     """A proxy whose upstream is a function: {qname: [zone lines]} -> reply (no sockets)."""
     from dnslib import RR as _RR
+
     bm = BlocklistManager(tmp_path / "blocklist.txt")
     bm.replace(set(blocked))
     proxy = DNSProxy(bm, port=0, dynamic_upstream=False)
@@ -249,6 +326,7 @@ def _proxy_with_canned_answers(tmp_path, blocked, answers):
         for line in answers.get(str(req.q.qname).rstrip(".").lower(), []):
             reply.add_answer(*_RR.fromZone(line))
         return reply.pack()
+
     proxy._forward = forward
     return proxy, asked
 
@@ -257,21 +335,39 @@ def _proxy_with_canned_answers(tmp_path, blocked, answers):
 # alias-mode target, and a per-device blocked domain reached through an alias are all caught.
 def test_cname_chain_screening_rules(patched_db, tmp_path):
     answers = {
-        "www.shop.test": ["www.shop.test. 60 IN CNAME shop.cdn.test.", "shop.cdn.test. 60 IN CNAME edge7.cdn.test.", "edge7.cdn.test. 60 IN A 203.0.113.7"],
-        "deep.shop.test": ["deep.shop.test. 60 IN CNAME a.cdn.test.", "a.cdn.test. 60 IN CNAME x.tracker.test.", "x.tracker.test. 60 IN A 203.0.113.8"],
+        "www.shop.test": [
+            "www.shop.test. 60 IN CNAME shop.cdn.test.",
+            "shop.cdn.test. 60 IN CNAME edge7.cdn.test.",
+            "edge7.cdn.test. 60 IN A 203.0.113.7",
+        ],
+        "deep.shop.test": [
+            "deep.shop.test. 60 IN CNAME a.cdn.test.",
+            "a.cdn.test. 60 IN CNAME x.tracker.test.",
+            "x.tracker.test. 60 IN A 203.0.113.8",
+        ],
         "svc.shop.test": ["svc.shop.test. 60 IN HTTPS 0 pool.tracker.test."],
-        "game.shop.test": ["game.shop.test. 60 IN CNAME cdn.kidsgame.test.", "cdn.kidsgame.test. 60 IN A 203.0.113.9"],
+        "game.shop.test": [
+            "game.shop.test. 60 IN CNAME cdn.kidsgame.test.",
+            "cdn.kidsgame.test. 60 IN A 203.0.113.9",
+        ],
     }
     proxy, _ = _proxy_with_canned_answers(tmp_path, {"tracker.test"}, answers)
     with models.get_conn(patched_db) as c:
-        kid = models.upsert_device(c, mac="aa:00:00:00:00:09", ip="10.0.0.9", hostname=None, vendor=None)
+        kid = models.upsert_device(
+            c, mac="aa:00:00:00:00:09", ip="10.0.0.9", hostname=None, vendor=None
+        )
         models.set_device_policy(c, kid, blocked_domains=["kidsgame.test"])
 
     def ask(name, qtype="A", client="10.0.0.5"):
         return DNSRecord.parse(proxy._process(build_query(name, qtype), client))
-    for _ in range(2):   # fresh, then cached
+
+    for _ in range(2):  # fresh, then cached
         ok = ask("www.shop.test")
-        assert ok.header.rcode == RCODE.NOERROR and [QTYPE[r.rtype] for r in ok.rr] == ["CNAME", "CNAME", "A"]
+        assert ok.header.rcode == RCODE.NOERROR and [QTYPE[r.rtype] for r in ok.rr] == [
+            "CNAME",
+            "CNAME",
+            "A",
+        ]
         assert ask("deep.shop.test").header.rcode == RCODE.NXDOMAIN
         assert ask("svc.shop.test", "HTTPS").header.rcode == RCODE.NXDOMAIN
         # the cached answer is shared, the decision is per device
@@ -284,29 +380,50 @@ def test_cname_chain_screening_rules(patched_db, tmp_path):
 # entry is for), but a THREAT-list alias still blocks it; a block-list update applies to already-cached answers.
 def test_cname_screening_respects_allowlist_but_not_for_threats(patched_db, tmp_path):
     answers = {
-        "news.shop.test": ["news.shop.test. 60 IN CNAME x.tracker.test.", "x.tracker.test. 60 IN A 203.0.113.8"],
-        "bad.shop.test": ["bad.shop.test. 60 IN CNAME c2.malware.test.", "c2.malware.test. 60 IN A 203.0.113.66"],
-        "late.shop.test": ["late.shop.test. 60 IN CNAME x.newtracker.test.", "x.newtracker.test. 60 IN A 203.0.113.5"],
+        "news.shop.test": [
+            "news.shop.test. 60 IN CNAME x.tracker.test.",
+            "x.tracker.test. 60 IN A 203.0.113.8",
+        ],
+        "bad.shop.test": [
+            "bad.shop.test. 60 IN CNAME c2.malware.test.",
+            "c2.malware.test. 60 IN A 203.0.113.66",
+        ],
+        "late.shop.test": [
+            "late.shop.test. 60 IN CNAME x.newtracker.test.",
+            "x.newtracker.test. 60 IN A 203.0.113.5",
+        ],
     }
     proxy, _ = _proxy_with_canned_answers(tmp_path, {"tracker.test"}, answers)
     threats = CategoryManager(tmp_path / "cats")
     threats.replace(dns_categories.THREAT, {"malware.test"})
     proxy.categories = threats
     with models.get_conn(patched_db) as c:
-        dev = models.upsert_device(c, mac="aa:00:00:00:00:08", ip="10.0.0.8", hostname=None, vendor=None)
+        dev = models.upsert_device(
+            c, mac="aa:00:00:00:00:08", ip="10.0.0.8", hostname=None, vendor=None
+        )
         models.set_device_policy(c, dev, allowed_domains=["shop.test"])
 
     def ask(name, client):
         return DNSRecord.parse(proxy._process(build_query(name), client))
+
     assert ask("news.shop.test", "10.0.0.5").header.rcode == RCODE.NXDOMAIN
-    assert ask("news.shop.test", "10.0.0.8").rr                                  # allowlisted for this device
-    assert ask("bad.shop.test", "10.0.0.8").header.rcode == RCODE.NXDOMAIN       # ...but never for a threat
+    assert ask("news.shop.test", "10.0.0.8").rr  # allowlisted for this device
+    assert (
+        ask("bad.shop.test", "10.0.0.8").header.rcode == RCODE.NXDOMAIN
+    )  # ...but never for a threat
     assert ask("late.shop.test", "10.0.0.5").rr
     proxy.blocklists.replace({"tracker.test", "newtracker.test"})
-    assert ask("late.shop.test", "10.0.0.5").header.rcode == RCODE.NXDOMAIN      # cached answer, new list
+    assert (
+        ask("late.shop.test", "10.0.0.5").header.rcode == RCODE.NXDOMAIN
+    )  # cached answer, new list
     assert proxy.flush_logs()
     with models.get_conn(patched_db) as c:
-        cats = [r[0] for r in c.execute("select block_category from traffic_logs where domain = 'bad.shop.test'")]
+        cats = [
+            r[0]
+            for r in c.execute(
+                "select block_category from traffic_logs where domain = 'bad.shop.test'"
+            )
+        ]
         alerts = c.execute("select count(*) from alerts").fetchone()[0]
     assert cats == [dns_categories.THREAT] and alerts == 1
     proxy.stop()
@@ -328,20 +445,34 @@ def test_cached_reply_echoes_query_case(live):
 
 # DNS-FZ-15: every kind of reply (fresh, cached, over TCP, blocked, cloaked-CNAME block, negative) copies the
 # question exactly as asked, byte for byte, and the answer records still parse and belong to the name.
-@pytest.mark.parametrize("name,qtype", [("CaSe2.ExAmPlE.tEsT", "A"), ("cAsE3.eXaMpLe.TeSt", "AAAA"), ("X.bLoCkEd.TeSt", "A"), ("CnAmE3.eXample.Test", "A"), ("NxDomain2.Example.TEST", "A")])
+@pytest.mark.parametrize(
+    "name,qtype",
+    [
+        ("CaSe2.ExAmPlE.tEsT", "A"),
+        ("cAsE3.eXaMpLe.TeSt", "AAAA"),
+        ("X.bLoCkEd.TeSt", "A"),
+        ("CnAmE3.eXample.Test", "A"),
+        ("NxDomain2.Example.TEST", "A"),
+    ],
+)
 def test_every_reply_copies_the_question_as_asked(live, name, qtype):
-    udp_roundtrip(build_query(name.lower(), qtype), live.addr, 3)            # someone else fills the cache in lower case
+    udp_roundtrip(
+        build_query(name.lower(), qtype), live.addr, 3
+    )  # someone else fills the cache in lower case
     for send in (udp_roundtrip, udp_roundtrip, tcp_roundtrip):
         pkt = build_query(name, qtype, qid=0x2B2B)
         raw = send(pkt, live.addr, 3)
         end = pkt.index(b"\x00", 12) + 5
         assert raw[:2] == pkt[:2] and raw[12:end] == pkt[12:end]
         resp = DNSRecord.parse(raw)
-        assert str(resp.q.qname) == name + "." and all(str(rr.rname).lower() == name.lower() + "." for rr in resp.rr)
+        assert str(resp.q.qname) == name + "." and all(
+            str(rr.rname).lower() == name.lower() + "." for rr in resp.rr
+        )
 
 
 def test_echo_question_never_touches_a_different_name():
     from backend.dns.cache import echo_question
+
     ask = build_query("AbC.example.test", qid=1)
     same = DNSRecord.parse(build_query("abc.example.test", qid=1)).reply().pack()
     other = DNSRecord.parse(build_query("xyz.example.test", qid=1)).reply().pack()
@@ -358,7 +489,7 @@ def test_pool_exhaustion_by_slow_upstream_does_not_block_local_answers(live):
         s.sendto(build_query(f"drop{i}.example.test"), live.addr)
     time.sleep(0.1)
     t = time.time()
-    resp = udp_roundtrip(build_query("x.blocked.test"), live.addr, 0.3)   # needs no upstream at all
+    resp = udp_roundtrip(build_query("x.blocked.test"), live.addr, 0.3)  # needs no upstream at all
     assert resp is not None and time.time() - t < 0.3
 
 
@@ -366,20 +497,28 @@ def test_pool_exhaustion_by_slow_upstream_does_not_block_local_answers(live):
 def test_slowloris_tcp_does_not_starve_udp(live):
     conns = []
     for _ in range(40):
-        c = socket.create_connection(live.addr, timeout=2); c.sendall(b"\x04\x00"); conns.append(c)
+        c = socket.create_connection(live.addr, timeout=2)
+        c.sendall(b"\x04\x00")
+        conns.append(c)
     stop = threading.Event()
+
     def trickle():
         while not stop.is_set():
             for c in conns:
-                try: c.sendall(b"\x01")
-                except OSError: pass
+                try:
+                    c.sendall(b"\x01")
+                except OSError:
+                    pass
             time.sleep(0.3)
-    th = threading.Thread(target=trickle, daemon=True); th.start()
+
+    th = threading.Thread(target=trickle, daemon=True)
+    th.start()
     try:
         time.sleep(0.2)
         assert udp_roundtrip(build_query("legit.example.test"), live.addr, 1.0) is not None
     finally:
-        stop.set(); [c.close() for c in conns]
+        stop.set()
+        [c.close() for c in conns]
 
 
 # DNS-FZ-18 (fixed; now a regression test): the executor work queue is unbounded: a UDP flood is queued without limit (RSS grew 88 MB -> 1.4 GB in 20 s at 70k pps) and legit service never recovers (proxy.py:serve_forever pool.submit)
@@ -388,7 +527,9 @@ def test_work_queue_is_bounded_under_flood(live):
     for i in range(6000):
         s.sendto(build_query(f"drop-flood{i}.example.test"), live.addr)
         if i % 50 == 0:
-            time.sleep(0.003)   # let the listener drain its socket buffer so packets are not lost before queuing
+            time.sleep(
+                0.003
+            )  # let the listener drain its socket buffer so packets are not lost before queuing
     time.sleep(0.5)
     # _BoundedPool: fixed workers fed by bounded queues (fast path + upstream path)
     qsize = live.proxy._pool.pending() + live.proxy._upstream_pool.pending()
@@ -402,11 +543,14 @@ def test_blocked_subdomain_flood_does_not_flood_alerts(live, tmp_path):
     threats.replace(dns_categories.THREAT, {"malware.test"})
     live.proxy.categories = threats
     for i in range(150):
-        assert _rcode(udp_roundtrip(build_query(f"dga{i}x.malware.test"), live.addr, 1)) == RCODE.NXDOMAIN
+        assert (
+            _rcode(udp_roundtrip(build_query(f"dga{i}x.malware.test"), live.addr, 1))
+            == RCODE.NXDOMAIN
+        )
     live.proxy.flush_logs()
     with models.get_conn(live.db) as c:
         n = c.execute("select count(*) from alerts").fetchone()[0]
-    assert 0 < n < 20, n   # still reported, but once per matched rule, not once per subdomain
+    assert 0 < n < 20, n  # still reported, but once per matched rule, not once per subdomain
 
 
 # DNS-FZ-20 (fixed; now a regression test): a tiny EDNS query got a ~4 KB UDP reply (response/request ~88x), a reflection amplifier. UDP replies are now capped at 1232 bytes whatever the client advertises (bigger answers: TC=1, retry over TCP) and ANY over UDP gets a minimal RFC 8482 answer (proxy.py:udp_size_limit/_MAX_UDP_LIMIT/_minimal_any_reply)
@@ -424,27 +568,42 @@ def test_big_answer_is_truncated_on_udp_and_complete_over_tcp(live, edns):
     for _ in range(2):
         raw = udp_roundtrip(pkt, live.addr, 3)
         short = DNSRecord.parse(raw)
-        assert short.header.tc == 1 and not short.rr and str(short.q.qname) == "big2.example.test." and len(raw) <= 512
+        assert (
+            short.header.tc == 1
+            and not short.rr
+            and str(short.q.qname) == "big2.example.test."
+            and len(raw) <= 512
+        )
         full = DNSRecord.parse(tcp_roundtrip(pkt, live.addr, 3))
         assert full.header.tc == 0 and len(full.rr) == 30
 
 
 # DNS-FZ-20: the UDP reply never exceeds what the client can take: 512 bytes without EDNS, its advertised size
 # with EDNS, and never more than 1232 bytes.
-@pytest.mark.parametrize("edns,limit", [(None, 512), (0, 512), (512, 512), (900, 900), (1232, 1232), (4096, 1232), (65535, 1232)])
+@pytest.mark.parametrize(
+    "edns,limit",
+    [(None, 512), (0, 512), (512, 512), (900, 900), (1232, 1232), (4096, 1232), (65535, 1232)],
+)
 def test_udp_reply_size_follows_the_client_and_is_capped(edns, limit):
     from backend.dns.proxy import truncate_for_udp, udp_size_limit
+
     pkt = build_query("sized.example.test", "TXT", edns=edns)
     assert udp_size_limit(pkt) == limit
     for size in (limit - 40, limit + 40):
         reply = DNSRecord.parse(pkt).reply()
-        reply.add_answer(*__import__("dnslib").RR.fromZone(f'sized.example.test. 60 IN TXT "{"x" * 200}"') * 20)
+        reply.add_answer(
+            *__import__("dnslib").RR.fromZone(f'sized.example.test. 60 IN TXT "{"x" * 200}"') * 20
+        )
         while len(reply.pack()) > size:
             reply.rr.pop()
         packed = reply.pack()
         out = truncate_for_udp(pkt, packed)
         assert len(out) <= limit
-        assert (out == packed) if len(packed) <= limit else (DNSRecord.parse(out).header.tc == 1 and len(out) < 100)
+        assert (
+            (out == packed)
+            if len(packed) <= limit
+            else (DNSRecord.parse(out).header.tc == 1 and len(out) < 100)
+        )
 
 
 # DNS-FZ-20: ANY over UDP is answered locally with one small HINFO record (RFC 8482) and is never sent upstream;
@@ -459,7 +618,9 @@ def test_any_over_udp_is_minimal_and_not_forwarded(live):
         assert str(resp.q.qname) == "AnY1.example.test." and len(raw) < len(pkt) * 3
         assert bool(edns) == any(a.rtype == QTYPE.OPT for a in resp.ar)
     assert live.upstream.counts.get("queries", 0) == before
-    assert _rcode(udp_roundtrip(build_query("x.blocked.test", "ANY"), live.addr, 3)) == RCODE.NXDOMAIN
+    assert (
+        _rcode(udp_roundtrip(build_query("x.blocked.test", "ANY"), live.addr, 3)) == RCODE.NXDOMAIN
+    )
     over_tcp = DNSRecord.parse(tcp_roundtrip(build_query("any1.example.test", "ANY"), live.addr, 3))
     assert {QTYPE[r.rtype] for r in over_tcp.rr} == {"A", "AAAA", "TXT"}
     # ...and what TCP cached is not replayed to a UDP client
@@ -471,7 +632,11 @@ def test_any_over_udp_is_minimal_and_not_forwarded(live):
 @pytest.mark.parametrize("qtype", ["A", "AAAA", "TXT", "MX", "NS", "HTTPS"])
 def test_normal_lookups_still_answer_over_udp(live, qtype):
     for edns in (None, 1232, 4096):
-        resp = DNSRecord.parse(udp_roundtrip(build_query(f"normal-{qtype.lower()}.example.test", qtype, edns=edns), live.addr, 3))
+        resp = DNSRecord.parse(
+            udp_roundtrip(
+                build_query(f"normal-{qtype.lower()}.example.test", qtype, edns=edns), live.addr, 3
+            )
+        )
         assert resp.header.rcode == RCODE.NOERROR and resp.header.tc == 0
         assert (qtype == "HTTPS") or [QTYPE[r.rtype] for r in resp.rr] == [qtype]
 
@@ -480,15 +645,27 @@ def test_normal_lookups_still_answer_over_udp(live, qtype):
 # answered with REFUSED when it reached DNSProxy._process/_prepare directly (the listeners drop such sources
 # first, so this was not reachable from the wire; found by the in-process fuzzer).
 def test_response_packet_from_public_source_gets_no_reply(live):
-    q = DNSRecord.question("allowed.test", "ANY"); q.header.qr = 1
+    q = DNSRecord.question("allowed.test", "ANY")
+    q.header.qr = 1
     assert live.proxy._process(q.pack(), "8.8.8.8") is None
-    assert _rcode(live.proxy._process(DNSRecord.question("allowed.test").pack(), "8.8.8.8")) == RCODE.REFUSED
+    assert (
+        _rcode(live.proxy._process(DNSRecord.question("allowed.test").pack(), "8.8.8.8"))
+        == RCODE.REFUSED
+    )
 
 
 # Overload shedding builds its SERVFAIL from the raw bytes; it must be the very packet the parsed path builds.
-@pytest.mark.parametrize("name,qtype,edns,rd", [("a.example.test", "A", None, 1), ("MiXed.Example.TEST", "AAAA", 4096, 0), ("x." * 60 + "test", "TXT", 1232, 1)])
+@pytest.mark.parametrize(
+    "name,qtype,edns,rd",
+    [
+        ("a.example.test", "A", None, 1),
+        ("MiXed.Example.TEST", "AAAA", 4096, 0),
+        ("x." * 60 + "test", "TXT", 1232, 1),
+    ],
+)
 def test_overload_reply_matches_parsed_servfail(name, qtype, edns, rd):
     from backend.dns.proxy import error_response, overload_reply
+
     pkt = build_query(name, qtype, rd=rd, edns=edns)
     assert overload_reply(pkt) == error_response(pkt, RCODE.SERVFAIL)
     for junk in (b"", pkt[:11], pkt[:15], pkt[:12] + b"\xc0\x0c" + pkt[14:]):
@@ -500,28 +677,42 @@ def test_overload_reply_matches_parsed_servfail(name, qtype, edns, rd):
 # is allowed with the explicit "yes, even though it is dangerous" confirmation.
 def test_cname_screening_with_household_allowlist(patched_db, tmp_path):
     from backend.dns import allowlist
+
     answers = {
-        "app.shop.test": ["app.shop.test. 60 IN CNAME x.tracker.test.", "x.tracker.test. 60 IN A 203.0.113.8"],
-        "bad.shop.test": ["bad.shop.test. 60 IN CNAME c2.malware.test.", "c2.malware.test. 60 IN A 203.0.113.66"],
+        "app.shop.test": [
+            "app.shop.test. 60 IN CNAME x.tracker.test.",
+            "x.tracker.test. 60 IN A 203.0.113.8",
+        ],
+        "bad.shop.test": [
+            "bad.shop.test. 60 IN CNAME c2.malware.test.",
+            "c2.malware.test. 60 IN A 203.0.113.66",
+        ],
     }
     proxy, _ = _proxy_with_canned_answers(tmp_path, {"tracker.test"}, answers)
     threats = CategoryManager(tmp_path / "cats")
     threats.replace(dns_categories.THREAT, {"malware.test"})
     proxy.categories = threats
     with models.get_conn(patched_db) as c:
-        kid = models.upsert_device(c, mac="aa:00:00:00:00:07", ip="10.0.0.7", hostname=None, vendor=None)
-        models.set_device_policy(c, kid, block_start="00:00", block_end="23:59:59")   # bedtime all day
+        kid = models.upsert_device(
+            c, mac="aa:00:00:00:00:07", ip="10.0.0.7", hostname=None, vendor=None
+        )
+        models.set_device_policy(
+            c, kid, block_start="00:00", block_end="23:59:59"
+        )  # bedtime all day
 
     def rcode(name, client="10.0.0.5"):
         return DNSRecord.parse(proxy._process(build_query(name), client)).header.rcode
+
     try:
         assert rcode("app.shop.test") == RCODE.NXDOMAIN
         allowlist.add("shop.test", "household")
         proxy.invalidate_snapshot()
         assert rcode("app.shop.test") == RCODE.NOERROR
-        assert rcode("app.shop.test", "10.0.0.7") == RCODE.NOERROR      # allowed through bedtime, alias included
-        assert rcode("bad.shop.test") == RCODE.NXDOMAIN                 # a dangerous alias is still blocked
-        allowlist.add("malware.test", "household")                      # allowed, but not confirmed as a threat
+        assert (
+            rcode("app.shop.test", "10.0.0.7") == RCODE.NOERROR
+        )  # allowed through bedtime, alias included
+        assert rcode("bad.shop.test") == RCODE.NXDOMAIN  # a dangerous alias is still blocked
+        allowlist.add("malware.test", "household")  # allowed, but not confirmed as a threat
         assert rcode("bad.shop.test") == RCODE.NXDOMAIN
         allowlist.add("malware.test", "household", threat_confirmed=True)
         assert rcode("bad.shop.test") == RCODE.NOERROR
