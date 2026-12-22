@@ -7,6 +7,11 @@ overflow at 390x844 (`smoke.spec.js`); the Protection, Internet health, What hap
 pages plus the language picker and theme toggle (`tour.spec.js`); and the wall display in English and Spanish,
 including the short `/status` an unpaired remote device gets (`kiosk.spec.js`).
 
+`accessibility.spec.js` runs [axe-core](https://github.com/dequelabs/axe-core) on every page, the device panel, the
+report card, the setup wizard and the wall display, in light and dark, and in Spanish on a 320px phone. It also checks
+page titles, one main heading per page, 44px controls on phones, and the keyboard. It never finishes the setup
+wizard, because `smoke.spec.js` needs it untouched.
+
 ## Run locally
 
 ```bash

@@ -1,0 +1,212 @@
+import { readFileSync } from "node:fs";
+import { test, expect } from "@playwright/test";
+
+// Runs axe-core on every page, panel and dialog of the dashboard in both themes, on the
+// setup wizard and on the wall display, and checks the basics around them: one h1 and an
+// own title per page, the page language, no sideways scrolling at 320px, and the keyboard.
+//
+// This file sorts before smoke.spec.js, whose first test needs the untouched first-run
+// wizard. So nothing here finishes setup: the wizard test stops before the last button, and
+// the other tests answer the browser's "is setup complete?" themselves.
+
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+const PAGES = [
+  ["Overview", "Home", "Inicio"],
+  ["Live", "Live view", "Vista en vivo"],
+  ["Devices", "Devices", "Dispositivos"],
+  ["Alerts", "Alerts", "Alertas"],
+  ["Family", "Family", "Familia"],
+  ["Timeline", "What happened", "Qué pasó"],
+  ["Protection", "Protection", "Protección"],
+  ["Privacy", "Privacy", "Privacidad"],
+  ["Traffic", "Traffic", "Tráfico"],
+  ["Health", "Internet health", "Salud del internet"],
+  ["Settings", "Settings", "Configuración"],
+];
+// Behind "More" on a phone; the rest sit in the bar at the bottom.
+const ON_THE_BAR = 4;
+
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+async function open(page, { theme = "light", language = "en", setUp = true } = {}) {
+  await page.addInitScript(([chosenTheme, chosenLanguage]) => {
+    window.localStorage.setItem("homeradar-theme", chosenTheme);
+    window.localStorage.setItem("homeradar-language", chosenLanguage);
+    window.localStorage.setItem("homeradar-whats-new-seen", "99");
+  }, [theme, language]);
+  if (setUp) {
+    await page.route("**/setup", (route) => (route.request().method() === "GET" && new URL(route.request().url()).pathname === "/setup"
+      ? route.fulfill({ json: { complete: true } })
+      : route.continue()));
+  }
+  await page.goto("/");
+}
+
+const menu = (page) => page.getByRole("navigation").first();
+
+async function goTo(page, index, language = "en") {
+  const label = PAGES[index][language === "es" ? 2 : 1];
+  const named = new RegExp(`^${label}`);
+  const direct = menu(page).getByRole("button", { name: named });
+  if (index < ON_THE_BAR || await direct.isVisible()) await direct.click();
+  else {
+    await menu(page).locator("button[aria-haspopup]").click();
+    await page.getByRole("dialog").getByRole("button", { name: named }).click();
+  }
+  await expect(page).toHaveTitle(`${label} · Home Radar`);
+  await settle(page);
+}
+
+// Waits until the page has stopped asking the appliance for things and drawn the answers.
+async function settle(page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
+  await page.waitForTimeout(250);
+}
+
+async function problems(page) {
+  await page.evaluate(axeSource);
+  return page.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      resultTypes: ["violations"],
+      // Off by default in axe: the words on a control must be part of its name.
+      rules: { "label-content-name-mismatch": { enabled: true } },
+    });
+    return result.violations.flatMap((rule) => rule.nodes.map((node) => `${rule.id}: ${node.target.join(" ")} (${node.failureSummary.split("\n").slice(1).join(" ").trim()})`));
+  });
+}
+
+test.beforeAll(async ({ playwright }, info) => {
+  // Something to look at: people, devices, bedtimes and one alert of every kind.
+  const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+  const { token } = await (await api.get("/pair/local-token", { headers: { "X-HomeRadar-Local": "1" } })).json();
+  const headers = { "X-HomeRadar-Token": token };
+  expect((await api.post("/demo/household-activity", { headers, data: {} })).ok()).toBeTruthy();
+  for (const kind of ["new_device", "malicious_dns", "deauth"]) {
+    expect((await api.post("/demo/simulate-attack", { headers, data: { kind } })).ok()).toBeTruthy();
+  }
+  await api.dispose();
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`every step of the setup wizard passes axe (${theme})`, async ({ page }) => {
+    await open(page, { theme, setUp: false });
+    test.skip(!(await page.getByRole("dialog").isVisible().catch(() => false)) && (await (await page.request.get("/setup")).json()).complete, "setup is already done on this server");
+    const heading = page.getByRole("dialog").getByRole("heading", { level: 1 });
+    for (let step = 1; step <= 3; step += 1) {
+      await expect(page.getByText(`Step ${step} of 3`)).toBeVisible();
+      await expect(heading).toBeFocused();
+      expect.soft(await problems(page), `step ${step}`).toEqual([]);
+      if (step < 3) await page.getByRole("button", { name: "Continue" }).click();
+    }
+    await expect(page).toHaveTitle("Setup · Home Radar");
+  });
+
+  test(`every page passes axe (${theme})`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, { theme });
+    for (let index = 0; index < PAGES.length; index += 1) {
+      await goTo(page, index);
+      const name = PAGES[index][1];
+      expect.soft(await problems(page), name).toEqual([]);
+      expect.soft(await page.getByRole("heading", { level: 1 }).count(), `${name}: one h1`).toBe(1);
+      expect.soft(await page.getByRole("main").count(), `${name}: one main`).toBe(1);
+    }
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("meta[name='description']")).toHaveAttribute("content", /\S{3,}/);
+  });
+
+  test(`the device panel, report card and help pass axe (${theme})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, { theme });
+    await goTo(page, 2);
+    await page.getByRole("button", { name: /Kids' tablet/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Kids' tablet" })).toBeVisible();
+    await settle(page);
+    expect.soft(await problems(page), "device panel").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Report card" }).click();
+    await expect(page).toHaveTitle("Report card · Home Radar");
+    await settle(page);
+    expect.soft(await problems(page), "report card").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveTitle("Devices · Home Radar");
+
+    await page.getByRole("button", { name: /Keyboard shortcuts/ }).click();
+    await expect(dialog).toBeVisible();
+    expect.soft(await problems(page), "keyboard shortcuts").toEqual([]);
+  });
+}
+
+test("in Spanish on a 320px phone every page passes axe and fits the screen", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, { theme: "dark", language: "es" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  for (let index = 0; index < PAGES.length; index += 1) {
+    await goTo(page, index, "es");
+    const name = PAGES[index][2];
+    expect.soft(await problems(page), name).toEqual([]);
+    const spill = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+    expect.soft(spill, `${name} scrolls sideways`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("controls are at least 44px tall on a phone", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  for (let index = 0; index < PAGES.length; index += 1) {
+    await goTo(page, index);
+    const small = await page.evaluate(() => [...document.querySelectorAll("button, a[href], select, summary, input")].filter((el) => {
+      // A link inside a sentence may be as tall as its line; the "?" has a larger invisible tap area.
+      if (el.disabled || !el.getClientRects().length || el.matches(".inline-link, .infotip-button, .skip-link")) return false;
+      const box = (el.matches("input[type=checkbox], input[type=radio]") && el.closest("label")) || el;
+      return box.getBoundingClientRect().height < 43.5;
+    }).map((el) => `${el.tagName.toLowerCase()}.${el.className} "${(el.innerText || el.getAttribute("aria-label") || "").slice(0, 30)}" ${Math.round(el.getBoundingClientRect().height)}px`));
+    expect.soft(small, PAGES[index][1]).toEqual([]);
+  }
+});
+
+test("the keyboard reaches the content, opens a device and gets back to it", async ({ page }) => {
+  await open(page);
+  await goTo(page, 2);
+  await page.reload();
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  await goTo(page, 2);
+  const row = page.getByRole("button", { name: /Kids' tablet/ });
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // Tab stays inside the panel.
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(() => Boolean(document.activeElement.closest("[role='dialog']")))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+});
+
+for (const language of ["en", "es"]) {
+  test(`the wall display passes axe (${language})`, async ({ page }) => {
+    await page.goto(`/kiosk/status-display.html?lang=${language}#lan=http://192.168.1.50:8000`);
+    await expect(page.locator("#protection-card")).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+  });
+}
+
+test("the wall display fits a small screen without scrolling", async ({ page }) => {
+  for (const [width, height] of [[1366, 768], [1024, 600], [800, 480]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/kiosk/status-display.html?lang=es#lan=http://192.168.1.50:8000");
+    await expect(page.locator("#protection-card")).toBeVisible();
+    expect(await page.evaluate(() => document.scrollingElement.scrollHeight), `${width}x${height}`).toBeLessThanOrEqual(height);
+  }
+});
