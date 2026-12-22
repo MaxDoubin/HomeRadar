@@ -13,7 +13,7 @@ Pair a client with `POST /pair/start` then `POST /pair/claim`, and send the retu
 - **On-appliance browser only**: loopback clients only (403 otherwise).
 - **None**: no token is checked.
 
-In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors get on-appliance access, except for a short list of operations that stay denied; see `backend/security.py`.
+In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors need no token. They may read everything except the backups and the pairing token, and call the two `/demo` endpoints; every other change is refused (403). See `backend/security.py`.
 
 ## Alerts
 

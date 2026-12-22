@@ -90,8 +90,9 @@ def render() -> str:
         f"- **{LOCAL_ONLY}**: loopback clients only (403 otherwise).",
         f"- **{PUBLIC}**: no token is checked.",
         "",
-        "In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors get on-appliance access, "
-        "except for a short list of operations that stay denied; see `backend/security.py`.",
+        "In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors need no token. They may "
+        "read everything except the backups and the pairing token, and call the two `/demo` endpoints; every "
+        "other change is refused (403). See `backend/security.py`.",
         "",
     ]
     for tag in sorted(groups):

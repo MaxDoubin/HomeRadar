@@ -156,6 +156,11 @@ async function bootstrapToken() {
         setStoredToken(payload.token);
         return payload.token;
       }
+    } else if ((await response.json().catch(() => null))?.demo === true) {
+      // A visitor of a public demo: everything they may do works without a token, and
+      // a token kept from an earlier visit would only be refused.
+      setStoredToken(null);
+      return null;
     }
   } catch {
     // A remote browser cannot use the local bootstrap endpoint. Show pairing UI.

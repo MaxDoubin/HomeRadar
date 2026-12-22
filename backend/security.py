@@ -26,7 +26,7 @@ from starlette.responses import JSONResponse, Response
 
 from backend import config
 from backend.db import get_conn
-from backend.pairing import verify_token
+from backend.pairing import DEMO_VISITOR_STATE, verify_token
 
 _PUBLIC_PATHS = frozenset({"/status", "/health", "/pair/claim"})
 _LOCAL_ONLY_PATHS = frozenset({"/pair/local-token"})
@@ -72,7 +72,8 @@ _PROTECTED_PREFIXES = (
 # so judges can open a link and click around. It must NEVER be enabled on a real
 # household appliance. Remote visitors get an allow-list: reads, plus the two
 # synthetic-event POSTs that power the demo. Everything else (setup, policy,
-# scans, backups, settings, digest, pairing changes) is refused.
+# scans, backups, settings, digest, pairing changes) is refused. They are never
+# handed the pairing token: it would stay valid after demo mode is turned off.
 _DEMO_ALLOWED_POSTS = frozenset({"/demo/simulate-attack", "/demo/household-activity"})
 _DEMO_DENIED_PREFIXES = ("/backups",)
 
@@ -335,9 +336,19 @@ class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
                         status_code=403,
                     )
                 )
+            if path in _LOCAL_ONLY_PATHS:
+                # "demo" tells the dashboard to go on without a token instead of
+                # asking the visitor for a pairing code.
+                return _apply_security_headers(
+                    JSONResponse(
+                        {"detail": "The public demo works without pairing.", "demo": True},
+                        status_code=403,
+                    )
+                )
             # See the public-demo note above: remote visitors may use the
             # allow-listed requests like the appliance's own screen.
             local = True
+            setattr(request.state, DEMO_VISITOR_STATE, True)
         if path == "/pair/local-token" and request.headers.get(_LOCAL_HEADER) != "1":
             return _apply_security_headers(
                 JSONResponse(
