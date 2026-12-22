@@ -114,7 +114,7 @@ export default {
   "not configured": "sin configurar",
   "Sends your weekly security summary to the email address you chose, through your own mail provider.": "Envía tu resumen semanal de seguridad al correo que elegiste, a través de tu propio proveedor de correo.",
   "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.": "El correo de resumen: cuántos dispositivos y alertas hay. Solo llega a tu proveedor de correo y al destinatario.",
-  "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.": "Deja HOMERADAR_SMTP_HOST vacío. Sin él no se envía ningún correo de resumen.",
+  "Clear the server address under Weekly email in Settings (or HOMERADAR_SMTP_HOST). No email is sent without it.": "Deja vacía la dirección del servidor en Correo semanal, en Configuración (o HOMERADAR_SMTP_HOST). Sin ella no se envía ningún correo.",
   "Internet connection test": "Prueba de conexión a internet",
   "Quickly loads a tiny web page to check that your internet is working.": "Carga rápidamente una página web muy pequeña para comprobar que tu internet funciona.",
   "A normal empty web request. Nothing about your devices.": "Una solicitud web normal y vacía. Nada sobre tus dispositivos.",

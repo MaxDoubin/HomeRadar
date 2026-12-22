@@ -64,7 +64,7 @@ export function ThisComputerSection({ health, backups, refreshSystem }) {
       </div>
       {(health?.warnings || []).map((warning) => <Notice key={warning} tone="warn" text={warning} />)}
       <div className="setting-row">
-        <div><b>{t("Backups")} <InfoTip term="backup" /></b><p className="subtle">{t("Save a copy of Home Radar's information, then download it to keep somewhere safe.")}</p></div>
+        <div><b>{t("Backups")} <InfoTip term="backup" /></b><p className="subtle">{t("Save a copy of Home Radar's information, then download it to keep somewhere safe.")} {t("Your email password is left out, for safety.")}</p></div>
         <div className="button-pair"><button onClick={createBackup} disabled={!!busy}>{busy === "create" ? t("Creating backup…") : t("Create backup")}</button>{backups[0] && <button onClick={downloadLatest} disabled={!!busy}>{busy === "download" ? t("Downloading…") : t("Download latest")}</button>}</div>
       </div>
       {notice && <Notice {...notice} />}

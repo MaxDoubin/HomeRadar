@@ -52,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Restored to {result['restored_to']}.")
     if result["pre_restore_copy"]:
         print(f"Previous database saved at {result['pre_restore_copy']}.")
+    if result["email_password_needed"]:
+        print(
+            "Backups never contain your email password. Type it again in the dashboard "
+            "(Settings, Weekly email); weekly emails stay paused until then."
+        )
     return 0
 
 

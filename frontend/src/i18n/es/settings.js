@@ -74,6 +74,7 @@ export default {
   "off": "desactivado",
   "Backups": "Copias de seguridad",
   "Save a copy of Home Radar's information, then download it to keep somewhere safe.": "Guarda una copia de la información de Home Radar y descárgala para conservarla en un lugar seguro.",
+  "Your email password is left out, for safety.": "Por seguridad, no incluye la contraseña de tu correo.",
   "Creating backup…": "Creando copia de seguridad…",
   "Create backup": "Crear copia de seguridad",
   "Downloading…": "Descargando…",

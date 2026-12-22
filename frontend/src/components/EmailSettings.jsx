@@ -18,6 +18,7 @@ const PLAIN = {
   "SMTP host is not set": "Add your mail server's address first.",
   "Sender address is not set": "Add the address the email is sent from first.",
   "No recipient address is set": "Add the address the summary goes to first, in the box above.",
+  "The email password has to be typed again": "Type your email password again first.",
   "Login was rejected": "The mail server didn't accept that username and password.",
   "TLS handshake failed": "Couldn't set up a secure connection. Try a different connection security or port.",
   "Input should be less than or equal to 65535": "Use a port between 1 and 65535.",
@@ -74,6 +75,7 @@ export function EmailSettings({ recipient }) {
   const [form, setForm] = useState(EMPTY);
   const [password, setPassword] = useState("");
   const [passwordSet, setPasswordSet] = useState(false);
+  const [passwordNeeded, setPasswordNeeded] = useState(false); // lost when a backup was restored
   const [to, setTo] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(null); // "save" | "test" | "clear" | "schedule"
@@ -86,6 +88,7 @@ export function EmailSettings({ recipient }) {
   const applyView = (view) => {
     setForm(toForm(view || {}));
     setPasswordSet(Boolean(view?.password_set));
+    setPasswordNeeded(Boolean(view?.password_needed));
     setTo(view?.to || "");
     setPassword("");
   };
@@ -149,6 +152,7 @@ export function EmailSettings({ recipient }) {
     try {
       const view = await api("/settings/email", { method: "PUT", body: JSON.stringify({ password: "" }) });
       setPasswordSet(Boolean(view?.password_set));
+      setPasswordNeeded(Boolean(view?.password_needed));
       setPassword("");
       setNotice({ tone: "good", text: t("Saved password removed.") });
     } catch (err) {
@@ -193,6 +197,7 @@ export function EmailSettings({ recipient }) {
     <form className="settings-form" onSubmit={save} aria-label={t("Email server")}>
       <div><b>{t("Email server")}</b><p className="subtle">{t("Home Radar sends email through your own mail provider (SMTP). Your provider's help pages list these details.")}</p>
         <p className="subtle" data-testid="email-recipient">{to ? t("Emails go to {address}.", { address: to }) : t("No address to send to yet. Add one in the box above.")}</p></div>
+      {passwordNeeded && <Notice tone="warn" text={t("Type your email password again. Backups never contain it, so it was lost when yours was restored. Weekly emails are paused until you save it.")} />}
       <label className="field"><span>{t("Server address")}</span><input type="text" autoComplete="off" spellCheck={false} placeholder="smtp.example.com" value={form.host} onChange={(e) => setField("host", e.target.value)} {...invalid("host", "smtp-host-error")} />{error("host", "smtp-host-error")}</label>
       <label className="field"><span>{t("Port")}</span><input type="number" min="1" max="65535" inputMode="numeric" value={form.port} onChange={(e) => setField("port", e.target.value)} {...invalid("port", "smtp-port-error")} />{error("port", "smtp-port-error")}</label>
       <label className="field"><span>{t("Connection security")}</span><select value={form.tls_mode} onChange={(e) => setField("tls_mode", e.target.value)} {...invalid("tls_mode", "smtp-tls-error")}>

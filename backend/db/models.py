@@ -1,7 +1,9 @@
 """Thin SQLite data-access layer. No ORM by design -- Home Radar's DB is meant
 to stay a single portable file a family never has to think about."""
+import contextlib
 import json
 import logging
+import os
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -77,6 +79,8 @@ def _now() -> str:
 def init_db(db_path: str = config.DB_PATH) -> None:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
+        with contextlib.suppress(OSError):  # it holds the pairing token: owner only
+            os.chmod(db_path, 0o600)
         if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
             # Group F: only a brand-new file can switch auto_vacuum (it must be
             # set before the first table). Existing databases are left alone.
@@ -741,6 +745,10 @@ def get_setting(conn, key: str, default: str | None = None) -> str | None:
 
 def set_settings(conn, settings: dict[str, str]) -> None:
     now = _now()
+    if any("password" in key or "token" in key for key in settings):
+        # Zero the bytes of the value being replaced: SQLite would leave them in the
+        # file, and every later copy of it would carry them along.
+        conn.execute("PRAGMA secure_delete = ON").fetchone()
     conn.executemany(
         """INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value,

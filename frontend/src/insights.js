@@ -56,6 +56,12 @@ const ALERT_GUIDES = [
     action: "Often harmless, like a big update or a new app. If it keeps happening or you don't recognize the device, block it.",
   },
   {
+    kind: "setup",
+    match: /email password/i,
+    meaning: "Home Radar was restored from a backup. Backups never contain your email password, so weekly emails are paused.",
+    action: "Open Settings, find Weekly email, and type the password of your email account again.",
+  },
+  {
     kind: "exposure",
     match: /expos|open port|port scan/i,
     meaning: "A device on your network is reachable in a way that's riskier than it needs to be.",

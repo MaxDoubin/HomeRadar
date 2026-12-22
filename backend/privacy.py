@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from backend import config
+from backend.alerts import smtp_settings
 from backend.db import lifetime, models
 from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
 
@@ -121,17 +122,19 @@ def build_connections(conn) -> dict:
         "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
     })
 
-    smtp_on = bool(config.SMTP_HOST)
+    # Email can be set up in Settings as well as through the environment.
+    mail = smtp_settings.load(conn)
+    smtp_on = bool(mail.host)
     items.append({
         "id": "smtp-digest",
         "name": "Weekly email digest",
         "kind": "email",
-        "destination": f"{config.SMTP_HOST}:{config.SMTP_PORT}" if smtp_on else "not configured",
+        "destination": f"{mail.host}:{mail.port}" if smtp_on else "not configured",
         "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
         "enabled": smtp_on,
-        "last_used_at": None,
+        "last_used_at": models.get_setting(conn, "digest_last_sent_at") or None,
         "data_sent": "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.",
-        "how_to_disable": "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.",
+        "how_to_disable": "Clear the server address under Weekly email in Settings (or HOMERADAR_SMTP_HOST). No email is sent without it.",
     })
 
     probe_on = bool(config.HEALTH_CHECK_ENABLED and config.HEALTH_HTTPS_PROBE_ENABLED

@@ -84,11 +84,11 @@ A token is accepted from the `X-HomeRadar-Token` header, an `Authorization: Bear
 
 **Data at rest.**
 
-- Schema changes are tracked with `PRAGMA user_version`. Before a migration step changes an existing database, a copy is saved as `<database>.pre-v<N>.bak` with owner-only permissions. A database written by a newer release is refused rather than downgraded.
-- Backups are written under a temporary name, checked with `PRAGMA quick_check`, and renamed into place only if the check passes. The pairing token, pairing code and lockout state are removed from the copy.
-- `scripts/restore_backup.py` validates a backup (integrity, expected tables, schema version), copies the current database to `pre-restore/`, and then swaps the backup in. Devices must pair again after a restore.
+- Schema changes are tracked with `PRAGMA user_version`. Before a migration step that could lose anything changes an existing database, a copy is saved as `<database>.pre-v<N>.bak` with owner-only permissions. A database written by a newer release is refused rather than downgraded.
+- Backups are written under a temporary name, checked with `PRAGMA quick_check`, and renamed into place only if the check passes. The pairing token, pairing code, lockout state and mail-server password are removed from the copy, down to the bytes, and the file is readable by its owner only. Backups made by an older version are cleaned the same way once.
+- `scripts/restore_backup.py` validates a backup (integrity, expected tables, schema version), copies the current database to `pre-restore/`, and then swaps the backup in. Devices must pair again after a restore. If the backup came from a home with a mail password, the script, an alert and the email settings ask for it again, and weekly email waits until it is typed. The copy in `pre-restore/` is a complete undo copy, passwords included, readable by its owner only.
 - `/health` includes a write probe, so a read-only or full disk shows as `degraded` instead of healthy.
-- A mail-server password saved through `/settings/email` is stored in the database as plain text, protected by the file's permissions like everything else in it. It is never returned by the API and is left out of exports, but it is present in backups.
+- A mail-server password saved through `/settings/email` is stored in the database as plain text, protected by the file's permissions (owner only, repaired at every start) like everything else in it. It is never returned by the API and is left out of exports and backups.
 
 ## Security status in 2.0
 

@@ -22,7 +22,7 @@ from backend.api.websocket import router as websocket_router, shutdown_snapshot_
 from backend.db import get_conn, init_db, migrations, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
-from backend.alerts import digest_scheduler
+from backend.alerts import digest_scheduler, smtp_settings
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.monitor.exposure_audit import audit_all
@@ -303,6 +303,8 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(_backfill_trust)  # Group F: scoring stays off the event loop
     except Exception:
         logger.exception("Trust backfill failed")
+    with get_conn() as conn:
+        smtp_settings.remind_after_restore(conn)
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),

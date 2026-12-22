@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend import config
+from backend.alerts import smtp_settings
 from backend.db import lifetime
 from backend.db.timeutil import cutoff_iso
 
@@ -25,33 +26,61 @@ _SECRET_SETTING_KEYS = (
     "pairing_code_expires_at",
     "pairing_fail_count",
     "pairing_locked_until",
+    "smtp_password",
+    "history_delete_token",
 )
+
+
+def _strip_secrets(conn) -> None:
+    """Remove passwords and tokens from a copy of the database, down to the bytes.
+
+    A mail password that was there leaves a note behind, so that a home restored from
+    this copy asks for it again instead of failing to send email without a word.
+    """
+    if not _table_exists(conn, "settings"):
+        return
+    conn.execute("PRAGMA journal_mode = MEMORY").fetchone()  # no side file with the old page
+    conn.execute("PRAGMA secure_delete = ON").fetchone()  # zero the bytes, don't just unlink them
+    conn.execute(
+        """INSERT INTO settings (key, value, updated_at)
+           SELECT ?, 'true', ? FROM settings WHERE key = 'smtp_password' AND value != ''
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+        (smtp_settings.PASSWORD_LOST_KEY, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.executemany("DELETE FROM settings WHERE key = ?", ((key,) for key in _SECRET_SETTING_KEYS))
+    conn.commit()
+
+
+def _hand_over(path: Path, owner: os.stat_result | None = None) -> None:
+    """Make ``path`` private to its owner, and give it to ``owner`` when we may: a restore
+    is usually typed with sudo, while the service runs as its own user."""
+    os.chmod(path, 0o600)
+    if owner is not None and hasattr(os, "geteuid") and os.geteuid() == 0:
+        os.chown(path, owner.st_uid, owner.st_gid)
+
+
+def _new_private_file(path: Path) -> None:
+    """Create ``path`` empty and owner-only, before anything secret is written to it."""
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
 
 
 def create_backup(
     source_path: str = config.DB_PATH,
     backup_dir: Path = config.BACKUP_DIR,
 ) -> Path:
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir / f"homeradar-{timestamp}.db"
     # Build the copy under a name list_backups() never matches, then publish it
     # atomically only once it has passed the integrity check.
     temp = backup_dir / f".homeradar-{timestamp}.db.partial"
     try:
+        _new_private_file(temp)
         with closing(sqlite3.connect(source_path, timeout=30)) as source, closing(
             sqlite3.connect(temp, timeout=30)
         ) as destination:
             source.backup(destination)
-            settings_exists = destination.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'"
-            ).fetchone()
-            if settings_exists:
-                destination.executemany(
-                    "DELETE FROM settings WHERE key = ?",
-                    ((key,) for key in _SECRET_SETTING_KEYS),
-                )
-                destination.commit()
+            _strip_secrets(destination)
             check = destination.execute("PRAGMA quick_check").fetchone()[0]
         if check != "ok":
             raise RuntimeError(f"backup integrity check failed: {check}")
@@ -333,11 +362,40 @@ def sweep_stale_backup_temp_files(backup_dir: Path = config.BACKUP_DIR, max_age_
     return removed
 
 
+_scrubbed_backups: set[str] = set()
+
+
+def scrub_older_backups(backup_dir: Path = config.BACKUP_DIR) -> int:
+    """Take the mail password out of backups made before 2.0 left it out, and make them
+    private to their owner. Each file is looked at once per run of the program."""
+    changed = 0
+    for item in list_backups(backup_dir):
+        path = backup_dir / item["name"]
+        if str(path) in _scrubbed_backups:
+            continue
+        try:
+            before = path.stat()
+            _hand_over(path)
+            with closing(sqlite3.connect(path, timeout=30)) as conn:
+                marks = ",".join("?" * len(_SECRET_SETTING_KEYS))
+                if _table_exists(conn, "settings") and conn.execute(
+                    f"SELECT 1 FROM settings WHERE key IN ({marks}) LIMIT 1", _SECRET_SETTING_KEYS  # nosec B608
+                ).fetchone():
+                    _strip_secrets(conn)
+                    changed += 1
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # its age is its date
+        except (OSError, sqlite3.Error):
+            logger.warning("Could not check an older backup for passwords: %s", path.name)
+        _scrubbed_backups.add(str(path))
+    return changed
+
+
 def backup_if_due(
     source_path: str = config.DB_PATH,
     backup_dir: Path = config.BACKUP_DIR,
 ) -> Path | None:
     sweep_stale_backup_temp_files(backup_dir)
+    scrub_older_backups(backup_dir)
     now = datetime.now(timezone.utc)
     # Ignore backups dated in the future (clock stepped backwards after boot);
     # otherwise one of them would suppress new backups until real time catches up.
@@ -478,33 +536,50 @@ def restore_backup(
     """Replace the live database with a validated backup. The app must be stopped.
 
     The current database is first copied to ``pre-restore-<timestamp>.db`` so
-    the operation can be undone. The replacement is atomic (``os.replace``).
+    the operation can be undone. The replacement is atomic (``os.replace``). Secrets a
+    backup from an older version still holds are dropped. ``email_password_needed`` in
+    the result says that the owner has to type the mail password again.
     """
     info = validate_backup_for_restore(backup_file)
     live = Path(db_path)
     pre_dir = pre_restore_dir or live.parent / "pre-restore"
-    pre_dir.mkdir(parents=True, exist_ok=True)
+    pre_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    owner = live.stat() if live.exists() else live.parent.stat()
     pre_copy: Path | None = None
     if live.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         pre_copy = pre_dir / f"pre-restore-{stamp}.db"
+        _new_private_file(pre_copy)
         with closing(sqlite3.connect(live, timeout=30)) as src, closing(
             sqlite3.connect(pre_copy, timeout=30)
         ) as dst:
             src.backup(dst)
+        _hand_over(pre_copy, owner)
     staged = live.with_name(live.name + ".restoring")
     try:
+        staged.unlink(missing_ok=True)
+        _new_private_file(staged)
         with closing(sqlite3.connect(f"file:{Path(backup_file).resolve()}?mode=ro", uri=True)) as src, closing(
             sqlite3.connect(staged)
         ) as dst:
             src.backup(dst)
+            _strip_secrets(dst)
+            lost = dst.execute(
+                "SELECT value FROM settings WHERE key = ?", (smtp_settings.PASSWORD_LOST_KEY,)
+            ).fetchone()
+        _hand_over(staged, owner)
         os.replace(staged, live)
     except BaseException:
         staged.unlink(missing_ok=True)
         raise
     for suffix in ("-wal", "-shm"):
         Path(str(live) + suffix).unlink(missing_ok=True)
-    return {**info, "pre_restore_copy": str(pre_copy) if pre_copy else None, "restored_to": str(live)}
+    return {
+        **info,
+        "pre_restore_copy": str(pre_copy) if pre_copy else None,
+        "restored_to": str(live),
+        "email_password_needed": bool(lost and lost[0] == "true"),
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -19,6 +19,9 @@ export default {
   // Alerts
   "New device connected": "Se conectó un dispositivo nuevo",
   "New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
+  "Type your email password again": "Escribe otra vez la contraseña de tu correo",
+  "Backups never contain the email password, so it is missing since a backup was restored. Weekly emails are paused until you type it again in Settings.":
+    "Las copias de seguridad nunca incluyen la contraseña del correo, así que falta desde que se restauró una copia. Los correos semanales están en pausa hasta que la escribas otra vez en Configuración.",
   "Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
   "This device may be using its own encrypted DNS": "Este dispositivo podría estar usando su propio DNS cifrado",
   "This device may be using its own encrypted DNS, which skips Home Radar's protection. To fix it, turn off 'Secure DNS', 'Private DNS' or 'DNS over HTTPS' in the browser or in the device's network settings, or turn on blocking of public encrypted DNS in Home Radar.":
@@ -199,8 +202,8 @@ export default {
     "Envía tu resumen semanal de seguridad al correo que elegiste, a través de tu propio proveedor de correo.",
   "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.":
     "El correo de resumen: cuántos dispositivos y alertas hay. Solo llega a tu proveedor de correo y al destinatario.",
-  "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.":
-    "Deja HOMERADAR_SMTP_HOST vacío. Sin él no se envía ningún correo de resumen.",
+  "Clear the server address under Weekly email in Settings (or HOMERADAR_SMTP_HOST). No email is sent without it.":
+    "Deja vacía la dirección del servidor en Correo semanal, en Configuración (o HOMERADAR_SMTP_HOST). Sin ella no se envía ningún correo.",
   "Internet connection test":
     "Prueba de conexión a internet",
   "Quickly loads a tiny web page to check that your internet is working.":
