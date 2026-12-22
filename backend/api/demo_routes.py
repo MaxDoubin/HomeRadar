@@ -11,17 +11,26 @@ from backend import config
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.discovery.scan_runner import create_new_device_alert
+from backend.dns import categories
 from backend.monitor import habits
 from backend.monitor.traffic_analyzer import deauth_description
+from backend.monitor.trust_scoring import refresh_device_trust
 
-router = APIRouter()
+# Malware retries: one stopped attempt would only move the score by 3 points.
+MALICIOUS_ATTEMPTS = 3
+
+router = APIRouter(tags=["Demo"])
 
 
 class DemoAttackRequest(BaseModel):
     kind: str = Field(default="deauth", pattern="^(deauth|malicious_dns|new_device|night_upload)$")
 
 
-@router.post("/demo/simulate-attack", dependencies=[Depends(require_token)])
+@router.post(
+    "/demo/simulate-attack",
+    summary="Inject one labelled synthetic security event",
+    dependencies=[Depends(require_token)],
+)
 def simulate_demo_attack(request: DemoAttackRequest):
     """Injects one clearly-labeled synthetic security event through the same
     create_alert/log_traffic code paths a real detection would use, so a demo
@@ -55,15 +64,17 @@ def simulate_demo_attack(request: DemoAttackRequest):
             }
         elif request.kind == "malicious_dns":
             fake_ip = f"203.0.113.{random.randint(2, 254)}"  # RFC 5737 TEST-NET-3
-            models.log_traffic(
-                conn,
-                device_id=device_id,
-                dest_ip=fake_ip,
-                was_blocked=True,
-                threat_level="critical",
-                threat_reason="Simulated for demonstration",
-                query_type="A",
-            )
+            for _ in range(MALICIOUS_ATTEMPTS):
+                models.log_traffic(
+                    conn,
+                    device_id=device_id,
+                    dest_ip=fake_ip,
+                    was_blocked=True,
+                    threat_level="critical",
+                    threat_reason="Simulated for demonstration",
+                    query_type="A",
+                    block_category=categories.THREAT,
+                )
             source = device["ip"] if device else "a device on your network"
             alert_id = models.create_alert(
                 conn,
@@ -71,7 +82,8 @@ def simulate_demo_attack(request: DemoAttackRequest):
                 severity="critical",
                 title=f"Suspicious connection: {fake_ip}",
                 description=(
-                    f"{source} contacted {fake_ip}; demo confidence 98%. "
+                    f"{source} tried to reach {fake_ip} {MALICIOUS_ATTEMPTS} times and was "
+                    "stopped each time; demo confidence 98%. "
                     "(Simulated for demonstration -- no real threat-intel lookup "
                     "was performed.)"
                 ),
@@ -89,6 +101,10 @@ def simulate_demo_attack(request: DemoAttackRequest):
                 ),
                 alert_key="wifi-deauth",
             )
+        if device_id:
+            # Same scorer as a real detection. Simulated alerts never count against a
+            # device, but the stopped connections logged above do.
+            refresh_device_trust(conn, device_id)
         alert = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         return {
             "alert_id": alert_id,

@@ -355,13 +355,15 @@ def test_household_demo_seeds_all_three_features_idempotently(
         devices = models.list_devices(conn)
         logged = conn.execute("SELECT COUNT(*) FROM traffic_logs").fetchone()[0]
         kev = conn.execute("SELECT COUNT(*) FROM cisa_kev").fetchone()[0]
-    assert len(devices) == 3
+    assert len(devices) == 5
     assert logged == second["dns_queries"]
     assert kev == len(KEV_SAMPLE)
-    assert {d["ip"] for d in devices if d["hostname"] != "Router"} == {"192.168.4.60", "192.168.4.61"}
+    assert {d["ip"] for d in devices if d["hostname"] != "Router"} == {
+        "192.168.4.60", "192.168.4.61", "192.168.4.62", "192.168.4.63",
+    }
 
     privacy = insights_client.get("/privacy/report").json()
-    assert {item["name"] for item in privacy["devices"]} == {"Living room TV", "Kids' tablet"}
+    assert {"Living room TV", "Kids' tablet"} <= {item["name"] for item in privacy["devices"]}
     vulns = insights_client.get("/vulnerabilities").json()
     assert vulns["catalog_is_sample"] is True
     router = next(item for item in vulns["devices"] if item["name"] == "Router")
@@ -370,7 +372,8 @@ def test_household_demo_seeds_all_three_features_idempotently(
     tv = next(item for item in vulns["devices"] if item["name"] == "Living room TV")
     assert tv["status"] == "not_in_sample" and "doesn't cover Samsung" in tv["advice"]
     bedtime = insights_client.get("/bedtime").json()
-    assert [item["name"] for item in bedtime["devices"]] == ["Kids' tablet"]
+    # Leo's tablet and Sofia's laptop both have a bedtime now (family profiles).
+    assert [item["name"] for item in bedtime["devices"]] == ["Kids' tablet", "Sofia's laptop"]
 
 
 def test_household_demo_keeps_real_catalog(insights_client, auth_headers, monkeypatch, patched_db, db_path):
@@ -421,8 +424,91 @@ def test_timezone_resolution_order(monkeypatch):
 def test_household_demo_adds_router_to_empty_inventory(insights_client, auth_headers, monkeypatch, patched_db):
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
-    assert [item["name"] for item in body["devices"]] == ["Living room TV", "Kids' tablet", "Wi-Fi router"]
+    assert [item["name"] for item in body["devices"]] == [
+        "Living room TV", "Kids' tablet", "Mom's phone", "Sofia's laptop", "Wi-Fi router",
+    ]
     vulns = insights_client.get("/vulnerabilities").json()
     router = next(item for item in vulns["devices"] if item["name"] == "Wi-Fi router")
     assert router["brand"] == "TP-Link" and router["kev_count"] == 2
     assert router["recent"][0]["product"] in {"TL-WR841N", "Multiple Routers"}
+
+
+def test_household_demo_showcases_family_timeline_health_and_allowlist(
+    insights_client, auth_headers, monkeypatch, patched_db, db_path
+):
+    from backend import timeline
+    from backend.monitor import internet_health
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    insights_client.post("/demo/household-activity", headers=auth_headers)
+    body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+
+    assert [(p["name"], p["role"]) for p in body["people"]] == [
+        ("Mom", "adult"), ("Leo", "kid"), ("Sofia", "teen"),
+    ]
+    assert body["people"][0]["school_night"] is None
+    assert body["allowlist"]["scope"] == "household" and "Simulated" in body["allowlist"]["note"]
+    assert body["health"]["samples"] == 288 and body["health"]["outage"]["minutes"] == 15
+
+    with models.get_conn(db_path) as conn:
+        people = conn.execute("SELECT * FROM people ORDER BY id").fetchall()
+        assert [p["name"] for p in people] == ["Mom", "Leo", "Sofia"]  # not duplicated
+        for person in body["people"]:
+            owned = [
+                r["id"] for r in conn.execute(
+                    "SELECT id FROM devices WHERE person_id = ?", (person["person_id"],)
+                )
+            ]
+            assert owned == person["device_ids"] and owned
+        leo = body["people"][1]
+        policy = conn.execute(
+            "SELECT * FROM device_policies WHERE device_id = ?", (leo["device_ids"][0],)
+        ).fetchone()
+        assert (policy["school_start"], policy["weekend_start"]) == ("20:30", "21:30")
+        assert policy["schedule_source"] == "person"
+        assert policy["block_start"] == "21:00"  # legacy bedtime kept
+
+        events = conn.execute("SELECT * FROM events WHERE meta LIKE '%\"simulated\"%'").fetchall()
+        assert len(events) == body["timeline_events"] == 4
+        kinds = {item["kind"] for item in timeline.get_timeline(conn, limit=100)["items"]}
+        assert {"new_device", "approval", "protection_change", "threat_blocked"} <= kinds
+
+        assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 288
+        assert conn.execute("SELECT COUNT(*) FROM health_samples WHERE dns_ok = 0").fetchone()[0] == 3
+        outages = internet_health.list_outages(conn)
+        assert len(outages) == 1
+        allow = conn.execute("SELECT * FROM dns_allowlist").fetchall()
+        assert len(allow) == 1 and allow[0]["domain"] == "khanacademy.org"
+        assert allow[0]["note"].startswith("Simulated")
+
+
+def test_household_demo_scores_come_from_the_real_scorer(
+    insights_client, auth_headers, monkeypatch, patched_db, db_path
+):
+    from backend.monitor.trust_scoring import score_device
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+    again = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+    # Seeding twice does not stack the evidence (the router is only listed when added).
+    assert again["devices"] == body["devices"][:4]
+    scores = {item["name"]: item["trust_score"] for item in body["devices"]}
+    # Three stopped malware lookups (3 points each) and one open file-sharing port (5).
+    assert scores == {
+        "Living room TV": 100, "Kids' tablet": 91, "Mom's phone": 100,
+        "Sofia's laptop": 95, "Wi-Fi router": 100,
+    }
+    with models.get_conn(db_path) as conn:
+        for item in body["devices"]:
+            device = models.get_device(conn, item["device_id"])
+            fresh = score_device(conn, device)
+            assert device["trust_score"] == fresh.score == item["trust_score"]
+            assert sum(f["points"] for f in fresh.factor_list) == fresh.score
+        tablet = next(d for d in models.list_devices(conn) if d["hostname"] == "Kids' tablet")
+        labels = [f["label"] for f in score_device(conn, tablet).factor_list]
+        assert "Blocked from known malware sites 3 times" in labels
+        # Blocked ads and trackers are labelled as such, so they never count as threats.
+        assert conn.execute(
+            """SELECT COUNT(*) FROM traffic_logs WHERE was_blocked = 1
+               AND block_category IS NULL"""
+        ).fetchone()[0] == 0

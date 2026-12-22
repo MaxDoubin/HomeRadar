@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from backend.db import get_conn
 from backend.monitor.household_grade import household_grade
 
-router = APIRouter()
+router = APIRouter(tags=["Security"])
 
 
 @router.get("/scores/household")

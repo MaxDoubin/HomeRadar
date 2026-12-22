@@ -1,4 +1,6 @@
 from backend.discovery import arp_scanner
+import pytest
+
 from backend.discovery.neighbor_scanner import parse_neighbor_output
 from backend.discovery.scan_runner import merge_discovery_results
 from backend.discovery.ssdp_scanner import parse_response
@@ -60,6 +62,64 @@ def test_active_scan_primes_and_filters_neighbor_cache(monkeypatch):
     assert set(probed) == {"192.168.1.1", "192.168.1.2"}
     assert [item["ip"] for item in results] == ["192.168.1.1", "192.168.1.2"]
     assert all(item["source"] == "active_neighbor" for item in results)
+
+
+def _fake_scapy(monkeypatch, calls):
+    """Stand-ins for the two scapy modules the raw scan imports; nothing touches the wire."""
+    import sys
+    import types
+
+    class _Layer:
+        def __init__(self, **fields):
+            self.fields = fields
+
+        def __truediv__(self, other):
+            return self
+
+    def srp(packet, **kwargs):
+        calls.append(kwargs)
+        reply = types.SimpleNamespace(psrc="192.168.1.9", hwsrc="aa:bb:cc:dd:ee:09")
+        return [(packet, reply)], []
+
+    l2 = types.ModuleType("scapy.layers.l2")
+    l2.ARP, l2.Ether = _Layer, _Layer
+    sendrecv = types.ModuleType("scapy.sendrecv")
+    sendrecv.srp = srp
+    monkeypatch.setitem(sys.modules, "scapy.layers.l2", l2)
+    monkeypatch.setitem(sys.modules, "scapy.sendrecv", sendrecv)
+
+
+@pytest.mark.parametrize("asked,used", [
+    (0, 0.2), (-5, 0.2), (0.01, 0.2), (None, 1.0), (float("nan"), 1.0), ("soon", 1.0),
+    (1.0, 1.0), (3, 3.0), (600, 10.0), (float("inf"), 10.0),
+])
+def test_raw_arp_scan_never_waits_zero_or_forever(monkeypatch, asked, used):
+    import ipaddress
+
+    calls = []
+    _fake_scapy(monkeypatch, calls)
+    found = arp_scanner._raw_arp_scan(ipaddress.ip_network("192.168.1.0/24"), asked)
+    assert [call["timeout"] for call in calls] == [used]
+    assert found == [{"ip": "192.168.1.9", "mac": "AA:BB:CC:DD:EE:09", "source": "arp"}]
+
+
+def test_scan_with_zero_timeout_still_gives_scapy_a_real_wait(monkeypatch):
+    calls = []
+    _fake_scapy(monkeypatch, calls)
+    monkeypatch.setattr(arp_scanner, "_probe_host", lambda _address: None)
+    monkeypatch.setattr(arp_scanner.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(arp_scanner, "neighbor_scan", lambda: [])
+    results = arp_scanner.scan("192.168.1.0/30", timeout=0, iface="eth0")
+    assert calls[0]["timeout"] == arp_scanner.MIN_ARP_TIMEOUT_SECONDS > 0
+    assert calls[0]["iface"] == "eth0"
+    assert results == []  # the fake reply is outside the /30
+
+
+def test_production_discovery_uses_the_default_arp_timeout():
+    import inspect
+
+    assert inspect.signature(arp_scanner.scan).parameters["timeout"].default == 1.0
+    assert arp_scanner.arp_timeout(1.0) == 1.0
 
 
 def test_active_scan_rejects_oversized_subnet(monkeypatch):

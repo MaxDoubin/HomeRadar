@@ -24,6 +24,22 @@ logger = logging.getLogger("homeradar.arp_scanner")
 
 _EXCLUDED_IFACE_PREFIXES = ("docker", "br-", "veth", "tun", "tailscale", "wg", "virbr", "lo")
 MAX_SWEEP_ADDRESSES = 1024
+# Scapy's srp() treats timeout=None as "wait forever" and, with 0, can spin in its
+# receive loop when it has raw-socket privileges. Every caller goes through this range.
+MIN_ARP_TIMEOUT_SECONDS = 0.2
+MAX_ARP_TIMEOUT_SECONDS = 10.0
+DEFAULT_ARP_TIMEOUT_SECONDS = 1.0
+
+
+def arp_timeout(timeout: float | None) -> float:
+    """A wait the raw ARP scan can safely use, whatever the caller asked for."""
+    try:
+        seconds = float(timeout)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return DEFAULT_ARP_TIMEOUT_SECONDS
+    if seconds != seconds:  # NaN
+        return DEFAULT_ARP_TIMEOUT_SECONDS
+    return max(MIN_ARP_TIMEOUT_SECONDS, min(seconds, MAX_ARP_TIMEOUT_SECONDS))
 
 
 def _run_ip(*args: str) -> str | None:
@@ -148,7 +164,7 @@ def _raw_arp_scan(
     try:
         answered, _ = srp(
             Ether(dst="ff:ff:ff:ff:ff:ff") / ARP(pdst=str(network)),
-            timeout=timeout,
+            timeout=arp_timeout(timeout),
             verbose=False,
             retry=2,
             **({"iface": iface} if iface else {}),  # type: ignore[arg-type]

@@ -34,6 +34,11 @@ EXPLANATION = (
     "it is enabled wait for your approval; devices already on your network, this "
     "appliance and your router are never quarantined. Turning it off releases everyone."
 )
+_MODE_CHANGE_DETAIL = {
+    "off": "Quarantine was turned off: new devices can use the internet right away",
+    "block": "Quarantine was turned on: new devices wait for your approval before going online",
+    "guest_limited": "Quarantine was set to guest mode: new devices get limited access until you approve them",
+}
 ALERT_TITLE = "New device waiting for approval"
 MAX_GUEST_HOURS = 168
 
@@ -85,6 +90,12 @@ def set_mode(conn, mode: str, now: datetime | None = None) -> dict:
     if previous == "off" and mode != "off":
         values[ACTIVATED_KEY] = _now(now).isoformat()
     models.set_settings(conn, values)
+    if mode != previous:
+        record_event(
+            conn, "protection_changed", _MODE_CHANGE_DETAIL[mode],
+            meta={"setting": MODE_KEY, "value": mode, "previous": previous},
+            created_at=_now(now).isoformat(),
+        )
     return get_settings(conn)
 
 

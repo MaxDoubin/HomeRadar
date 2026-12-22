@@ -12,7 +12,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
 
-router = APIRouter()
+router = APIRouter(tags=["Family"])
 
 Role = Literal["kid", "teen", "adult", "guest"]
 Duration = Literal["15m", "1h", "tomorrow", "until_resumed"]
@@ -96,14 +96,14 @@ def _person_response(conn, person_id: int) -> dict:
     return family.person_dict(conn, family.get_person(conn, person_id))
 
 
-@router.get("/people")
+@router.get("/people", summary="List family members and their devices")
 def list_people():
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM people ORDER BY id").fetchall()
         return [family.person_dict(conn, row) for row in rows]
 
 
-@router.post("/people", status_code=201, dependencies=[Depends(require_token)])
+@router.post("/people", summary="Add a family member", status_code=201, dependencies=[Depends(require_token)])
 def create_person(body: PersonCreate):
     with get_conn() as conn:
         if family.name_taken(conn, body.name):
@@ -121,14 +121,14 @@ def create_person(body: PersonCreate):
         return _person_response(conn, person_id)
 
 
-@router.get("/people/{person_id}")
+@router.get("/people/{person_id}", summary="Get one family member")
 def get_person(person_id: int):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         return _person_response(conn, person_id)
 
 
-@router.patch("/people/{person_id}", dependencies=[Depends(require_token)])
+@router.patch("/people/{person_id}", summary="Update a family member", dependencies=[Depends(require_token)])
 def update_person(person_id: int, body: PersonUpdate):
     values = body.model_dump(exclude_unset=True)
     with get_conn() as conn:
@@ -148,7 +148,7 @@ def update_person(person_id: int, body: PersonUpdate):
         return _person_response(conn, person_id)
 
 
-@router.delete("/people/{person_id}", dependencies=[Depends(require_token)])
+@router.delete("/people/{person_id}", summary="Remove a family member", dependencies=[Depends(require_token)])
 def delete_person(person_id: int):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
@@ -162,7 +162,11 @@ def delete_person(person_id: int):
     return {"deleted": True, "unassigned_device_ids": unassigned}
 
 
-@router.put("/people/{person_id}/devices", dependencies=[Depends(require_token)])
+@router.put(
+    "/people/{person_id}/devices",
+    summary="Replace the devices assigned to a family member",
+    dependencies=[Depends(require_token)],
+)
 def set_person_devices(person_id: int, body: DeviceIds):
     """Replace the person's device set (devices move from any other person)."""
     with get_conn() as conn:
@@ -172,7 +176,11 @@ def set_person_devices(person_id: int, body: DeviceIds):
         return _person_response(conn, person_id)
 
 
-@router.post("/people/{person_id}/devices", dependencies=[Depends(require_token)])
+@router.post(
+    "/people/{person_id}/devices",
+    summary="Assign more devices to a family member",
+    dependencies=[Depends(require_token)],
+)
 def add_person_devices(person_id: int, body: DeviceIds):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
@@ -181,7 +189,11 @@ def add_person_devices(person_id: int, body: DeviceIds):
         return _person_response(conn, person_id)
 
 
-@router.delete("/people/{person_id}/devices/{device_id}", dependencies=[Depends(require_token)])
+@router.delete(
+    "/people/{person_id}/devices/{device_id}",
+    summary="Unassign one device from a family member",
+    dependencies=[Depends(require_token)],
+)
 def remove_person_device(person_id: int, device_id: int):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
@@ -194,7 +206,11 @@ def remove_person_device(person_id: int, device_id: int):
         return _person_response(conn, person_id)
 
 
-@router.post("/people/{person_id}/pause", dependencies=[Depends(require_token)])
+@router.post(
+    "/people/{person_id}/pause",
+    summary="Pause internet for all of a family member's devices",
+    dependencies=[Depends(require_token)],
+)
 def pause_person(person_id: int, body: PauseRequest):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
@@ -208,7 +224,11 @@ def pause_person(person_id: int, body: PauseRequest):
         return _person_response(conn, person_id)
 
 
-@router.delete("/people/{person_id}/pause", dependencies=[Depends(require_token)])
+@router.delete(
+    "/people/{person_id}/pause",
+    summary="Resume internet for a family member",
+    dependencies=[Depends(require_token)],
+)
 def resume_person(person_id: int):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
@@ -219,14 +239,18 @@ def resume_person(person_id: int):
         return _person_response(conn, person_id)
 
 
-@router.get("/people/{person_id}/summary")
+@router.get("/people/{person_id}/summary", summary="Activity summary for one family member")
 def person_summary(person_id: int):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         return family.person_summary(conn, person_id)
 
 
-@router.put("/people/{person_id}/schedule", dependencies=[Depends(require_token)])
+@router.put(
+    "/people/{person_id}/schedule",
+    summary="Set a family member's bedtime schedule",
+    dependencies=[Depends(require_token)],
+)
 def set_person_schedule(person_id: int, body: ScheduleUpdate):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
@@ -248,7 +272,11 @@ def set_person_schedule(person_id: int, body: ScheduleUpdate):
         return _person_response(conn, person_id)
 
 
-@router.post("/devices/{device_id}/pause", dependencies=[Depends(require_token)])
+@router.post(
+    "/devices/{device_id}/pause",
+    summary="Pause internet for one device",
+    dependencies=[Depends(require_token)],
+)
 def pause_device(device_id: int, body: PauseRequest):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
@@ -264,7 +292,11 @@ def pause_device(device_id: int, body: PauseRequest):
         return _device_pause_response(conn, device_id)
 
 
-@router.delete("/devices/{device_id}/pause", dependencies=[Depends(require_token)])
+@router.delete(
+    "/devices/{device_id}/pause",
+    summary="Resume internet for one device",
+    dependencies=[Depends(require_token)],
+)
 def resume_device(device_id: int):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:

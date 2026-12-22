@@ -1,20 +1,36 @@
 """Seed clearly-labeled simulated household activity for demonstrations.
 
-Demo mode only. Adds a smart TV, a kid's tablet, and (if the inventory has none) a router, with 24 hours of DNS
-lookups (including real, well-known tracking hosts from insights.trackers),
+Demo mode only. Adds a smart TV, a kid's tablet, a phone, a laptop, and (if the
+inventory has none) a router, with 24 hours of DNS lookups (including real, well-known tracking hosts from insights.trackers),
 puts the tablet on a 9 PM to 7 AM bedtime, and, only when the CISA catalog has
 never been downloaded, stores a verbatim excerpt of it. Every simulated DNS row
 carries the same ``threat_reason`` marker so re-seeding replaces it instead of
 duplicating it.
+
+It also showcases the 2.0 features: three family profiles (Mom, Leo, Sofia)
+with devices assigned and school-night/weekend bedtimes for the kids, a few
+timeline events (``meta.simulated``), 24 hours of internet-health samples with
+one short outage (``"simulated"`` in their JSON detail), and one household
+allowlist entry (note starts with "Simulated"). All of it is replaced, never
+duplicated, on re-seed.
+
+Device health scores are not seeded. After the data is in, the normal exposure
+audit and scorer run over the demo devices, so the tablet (three stopped malware
+lookups) and the laptop (file sharing left on) lose points for real reasons and
+the rest stay at 100.
 """
 from __future__ import annotations
 
 import ipaddress
+import json
 import random
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from backend import family
+from backend.activity import record_event
 from backend.db import models
+from backend.dns import categories
 from backend.insights.kev_sample import KEV_SAMPLE
 from backend.insights.trackers import match_tracker
 
@@ -50,6 +66,38 @@ _TABLET_DOMAINS = (
     ("www.khanacademy.org", 18, False),
     ("www.minecraft.net", 14, False),
 )
+_PHONE_DOMAINS = (
+    ("www.google.com", 30, False),
+    ("mail.google.com", 18, False),
+    ("www.instagram.com", 14, False),
+    ("googleads.g.doubleclick.net", 8, True),
+    ("app-measurement.com", 8, False),
+)
+_LAPTOP_DOMAINS = (
+    ("classroom.google.com", 26, False),
+    ("docs.google.com", 22, False),
+    ("www.youtube.com", 20, False),
+    ("open.spotify.com", 14, False),
+    ("analytics.tiktok.com", 8, True),
+    ("googleads.g.doubleclick.net", 8, True),
+)
+
+# 2.0 showcase: family profiles. (name, emoji, color, role, device keys,
+# school-night bedtime, weekend bedtime). Adults get no schedule.
+_PEOPLE = (
+    ("Mom", "\U0001F469", "#7c3aed", "adult", ("phone",), None, None),
+    ("Leo", "\U0001F996", "#16a34a", "kid", ("tablet",), ("20:30", "07:00"), ("21:30", "08:00")),
+    ("Sofia", "\U0001F984", "#db2777", "teen", ("laptop",), ("22:00", "06:30"), ("23:30", "08:00")),
+)
+SIMULATED_META = {"simulated": True}
+_SIMULATED_LIKE = '%"simulated"%'
+DEMO_ALLOW_DOMAIN = "khanacademy.org"
+DEMO_ALLOW_NOTE = "Simulated demo entry: always allow homework help"
+_THREAT_DOMAIN = "malware-test.homeradar-demo.invalid"
+_HEALTH_STEP_MINUTES = 5
+_OUTAGE_START_MINUTES_AGO = 6 * 60
+_OUTAGE_SAMPLES = 3
+
 
 @dataclass(frozen=True)
 class _DemoDevice:
@@ -61,6 +109,7 @@ class _DemoDevice:
     last_octet: int
     domains: tuple[tuple[str, int, bool], ...]
     queries: int
+    open_ports: tuple[int, ...] = ()
 
 
 # Vendor names are the IEEE registry entries for each MAC prefix.
@@ -72,6 +121,17 @@ _DEVICES = (
     _DemoDevice(
         "tablet", "FC:A1:83:2B:9C:41", "Kids' tablet", "Amazon Technologies Inc.", "tablet",
         61, _TABLET_DOMAINS, 420,
+    ),
+    _DemoDevice(
+        "phone", "3C:06:30:4A:11:52", "Mom's phone", "Apple, Inc.", "phone",
+        62, _PHONE_DOMAINS, 90,
+    ),
+    _DemoDevice(
+        "laptop", "F8:75:A4:6D:2E:13", "Sofia's laptop", "LCFC(HeFei) Electronics Technology co., ltd",
+        "laptop", 63, _LAPTOP_DOMAINS, 140,
+        # Windows file sharing left on: the real exposure audit turns this into a
+        # finding, so the laptop's health score is not a flat 100.
+        open_ports=(445,),
     ),
 )
 _ROUTER = {"mac": "B0:C5:54:4C:21:01", "hostname": "Wi-Fi router", "vendor": "TP-Link"}
@@ -86,6 +146,12 @@ def _household_network(conn) -> ipaddress.IPv4Network:
         if isinstance(network, ipaddress.IPv4Network) and network.is_private:
             return network
     return ipaddress.IPv4Network("192.168.1.0/24")
+
+
+def _block_category(domain: str) -> str:
+    """Why a seeded lookup was blocked: a known tracker is an ad/tracker block,
+    anything else counts as a threat, the same split the statistics use."""
+    return categories.ADS_TRACKERS if match_tracker(domain) else categories.THREAT
 
 
 def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random) -> tuple[int, int]:
@@ -108,14 +174,14 @@ def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random)
             (
                 device_id, domain, rng.randint(60, 90), 0 if is_blocked else rng.randint(90, 400),
                 int(is_blocked), "warning" if is_blocked else "none", DEMO_MARKER, "A",
-                created.isoformat(),
+                _block_category(domain) if is_blocked else None, created.isoformat(),
             )
         )
     conn.executemany(
         """INSERT INTO traffic_logs (
                device_id, domain, bytes_sent, bytes_received, was_blocked,
-               threat_level, threat_reason, query_type, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               threat_level, threat_reason, query_type, block_category, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
     return total, trackers
@@ -166,6 +232,145 @@ def _seed_router(conn, network: ipaddress.IPv4Network) -> dict | None:
     return {"device_id": device_id, "name": _ROUTER["hostname"], "key": "router"}
 
 
+def _seed_people(conn, device_ids: dict[str, int]) -> list[dict]:
+    """Create (or reuse, by name) the demo family and give each their devices."""
+    out = []
+    for name, emoji, color, role, keys, school, weekend in _PEOPLE:
+        row = conn.execute("SELECT id FROM people WHERE lower(name) = lower(?)", (name,)).fetchone()
+        now = family._now_iso()
+        if row is None:
+            cur = conn.execute(
+                """INSERT INTO people (name, emoji, color, role, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (name, emoji, color, role, now, now),
+            )
+            person_id = int(cur.lastrowid or 0)
+        else:
+            person_id = int(row["id"])
+        school_start, school_end = school or (None, None)
+        weekend_start, weekend_end = weekend or (None, None)
+        conn.execute(
+            """UPDATE people SET school_start = ?, school_end = ?, weekend_start = ?,
+                   weekend_end = ?, updated_at = ? WHERE id = ?""",
+            (school_start, school_end, weekend_start, weekend_end, now, person_id),
+        )
+        # assign_devices also fans the schedule out to each device's policy.
+        family.assign_devices(conn, person_id, [device_ids[key] for key in keys])
+        out.append({
+            "person_id": person_id, "name": name, "emoji": emoji, "role": role,
+            "device_ids": [device_ids[key] for key in keys],
+            "school_night": {"start": school_start, "end": school_end} if school_start else None,
+            "weekend": {"start": weekend_start, "end": weekend_end} if weekend_start else None,
+        })
+    return out
+
+
+def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int, int]:
+    """A new device approved, a protection change and a stopped threat.
+
+    Every event carries ``meta.simulated`` so re-seeding replaces the set.
+    Returns (events, threat rows)."""
+    conn.execute("DELETE FROM events WHERE meta LIKE ?", (_SIMULATED_LIKE,))
+    laptop, tablet = device_ids["laptop"], device_ids["tablet"]
+
+    def ago(minutes: float) -> str:
+        return (now - timedelta(minutes=minutes)).isoformat()
+
+    events = (
+        ("new_device", "Simulated: Sofia's laptop joined the network", laptop, 190),
+        # The timeline keys approvals off the exact detail text "authorized".
+        ("authorization_changed", "authorized", laptop, 185),
+        ("protection_changed", "Simulated: Safe search was turned on for the kids' devices", None, 300),
+        ("bedtime_started", "Simulated: Leo's school-night bedtime started", tablet, 14 * 60),
+    )
+    for event_type, detail, device_id, minutes in events:
+        record_event(
+            conn, event_type, detail, device_id=device_id, meta=SIMULATED_META, created_at=ago(minutes)
+        )
+    threat_rows = [
+        (tablet, _THREAT_DOMAIN, 70, 0, 1, "danger", DEMO_MARKER, "A", categories.THREAT, ago(95))
+        for _ in range(3)
+    ]
+    conn.executemany(
+        """INSERT INTO traffic_logs (
+               device_id, domain, bytes_sent, bytes_received, was_blocked,
+               threat_level, threat_reason, query_type, block_category, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        threat_rows,
+    )
+    return len(events), len(threat_rows)
+
+
+def _seed_health(conn, network: ipaddress.IPv4Network, now: datetime, rng: random.Random) -> dict:
+    """24 hours of internet-health samples with one short simulated outage."""
+    conn.execute("DELETE FROM health_samples WHERE dns_detail LIKE ?", (_SIMULATED_LIKE,))
+    conn.execute("DELETE FROM health_outages WHERE detail LIKE ?", (_SIMULATED_LIKE,))
+    gateway = str(network.network_address + 1)
+    outage_minutes = {
+        _OUTAGE_START_MINUTES_AGO - i * _HEALTH_STEP_MINUTES for i in range(_OUTAGE_SAMPLES)
+    }
+    rows = []
+    for minutes in range(24 * 60, 0, -_HEALTH_STEP_MINUTES):
+        down = minutes in outage_minutes
+        dns_ms = None if down else round(rng.uniform(9, 38), 1)
+        detail = [{"upstream": "simulated", "ok": not down, "ms": dns_ms}]
+        rows.append((
+            (now - timedelta(minutes=minutes)).isoformat(), gateway, 1, round(rng.uniform(1, 6), 1),
+            int(not down), dns_ms, json.dumps(detail),
+            int(not down), None if down else round(rng.uniform(40, 140), 1),
+        ))
+    conn.executemany(
+        """INSERT INTO health_samples
+           (created_at, gateway_ip, gateway_ok, gateway_ms, dns_ok, dns_ms, dns_detail, https_ok, https_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        rows,
+    )
+    started = now - timedelta(minutes=_OUTAGE_START_MINUTES_AGO)
+    ended = started + timedelta(minutes=_OUTAGE_SAMPLES * _HEALTH_STEP_MINUTES)
+    conn.execute(
+        "INSERT INTO health_outages (kind, cause, started_at, ended_at, detail) VALUES ('outage', 'isp', ?, ?, ?)",
+        (started.isoformat(), ended.isoformat(),
+         json.dumps({"simulated": True, "note": "Simulated outage for demonstration"})),
+    )
+    return {
+        "samples": len(rows),
+        "outage": {
+            "cause": "isp", "started_at": started.isoformat(), "ended_at": ended.isoformat(),
+            "minutes": _OUTAGE_SAMPLES * _HEALTH_STEP_MINUTES,
+        },
+    }
+
+
+def _rescore(conn, device_ids: list[int]) -> dict[int, int]:
+    """Run the real exposure audit and health scorer over the seeded devices.
+
+    The scores are whatever the normal scorer makes of the seeded evidence
+    (stopped malware lookups, an open file-sharing port); nothing is hard-coded.
+    """
+    from backend.monitor.exposure_audit import audit_device
+    from backend.monitor.trust_scoring import refresh_device_trust
+
+    scores: dict[int, int] = {}
+    for device_id in device_ids:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            continue
+        audit_device(conn, device)
+        result = refresh_device_trust(conn, device_id)
+        if result is not None:
+            scores[device_id] = result.score
+    return scores
+
+
+def seed_household_allowlist() -> dict:
+    """Household "always allow" entry. Opens its own connection (the allowlist
+    module owns its cache), so call it after the main seeding has committed."""
+    from backend.dns import allowlist
+
+    allowlist.add(DEMO_ALLOW_DOMAIN, "household", note=DEMO_ALLOW_NOTE)
+    return {"domain": DEMO_ALLOW_DOMAIN, "scope": "household", "note": DEMO_ALLOW_NOTE}
+
+
 def seed_household_activity(conn, seed: int | None = None) -> dict:
     rng = random.Random(seed)  # nosec B311: demo data, not security-sensitive
     network = _household_network(conn)
@@ -181,6 +386,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
             vendor=spec.vendor,
             device_type=spec.device_type,
             confidence=0.9,
+            open_ports=list(spec.open_ports),
             discovery_sources=["demo"],
             fingerprint={"simulated": True, "evidence": ["Simulated demonstration device"]},
         )
@@ -194,6 +400,13 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     if router:
         seeded.append(router)
 
+    device_ids = {item["key"]: item["device_id"] for item in seeded}
+    now = datetime.now(timezone.utc)
+    people = _seed_people(conn, device_ids)
+    event_count, threat_count = _seed_timeline(conn, device_ids, now)
+    dns_total += threat_count
+    health = _seed_health(conn, network, now, rng)
+
     tablet_id: int = next(item["device_id"] for item in seeded if item["key"] == "tablet")
     current = models.get_device_policy(conn, tablet_id)
     models.set_device_policy(
@@ -205,12 +418,21 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         blocked_domains=current.get("blocked_domains") or [],
         allowed_domains=current.get("allowed_domains") or [],
     )
+    scores = _rescore(conn, [item["device_id"] for item in seeded])
     return {
         "simulated": True,
-        "devices": [{"device_id": item["device_id"], "name": item["name"]} for item in seeded],
+        "devices": [
+            {"device_id": item["device_id"], "name": item["name"],
+             "trust_score": scores.get(item["device_id"])}
+            for item in seeded
+        ],
         "dns_queries": dns_total,
         "tracker_requests": tracker_total,
         "bedtime": {"device_id": tablet_id, "block_start": "21:00", "block_end": "07:00"},
         "kev_sample_added": _seed_kev_sample(conn),
+        "people": people,
+        "timeline_events": event_count,
+        "threats_stopped": threat_count,
+        "health": health,
         "note": "All data added here is simulated for demonstration.",
     }

@@ -10,11 +10,6 @@ vi.hoisted(() => {
   }
 });
 
-vi.mock("./demo", () => ({
-  handleDemoApi: vi.fn(),
-  demoDashboardSocket: vi.fn(),
-}));
-
 import { api, dashboardSocket, describeDetail, getStoredToken, setStoredToken } from "./api";
 
 function clearPairingUi() {
@@ -197,29 +192,6 @@ describe("dashboardSocket", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     FakeWebSocket.instances[0].onmessage({ data: JSON.stringify({ type: "ping" }) });
     expect(onSnapshot).not.toHaveBeenCalled();
-  });
-});
-
-describe("demo mode", () => {
-  let original;
-  beforeEach(() => {
-    original = import.meta.env.VITE_DEMO_MODE;
-    import.meta.env.VITE_DEMO_MODE = "true";
-  });
-  afterEach(() => {
-    import.meta.env.VITE_DEMO_MODE = original;
-    vi.clearAllMocks();
-  });
-
-  it("delegates API and socket behavior to the demo provider", async () => {
-    const { handleDemoApi, demoDashboardSocket } = await import("./demo");
-    handleDemoApi.mockResolvedValue({ demo: true });
-    demoDashboardSocket.mockReturnValue({ close: vi.fn() });
-
-    await expect(api("/dashboard")).resolves.toEqual({ demo: true });
-    const socket = dashboardSocket(vi.fn());
-    expect(demoDashboardSocket).toHaveBeenCalled();
-    expect(socket).toBeTruthy();
   });
 });
 

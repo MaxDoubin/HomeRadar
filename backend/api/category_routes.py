@@ -14,7 +14,7 @@ from backend.dns import category_lists as lists
 from backend.dns.blocklists import summarize_update
 from backend.monitor import blocklist_status
 
-router = APIRouter()
+router = APIRouter(tags=["DNS protection"])
 
 
 class CategoryToggle(BaseModel):

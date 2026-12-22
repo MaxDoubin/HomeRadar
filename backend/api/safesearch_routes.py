@@ -10,7 +10,7 @@ from backend import services
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 
-router = APIRouter()
+router = APIRouter(tags=["DNS protection"])
 
 YoutubeLevel = Literal["off", "moderate", "strict"]
 
@@ -63,13 +63,17 @@ def _require_device(conn, device_id: int) -> None:
         raise HTTPException(status_code=404, detail="That device wasn't found.")
 
 
-@router.get("/dns/safesearch")
+@router.get("/dns/safesearch", summary="Get SafeSearch settings for the household and devices")
 def get_safesearch():
     with get_conn() as conn:
         return _state(conn)
 
 
-@router.put("/dns/safesearch", dependencies=[Depends(require_token)])
+@router.put(
+    "/dns/safesearch",
+    summary="Update household SafeSearch settings",
+    dependencies=[Depends(require_token)],
+)
 def update_safesearch(update: HouseholdUpdate):
     changes: dict[str, str] = {}
     if update.enabled is not None:
@@ -84,7 +88,11 @@ def update_safesearch(update: HouseholdUpdate):
     return state
 
 
-@router.put("/devices/{device_id}/dns/safesearch", dependencies=[Depends(require_token)])
+@router.put(
+    "/devices/{device_id}/dns/safesearch",
+    summary="Override SafeSearch for one device",
+    dependencies=[Depends(require_token)],
+)
 def update_device_safesearch(device_id: int, update: DeviceUpdate):
     with get_conn() as conn:
         _require_device(conn, device_id)
@@ -114,7 +122,11 @@ def update_device_safesearch(device_id: int, update: DeviceUpdate):
     }
 
 
-@router.delete("/devices/{device_id}/dns/safesearch", dependencies=[Depends(require_token)])
+@router.delete(
+    "/devices/{device_id}/dns/safesearch",
+    summary="Remove the SafeSearch override for one device",
+    dependencies=[Depends(require_token)],
+)
 def reset_device_safesearch(device_id: int):
     with get_conn() as conn:
         _require_device(conn, device_id)
