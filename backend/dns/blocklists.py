@@ -78,6 +78,11 @@ def normalize_domain(value: str) -> str | None:
         pass
     if domain in _IGNORED_HOSTS or "." not in domain:
         return None
+    if domain.rsplit(".", 1)[1].isdigit():
+        # A numeric "TLD" ("999.999.999.999", "1.2.3.04") is a mangled IP literal, not
+        # a hostname. Lookups never match such a name (query_suffixes), so accepting
+        # it would only store an entry that can never fire.
+        return None
     return domain
 
 
