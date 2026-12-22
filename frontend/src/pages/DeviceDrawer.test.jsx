@@ -68,7 +68,7 @@ describe("DeviceDrawer trust", () => {
   it("translates the backend's factors and findings into Spanish", async () => {
     setLanguage("es");
     open();
-    expect(screen.getByRole("heading", { name: "Dispositivo IoT Espressif" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dispositivo inteligente Espressif" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Bloqueado al intentar entrar en sitios de malware conocidos 1 vez")).toBeInTheDocument());
     expect(await screen.findByText("Administración por Telnet expuesta")).toBeInTheDocument();
     expect(screen.getByText("Identificado en parte (62% de certeza)")).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("DeviceDrawer rename", () => {
     await userEvent.click(rename);
     const input = screen.getByLabelText("Device name");
     expect(input).toHaveFocus();
-    expect(input).toHaveValue("Espressif IoT device");
+    expect(input).toHaveValue("Espressif smart device");
     expect(input).toHaveAttribute("maxlength", "40");
     await userEvent.clear(input);
     await userEvent.type(input, "  Porch plug {Enter}");

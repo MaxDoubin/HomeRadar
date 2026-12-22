@@ -60,7 +60,7 @@ describe("Spanish insights and helpers", () => {
   it("translates explanatory copy at call time", () => {
     expect(gradeVerdict("A")).toBe("La red de tu hogar está en excelente estado.");
     expect(explainAlert({ title: "Blocked DNS request" }).action).toMatch(/No tienes que hacer nada/);
-    expect(deviceTypeLabel("iot_camera")).toBe("Cámara IoT");
+    expect(deviceTypeLabel("iot_camera")).toBe("Cámara");
     expect(plural(2, "device")).toBe("2 dispositivos");
     expect(plural(1, "alert")).toBe("1 alerta");
     expect(overviewHeadline({ alerts: [{ severity: "warn" }], devices: [] }).text).toBe("Tu hogar está protegido. 1 alerta por revisar.");

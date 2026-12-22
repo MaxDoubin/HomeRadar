@@ -82,7 +82,40 @@ export function explainAlert(alert) {
   };
 }
 
+// What each kind of device is called on screen. Every type the backend can report is
+// listed here (deviceTypes.test.js reads the backend's own list and checks).
+export const DEVICE_TYPES = {
+  unknown: "Unknown",
+  phone: "Phone",
+  tablet: "Tablet",
+  laptop: "Laptop",
+  computer: "Computer",
+  virtual_machine: "Virtual computer",
+  server: "Server",
+  nas: "Network storage (NAS)",
+  storage: "Network storage (NAS)",
+  media_server: "Media server",
+  router: "Router",
+  access_point: "Wi-Fi access point",
+  network_switch: "Network switch",
+  printer: "Printer",
+  camera: "Camera",
+  iot_camera: "Camera",
+  doorbell: "Doorbell",
+  smart_tv: "Smart TV",
+  streaming_device: "Streaming device",
+  game_console: "Game console",
+  smart_speaker: "Smart speaker",
+  smart_home_hub: "Smart home hub",
+  smart_plug: "Smart plug",
+  thermostat: "Thermostat",
+  wearable: "Watch or fitness band",
+  iot_device: "Smart device",
+};
+
 export function deviceTypeLabel(type) {
+  if (Object.hasOwn(DEVICE_TYPES, type || "unknown")) return t(DEVICE_TYPES[type || "unknown"]);
+  // A type this version doesn't know yet still reads as words.
   const words = (type || "unknown").split("_").map((word) => ({ iot: "IoT", tv: "TV", nas: "NAS" }[word] || word));
   const label = words.join(" ");
   return t(label.charAt(0).toUpperCase() + label.slice(1));
@@ -107,7 +140,7 @@ export function usesPrivateAddress(device) {
 
 const hasKnownType = (device) => Boolean(device?.device_type) && device.device_type !== "unknown";
 
-// "Phone" -> "phone", but "IoT camera" and "TV" keep their capitals.
+// "Phone" -> "phone", but "TV" and "NAS" keep their capitals.
 const midSentence = (label) => (/^[A-Z][a-z]+(\s|$)/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label);
 
 // The maker to show for a device: the recognized brand (plus product family

@@ -4,7 +4,7 @@ import { deviceMaker, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLa
 
 describe("deviceTypeLabel", () => {
   it("formats device types for people, keeping acronyms intact", () => {
-    expect(deviceTypeLabel("iot_camera")).toBe("IoT camera");
+    expect(deviceTypeLabel("iot_camera")).toBe("Camera");
     expect(deviceTypeLabel("smart_tv")).toBe("Smart TV");
     expect(deviceTypeLabel(undefined)).toBe("Unknown");
   });
@@ -181,8 +181,8 @@ describe("deviceName", () => {
   it("falls back to maker plus type, then the maker alone, then unknown", () => {
     expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Apple phone");
     expect(deviceName({ vendor: "Samsung", device_type: "smart_tv" })).toBe("Samsung smart TV");
-    expect(deviceName({ vendor: "Acme", device_type: "iot_camera" })).toBe("Acme IoT camera");
-    expect(deviceName({ vendor: "Shenzhen Foo", brand: "Wyze", device_type: "iot_camera" })).toBe("Wyze IoT camera");
+    expect(deviceName({ vendor: "Acme", device_type: "iot_camera" })).toBe("Acme camera");
+    expect(deviceName({ vendor: "Shenzhen Foo", brand: "Wyze", device_type: "iot_camera" })).toBe("Wyze camera");
     expect(deviceName({ vendor: "Wi-Fi Alliance" })).toBe("Wi-Fi Alliance");
     expect(deviceName({})).toBe("Unknown device");
     expect(deviceName(undefined)).toBe("Unknown device");
@@ -221,7 +221,7 @@ describe("deviceName", () => {
     const tv = { ...base, vendor: "Samsung Electronics Co.,Ltd", device_type: "smart_tv", display_name: "Samsung TV" };
     const hidden = { ...base, vendor: null, device_type: "unknown", display_name: "Unknown device", uses_private_address: true };
     const junkHost = { ...base, hostname: "unknown", vendor: "Dell", device_type: "laptop", display_name: "Dell device" };
-    expect(deviceName(plug)).toBe("Espressif IoT device");
+    expect(deviceName(plug)).toBe("Espressif smart device");
     expect(deviceName(tv)).toBe("Samsung smart TV");
     expect(deviceName(hidden)).toBe("Device (private address)");
     expect(deviceName(junkHost)).toBe("Dell laptop");
@@ -230,7 +230,7 @@ describe("deviceName", () => {
     expect(usesPrivateAddress(hidden)).toBe(true);
     expect(deviceSubtitle(hidden)).toBe("Unknown · Uses a private Wi-Fi address");
     setLanguage("es");
-    expect(deviceName(plug)).toBe("Dispositivo IoT Espressif");
+    expect(deviceName(plug)).toBe("Dispositivo inteligente Espressif");
     expect(deviceName(hidden)).toBe("Dispositivo (dirección privada)");
     expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Dispositivo desconocido");
   });
