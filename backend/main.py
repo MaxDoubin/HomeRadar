@@ -24,7 +24,7 @@ from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
-from backend.maintenance import backup_if_due, cleanup_database
+from backend.maintenance import backup_if_due, cleanup_database, forget_help_history
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -81,6 +81,7 @@ def _backfill_trust() -> None:
 
 def _maintenance_pass() -> None:
     with get_conn() as conn:
+        forget_help_history(conn)  # before the backup below, so no copy keeps it
         cleanup_database(conn)
         quarantine.expire_guest_passes(conn)  # Group C: family
     backup_if_due()

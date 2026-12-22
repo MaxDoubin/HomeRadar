@@ -16,7 +16,7 @@ from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCOD
 
 from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
-from backend.dns import bypass
+from backend.dns import bypass, essential
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import (
     DNSCache, alias_targets, echo_question, may_have_aliases, question_end,
@@ -952,14 +952,21 @@ class DNSProxy:
         domain = str(question.qname).rstrip(".").lower()
         query = QueryDecision(domain, QTYPE.get(question.qtype, str(question.qtype)), False, None)
 
+        # Help that is always reachable (backend/dns/essential.py), None for nearly every name.
+        help_group = essential.group_of(essential.match(domain))
         try:
             snapshot = self._get_snapshot()
         except Exception:
             logger.exception("Could not load DNS policy for %s", client_ip)
-            return self._safe_error(payload, RCODE.SERVFAIL)
+            if help_group is None:
+                return self._safe_error(payload, RCODE.SERVFAIL)
+            # No rule the household could have set would stop these, so a broken
+            # database must not either.
+            snapshot = _Snapshot(settings={}, devices_by_ip={}, policies={}, modes={}, custom={})
         device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
         quarantined = None  # Group C: family
-        if device and device["id"] in snapshot.quarantined:
+        if (device and device["id"] in snapshot.quarantined
+                and help_group != essential.WIFI_CALLING):
             # Only devices that were waiting for approval when the snapshot loaded pay
             # for a database read (guest passes and limited-guest rules depend on the
             # domain and the clock); every other lookup stays off the database.
@@ -986,7 +993,9 @@ class DNSProxy:
         except Exception:
             # A bug in a decision stage must never turn protection off silently or
             # take the household offline: fail open to plain resolution, loudly.
-            logger.exception("DNS decision failed for %s", domain)
+            # An error message can repeat the name, so help lookups leave the details out.
+            logger.error("DNS decision failed for %s", essential.loggable(domain),
+                         exc_info=help_group is None)
             decision = Decision()
 
         if decision.action == BLOCK:
@@ -1000,7 +1009,9 @@ class DNSProxy:
         elif decision.action == REWRITE:
             return _Pending(request, payload, query, decision, device, client_ip, ctx)
         else:
-            response = self._answer_custom(request, snapshot.custom)
+            # The household's own DNS records can't point a help name somewhere else.
+            response = (self._answer_custom(request, snapshot.custom)
+                        if help_group is None else None)
             if response is None:
                 # ANY is never served from here: over UDP it gets the minimal RFC 8482
                 # answer (_handle), over TCP _finish resolves it (cache included).
@@ -1030,9 +1041,15 @@ class DNSProxy:
 
         A site the family allowlisted keeps working even when it is served through an
         ad or tracking host (that is what the allowlist entry is for); only a
-        dangerous (THREAT) alias still blocks it.
+        dangerous (THREAT) alias still blocks it. Help that is always reachable is
+        treated the same way, whatever state the device is in.
         """
-        allowlisted = decision.source in _ALLOWLIST_SOURCES
+        always = decision.source == essential.SOURCE
+        allowlisted = always or decision.source in _ALLOWLIST_SOURCES
+        if always:
+            # Only the danger lists matter from here on; a blocked or waiting device
+            # would otherwise be answered before they are ever consulted.
+            ctx = replace(ctx, device={"id": (ctx.device or {}).get("id")}, quarantine=None)
         for target in targets[:_MAX_ALIASES]:
             if target == ctx.domain:
                 continue
@@ -1046,7 +1063,9 @@ class DNSProxy:
             try:
                 found = decide(probe)
             except Exception:
-                logger.exception("DNS alias check failed for %s", target)
+                # The name behind a help site often repeats it ("site.org.cdn.example").
+                logger.error("DNS alias check failed for %s",
+                             essential.UNLOGGED if always else target, exc_info=not always)
                 continue
             if found.action != BLOCK or (allowlisted and not found.is_threat):
                 continue
@@ -1083,7 +1102,7 @@ class DNSProxy:
             except Exception as exc:
                 logger.debug(  # the per-upstream failure line is already logged (throttled)
                     "DNS upstream resolution failed for %s: %s",
-                    pending.query.domain, str(exc) or type(exc).__name__,
+                    essential.loggable(pending.query.domain), str(exc) or type(exc).__name__,
                 )
                 response = self._safe_error(payload, RCODE.SERVFAIL)
             else:
@@ -1138,7 +1157,15 @@ class DNSProxy:
                 self._writer.start()
 
     def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
-        """Queue the lookup for the log writer. Never blocks, never raises."""
+        """Queue the lookup for the log writer. Never blocks, never raises.
+
+        Every lookup that could be stored passes through here, so this is the one place
+        that keeps help lookups out of the traffic log and of everything built on it
+        (counts, habits, alerts, timeline, exports, e-mail), blocked ones included.
+        """
+        if essential.match(query.domain) is not None:
+            self._keep_out_of_traffic_monitor(response)
+            return
         item = (query, decision, device, client_ip, len(payload), len(response))
         try:
             self._log_queue.put_nowait(item)
@@ -1146,6 +1173,18 @@ class DNSProxy:
             self._count("log_dropped")
             return
         self._start_writer()
+
+    @staticmethod
+    def _keep_out_of_traffic_monitor(response: bytes) -> None:
+        if not config.TRAFFIC_MONITOR_ENABLED:
+            return
+        try:
+            essential.remember_addresses(
+                record.rdata for record in DNSRecord.parse(response).rr
+                if record.rtype in (QTYPE.A, QTYPE.AAAA)
+            )
+        except Exception:
+            logger.warning("Could not keep an address out of the traffic monitor")
 
     def _log_loop(self) -> None:
         idle_since = time.monotonic()

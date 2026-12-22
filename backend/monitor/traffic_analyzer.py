@@ -8,6 +8,7 @@ from collections import defaultdict
 
 from backend import config
 from backend.db import get_conn, models
+from backend.dns import essential
 from backend.monitor.threat_intel import check_ip, prefetch, reputation_without_network
 
 logger = logging.getLogger("homeradar.traffic")
@@ -118,6 +119,12 @@ class PassiveTrafficMonitor:
             flows, self._flows = self._flows, defaultdict(lambda: [0, 0])
             deauths, self._deauths = self._deauths, defaultdict(int)
             victims, self._deauth_victims = self._deauth_victims, defaultdict(set)
+
+        # A help site's address says as much as its name, so it is never stored and never
+        # sent to a reputation service (backend/dns/essential.py).
+        flows = {
+            pair: sizes for pair, sizes in flows.items() if not essential.is_help_address(pair[1])
+        }
 
         if not flows and not deauths:
             return
