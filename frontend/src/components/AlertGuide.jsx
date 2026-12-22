@@ -66,7 +66,7 @@ function ServerActions({ alert, actions, onResolve }) {
   </>;
 }
 
-export function AlertGuide({ alert, onAct, onResolve }) {
+export function AlertGuide({ alert, onAct, onResolve, onNavigate }) {
   const guide = explainAlert(alert);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -87,6 +87,7 @@ export function AlertGuide({ alert, onAct, onResolve }) {
   return <div className="alert-guide">
     <p><b>{t("What this means")}</b>{guide.meaning}</p>
     <p><b>{t("What to do")}</b>{guide.action}</p>
+    {guide.page && onNavigate && <div className="alert-actions"><button className="primary" onClick={() => onNavigate(guide.page)}>{t("See how to fix it")}</button></div>}
     {provided.length > 0 && <ServerActions alert={alert} actions={provided} onResolve={onResolve} />}
     {showActions && <div className="alert-actions">
       {guide.canBlock && <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? t("Blocking…") : t("Block this device")}</button>}

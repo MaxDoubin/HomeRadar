@@ -246,7 +246,7 @@ def setup_data(address: dict | None = None) -> dict:
                 "Open your router's settings page and sign in.",
                 f"Go to the DNS settings, where {shown} was typed in.",
                 "Put back the old DNS value written on this card. If there is none, choose Automatic or leave the boxes empty.",
-                "Save, then turn Wi-Fi off and on on every device.",
+                "Save, then turn Wi-Fi off and back on, on every device.",
             ],
             "windows": [
                 "Open Settings, then Network & internet, then Wi-Fi (or Ethernet) and your network.",

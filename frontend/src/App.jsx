@@ -225,7 +225,7 @@ function AppShell() {
         {page === "Protection" && <Protection />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
-        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
+        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>

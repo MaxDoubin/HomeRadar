@@ -26,6 +26,12 @@ export function gradeVerdict(grade) {
 
 const ALERT_GUIDES = [
   {
+    kind: "address",
+    match: /address changed/i,
+    meaning: "Your router sends every device to this computer, and this computer's address changed. Until the router has the new one, websites may not open at home.",
+    action: "Open your router's settings and change the DNS server to the new address. The Protection page shows both addresses and every step.",
+  },
+  {
     kind: "new_device",
     match: /new device/i,
     meaning: "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
@@ -69,13 +75,21 @@ const FALLBACK_GUIDE = {
   action: "Check the details, then mark it resolved once you're comfortable.",
 };
 
+// The appliance writes "This computer was at {old} and is now at {new}." in the description.
+function addressAction(alert, guide) {
+  const [, old, next] = /was at ([\d.]+) and is now at ([\d.]+)\./.exec(alert?.description || "") || [];
+  return next ? t("Open your router's settings, find the DNS server {old} and change it to {new}. Then open Protection and choose “Yes, I moved it”.", { old, new: next }) : t(guide.action);
+}
+
 export function explainAlert(alert) {
   const title = alert?.title || "";
   const guide = ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
   return {
     kind: guide.kind,
     meaning: t(guide.meaning),
-    action: t(guide.action),
+    action: guide.kind === "address" ? addressAction(alert, guide) : t(guide.action),
+    // The page where the whole fix is, if the alert has one.
+    page: guide.kind === "address" ? "Protection" : null,
     simulated: /simulated/i.test(alert?.description || ""),
     canBlock: alert?.device_id != null && guide.kind !== "blocked" && guide.kind !== "deauth",
     canTrust: alert?.device_id != null && (guide.kind === "new_device" || guide.kind === "anomaly"),

@@ -62,7 +62,7 @@ export default {
   "Open your router's settings page and sign in.": "Abre la página de configuración de tu router e inicia sesión.",
   "Go to the DNS settings, where {address} was typed in.": "Ve a la configuración de DNS, donde se escribió {address}.",
   "Put back the old DNS value written on this card. If there is none, choose Automatic or leave the boxes empty.": "Vuelve a poner el valor de DNS anterior anotado en esta tarjeta. Si no hay ninguno, elige Automático o deja las casillas vacías.",
-  "Save, then turn Wi-Fi off and on on every device.": "Guarda y luego apaga y enciende el Wi-Fi en cada dispositivo.",
+  "Save, then turn Wi-Fi off and back on, on every device.": "Guarda y luego apaga y enciende el Wi-Fi en cada dispositivo.",
   "Next to DNS server assignment choose Edit, then Automatic (DHCP), and save.": "Junto a Asignación de servidor DNS elige Editar, luego Automático (DHCP), y guarda.",
   "Choose DNS, select {address}, click the minus button, and click OK.": "Elige DNS, selecciona {address}, haz clic en el botón con el signo menos y luego en Aceptar.",
   "Tap Configure DNS, choose Automatic and tap Save.": "Toca Configurar DNS, elige Automático y toca Guardar.",

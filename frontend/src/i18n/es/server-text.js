@@ -128,6 +128,8 @@ export default {
   "Your alerts, events or health history": "Tus alertas, eventos ni el historial de salud",
   "Your pairing code or access token": "Tu código de vinculación ni tu token de acceso",
 
+  "Home Radar's address was confirmed as {address}": "Se confirmó que la dirección de Home Radar es {address}",
+
   // ---- Tracker categories (backend/insights/trackers.py)
   "Advertising": "Publicidad",
   "Analytics": "Analítica",

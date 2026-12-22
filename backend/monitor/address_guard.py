@@ -360,7 +360,7 @@ def alert_text(old: str, new: str, *, other_connection: bool = False) -> str:
         f"This computer was at {old} and is now at {new}.",
         f"Any router or device still set to {old} can't look up websites, so the internet may seem down at home.",
         f"To fix it, open your router's settings, find the DNS server {old} and change it to {new}.",
-        "Then turn Wi-Fi off and on on your devices.",
+        "Then turn Wi-Fi off and back on, on all your devices.",
         "When that is done, open Protection in Home Radar and choose \"Yes, I moved it\".",
     ]
     if other_connection:

@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AddressMoved } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { RescueCardButton } from "../components/RescueCard";
 import { Icon } from "../icons";
 import { plural } from "../insights";
-import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
+import { addressMoved, getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/serverText";
 import { timeAgo } from "../lib/time";
@@ -50,6 +52,9 @@ export function Protection() {
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
+  const [confirmed, setConfirmed] = useState("");
+  const confirmedNote = useRef(null);
+  useEffect(() => { if (confirmed) confirmedNote.current?.focus(); }, [confirmed]);
   const load = useCallback(() => {
     setError("");
     return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); });
@@ -70,12 +75,18 @@ export function Protection() {
     }
   };
 
+  // The notice with the button goes away, so focus moves to the line that says it worked.
+  const onConfirmed = async (address) => { await load(); setConfirmed(address.address); };
+
   const level = LEVELS[status?.level] || LEVELS.off;
   const devices = status?.devices || [];
   const total = status?.total_devices ?? devices.length;
   const covered = status?.protected_devices ?? 0;
   const percent = total ? Math.round((covered / total) * 100) : 0;
   const dns = status?.dns;
+  const moved = addressMoved(status);
+  // A new address means new setup steps, so the guide loads them again.
+  const guideKey = `${status?.address?.address}:${status?.address?.expected}`;
 
   return <section className="protection-page" data-testid="protection-page">
     <div className="page-heading">
@@ -84,15 +95,17 @@ export function Protection() {
     {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
     {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
-      <div className={`protection-hero ${level.tone}`} data-level={status.level}>
+      {confirmed && !moved && <p className="notice good address-steady" role="status" ref={confirmedNote} tabIndex={-1}><Icon name="check" /><span>{t("Thank you. Home Radar now expects your devices at {address}. To stop this from happening again, see “Keep this address” below.", { address: confirmed })}</span></p>}
+      {moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
           <h2>{t(level.title)}</h2>
           {status.headline && <p className="lead">{tServer(status.headline, { total, covered })}</p>}
           {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
+          {status.level === "protected" && <div className="hero-actions"><RescueCardButton /></div>}
         </div>
-      </div>
+      </div>}
 
       <div className="panel protection-count">
         <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
@@ -114,8 +127,8 @@ export function Protection() {
       </div>
 
       {status.level === "protected"
-        ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide headingLevel={3} /></details>
-        : <DnsSetupGuide />}
+        ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
+        : <DnsSetupGuide key={guideKey} onAddressChange={load} />}
     </>}
   </section>;
 }

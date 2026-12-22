@@ -8,6 +8,11 @@ const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON
 export const getProtectionStatus = () => api("/protection/status");
 export const getProtectionSetup = () => api("/protection/setup");
 export const runProtectionSelfTest = () => post("/protection/self-test");
+export const confirmAddress = (address) => post("/protection/address/confirm", { address });
+export const setAddressReserved = (address, reserved) => post("/protection/address/reserved", { address, reserved });
+
+// True when this computer's address changed and the router still sends devices to the old one.
+export const addressMoved = (status) => status?.address?.state === "moved" && status.level !== "off";
 
 export const getHealthStatus = () => api("/internet-health/status");
 export const getHealthHistory = (range = "24h") => api(`/internet-health/history?range=${encodeURIComponent(range)}`);

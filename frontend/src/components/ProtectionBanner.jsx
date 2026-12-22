@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
-import { getProtectionStatus } from "../lib/protectionApi";
+import { addressMoved, getProtectionStatus } from "../lib/protectionApi";
 
 export function bannerMessage(status) {
+  if (addressMoved(status)) return t("Home Radar's address changed, so websites may not open at home.");
   const total = status.total_devices || 0;
   const covered = status.protected_devices || 0;
   if (status.level === "off") return t("Protection is turned off, so Home Radar isn't blocking anything.");
@@ -31,9 +32,10 @@ export function ProtectionBanner({ onNavigate, status: provided, controlled = pr
   }, [controlled]);
   const status = controlled ? provided : fetched;
   if (!status || !["off", "unprotected", "partial"].includes(status.level)) return null;
-  return <aside className={`protection-banner ${status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
+  const moved = addressMoved(status);
+  return <aside className={`protection-banner ${moved ? "moved" : status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
     <Icon name="shield" />
     <p>{bannerMessage(status)}</p>
-    <button className="primary" onClick={() => onNavigate?.("Protection")}>{status.level === "off" ? t("Review protection") : t("Finish setup")}</button>
+    <button className="primary" onClick={() => onNavigate?.("Protection")}>{moved ? t("See how to fix it") : status.level === "off" ? t("Review protection") : t("Finish setup")}</button>
   </aside>;
 }
