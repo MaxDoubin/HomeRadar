@@ -127,6 +127,9 @@ CISA_KEV_URL = os.environ.get(
 # would use. Off by default -- a real appliance should never expose a button
 # that fabricates security events.
 DEMO_MODE_ENABLED = os.environ.get("HOMERADAR_DEMO_MODE", "false").lower() in {"1", "true", "yes"}
+# With demo mode on, also fill the home with the labelled sample household at every
+# start, so a visitor's first page is not an empty home. Ignored without demo mode.
+DEMO_SEED_ON_START = os.environ.get("HOMERADAR_DEMO_SEED", "false").lower() in {"1", "true", "yes"}
 
 # Advertise the appliance over mDNS so the phone apps can find it. The desktop
 # app turns this off: a personal laptop shouldn't announce itself as an appliance.

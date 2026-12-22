@@ -224,6 +224,22 @@ async def _maintenance_loop():
         await asyncio.sleep(max(300, config.MAINTENANCE_INTERVAL_SECONDS))
 
 
+def _seed_demo_household() -> None:
+    """Fill a demo with the labelled sample household and skip first-run setup.
+
+    Only with HOMERADAR_DEMO_MODE *and* HOMERADAR_DEMO_SEED: a real home must never
+    find simulated devices in its list.
+    """
+    from backend.insights.demo_household import seed_household_activity, seed_household_allowlist
+
+    with get_conn() as conn:
+        if models.get_setting(conn, "setup_complete", "false") != "true":
+            models.set_settings(conn, {"household_name": "Demo household", "setup_complete": "true"})
+        seed_household_activity(conn)
+    seed_household_allowlist()  # opens its own connection, so after the commit
+    logger.info("Demo mode: loaded the simulated sample household")
+
+
 def _prepare_first_run_pairing() -> None:
     """Create a temporary code for headless first-run installations.
 
@@ -302,6 +318,11 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(_backfill_trust)  # Group F: scoring stays off the event loop
     except Exception:
         logger.exception("Trust backfill failed")
+    if config.DEMO_MODE_ENABLED and config.DEMO_SEED_ON_START:
+        try:
+            await asyncio.to_thread(_seed_demo_household)
+        except Exception:
+            logger.exception("Could not load the demo household")
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),
