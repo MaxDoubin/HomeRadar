@@ -283,6 +283,10 @@ Also started there:
 
 Shutdown cancels the tasks, stops both threads and removes the advertisement.
 
+With `HOMERADAR_DEMO_MODE` and `HOMERADAR_DEMO_SEED` both on, the lifespan handler first fills
+the database with the simulated household (`insights/demo_household.py`) and marks setup as
+done. `scripts/demo.py` starts the appliance that way in a throwaway folder.
+
 Static mounts: `/kiosk` if the directory exists, and `/` for `frontend/dist`. CORS is
 off unless `HOMERADAR_CORS_ORIGINS` is set.
 
@@ -340,20 +344,22 @@ insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
                     ReportCard, SetupWizard
-pages/settings/     Settings.jsx plus its sections (Household, Phones, Presentation,
-                    Protection, ProtectionControls, DnsSettings, CustomDnsEditor,
-                    ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
+pages/settings/     Settings.jsx plus its sections (Household, HouseholdClock, Phones,
+                    Presentation, Protection, ProtectionControls, DnsSettings,
+                    CustomDnsEditor, ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
                     useSettingsForm.js, customDns.js
 components/         Shared pieces: Modal, Toast, Notice, InfoTip, MoreMenu, ThemeToggle,
-                    LanguagePicker, DeviceRow, GradeMark, charts, and the device, bedtime,
-                    privacy, protection and summary cards
-                    plus ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
+                    LanguagePicker, DeviceRow, GradeMark, GradeActions, AlertGuide, charts,
+                    the device, bedtime, privacy, protection and summary cards, WebsiteCheck,
+                    ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
 hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on 4401),
                     useAlertTracking (fresh-alert highlight, aria-live text, notifications),
                     useHouseholdChecks (bedtime and vulnerability data for Home),
+                    useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
-lib/                i18n, nav, format, time, status, theme, glossary, and API wrappers
-                    dnsApi, protectionApi, timelineApi
+lib/                i18n, serverText and backendText (Spanish for sentences the backend
+                    writes), nav, format, time, status, theme, grade, blockStats, glossary,
+                    and API wrappers dnsApi, protectionApi, timelineApi
 styles/             CSS partials
 i18n/es/            Spanish dictionaries
 ```
