@@ -29,7 +29,7 @@ export default {
   "Changes right away on this device.": "Se aplica de inmediato en este dispositivo.",
 
   // Weekly email
-  "A short summary of the week sent to one inbox: your score, new devices, alerts, blocked threats and one tip.": "Un resumen corto de la semana enviado a un correo: tu puntuación, los dispositivos nuevos, las alertas, las amenazas bloqueadas y un consejo.",
+  "A short summary of the week sent to one inbox: your score, new devices, alerts and what was blocked.": "Un resumen corto de la semana enviado a un correo: tu puntuación, los dispositivos nuevos, las alertas y lo que se bloqueó.",
   "Send the summary to": "Enviar el resumen a",
   "Save email address": "Guardar correo",
   "Saved. The weekly email will go to this address.": "Guardado. El correo semanal se enviará a esta dirección.",

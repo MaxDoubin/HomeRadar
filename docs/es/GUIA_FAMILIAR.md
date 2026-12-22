@@ -276,7 +276,7 @@ puede tardar un momento en notarse en los dispositivos.
 ## El correo semanal
 
 Un resumen corto de la semana enviado a un solo buzón: tu puntuación, los
-dispositivos nuevos, las alertas de la semana, las amenazas bloqueadas y un consejo.
+dispositivos nuevos, las alertas de la semana y lo que se bloqueó.
 Configúralo en **Configuración**, en "Correo semanal":
 
 1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda

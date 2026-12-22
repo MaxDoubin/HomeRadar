@@ -37,6 +37,7 @@ UNTRUE = {
     "one-tap fix": "most alerts have advice, not a button",
     "counts of devices and alerts": "the email names devices and quotes alerts",
     "only be alerted about new devices": "there are other alerts",
+    "and one tip": "the weekly email has never carried a tip",
 }
 # The same promises in Spanish.
 UNTRUE_ES = [
@@ -46,6 +47,7 @@ UNTRUE_ES = [
     "le cortará el acceso a internet",
     "quedan cubiertos todos los dispositivos",
     "sin poder abrir páginas por un rato",
+    "amenazas bloqueadas y un consejo",
 ]
 
 

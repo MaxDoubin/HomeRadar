@@ -255,8 +255,8 @@ a moment for devices to notice.
 
 ## The weekly email
 
-A short summary of the week sent to one inbox: your score, new devices, the week's alerts,
-blocked threats and one tip.
+A short summary of the week sent to one inbox: your score, new devices, the week's alerts
+and what was blocked.
 Set it up in **Settings** under "Weekly email":
 
 1. Enter the address under "Send the summary to" and save. With no address the email stays
