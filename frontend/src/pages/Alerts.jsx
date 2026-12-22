@@ -106,7 +106,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
           <div className="alert-body">
             <p className="alert-meta"><span className={`${severity.tone}-text`}>{t(severity.label)}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{t("{count} times", { count: items.length })}</span>}<time dateTime={lead.created_at}>{many ? t("Latest {time}", { time: when(lead) }) : when(lead)}</time></p>
             <h3>{lead.title}</h3>
-            <AlertGuide alert={lead} onAct={onAlertAction} />
+            <AlertGuide alert={lead} onAct={onAlertAction} onResolve={onResolve} />
             <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{lead.description}</p></details>
             {many && <>
               <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? t("Hide the repeats") : t("Show all {count}", { count: items.length })}</button>

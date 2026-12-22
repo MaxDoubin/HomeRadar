@@ -7,10 +7,9 @@ import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend import config, services
-from backend.db import get_conn, models
-from backend.monitor.blocklist_status import blocklist_status
-from backend.monitor.trust_scoring import household_score
+from backend import config
+from backend.api.system_routes import live_dashboard
+from backend.db import get_conn
 from backend.pairing import verify_token
 from backend.security import host_allowed, loopback_trusted, origin_allowed
 
@@ -19,30 +18,16 @@ logger = logging.getLogger("homeradar.websocket")
 
 
 def dashboard_snapshot() -> dict:
+    """One live snapshot, built by the same function as GET /dashboard.
+
+    It used to assemble its own smaller payload, which left out the Approve/Block
+    actions on quarantine alerts and the honest-score status fields: the dashboard
+    replaces its alert list with each snapshot, so those actions vanished three
+    seconds after the page loaded.
+    """
     with get_conn() as conn:
-        devices = models.list_devices(conn)
-        open_alert_count = models.count_open_alerts(conn)
-        alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
-        traffic = models.traffic_summary(conn, hours=24)
-        score = household_score(conn)
-        blocklist_state = blocklist_status(conn)["state"]
-    return {
-        "type": "snapshot",
-        "status": {
-            "device_count": len(devices),
-            "open_alert_count": open_alert_count,
-            "security_score": score["score"],
-            # The dashboard merges snapshots over its /dashboard payload, so any
-            # status field missing here would be wiped on the first tick.
-            "dns_enabled": config.DNS_ENABLED,
-            "blocklist_domains": services.blocklists.count,
-            # never_downloaded / updating / ready / failed, so the sidebar line stays honest.
-            "blocklist_status": blocklist_state,
-        },
-        "devices": devices,
-        "alerts": alerts,
-        "traffic": traffic,
-    }
+        payload = live_dashboard(conn)
+    return {"type": "snapshot", **payload}
 
 
 # --- Group F: shared snapshot hub -------------------------------------------

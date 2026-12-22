@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 
 from backend import config
 from backend import services
+from backend.api.alert_routes import list_decorated_alerts
 from backend.db import get_conn, models
 from backend.maintenance import health_report, write_health
 from backend.monitor.blocklist_status import blocklist_status
@@ -68,16 +69,23 @@ def get_health(request: Request):
     return report
 
 
-@router.get("/dashboard")
-def get_dashboard():
-    with get_conn() as conn:
-        devices = models.list_devices(conn)
-        open_alert_count = models.count_open_alerts(conn)
-        alerts = models.list_alerts(conn, unresolved_only=True, limit=25)
-        traffic = models.traffic_summary(conn, hours=24)
-        score = household_score(conn)
-        inventory = models.inventory_summary(conn)
-        blocklist_state = blocklist_status(conn)
+LIVE_ALERT_LIMIT = 25
+
+
+def live_dashboard(conn) -> dict:
+    """The part of the dashboard that changes minute to minute.
+
+    Shared by GET /dashboard and the WebSocket snapshot. The dashboard lays each
+    snapshot over its first /dashboard payload, so the two must carry the same
+    status fields and the same alert decoration; building both from this one
+    function is what keeps them from drifting apart.
+    """
+    devices = models.list_devices(conn)
+    open_alert_count = models.count_open_alerts(conn)
+    alerts = list_decorated_alerts(conn, unresolved_only=True, limit=LIVE_ALERT_LIMIT)
+    traffic = models.traffic_summary(conn, hours=24)
+    score = household_score(conn)
+    blocklist_state = blocklist_status(conn)
     return {
         "status": {
             "device_count": len(devices),
@@ -95,5 +103,12 @@ def get_dashboard():
         "devices": devices,
         "alerts": alerts,
         "traffic": traffic,
-        "inventory": inventory,
     }
+
+
+@router.get("/dashboard")
+def get_dashboard():
+    with get_conn() as conn:
+        payload = live_dashboard(conn)
+        payload["inventory"] = models.inventory_summary(conn)
+    return payload

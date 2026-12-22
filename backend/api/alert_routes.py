@@ -16,6 +16,16 @@ class AlertUpdate(BaseModel):
     resolved: bool = True
 
 
+def list_decorated_alerts(conn, **filters) -> list[dict]:
+    """Alerts exactly as every client should see them.
+
+    The one place that adds server-provided fields (group C's Approve/Block
+    ``actions`` on quarantine alerts), so GET /alerts, GET /dashboard and the
+    WebSocket snapshot can never disagree about what an alert offers.
+    """
+    return quarantine.decorate_alerts(conn, models.list_alerts(conn, **filters))  # Group C: family
+
+
 @router.get("/alerts")
 def get_alerts(
     unresolved_only: bool = False,
@@ -25,10 +35,9 @@ def get_alerts(
 ):
     """Full list by default; ``limit``/``offset``/``severity`` are optional."""
     with get_conn() as conn:
-        alerts = models.list_alerts(
+        return list_decorated_alerts(
             conn, unresolved_only=unresolved_only, limit=limit, offset=offset, severity=severity
         )
-        return quarantine.decorate_alerts(conn, alerts)  # Group C: family
 
 
 @router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])

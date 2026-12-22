@@ -105,21 +105,9 @@ export default {
   "A quiet week: nothing needed your attention.": "Una semana tranquila: nada necesitó tu atención.",
 
   // Protection
-  "Web filtering is turned off, so none of your devices are being protected by Home Radar.":
-    "El filtrado web está apagado, así que Home Radar no está protegiendo ninguno de tus dispositivos.",
-  "Web filtering is switched on but isn't running right now, so your devices are not protected.":
-    "El filtrado web está activado pero no está funcionando ahora mismo, así que tus dispositivos no están protegidos.",
-  "No devices have been found on your network yet, so nothing is protected yet.":
-    "Todavía no se han encontrado dispositivos en tu red, así que aún no hay nada protegido.",
   "The rest still need to be pointed at Home Radar.": "El resto todavía tiene que apuntar a Home Radar.",
   "Filtering works: normal sites load and known bad sites are blocked.":
     "El filtrado funciona: los sitios normales cargan y los sitios peligrosos conocidos se bloquean.",
-  "Home Radar's filter isn't answering as expected. Make sure it is running and listening.":
-    "El filtro de Home Radar no responde como se esperaba. Asegúrate de que esté funcionando y escuchando.",
-  "Blocking looks fine, but normal websites didn't load through the filter.":
-    "El bloqueo parece estar bien, pero los sitios normales no cargaron a través del filtro.",
-  "Normal websites load, but the blocking check didn't pass.":
-    "Los sitios normales cargan, pero la prueba de bloqueo no pasó.",
 
   // Internet health
   "No internet checks have run yet.": "Todavía no se ha hecho ninguna revisión del internet.",

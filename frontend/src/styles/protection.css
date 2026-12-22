@@ -80,3 +80,56 @@
   .tab-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .tab-row button { flex: none; }
 }
+
+/* Printable DNS setup sheet: mounted under <body> only while printing, and the only thing on paper. */
+.dns-print-sheet { display: none; }
+.dns-print-button { margin: 4px 0 2px; }
+@media print {
+  body.printing-dns-setup > *:not(.dns-print-sheet) { display: none !important; }
+  body.printing-dns-setup { background: #fff; margin: 0; }
+  body.printing-dns-setup .dns-print-sheet { display: block; color: #000; background: #fff; font-size: 10.5pt; line-height: 1.3; }
+  .dns-print-sheet h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .dns-print-sheet h2 { font-size: 12pt; margin: 8pt 0 3pt; }
+  .dns-print-sheet h3 { font-size: 10.5pt; margin: 0 0 2pt; }
+  .dns-print-sheet p { margin: 0 0 3pt; }
+  .dns-print-sheet ol { margin: 0; padding-left: 16pt; }
+  .dns-print-address { font: 700 34pt/1.1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.02em; margin: 4pt 0 6pt !important; padding: 6pt 10pt; border: 2pt solid #000; display: inline-block; }
+  .dns-print-note { font-style: italic; }
+  .dns-print-devices { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt 18pt; }
+  .dns-print-device { break-inside: avoid; }
+  @page { margin: 12mm; }
+}
+
+/* New-device approval: the waiting list in Settings > Protection. */
+.quarantine-controls h4 { margin: 18px 0 4px; font-size: 15px; }
+.quarantine-about { margin-top: 8px; font-size: 14px; color: var(--text-2); }
+.quarantine-about summary { cursor: pointer; padding: 8px 0; }
+.quarantine-list { list-style: none; margin: 0; padding: 0; }
+.quarantine-list li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+.quarantine-list li:first-child { border-top: 0; }
+.quarantine-device { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.quarantine-device small { font-size: 13px; }
+.quarantine-actions, .quarantine-pass { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.quarantine-pass { padding-left: 4px; }
+
+/* Email server form and weekly schedule in Settings > Weekly email. */
+.email-settings { display: grid; gap: 8px; }
+.email-settings .settings-form + .settings-form { margin-top: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.email-settings .check-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.email-settings .check-row input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--accent); }
+.email-settings .field small { font-size: 13px; }
+.email-settings .settings-form > div:first-child { margin-bottom: 14px; }
+.email-schedule-status { margin: 4px 0 14px; display: grid; gap: 6px; font-size: 14px; }
+.email-schedule-status > div { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 12px; }
+.email-schedule-status dt { color: var(--muted); }
+.email-schedule-status dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Household clock: fields labelled with <label for>, so the hint is not part of the name. */
+.household-clock .field > label { font-size: 14px; font-weight: 550; color: var(--text-2); }
+.household-clock .field small { font-size: 13px; }
+
+@media (max-width: 640px) {
+  .email-schedule-status > div { grid-template-columns: 1fr; gap: 0; }
+  .quarantine-actions button { flex: 1 1 auto; }
+}
+.household-clock > div:first-child { margin-bottom: 14px; }

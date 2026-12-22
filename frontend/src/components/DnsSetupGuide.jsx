@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { getProtectionSetup } from "../lib/protectionApi";
+import { t } from "../lib/i18n";
+import { tServer } from "../lib/serverText";
 
 const DEVICE_TABS = [
   { key: "windows", label: "Windows" },
@@ -29,9 +32,43 @@ function CopyAddress({ address }) {
     timer.current = setTimeout(() => setState("idle"), 2500);
   };
   return <div className="dns-address">
-    <code className="dns-address-value" aria-label={`DNS address ${address}`}>{address}</code>
-    <button className="primary" onClick={copy}>{state === "copied" ? "Copied" : "Copy address"}</button>
-    <span className="subtle dns-copy-note" role="status">{state === "copied" ? "Address copied." : state === "failed" ? "Couldn't copy. Select the address and copy it by hand." : ""}</span>
+    <code className="dns-address-value" aria-label={t("DNS address {address}", { address })}>{address}</code>
+    <button className="primary" onClick={copy}>{state === "copied" ? t("Copied") : t("Copy address")}</button>
+    <span className="subtle dns-copy-note" role="status">{state === "copied" ? t("Address copied.") : state === "failed" ? t("Couldn't copy. Select the address and copy it by hand.") : ""}</span>
+  </div>;
+}
+
+const PRINT_CLASS = "printing-dns-setup";
+
+// The values the server bakes into its setup sentences, so they can be translated.
+// With no known address the server writes this phrase where the address would go.
+const NO_ADDRESS = "this appliance's IP address";
+const stepVars = (address) => ({ address: address || NO_ADDRESS });
+
+// The one-page sheet that "Print setup instructions" prints. While printing it is mounted
+// directly under <body> so the print stylesheet can hide every other top-level element,
+// and it lists every kind of device, not only the selected tab.
+export function DnsPrintSheet({ address, steps, osSteps, portNote, port }) {
+  const vars = stepVars(address);
+  return <div className="dns-print-sheet" data-testid="dns-print-sheet" aria-hidden="true">
+    <h1>{t("Home Radar setup instructions")}</h1>
+    <p>{t("Type this as the DNS server, in your router or on each device:")}</p>
+    <p className="dns-print-address">{address || t("Address not available")}</p>
+    {portNote && <p className="dns-print-note">{tServer(portNote, { port })}</p>}
+    <section>
+      <h2>{t("Best way: change your router once")}</h2>
+      {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p>{t("No router steps available.")}</p>}
+    </section>
+    <h2>{t("Or set it on one device")}</h2>
+    <div className="dns-print-devices">
+      {DEVICE_TABS.map((item) => {
+        const list = osSteps[item.key] || [];
+        return <section key={item.key} className="dns-print-device" data-device={item.key}>
+          <h3>{t(item.label)}</h3>
+          {list.length ? <ol>{list.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p>{t("No steps available for this kind of device.")}</p>}
+        </section>;
+      })}
+    </div>
   </div>;
 }
 
@@ -43,6 +80,24 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("windows");
   const tabRefs = useRef({});
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return undefined;
+    const done = () => setPrinting(false);
+    document.body.classList.add(PRINT_CLASS);
+    window.addEventListener("afterprint", done);
+    return () => { document.body.classList.remove(PRINT_CLASS); window.removeEventListener("afterprint", done); };
+  }, [printing]);
+  const printSetup = () => {
+    // The sheet must be in the page before the (blocking) print dialog opens.
+    flushSync(() => setPrinting(true));
+    document.body.classList.add(PRINT_CLASS);
+    try {
+      window.print();
+    } catch {
+      setPrinting(false);
+    }
+  };
   const load = useCallback(() => {
     setError("");
     getProtectionSetup().then(setSetup).catch((err) => setError(err.message || "error"));
@@ -51,8 +106,8 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
 
   const Heading = `h${headingLevel}`;
   const Sub = `h${Math.min(headingLevel + 1, 6)}`;
-  if (error) return <section className="panel dns-guide"><Heading>Set up protection</Heading><p className="subtle">Home Radar couldn't load the setup steps.</p><button onClick={load}>Try again</button></section>;
-  if (!setup) return <section className="panel dns-guide" aria-busy="true"><Heading>Set up protection</Heading><p className="empty">Loading the setup steps…</p></section>;
+  if (error) return <section className="panel dns-guide"><Heading>{t("Set up protection")}</Heading><p className="subtle">{t("Home Radar couldn't load the setup steps.")}</p><button onClick={load}>{t("Try again")}</button></section>;
+  if (!setup) return <section className="panel dns-guide" aria-busy="true"><Heading>{t("Set up protection")}</Heading><p className="empty">{t("Loading the setup steps…")}</p></section>;
 
   const address = setup.recommended_dns || setup.lan_ip;
   const steps = setup.router_steps || [];
@@ -67,37 +122,40 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
     tabRefs.current[next]?.focus();
   };
   const deviceSteps = osSteps[tab] || [];
+  const vars = stepVars(address);
 
   return <section className="panel dns-guide" aria-labelledby="dns-guide-title">
-    <Heading id="dns-guide-title">Set up protection</Heading>
-    <p className="subtle">Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.</p>
+    <Heading id="dns-guide-title">{t("Set up protection")}</Heading>
+    <p className="subtle">{t("Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.")}</p>
+    <button type="button" className="dns-print-button" onClick={printSetup}>{t("Print setup instructions")}</button>
+    {printing && createPortal(<DnsPrintSheet address={address} steps={steps} osSteps={osSteps} portNote={setup.port_note} port={setup.dns_port} />, document.body)}
     <div className="dns-guide-step">
-      <Sub>The address to use</Sub>
+      <Sub>{t("The address to use")}</Sub>
       {address
-        ? <><p>Type this as the DNS server:</p><CopyAddress address={address} /></>
-        : <p className="subtle">Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.</p>}
-      {setup.port_note && <div className="notice warn" role="note"><p>{setup.port_note}</p></div>}
+        ? <><p>{t("Type this as the DNS server:")}</p><CopyAddress address={address} /></>
+        : <p className="subtle">{t("Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.")}</p>}
+      {setup.port_note && <div className="notice warn" role="note"><p>{tServer(setup.port_note, { port: setup.dns_port })}</p></div>}
     </div>
     <div className="dns-guide-step">
-      <Sub>Best way: change your router once</Sub>
-      <p className="subtle">Every device on your network is covered, including ones you can't change yourself.</p>
-      {steps.length ? <ol className="step-list">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">No router steps available.</p>}
+      <Sub>{t("Best way: change your router once")}</Sub>
+      <p className="subtle">{t("Every device on your network is covered, including ones you can't change yourself.")}</p>
+      {steps.length ? <ol className="step-list">{steps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p className="subtle">{t("No router steps available.")}</p>}
     </div>
     {notes.length > 0 && <div className="dns-guide-step">
-      <Sub>If your router won't let you change DNS</Sub>
+      <Sub>{t("If your router won't let you change DNS")}</Sub>
       {notes.map((note, index) => <details className="isp-note" key={index}>
-        <summary>{note.title}</summary>
-        <p>{note.note}</p>
-        {note.alternatives?.length > 0 && <><p><b>What you can do instead</b></p><ul>{note.alternatives.map((item, i) => <li key={i}>{item}</li>)}</ul></>}
+        <summary>{tServer(note.title)}</summary>
+        <p>{tServer(note.note)}</p>
+        {note.alternatives?.length > 0 && <><p><b>{t("What you can do instead")}</b></p><ul>{note.alternatives.map((item, i) => <li key={i}>{tServer(item)}</li>)}</ul></>}
       </details>)}
     </div>}
     <div className="dns-guide-step">
-      <Sub>Or set it on one device</Sub>
-      <div className="tab-row" role="tablist" aria-label="Choose a kind of device">
-        {DEVICE_TABS.map((item, index) => <button key={item.key} role="tab" id={`dns-tab-${item.key}`} aria-selected={tab === item.key} aria-controls="dns-tab-panel" tabIndex={tab === item.key ? 0 : -1} ref={(node) => { tabRefs.current[item.key] = node; }} className={tab === item.key ? "selected" : ""} onClick={() => setTab(item.key)} onKeyDown={(event) => onKey(event, index)}>{item.label}</button>)}
+      <Sub>{t("Or set it on one device")}</Sub>
+      <div className="tab-row" role="tablist" aria-label={t("Choose a kind of device")}>
+        {DEVICE_TABS.map((item, index) => <button key={item.key} role="tab" id={`dns-tab-${item.key}`} aria-selected={tab === item.key} aria-controls="dns-tab-panel" tabIndex={tab === item.key ? 0 : -1} ref={(node) => { tabRefs.current[item.key] = node; }} className={tab === item.key ? "selected" : ""} onClick={() => setTab(item.key)} onKeyDown={(event) => onKey(event, index)}>{t(item.label)}</button>)}
       </div>
       <div id="dns-tab-panel" role="tabpanel" aria-labelledby={`dns-tab-${tab}`} tabIndex={0}>
-        {deviceSteps.length ? <ol className="step-list">{deviceSteps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="subtle">No steps available for this kind of device.</p>}
+        {deviceSteps.length ? <ol className="step-list">{deviceSteps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p className="subtle">{t("No steps available for this kind of device.")}</p>}
       </div>
     </div>
   </section>;
