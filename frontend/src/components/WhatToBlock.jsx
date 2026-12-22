@@ -23,7 +23,7 @@ function facts(row) {
 }
 
 function listNote(row) {
-  if (row.list_state === "not_downloaded" || (!row.list_state && !row.domain_count)) return t("The list hasn't been downloaded yet, so nothing of this kind is blocked.");
+  if (row.list_state === "not_downloaded" || (!row.list_state && !row.domain_count)) return t("The list hasn't been downloaded yet, so nothing of this kind can be blocked right now.");
   if (row.list_state === "starter" && inUse(row)) return t("Only the best-known sites for now. The full list hasn't been downloaded yet.");
   return "";
 }

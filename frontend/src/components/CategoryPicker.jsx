@@ -9,9 +9,9 @@ export function CategoryRow({ row, idBase, control, children, note = "", error =
     <div className="category-text">
       <b id={`${idBase}-${row.id}-name`}>{categoryLabel(row.id, row.name)}</b>
       <small id={`${idBase}-${row.id}-about`}>{categoryAbout(row.id, row.description)}</small>
-      {children}
     </div>
     <div className="category-control">{row.always_on ? <span className="coverage-pill good">{t("Always on")}</span> : control}</div>
+    <div className="category-extra">{children}</div>
     <p className="category-note" role="status">{note}</p>
     {error && <p className="category-note inline-error" role="alert">{error}</p>}
   </li>;

@@ -35,7 +35,7 @@ export default {
   "{count} devices have their own choice": "{count} dispositivos tienen su propia elección",
   "1 person has their own choice": "1 persona tiene su propia elección",
   "{count} people have their own choice": "{count} personas tienen su propia elección",
-  "The list hasn't been downloaded yet, so nothing of this kind is blocked.": "La lista todavía no se ha descargado, así que no se bloquea nada de este tipo.",
+  "The list hasn't been downloaded yet, so nothing of this kind can be blocked right now.": "La lista todavía no se ha descargado, así que por ahora no se puede bloquear nada de este tipo.",
   "Only the best-known sites for now. The full list hasn't been downloaded yet.": "Por ahora, solo los sitios más conocidos. La lista completa todavía no se ha descargado.",
   "Some apps other people at home use may stop working too. If that happens, turn this off, or choose Allow for just one person or device.": "Algunas apps que usan otras personas en casa también pueden dejar de funcionar. Si pasa, apaga esto o elige Permitir solo para una persona o un dispositivo.",
   "OK, got it": "Entendido",

@@ -118,19 +118,19 @@ describe("What to block, for the home", () => {
       "POST /dns/categories/update": () => { state = "ready"; return { sources: [{ ok: true }] }; },
     });
     show(<WhatToBlock />);
-    expect(await screen.findByText(/nothing of this kind is blocked/)).toBeInTheDocument();
+    expect(await screen.findByText(/nothing of this kind can be blocked right now/)).toBeInTheDocument();
     // Said for adult, which is on, not for gambling, which nobody blocks.
     expect(screen.getAllByText(/Only the best-known sites for now/)).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Update lists" }));
     expect((await screen.findAllByText("The lists are up to date.")).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/nothing of this kind is blocked/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing of this kind can be blocked right now/)).not.toBeInTheDocument();
     expect(writes.map(([key]) => key)).toEqual(["POST /dns/categories/update"]);
   });
 
   it("is honest when only some lists, or none, could be downloaded", async () => {
     let sources = [{ ok: true }, { ok: false }];
     const writes = route({
-      "GET /dns/categories": home({ ads_trackers: { domain_count: 0, list_state: "not_downloaded" } }),
+      "GET /dns/categories": home({ ads_trackers: { domain_count: 40, list_state: "starter" } }),
       "POST /dns/categories/update": () => ({ sources }), "POST /blocklists/update": () => ({ sources }),
     });
     show(<WhatToBlock />);

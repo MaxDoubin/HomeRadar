@@ -1,12 +1,15 @@
 /* "What to block": the switches on the Protection page and the three-way choices for a person or a device. */
 .what-to-block > .subtle { margin-bottom: 12px; }
+.what-to-block > .notice, .device-categories > .notice, .category-dialog > .notice { margin: 8px 0 12px; }
 .category-list, .category-exceptions { margin: 0; padding: 0; list-style: none; }
-.category-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.category-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .category-text { min-width: 0; }
 .category-text b { display: block; font-weight: 600; }
-.category-text small { display: block; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
-.category-text .category-facts { margin-top: 2px; color: var(--text-2); }
-.category-text .category-list-note { margin-top: 2px; color: var(--warn); }
+.category-text small, .category-extra small { display: block; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.category-extra { grid-column: 1 / -1; }
+.category-extra:empty { display: none; }
+.category-extra .category-facts { color: var(--text-2); }
+.category-extra .category-list-note { color: var(--warn); }
 .category-control { justify-self: end; }
 .category-control select { width: auto; min-width: 210px; max-width: 100%; }
 .category-note { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--accent); }
@@ -54,14 +57,14 @@
 .check-as { margin: 6px 0 0; max-width: 340px; }
 
 /* The drawer is as narrow as a phone, so its choices always sit under their text. */
-.device-categories .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); }
+.device-categories .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
 .device-categories .category-row:not(:has(.coverage-pill)) .category-control { justify-self: stretch; }
 .device-categories .category-control select { width: 100%; }
 
 @media (max-width: 640px) {
   .category-dialog-backdrop { padding: 0; place-items: end stretch; }
   .category-dialog { width: 100%; padding: 20px 18px; border-radius: 16px 16px 0 0; }
-  .category-dialog .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); }
+  .category-dialog .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .category-dialog .category-row:not(:has(.coverage-pill)) .category-control { justify-self: stretch; }
   .category-dialog .category-control select { width: 100%; min-height: 44px; }
   .preset-row { grid-template-columns: 1fr; }

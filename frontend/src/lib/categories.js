@@ -50,10 +50,10 @@ export const getPersonCategories = (personId) => api(`/people/${personId}/catego
 export const setPersonCategories = (personId, choices) => api(`/people/${personId}/categories`, json("PUT", { choices }));
 
 // Downloads the lists in use. Ads & trackers has its own list and its own call, needed only
-// when that list is missing. Resolves to "ok", "partly" or "failed".
+// when that list isn't here yet. Resolves to "ok", "partly" or "failed".
 export async function updateLists(categories) {
   const calls = [api("/dns/categories/update", { method: "POST" })];
-  if (categories.some((row) => row.id === "ads_trackers" && row.list_state === "not_downloaded")) {
+  if (categories.some((row) => row.id === "ads_trackers" && ["not_downloaded", "starter"].includes(row.list_state))) {
     calls.push(api("/blocklists/update", { method: "POST" }));
   }
   const settled = await Promise.allSettled(calls);
