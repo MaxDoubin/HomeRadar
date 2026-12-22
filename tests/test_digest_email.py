@@ -18,6 +18,7 @@ import pytest
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.alerts.email_digest import EmailSendError, build_digest, deliver, send_digest
 from backend.db import models
+from tests.ports import free_port
 
 SECRET = "hunter2-s3cret"
 UTC = timezone.utc
@@ -120,12 +121,6 @@ def smtp_stub():
     yield server
     server.shutdown()
     server.server_close()
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def _smtp_body(port: int, **extra) -> dict:
@@ -235,7 +230,7 @@ def test_test_email_auth_rejected_is_sanitized(client, auth_headers, smtp_stub, 
 
 
 def test_test_email_refused_port_is_sanitized(client, auth_headers):
-    port = _free_port()
+    port = free_port()
     resp = client.post("/settings/email/test", json=_smtp_body(port), headers=auth_headers)
     assert resp.json() == {"ok": False, "message": f"Couldn't connect to 127.0.0.1:{port}"}
 

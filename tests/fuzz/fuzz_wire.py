@@ -38,25 +38,10 @@ from tests.fuzz.common import (
     udp_roundtrip,
 )
 from tests.fuzz.fake_upstream import start as start_upstream
+from tests.ports import free_port
 
 PHASES = "baseline garbage blocked amplify slowloris connflood slowupstream failover cachepoison reflect alertflood udpflood".split()
 BLOCKED = ["blocked.test", "evil.test"]
-
-
-def free_port(kind=socket.SOCK_DGRAM):
-    """A port free for BOTH UDP and TCP on loopback."""
-    for _ in range(100):
-        with socket.socket(socket.AF_INET, kind) as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        other = socket.SOCK_STREAM if kind == socket.SOCK_DGRAM else socket.SOCK_DGRAM
-        try:
-            with socket.socket(socket.AF_INET, other) as o:
-                o.bind(("127.0.0.1", port))
-            return port
-        except OSError:
-            continue
-    raise RuntimeError("no free port")
 
 
 class Appliance:
@@ -64,7 +49,7 @@ class Appliance:
         self.tmp = Path(tempfile.mkdtemp(prefix="fuzz-wire-"))
         self.upstream_port = upstream_port
         self.dns_port = free_port()
-        self.api_port = free_port(socket.SOCK_STREAM)
+        self.api_port = free_port()
         self.db = str(self.tmp / "h.db")
         env = dict(
             os.environ,

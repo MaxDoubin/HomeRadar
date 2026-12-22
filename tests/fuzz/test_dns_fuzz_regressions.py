@@ -29,6 +29,7 @@ from backend.dns.proxy import DNSProxy
 from tests.fuzz import common
 from tests.fuzz.common import build_query, raw_query, tcp_roundtrip, udp_roundtrip
 from tests.fuzz.fake_upstream import start as start_upstream
+from tests.ports import free_port
 
 
 def _bug(bug_id: str, reason: str):
@@ -168,13 +169,9 @@ def test_overlong_domain_not_accepted():
 @pytest.fixture
 def live(patched_db, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 0.5)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0))
-        uport = s.getsockname()[1]
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    upstream = start_upstream(uport)
+    upstream = start_upstream(0)
+    uport = upstream.addr[1]
+    port = free_port()
     bm = BlocklistManager(tmp_path / "blocklist.txt")
     bm.replace({"blocked.test"})
     proxy = DNSProxy(
