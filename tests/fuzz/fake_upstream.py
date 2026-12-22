@@ -28,6 +28,8 @@ import zlib
 
 from dnslib import A, AAAA, CNAME, DNSHeader, DNSRecord, MX, NS, QTYPE, RCODE, RR, TXT
 
+from tests.ports import bind_pair
+
 
 def _answer(req: DNSRecord, qname: str, qtype: int, ttl: int = 60) -> DNSRecord:
     r = req.reply()
@@ -50,8 +52,18 @@ def _answer(req: DNSRecord, qname: str, qtype: int, ttl: int = 60) -> DNSRecord:
 
 class FakeUpstream:
     def __init__(self, port: int, host: str = "127.0.0.1", force: str | None = None):
+        """Port 0 picks a number that is free for UDP and TCP; see ``addr``."""
         assert host.startswith("127."), "fake upstream must stay on loopback"
-        self.addr = (host, port)
+        if port:
+            self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._udp.bind((host, port))
+            self._tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self._tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._tcp.bind((host, port))
+        else:
+            self._udp, self._tcp = bind_pair(host)
+        self.addr = self._udp.getsockname()
         self.force = (
             force  # e.g. 'garbage': answer EVERY query as if its first label started with this
         )
@@ -59,14 +71,8 @@ class FakeUpstream:
         self._stop = threading.Event()
         self._heap: list = []
         self._cv = threading.Condition()
-        self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._udp.bind(self.addr)
         self._alt = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._alt.bind((host, 0))
-        self._tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._tcp.bind(self.addr)
         self._tcp.listen(256)
         self._threads = [
             threading.Thread(target=t, daemon=True)

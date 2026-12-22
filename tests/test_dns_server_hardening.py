@@ -21,6 +21,7 @@ from backend.dns import proxy as proxy_mod
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import DNSCache, cache_key
 from backend.dns.proxy import DNSProxy, UpstreamError, classify_request
+from tests.ports import free_port
 
 
 def make_proxy(tmp_path, blocked=(), **kwargs) -> DNSProxy:
@@ -39,12 +40,6 @@ def answer_for(payload: bytes, ttl=60, ip="203.0.113.7") -> bytes:
     reply = request.reply()
     reply.add_answer(RR(request.q.qname, QTYPE.A, rdata=A(ip), ttl=ttl))
     return reply.pack()
-
-
-def free_port(kind=socket.SOCK_DGRAM) -> int:
-    with socket.socket(socket.AF_INET, kind) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 class FakeUpstream:
