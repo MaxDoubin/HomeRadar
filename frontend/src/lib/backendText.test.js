@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./i18n";
+import { deviceLabel } from "./dnsApi";
 import { translateBackend as tb, translateName, tServer } from "./backendText";
 
 afterEach(() => setLanguage("en"));
@@ -350,5 +351,15 @@ describe("what makes a sentence Spanish and a name not", () => {
   it("gives back absurdly long text untouched", () => {
     const long = `${"x".repeat(5000)} was approved`;
     expect(tb(long)).toBe(long);
+  });
+});
+
+describe("device names on lists and menus", () => {
+  it("words the backend's own descriptions in Spanish and keeps real names", () => {
+    setLanguage("es");
+    expect(deviceLabel({ id: 1, custom_name: null, vendor: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" })).toBe("Dispositivo IoT Espressif");
+    expect(deviceLabel({ id: 1, vendor: "Acme", device_type: "unknown", display_name: "Unnamed Acme device" })).toBe("Acme");
+    expect(deviceLabel({ id: 1, custom_name: "Kids' tablet", display_name: "Kids' tablet" })).toBe("Kids' tablet");
+    expect(deviceLabel({ id: 9 })).toBe("Dispositivo 9");
   });
 });

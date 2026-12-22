@@ -133,7 +133,7 @@ function displayNameKind(device) {
   const shown = nameKey(device?.display_name);
   if (!shown) return "";
   if (NAME_SOURCES.some((field) => { const source = nameKey(device[field]); return source && source.startsWith(shown); })) return "name";
-  if (clean(device.display_name) === "Unknown device") return "description";
+  if (/^(Unknown device|Unnamed .+ device)$/.test(clean(device.display_name))) return "description";
   // Every real device payload carries custom_name; with no matching source the name was made up.
   if ("custom_name" in device) return "description";
   const maker = realVendor(device).split(/\s+/)[0].toLowerCase();
