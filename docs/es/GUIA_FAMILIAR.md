@@ -3,10 +3,8 @@
 Una guía en lenguaje sencillo para mamás y papás. No necesitas saber de redes.
 Read in English: [Family guide](../FAMILY_GUIDE.md).
 
-Todo lo que lees aquí describe lo que hace el código de este repositorio. Cuando una
-función existe en el motor de Home Radar pero no tiene pantalla en el panel, esta guía te
-lo dice en una línea que empieza con "Estado en el panel". En la versión 2.0 eso pasa con
-una sola cosa: los interruptores de tipos de sitios web.
+Todo lo que lees aquí describe lo que Home Radar 2.0 hace hoy, con los nombres que ves en la
+pantalla. También decimos lo que no puede hacer, en "Límites, con honestidad".
 
 ## La idea que debes entender primero
 
@@ -50,16 +48,15 @@ seis partes:
 | Filtrado de sitios web | 12 | Tus dispositivos de verdad usan Home Radar para sus búsquedas |
 | Listas de bloqueo | 8 | Hay una lista cargada y se actualizó en los últimos 14 días |
 
-De 97 en adelante es A+, 90 es A, 80 es B, 70 es C, 60 es D y menos que eso es F. El panel
-muestra la misma puntuación con una letra más fina (por ejemplo B+ desde 87, A- de 90 a
-92). Hasta que revises tu primer dispositivo, y mientras no haya nada mal, el motor de Home
-Radar reporta la casa como "empezando" en lugar de calificarla.
+De 97 en adelante es A+, 90 es A, 80 es B, 70 es C, 60 es D y menos que eso es F. Hasta que
+revises tu primer dispositivo, y mientras no haya nada mal, Inicio dice que todavía no hay
+calificación en lugar de ponerte una letra.
 
 Algunas cosas que son a propósito:
 
 - Los anuncios y rastreadores nunca bajan la calificación, por muchos que se bloqueen.
 - Un dispositivo que bloqueaste nunca te cuesta puntos. Bloquear a un intruso solo ayuda.
-- "Nuevo dispositivo conectado" es una invitación a revisarlo, no una amenaza.
+- "Se conectó un dispositivo nuevo" es una invitación a revisarlo, no una amenaza.
 - Muchas advertencias pequeñas no pueden pesar más que una amenaza real.
 
 Una calificación baja significa "mira esto y lee los motivos", nunca "te hackearon".
@@ -143,7 +140,8 @@ venían de esa persona.
 
 **Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
 persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
-explican en la siguiente sección.
+explican en la siguiente sección. **Qué bloquear**, en la tarjeta de la persona, se explica
+[más abajo](#bloquear-tipos-de-sitios-web).
 
 ## Pausar el internet y la hora de dormir
 
@@ -168,8 +166,7 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 - **Hora de dormir en noches de escuela y de fin de semana**: cada persona puede tener dos
   horarios. Las noches de escuela son las de domingo a jueves; las de fin de semana son
   viernes y sábado. Una noche lleva el nombre del día en que empieza, así que las 2 AM del
-  sábado todavía son parte de la noche del viernes. Las horas usan reloj de 24 horas
-  (`21:00`) y cada horario necesita inicio y fin.
+  sábado todavía son parte de la noche del viernes. Cada horario necesita inicio y fin.
 - Pausar a una persona, o cambiar sus horas de dormir, se copia a todos sus dispositivos y
   queda anotado en el registro de actividad de la casa.
 - Las horas de dormir y las pausas siguen el reloj del hogar. Pon tu zona horaria en "Reloj
@@ -195,8 +192,23 @@ sitio por sitio.
 | Videojuegos | Apagada | Tiendas y servicios de juegos en línea como Steam, Roblox y Xbox |
 | Streaming | Apagada | Video y música en línea como Netflix, YouTube y Spotify |
 
-Cada categoría se puede cambiar para toda la casa, y un dispositivo puede tener un ajuste
-distinto (por ejemplo, redes sociales apagadas solo en la tableta de un niño).
+**Dónde está:** el panel se llama **Qué bloquear** y aparece en tres lugares:
+
+- **Para todos en casa:** en la página **Protección**. Cada tipo tiene un interruptor y
+  muestra cuántas veces se bloqueó en las últimas 24 horas. Una línea como "1 dispositivo
+  tiene su propia elección" te recuerda las excepciones. **Actualizar listas** descarga las
+  listas más nuevas.
+- **Para una persona:** en la página **Familia**, abre **Qué bloquear** en su tarjeta. Puedes
+  empezar por la edad (niña o niño pequeño, adolescente o adulto) y después cambiar lo que
+  quieras, o elegir uno por uno. Se aplica a todos los dispositivos de esa persona, también a
+  los que agregues después.
+- **Para un dispositivo:** abre el dispositivo y busca en sus reglas "Qué bloquear en este
+  dispositivo".
+
+Para una persona o un dispositivo, cada tipo tiene tres opciones: igual que en casa, bloquear
+o permitir. Gana la elección más específica: primero el dispositivo, luego la persona, luego
+la casa. Si después cambias ese mismo tipo para la persona, todos sus dispositivos vuelven a
+seguirla.
 
 Límites, con honestidad:
 
@@ -213,10 +225,9 @@ Límites, con honestidad:
   listas y sus licencias están en el
   [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
 
-**Estado en el panel:** los interruptores de categorías están en el motor
-(`/dns/categories`, `/devices/{id}/dns/categories`) pero no tienen pantalla en esta
-versión. Si no cambias nada, se bloquean malware y phishing y anuncios y rastreadores, y lo
-demás no.
+- Bloquear redes sociales o streaming también puede detener apps que usan los mismos
+  servicios, por ejemplo para mensajes o para la escuela. Si pasa, elige **Permitir** solo
+  para esa persona o ese dispositivo.
 
 ## SafeSearch y el Modo restringido de YouTube
 
@@ -290,9 +301,9 @@ debería bloquearse, y comprueba las dos respuestas. Tarda unos segundos.
 **Configura la protección** te da una sola dirección para escribir
 como servidor DNS, con un botón para copiarla:
 
-- **La mejor forma: cambia tu router una vez.** Quedan cubiertos todos los dispositivos,
+- **La mejor opción: cambia tu router una sola vez.** Quedan cubiertos todos los dispositivos,
   incluso los que no puedes cambiar tú.
-- **O ponlo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
+- **O configúralo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
   Chromebook y consolas de videojuegos.
 - **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
 
@@ -312,7 +323,7 @@ Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opci
 teléfonos pueden mandar sus búsquedas por una ruta privada que Home Radar no ve. Tres
 interruptores cierran esos huecos:
 
-- *Evitar que las apps apaguen el DNS*: les dice a los navegadores y a los dispositivos
+- *Evita que las apps desactiven el DNS*: les dice a los navegadores y a los dispositivos
   Apple que el DNS privado no está disponible en esta red. Efectos: iCloud Private Relay
   deja de funcionar en casa y Firefox deja de usar su propio DNS cifrado. Viene encendido
   en instalaciones nuevas; apagado después de una actualización hasta que lo enciendas.
@@ -332,7 +343,7 @@ es otra cosa. Muestra uno de estos estados: funciona, lento o poco confiable, o 
 Debajo hay tres revisiones:
 
 - **Tu router**: ¿está respondiendo?
-- **Búsquedas de sitios**: ¿se están encontrando los nombres de los sitios? Si no, las
+- **Consultas de sitios web**: ¿se están encontrando los nombres de los sitios? Si no, las
   páginas no cargan aunque haya conexión.
 - **Conexión web**: ¿funcionó una conexión segura de prueba? Si no, tu proveedor de
   internet puede estar fallando.
@@ -362,7 +373,7 @@ con las que se comunican tus dispositivos y cuántas de esas solicitudes bloque�
 - **Descargar mis datos**: una copia de todo lo guardado (dispositivos, alertas, búsquedas
   de sitios y configuración) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
   contraseñas ni claves.
-- **Borrar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
+- **Eliminar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
   dispositivos, revisiones de internet), revisa y confirma. La confirmación caduca, y una
   caducada no borra nada. Tus dispositivos y tu configuración no se tocan.
 

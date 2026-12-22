@@ -1,7 +1,12 @@
 # Troubleshooting
 
-Start with the health endpoint. It is public and tells you whether the database, disk, DNS
-proxy and blocklist are healthy:
+**Start in the dashboard.** The **Protection** page has a **Test my protection** button: it
+looks up one normal website and one that should be blocked, and says which of the two went
+wrong. If a single website does not open, go to **Traffic** and use **Check a website**.
+
+If the dashboard itself does not open, ask the health address on the appliance. It needs no
+sign-in and says whether the database, disk, DNS and block lists are fine (`"degraded"`
+means one of them needs attention):
 
 ```bash
 curl http://127.0.0.1:8000/health
@@ -55,7 +60,11 @@ see the container's own Docker network, so you will see few or no household devi
 is a Docker limitation, not a bug. For full LAN discovery use a Linux machine with host
 networking, or use the desktop app for a quick look. Port 53 may also be taken by the host
 (Windows "Internet Connection Sharing", macOS mDNS helpers); map a different host port, for
-example `-p 5353:53/udp -p 5353:53/tcp`.
+example `-p 5353:53/udp -p 5353:53/tcp`. That is fine for a test, but routers and phones only
+use port 53.
+
+In bridge mode every visitor looks like it comes from Docker, so even a browser on the same
+computer has to enter the pairing code from `docker logs homeradar`.
 
 ## Port 8000 is already in use
 
@@ -67,9 +76,15 @@ lsof -i :8000                      # macOS
 netstat -ano | findstr :8000       # Windows
 ```
 
-Stop the other program, or move Home Radar: set `HOMERADAR_API_PORT=8080` (native or
-desktop-style runs), or for Docker with bridge networking publish `-p 8080:8000`. Remember
-to use the new port in the dashboard address and in the phone app.
+Stop the other program, or move Home Radar:
+
+- **Native install:** set `HOMERADAR_API_PORT=8080` in `/etc/homeradar/homeradar.env`, then
+  `sudo systemctl restart homeradar`.
+- **Docker Compose:** set `HOMERADAR_API_PORT=8080` in `.env` and run the `up -d` command again.
+- **`docker run` with host networking:** add `-e PORT=8080`.
+- **Docker with published ports:** publish `-p 8080:8000`.
+
+Remember to use the new port in the dashboard address and in the phone app.
 
 ## I lost the pairing code
 
@@ -78,21 +93,22 @@ for the headless first-run code). Repeated wrong guesses lock pairing temporaril
 few minutes before retrying.
 
 - **You can open the appliance's own screen:** browse to `http://127.0.0.1:8000` directly on
-  the appliance. A browser on the appliance itself can bootstrap access without a code, then
-  open **Settings, Device pairing** to generate a fresh code for your phone or laptop.
+  the appliance. A browser on the appliance itself gets in without a code. Then open
+  **Settings → Phones & tablets** and click **Generate pairing code** for your phone or laptop.
+- **Another browser is still signed in:** make the code there, in the same place.
 - **Headless appliance:** read the code from the logs. A new first-run code is generated on
   every restart until setup is completed.
   ```bash
   docker logs homeradar 2>&1 | grep "PAIRING CODE"            # Docker
   sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"  # native install
   ```
-- **A paired device was lost:** rotate the access token from Settings so the old token stops
-  working.
+- **A paired device was lost:** use **Sign out every phone** in the same place. The old
+  secret key stops working, and every other phone has to pair again.
 
-## Desktop app says "Home Radar could not start" (backend couldn't start)
+## Desktop app says "Home Radar couldn't start"
 
-The desktop app launches a bundled backend and waits for it. The error dialog prints the
-log path; the log is `backend.log` in the app's data folder:
+The desktop app launches a bundled backend and waits for it. The error page shows where the
+log is; it is `backend.log` in the app's data folder:
 
 | OS | Typical location |
 |---|---|
@@ -129,21 +145,21 @@ Fastest recovery, no matter what failed:
 Then restart the appliance and check `curl http://127.0.0.1:8000/health`. Only switch the
 router back after the check passes and a test client resolves normally.
 
-## The blocklist is empty or shows "Loading blocklists"
+## Home says "Blocklists not downloaded yet" or "Blocklist update failed"
 
-DNS blocking needs a downloaded list at `HOMERADAR_BLOCKLIST_PATH` (default
-`<data dir>/blocklist.txt`).
+Ads, trackers and dangerous websites are only blocked once the lists have been downloaded. A
+new installation does that by itself shortly after the first start; give it a few minutes.
 
+- **Try again now.** Open **Settings → Protection → Dangerous website blocklists** and click
+  **Update now**. If it fails, the message says which address could not be reached.
 - **No internet from the appliance, or the source is unreachable.** Check
-  `curl -I https://big.oisd.nl/domainswild2` from the appliance. The proxy keeps serving the
-  previous list if a refresh fails, but on a first run there is nothing to keep.
-- **Auto-update is off.** `HOMERADAR_BLOCKLIST_AUTO_UPDATE` defaults to `false` for native
-  and desktop runs (the Docker image turns it on). Use the blocklist update button in
-  Settings, or enable the variable.
-- **Native or ISO installs.** The `homeradar-blocklists` systemd timer downloads the list in
-  a separate process, and the running service may not pick it up until it restarts. After
-  an update, run `sudo systemctl restart homeradar`. Check the timer with
-  `systemctl list-timers homeradar-blocklists.timer`.
+  `curl -I https://big.oisd.nl/domainswild2` on the appliance. The previous list stays in use
+  if a refresh fails, but on a first run there is nothing to keep.
+- **The list gets old.** A missing list is always downloaded, but regular refreshes depend on
+  how you installed: the Docker image refreshes by itself, a native install has a systemd
+  timer (`systemctl list-timers homeradar-blocklists.timer`), and everything else needs
+  `HOMERADAR_BLOCKLIST_AUTO_UPDATE=true` or the **Update now** button. The running service
+  notices a new list on its own; no restart is needed.
 - **Demo mode.** The public demo turns the manual blocklist update off for remote visitors,
   and has no household DNS traffic, so an empty blocklist there is expected.
 - **Custom sources.** Check `HOMERADAR_BLOCKLIST_URLS` for typos; entries are comma
@@ -151,12 +167,15 @@ DNS blocking needs a downloaded list at `HOMERADAR_BLOCKLIST_PATH` (default
 
 ## Quiet hours or bedtimes fire at the wrong time
 
-Containers usually run in UTC. Set your timezone: `-e TZ=America/Los_Angeles` on
-`docker run`, `TZ` in your compose environment, or `HOMERADAR_TIMEZONE`, or choose a
-household timezone in the dashboard.
+Containers usually run in UTC. The easiest fix is in the dashboard: **Settings → Household
+clock → Time zone**. It wins over everything else. Without it Home Radar follows
+`HOMERADAR_TIMEZONE`, then the computer's own clock (`TZ` for a container, as in
+`-e TZ=America/Los_Angeles`).
 
 ## The demo is slow to open on Render
 
-The free Render plan sleeps after about 15 minutes idle; the first request can take around a
-minute while the container starts. Open the link once ahead of a presentation. Demo data
-resets whenever the instance restarts.
+This only matters if you host the demo from `render.yaml` yourself. The free Render plan
+sleeps after about 15 minutes idle; the first request can take around a minute while the
+container starts. Open the link once ahead of a presentation. Demo data resets whenever the
+instance restarts. The [one-command demo](EVALUATOR_QUICKSTART.md) on your own computer has
+no such wait.

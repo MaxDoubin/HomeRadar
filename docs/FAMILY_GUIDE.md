@@ -3,10 +3,8 @@
 A plain-language guide for parents. No networking background needed.
 Leer en español: [Guía familiar](es/GUIA_FAMILIAR.md).
 
-Everything here describes what the code in this repository does. Where a feature exists in
-Home Radar's engine but does not have a screen in the dashboard, this guide says so in a
-line that starts with "Dashboard status". In 2.0 that applies to one thing: the switches
-for kinds of websites.
+Everything here describes what Home Radar 2.0 does today, with the names you see on the
+screen. What it cannot do is said too, under "Honest limits".
 
 ## The one idea to understand first
 
@@ -48,10 +46,9 @@ reviewed yet, blocked) and does not change the number.
 | Website filtering | 12 | Your devices are really using Home Radar for lookups |
 | Block lists | 8 | A list is loaded and was updated in the last 14 days |
 
-97 and up is an A+, 90 an A, 80 a B, 70 a C, 60 a D, anything lower an F. The dashboard
-shows the same score with a finer letter (for example B+ from 87, A- from 90 to 92). Until
-you have reviewed your first device, and as long as nothing is wrong, Home Radar's engine
-reports the home as "getting started" rather than graded.
+97 and up is an A+, 90 an A, 80 a B, 70 a C, 60 a D, anything lower an F. Until you have
+reviewed your first device, and as long as nothing is wrong, Home says "No grade yet"
+instead of giving you a letter.
 
 A few things that are deliberate:
 
@@ -134,7 +131,8 @@ reading sessions can undercount.
 Removing a device from a person removes the bedtime and pause that came from that person.
 
 **Where to find it:** the **Family** page (under **More** on a phone). Add a person, pick
-their devices, and use the pause and bedtime controls described in the next section.
+their devices, and use the pause and bedtime controls described in the next section. **What
+to block** on the person's card is explained [below](#blocking-kinds-of-websites).
 
 ## Pausing the internet and bedtimes
 
@@ -156,8 +154,8 @@ The Home page lists your bedtimes in one place.
   Timed pauses end on their own.
 - **School-night and weekend bedtimes**: each person can have two windows. School nights
   are Sunday to Thursday evenings; weekend nights are Friday and Saturday. A night is named
-  for the evening it starts, so 2 AM on Saturday still belongs to Friday night. Times use
-  the 24-hour clock (`21:00`), and each window needs both a start and an end.
+  for the evening it starts, so 2 AM on Saturday still belongs to Friday night. Each
+  window needs both a start and an end.
 - Pausing a person, or changing their bedtimes, is copied to every device assigned to them
   and is recorded in the household activity log.
 - Bedtimes and pauses follow the household clock. Set your time zone under "Household
@@ -182,8 +180,20 @@ by site.
 | Gaming | Off | Game stores and online game services such as Steam, Roblox and Xbox |
 | Streaming | Off | Video and music streaming such as Netflix, YouTube and Spotify |
 
-Each category can be switched for the whole household, and one device can be set
-differently (for example, social media off for a child's tablet only).
+**Where to find it:** the panel is called **What to block**, and it exists in three places:
+
+- **For everyone at home:** on the **Protection** page. Each kind has a switch and shows how
+  often it was blocked in the last 24 hours. A line such as "1 device has its own choice"
+  reminds you of exceptions. **Update lists** downloads the newest lists.
+- **For one person:** on the **Family** page, open **What to block** on their card. You can
+  start from an age (young child, teen or adult) and then change anything, or choose one by
+  one. It applies to all of that person's devices, also to one you add later.
+- **For one device:** open the device and look under its rules for "What to block on this
+  device".
+
+For a person or a device each kind has three choices: same as home, block, or allow. The most
+specific choice wins: device first, then person, then home. If you later change the same kind
+for the person, all their devices follow that again.
 
 Honest limits:
 
@@ -197,9 +207,9 @@ Honest limits:
   category you switch on may take a few minutes to fill the first time. The lists and
   their licences are named in the [README](../README.md#block-lists-and-their-licences).
 
-**Dashboard status:** the category switches are in the engine (`/dns/categories`,
-`/devices/{id}/dns/categories`) but do not have a dashboard screen in this version. With
-nothing changed, malware & phishing and ads & trackers are blocked and the rest are not.
+- Blocking social media or streaming can also stop apps that use the same services, for
+  example for messages or school. If that happens, choose **Allow** for that one person or
+  device.
 
 ## SafeSearch and YouTube Restricted Mode
 

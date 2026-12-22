@@ -57,8 +57,9 @@ the finding in that record that the change addresses.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
   (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category except malware & phishing
-  has a small built-in list, and all but streaming have a downloaded one.
+  (`/dns/categories`, `/devices/{id}/dns/categories`). Adult, gambling and social media have
+  a small built-in list plus a downloaded one; gaming and streaming have only the built-in
+  list; malware & phishing and ads & trackers are downloaded.
 - "What to block", the screen for those categories: for the home on the Protection page,
   for one device in its panel under Rules, and for a person's devices on the Family page,
   with starting points by age.
@@ -223,6 +224,12 @@ the finding in that record that the change addresses.
 
 ### Fixed
 
+- **Test my protection** can pass: it took Home Radar's own "blocked" answer for a foreign
+  one and reported a problem in every home.
+- Visitors of a demo appliance no longer get stuck in the first-run setup, which demo mode
+  does not let them finish.
+- `HOMERADAR_API_PORT` works for the native Debian service and in `.env` for Docker Compose,
+  and the Docker image contains the restore script, so a backup can be restored there too.
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).
@@ -332,10 +339,20 @@ the finding in that record that the change addresses.
 - `docs/TROUBLESHOOTING.md`: port 53 and systemd-resolved, Docker Desktop bridge mode, port
   8000 conflicts, lost pairing codes, desktop startup failures, DNS rollback, empty
   blocklists.
-- `docs/EVALUATOR_QUICKSTART.md`, a five-minute path for judges and reviewers.
-- README "Try it in 60 seconds (demo mode)" section; feature list, security wording,
-  install commands and the CI description corrected; `docker run` examples set `TZ`; the
-  Android download is noted as a debug build.
+- `docs/EVALUATOR_QUICKSTART.md`, a five-minute path for judges, teachers and reviewers, and
+  `scripts/demo.py`, the one command it starts with: the real appliance with a simulated
+  household, on this computer only, gone when it stops. `HOMERADAR_DEMO_SEED` does the same
+  for a hosted demo.
+- `docs/CODE_TOUR.md`, ten stops through the code for students, each with a small exercise.
+- Pictures of every main page, taken from the demo household by
+  `e2e/scripts/screenshots.mjs`, in English and Spanish, light and dark.
+- `scripts/check_docs.py`, part of the test suite: broken links, missing files, unknown
+  settings and unused pictures in the documentation.
+- README "Try it" section; feature list, security wording, install commands and the CI
+  description corrected; `docker run` examples set `TZ`; the Android download is noted as a
+  debug build.
+- Install, upgrade and restore steps followed literally on Debian 13 and with Docker, and
+  corrected where they did not work.
 - Old-laptop guide rewritten around Debian netinst plus `setup.sh` or Docker, with the
   limits of the USB image documented (`SHIP-24`).
 - `docs/SECURITY_PIPELINE.md` now describes the Isolation Forest habit model honestly,

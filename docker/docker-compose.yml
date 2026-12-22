@@ -31,9 +31,11 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
     environment:
+      # The web server listens on $PORT; host networking cannot remap it.
+      PORT: "${HOMERADAR_API_PORT:-8000}"
       # Quiet hours ("bedtime") are wall-clock times; set TZ in .env to your IANA
-      # timezone (see docker/.env.example). The default is UTC, matching a plain
-      # `docker run`, so a missing setting is the same everywhere.
+      # timezone. The default is UTC, matching a plain `docker run`, so a missing
+      # setting is the same everywhere.
       TZ: "${TZ:-UTC}"
       HOMERADAR_TIMEZONE: "${HOMERADAR_TIMEZONE:-}"
       HOMERADAR_DNS_ENABLED: "true"
