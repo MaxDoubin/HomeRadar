@@ -82,8 +82,10 @@ export function AlertGuide({ alert, onAct, onResolve }) {
     }
   };
   const provided = serverActions(alert);
-  // Server-provided actions replace the generic buttons so a device never shows two ways to block it.
-  const showActions = provided.length === 0 && onAct && (guide.canBlock || guide.canTrust);
+  // Server-provided actions replace the generic buttons so a device never shows two ways to
+  // block it. An empty list means the decision was already made somewhere else: no buttons.
+  const decided = Array.isArray(alert?.actions) && alert.actions.length === 0;
+  const showActions = provided.length === 0 && !decided && onAct && (guide.canBlock || guide.canTrust);
   return <div className="alert-guide">
     <p><b>{t("What this means")}</b>{guide.meaning}</p>
     <p><b>{t("What to do")}</b>{guide.action}</p>

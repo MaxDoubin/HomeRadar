@@ -86,6 +86,12 @@ describe("AlertGuide server-provided actions", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it("offers no buttons when the server says the decision was already made", () => {
+    render(<AlertGuide alert={{ id: 3, device_id: 5, title: "New device waiting for approval", actions: [] }} onAct={vi.fn()} onResolve={vi.fn()} />);
+    expect(screen.getByText("What to do")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("translates known labels to Spanish", () => {
     setLanguage("es");
     render(<AlertGuide alert={quarantine()} />);

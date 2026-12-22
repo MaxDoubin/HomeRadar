@@ -430,7 +430,7 @@ def create_new_device_alert(
         if rotation_hint:
             description += f" It may be {rotation_hint} reconnecting with a new private address."
     title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family
-    if title != "New device connected":
+    if title != quarantine.NEW_DEVICE_TITLE:
         severity = "warning"  # a device held for approval always needs the household's attention
     return models.create_alert(
         conn,
