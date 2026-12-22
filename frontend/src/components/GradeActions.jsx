@@ -1,98 +1,106 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { api } from "../api";
+import { deviceName } from "../insights";
 import { t } from "../lib/i18n";
 
 // "How to raise your grade" card for Home.
 //
-// The dashboard may one day send its own list (data.household.actions, data.grade.actions
-// or a data.household.breakdown of where points were lost). Until then, and whenever those
-// fields are missing or malformed, the card works out simple steps from what is on screen.
+// The steps come from GET /scores/household, the same calculation that produces the
+// grade: each action carries { id, title, detail, points_gain, target: { screen,
+// device_id } } and the gains add up to the points the home is missing. The appliance
+// writes its titles in English, so the known action ids are re-worded here in plain,
+// translatable language; an id this version doesn't know is shown as the appliance sent it.
 
-const SCREENS = {
-  devices: "Devices", device: "Devices",
-  alerts: "Alerts", alert: "Alerts", threats: "Alerts",
-  protection: "Protection", dns: "Protection", blocking: "Protection",
-  privacy: "Privacy", settings: "Settings", live: "Live", timeline: "Timeline",
-};
-const BUTTON_LABELS = {
-  Devices: "Go to Devices", Alerts: "Go to Alerts", Protection: "Go to Protection",
-  Privacy: "Go to Privacy", Settings: "Go to Settings", Live: "Go to Live", Timeline: "Go to Timeline",
-};
+const MAX_SHOWN = 4;
 
-const text = (value) => (typeof value === "string" && value.trim() ? value.trim() : "");
-const number = (value) => (Number.isFinite(Number(value)) && value !== null && value !== "" && typeof value !== "boolean" ? Number(value) : null);
-const screenFor = (value) => SCREENS[text(value).toLowerCase()] || null;
-const list = (value) => {
-  if (Array.isArray(value)) return value;
-  if (value && typeof value === "object") return Object.entries(value).map(([key, item]) => (item && typeof item === "object" ? { key, ...item } : { key, points: item }));
-  return [];
-};
+// "Resolve 2 critical alerts" -> 2. The count is only sent inside the title.
+const countIn = (text) => { const match = /\d+/.exec(text || ""); return match ? Number(match[0]) : 1; };
+const pick = (count, one, many) => t(count === 1 ? one : many, { count });
 
-function fromServerAction(item, index) {
-  if (typeof item === "string") return text(item) ? { id: `a${index}`, label: text(item), points: null, screen: null } : null;
-  if (!item || typeof item !== "object") return null;
-  if (item.done === true || item.completed === true) return null;
-  const label = text(item.label) || text(item.title) || text(item.text) || text(item.action) || text(item.description);
-  if (!label) return null;
-  const points = number(item.points ?? item.gain ?? item.value);
-  return {
-    id: text(item.id) || text(item.key) || `a${index}`,
-    label,
-    detail: label === text(item.description) ? "" : text(item.description) || text(item.detail),
-    points: points === null ? null : Math.abs(points),
-    screen: screenFor(item.screen ?? item.target ?? item.page ?? item.view ?? item.key ?? item.id),
-  };
+function wording(action, device) {
+  const id = String(action.id || "");
+  const count = countIn(action.title);
+  // The appliance's own name for the device is the fallback when we don't have its row.
+  const sentName = String(action.title || "").replace(/^(Review|Update)\s+/, "");
+  const name = device ? device.display_name || deviceName(device) : sentName;
+  if (id.startsWith("review-device-")) return [t("Review {name}", { name }), t("Approve it if it's yours, or block it if you don't recognize it.")];
+  if (id.startsWith("update-device-")) return [t("Update {name}", { name }), t("Its maker has security holes that attackers are using. Install its latest software update.")];
+  switch (id) {
+    case "check-attention-devices": return [pick(count, "Check {count}\u00a0device that needs attention", "Check {count}\u00a0devices that need attention"), t("Open each one and follow its advice.")];
+    case "resolve-critical-alerts": return [pick(count, "Deal with {count}\u00a0urgent alert", "Deal with {count}\u00a0urgent alerts"), t("Open Alerts to see what happened and what to do.")];
+    case "resolve-warning-alerts": return [pick(count, "Go through {count}\u00a0alert", "Go through {count}\u00a0alerts"), t("Check each one and mark the ones you expected as handled.")];
+    case "fix-critical-findings": return [pick(count, "Fix {count}\u00a0serious security problem", "Fix {count}\u00a0serious security problems"), t("Open the device to see what to fix.")];
+    case "fix-warning-findings": return [pick(count, "Fix {count}\u00a0security warning", "Fix {count}\u00a0security warnings"), t("Open the device and follow the advice shown there.")];
+    case "update-cisa-catalog": return [t("Refresh the list of known security holes"), t("The list is more than 30 days old. Refresh it under Security checks on this page.")];
+    case "enable-dns": return [t("Turn on website protection"), t("Home Radar can't block dangerous websites while protection is off.")];
+    case "point-dns": return [t("Send your devices through Home Radar"), t("Some devices aren't using Home Radar to check websites yet. One change on your router covers them all.")];
+    case "download-blocklists": return [t("Download the blocklists"), t("Home Radar needs its lists of dangerous websites before it can block them.")];
+    case "update-blocklists": return [t("Update the blocklists"), t("The lists of dangerous websites are more than 14 days old.")];
+    case "more-improvements": return [pick(count, "{count}\u00a0more small improvement", "{count}\u00a0more small improvements"), ""];
+    default: return [t(String(action.title || "")), t(String(action.detail || ""))];
+  }
 }
 
-// A breakdown row is only an action when it shows points that could be won back.
-function fromBreakdown(item, index) {
-  if (!item || typeof item !== "object") return null;
-  const label = text(item.action) || text(item.label) || text(item.title) || text(item.name) || text(item.key);
-  if (!label) return null;
-  const points = number(item.points ?? item.score);
-  const max = number(item.max ?? item.max_points ?? item.out_of);
-  let lost = number(item.lost ?? item.penalty ?? item.deduction);
-  if (lost === null && points !== null && max !== null) lost = max - points;
-  if (lost === null && points !== null && points < 0) lost = -points;
-  lost = lost === null ? 0 : Math.abs(lost);
-  if (lost <= 0) return null;
-  return { id: text(item.id) || text(item.key) || `b${index}`, label, detail: text(item.detail) || text(item.description), points: lost, screen: screenFor(item.screen ?? item.target ?? item.key ?? item.id ?? item.name) };
+// Where the button takes you. target.screen is one of: devices, alerts, findings,
+// vulnerabilities, dns, blocklists, settings. A step about one device opens that device.
+function destination(action, device) {
+  const screen = action.target?.screen;
+  if (device && ["devices", "findings", "vulnerabilities"].includes(screen)) return { device, label: t("Open device") };
+  if (action.id === "more-improvements") return null;
+  if (screen === "devices" || screen === "findings") return { page: "Devices", label: t("Go to Devices") };
+  if (screen === "alerts") return { page: "Alerts", label: t("Go to Alerts") };
+  // Protection is where a household sees why filtering is off and finds the router steps.
+  if (screen === "dns" || action.id === "enable-dns") return { page: "Protection", label: t("Go to Protection") };
+  if (screen === "blocklists" || screen === "settings") return { page: "Settings", label: t("Go to Settings") };
+  return null; // e.g. refreshing the vulnerability list, which is done on Home itself
 }
 
-function derived(data) {
-  const devices = Array.isArray(data.devices) ? data.devices : [];
-  const alerts = Array.isArray(data.alerts) ? data.alerts : [];
-  const actions = [];
-  const threats = alerts.filter((alert) => alert && (alert.severity === "critical" || alert.severity === "danger")).length;
-  const others = alerts.length - threats;
-  if (threats > 0) actions.push({ id: "threats", label: threats === 1 ? t("Deal with {count}\u00a0threat alert", { count: 1 }) : t("Deal with {count}\u00a0threat alerts", { count: threats }), points: null, screen: "Alerts" });
-  else if (others > 0) actions.push({ id: "alerts", label: others === 1 ? t("Review {count}\u00a0open alert", { count: 1 }) : t("Review {count}\u00a0open alerts", { count: others }), points: null, screen: "Alerts" });
-  const pending = devices.filter((device) => device && device.is_authorized !== 1 && device.is_authorized !== 2).length;
-  if (pending > 0) actions.push({ id: "devices", label: pending === 1 ? t("Review {count}\u00a0new device", { count: 1 }) : t("Review {count}\u00a0new devices", { count: pending }), points: null, screen: "Devices" });
-  const level = text(data.protection?.level) || text(data.status?.protection_level) || text(data.household?.protection_level);
-  if (level.toLowerCase() === "off" || data.protection?.enabled === false) actions.push({ id: "protection", label: t("Turn protection back on"), points: null, screen: "Protection" });
-  return actions;
+// Turns the /scores/household answer into rows to show; safe on missing or odd data.
+export function gradeActions(grade, devices = []) {
+  const list = Array.isArray(grade?.actions) ? grade.actions : [];
+  const byId = new Map((Array.isArray(devices) ? devices : []).map((device) => [device?.id, device]));
+  return list
+    .filter((action) => action && typeof action === "object" && Number(action.points_gain) > 0 && (action.title || action.id))
+    .map((action, index) => {
+      const deviceId = action.target?.device_id;
+      const device = deviceId === null || deviceId === undefined ? null : byId.get(deviceId) || null;
+      const [title, detail] = wording(action, device);
+      return { id: String(action.id || `action-${index}`), title, detail, points: Number(action.points_gain), go: destination(action, device) };
+    })
+    .filter((action) => action.title);
 }
 
-export function gradeActions(data) {
-  const safe = data && typeof data === "object" ? data : {};
-  const provided = [safe.household?.actions, safe.grade?.actions, safe.status?.grade_actions].find((value) => list(value).length > 0);
-  let actions = list(provided).map(fromServerAction).filter(Boolean);
-  if (!actions.length) actions = list(safe.household?.breakdown ?? safe.grade?.breakdown).map(fromBreakdown).filter(Boolean);
-  if (actions.length) return actions.sort((a, b) => (b.points || 0) - (a.points || 0));
-  return derived(safe);
-}
+// `refreshKey` changes whenever the dashboard data that feeds the grade changes, so
+// the steps are fetched again after the household acts on one.
+export function GradeActions({ devices = [], onNavigate, onSelect, refreshKey, limit = MAX_SHOWN }) {
+  const [grade, setGrade] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api("/scores/household").then((result) => { if (live) setGrade(result || null); }).catch(() => { if (live) setGrade(null); });
+    return () => { live = false; };
+  }, [refreshKey]);
 
-export function GradeActions({ data, onNavigate, limit = 4 }) {
-  const actions = gradeActions(data).slice(0, limit);
-  if (!actions.length) return null;
-  return <article className="panel grade-actions" data-testid="grade-actions">
-    <header><h2>{t("How to raise your grade")}</h2></header>
+  const all = gradeActions(grade, devices);
+  if (!all.length) return null; // loading, unreachable, or nothing left to improve
+  const shown = all.slice(0, limit);
+  const hidden = all.slice(limit);
+  const hiddenPoints = hidden.reduce((sum, action) => sum + action.points, 0);
+  const points = (value) => (value === 1 ? t("+{count}\u00a0point", { count: 1 }) : t("+{count}\u00a0points", { count: value }));
+  const go = (target) => (target.device ? onSelect?.(target.device) : onNavigate?.(target.page));
+  return <article className="panel grade-actions" data-testid="grade-actions" aria-labelledby="grade-actions-title">
+    <header><h2 id="grade-actions-title">{t("How to raise your grade")}</h2></header>
+    <p className="subtle">{grade?.state === "getting_started"
+      ? t("Start with these steps to get your first grade.")
+      : t("Each step adds points to your security score. The biggest gains come first.")}</p>
     <ul className="grade-actions-list">
-      {actions.map((action) => <li key={action.id} className="grade-action">
-        <span><strong>{t(action.label)}</strong>{action.detail && <small>{t(action.detail)}</small>}</span>
-        {action.points > 0 && <em className="grade-action-points">{action.points === 1 ? t("+{count}\u00a0point", { count: 1 }) : t("+{count}\u00a0points", { count: action.points })}</em>}
-        {action.screen && onNavigate && <button className="text-button" onClick={() => onNavigate(action.screen)}>{t(BUTTON_LABELS[action.screen])}</button>}
+      {shown.map((action) => <li key={action.id} className="grade-action">
+        <em className="grade-action-points">{points(action.points)}</em>
+        <span><strong>{action.title}</strong>{action.detail && <small>{action.detail}</small>}</span>
+        {action.go && <button className="text-button" onClick={() => go(action.go)} aria-label={`${action.go.label}: ${action.title}`}>{action.go.label}</button>}
       </li>)}
     </ul>
+    {hidden.length > 0 && <p className="more-note">{hidden.length === 1
+      ? t("{count}\u00a0more step is worth {points} in total.", { count: 1, points: points(hiddenPoints) })
+      : t("{count}\u00a0more steps are worth {points} in total.", { count: hidden.length, points: points(hiddenPoints) })}</p>}
   </article>;
 }
