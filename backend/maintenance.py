@@ -272,11 +272,36 @@ def _reclaim_space(conn) -> None:
         conn.execute(f"PRAGMA busy_timeout = {int(original_timeout)}")
 
 
+def _forget_old_websites(conn, cutoff: str) -> int:
+    """Forget the websites a device last looked up before ``cutoff``.
+
+    ``seen_domains`` lets the habit check tell a new website from a familiar one. A name
+    stays only while the lookup history still holds it, so "how long to remember which
+    websites each device looked up" is true for this table as well.
+    """
+    if not _table_exists(conn, "seen_domains"):
+        return 0
+    removed = 0
+    devices = [row[0] for row in conn.execute(
+        "SELECT DISTINCT device_id FROM seen_domains WHERE first_seen < ?", (cutoff,)
+    ).fetchall()]
+    for device_id in devices:
+        removed += conn.execute(
+            """DELETE FROM seen_domains WHERE device_id = ? AND first_seen < ?
+               AND domain NOT IN (SELECT domain FROM traffic_logs
+                                  WHERE device_id = ? AND domain IS NOT NULL)""",
+            (device_id, cutoff, device_id),
+        ).rowcount
+        conn.commit()
+    return removed
+
+
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
     traffic = _delete_in_batches(
         conn, "traffic_logs", "created_at < ?", (cutoff_iso(days=retention["traffic_days"]),)
     )
+    _forget_old_websites(conn, cutoff_iso(days=retention["traffic_days"]))
     alerts = _delete_in_batches(
         conn,
         "alerts",

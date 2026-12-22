@@ -12,8 +12,11 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from backend import config
+from backend import config, services
+from backend.alerts import smtp_settings
 from backend.db import models
+from backend.dns import categories as cat
+from backend.dns import category_lists
 from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
 
 TOKEN_SETTING = "history_delete_token"
@@ -23,7 +26,8 @@ EXPORT_ROW_CAP = 200_000
 
 # scope name -> tables it clears (never devices, settings or pairing tokens)
 DELETE_SCOPES = {
-    "traffic": ("traffic_logs",),
+    # Everything that says which websites a device used, including what the habit check learned.
+    "traffic": ("traffic_logs", "seen_domains", "habit_flagged_hours", "device_habits"),
     "alerts": ("alerts",),
     "events": ("events",),
     "health": ("health_samples", "health_outages"),
@@ -77,7 +81,9 @@ def build_connections(conn) -> dict:
     except Exception:
         pass
 
-    blocklist_enabled = bool(config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS)
+    # A list that has never been downloaded is fetched once even with automatic updates
+    # off (backend/dns/blocklist_schedule.py), so that alone does not switch these off.
+    keep_fresh = bool(config.BLOCKLIST_AUTO_UPDATE)
     for index, url in enumerate(config.BLOCKLIST_URLS):
         shown = safe_url(url)
         items.append({
@@ -86,14 +92,39 @@ def build_connections(conn) -> dict:
             "kind": "blocklist_download",
             "destination": shown,
             "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
-            "enabled": blocklist_enabled,
+            "enabled": keep_fresh or services.blocklists.count == 0,
             "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
             "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
             "how_to_disable": (
-                "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). "
-                "You can still update the lists by hand from the DNS settings."
+                "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular "
+                "updates, set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. A missing list is still downloaded once."
             ),
         })
+    wanted = services.categories.wanted(conn)
+    for category, sources in category_lists.SOURCES.items():
+        always = category == cat.THREAT
+        for index, source in enumerate(sources):
+            shown = safe_url(source.url)
+            items.append({
+                "id": f"category-{category}-{index + 1}",
+                "name": f"{category_lists.INFO[category]['name']} list ({_host(source.url)})",
+                "kind": "blocklist_download",
+                "destination": shown,
+                "purpose": (
+                    "Downloads a public list of dangerous websites so Home Radar can block them." if always
+                    else "Downloads a public list of this kind of website, only while you block it somewhere at home."
+                ),
+                "enabled": category in wanted and (
+                    keep_fresh or services.categories.downloaded_count(category) == 0
+                ),
+                "last_used_at": blocklist_stamps.get(source.url) or blocklist_stamps.get(shown),
+                "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
+                "how_to_disable": (
+                    "This list keeps your family safe from dangerous websites, so it has no off switch. Set "
+                    "HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once." if always
+                    else "Stop blocking this kind of website and the list isn't downloaded any more."
+                ),
+            })
 
     items.append({
         "id": "cisa-kev",
@@ -103,8 +134,8 @@ def build_connections(conn) -> dict:
         "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
         "enabled": bool(config.CISA_KEV_URL),
         "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
-        "data_sent": "Nothing about you or your devices. It is a plain download, and only when you ask for an update.",
-        "how_to_disable": "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.",
+        "data_sent": "Nothing about you or your devices. It is a plain download, about once a week or when you ask for it.",
+        "how_to_disable": "Set HOMERADAR_CISA_KEV_URL to an empty value.",
     })
 
     items.append({
@@ -121,17 +152,23 @@ def build_connections(conn) -> dict:
         "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
     })
 
-    smtp_on = bool(config.SMTP_HOST)
+    # Saved in Settings, or HOMERADAR_SMTP_* when nothing is saved there. A test email
+    # needs only the server; the weekly one needs all three.
+    mail = smtp_settings.load(conn)
+    smtp_on = bool(mail.host and mail.from_addr and mail.to)
     items.append({
         "id": "smtp-digest",
         "name": "Weekly email digest",
         "kind": "email",
-        "destination": f"{config.SMTP_HOST}:{config.SMTP_PORT}" if smtp_on else "not configured",
+        "destination": f"{mail.host}:{mail.port}" if mail.host else "not configured",
         "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
         "enabled": smtp_on,
-        "last_used_at": None,
-        "data_sent": "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.",
-        "how_to_disable": "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.",
+        "last_used_at": models.get_setting(conn, "digest_last_sent_at"),
+        "data_sent": (
+            "The summary itself: your score, new devices with their names and addresses, and the week's "
+            "alerts. It passes through your mail provider to the address you chose."
+        ),
+        "how_to_disable": "Clear the address the summary goes to, in Settings.",
     })
 
     probe_on = bool(config.HEALTH_CHECK_ENABLED and config.HEALTH_HTTPS_PROBE_ENABLED
@@ -185,10 +222,12 @@ def build_connections(conn) -> dict:
                 f"{len(enabled)} are switched on right now."
             ),
         },
+        # The weekly email names new devices and alerts, so with it on those two promises
+        # would be false.
         "never_sent": [
-            "Your list of devices (names, addresses, makers)",
+            *([] if smtp_on else ["Your list of devices (names, addresses, makers)"]),
             "Your traffic history or which websites each device visited",
-            "Your alerts, events or health history",
+            *([] if smtp_on else ["Your alerts, events or health history"]),
             "Your pairing code or access token",
         ],
     }
@@ -273,6 +312,10 @@ def delete_history(conn, scope: Sequence[str]) -> dict:
 _EXPORT_TABLES = (
     "devices", "alerts", "events", "traffic_logs", "exposure_findings",
     "health_samples", "health_outages",
+    # The family's own rules, and what Home Radar worked out from the history above.
+    "people", "device_policies", "dns_allowlist", "device_category_overrides",
+    "device_safesearch_overrides", "device_quarantine", "trust_scores",
+    "seen_domains", "device_habits", "habit_flagged_hours", "behavior_baselines",
 )
 
 
@@ -286,7 +329,7 @@ def _table_cursor(conn, table: str):
     if table not in _EXPORT_TABLES or not _table_exists(conn, table):
         return [], iter(())
     cur = conn.execute(
-        f"SELECT * FROM {table} ORDER BY id DESC LIMIT ?",  # nosec B608
+        f"SELECT * FROM {table} ORDER BY rowid DESC LIMIT ?",  # nosec B608
         (EXPORT_ROW_CAP,),
     )
     return [c[0] for c in cur.description], cur

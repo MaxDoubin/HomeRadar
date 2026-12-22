@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend import config, maintenance, privacy
+from backend import config, maintenance, privacy, services
 from backend.db import models
 
 SECRET = "hunter2-planted-secret"
@@ -31,6 +31,9 @@ def _seed(db_path):
             conn.execute("INSERT INTO events (device_id, event_type, created_at) VALUES (1,'new_device',?)", (_ts(d),))
             conn.execute("INSERT INTO alerts (device_id, title, is_resolved, created_at) VALUES (1,'t',1,?)", (_ts(d),))
             conn.execute("INSERT INTO health_samples (created_at, dns_ok) VALUES (?,1)", (_ts(d),))
+        conn.execute("INSERT INTO seen_domains VALUES (1,'a.com',?)", (_ts(100),))
+        conn.execute("INSERT INTO device_habits (device_id, last_explanation) VALUES (1,'made 40 requests')")
+        conn.execute("INSERT INTO habit_flagged_hours VALUES (1,?)", (_ts(3),))
         conn.execute("INSERT INTO health_outages (cause, started_at, ended_at) VALUES ('dns',?,?)", (_ts(400), _ts(399)))
         models.set_settings(conn, {"household_name": "Home", "api_secret_thing": SECRET, "smtp_password": SECRET})
 
@@ -60,6 +63,8 @@ def test_auth_required(client, method, path, body):
 # ---------------------------------------------------------------- connections
 def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", False)
+    # Off means off only once the list is here: a missing one is always fetched once.
+    monkeypatch.setattr(services.blocklists, "_domains", {"ads.example"})
     monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://user:pw@lists.example/a.txt?token=abc"])
     monkeypatch.setattr(config, "ABUSEIPDB_API_KEY", "")
     monkeypatch.setattr(config, "SMTP_HOST", "")
@@ -108,7 +113,50 @@ def test_connections_enabled_and_last_used(client, auth_headers, monkeypatch, db
         assert secret not in text
 
 
+def test_every_download_home_radar_makes_is_listed(client, auth_headers, db_path):
+    from backend.dns import category_lists
+
+    by_id = {c["id"]: c for c in client.get("/privacy/connections", headers=auth_headers).json()["connections"]}
+    listed = {c["destination"] for c in by_id.values()}
+    for sources in category_lists.SOURCES.values():
+        assert {source.url for source in sources} <= listed
+    # The dangerous-site list is always fetched; a category nobody blocks is not.
+    assert by_id["category-threat-1"]["enabled"] is True
+    assert by_id["category-gambling-1"]["enabled"] is False
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"protection_categories": json.dumps({"gambling": True})})
+    again = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+    assert {c["id"]: c for c in again}["category-gambling-1"]["enabled"] is True
+
+
+def test_weekly_email_saved_in_settings_is_reported(client, auth_headers, monkeypatch, db_path):
+    monkeypatch.setattr(config, "SMTP_HOST", "")
+    never = client.get("/privacy/connections", headers=auth_headers).json()["never_sent"]
+    assert any("list of devices" in item for item in never) and any("alerts" in item for item in never)
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"smtp_host": "mail.example", "smtp_from": "home@home.example",
+                                   "digest_email": "me@home.example",
+                                   "digest_last_sent_at": "2026-03-01T08:00:00+00:00"})
+    data = client.get("/privacy/connections", headers=auth_headers).json()
+    mail = {c["id"]: c for c in data["connections"]}["smtp-digest"]
+    assert mail["enabled"] is True and mail["last_used_at"].startswith("2026-03-01")
+    # The email names new devices and alerts, so those can't be on the "never" list.
+    assert not any("list of devices" in item or "alerts" in item for item in data["never_sent"])
+
+
 # ------------------------------------------------------------------ retention
+def test_forgotten_websites_are_forgotten_everywhere(db_path):
+    """The habit check's own list follows "how long to remember which websites"."""
+    _seed(db_path)
+    with _conn(db_path) as conn:
+        conn.execute("INSERT INTO seen_domains VALUES (1,'long-gone.example',?)", (_ts(100),))
+        conn.execute("INSERT INTO seen_domains VALUES (1,'last-week.example',?)", (_ts(7),))
+        models.set_settings(conn, {"retention_traffic_days": 30})
+        maintenance.cleanup_database(conn)
+        left = {row[0] for row in conn.execute("SELECT domain FROM seen_domains")}
+    assert left == {"a.com", "last-week.example"}  # a.com is still in the history
+
+
 def test_retention_get_put_bounds(client, auth_headers):
     got = client.get("/privacy/retention", headers=auth_headers).json()
     assert got["traffic_days"] == config.TRAFFIC_RETENTION_DAYS
@@ -155,13 +203,17 @@ def test_delete_default_traffic_only(client, auth_headers, db_path):
     assert req["will_delete"]["traffic_logs"] == 2 and req["expires_at"]
     r = client.post("/privacy/delete-history", json={"confirmation_token": req["confirmation_token"]},
                     headers=auth_headers)
-    assert r.status_code == 200 and r.json()["deleted"] == {"traffic_logs": 2}
+    assert r.status_code == 200 and r.json()["deleted"] == {
+        "traffic_logs": 2, "seen_domains": 1, "device_habits": 1, "habit_flagged_hours": 1,
+    }
+    # The habit check kept its own copy of the website names; it has to go too.
+    assert _count(db_path, "seen_domains") == 0 and _count(db_path, "device_habits") == 0
     assert _count(db_path, "traffic_logs") == 0
     assert _count(db_path, "alerts") == 2 and _count(db_path, "events") == 2
     assert _count(db_path, "devices") == 1
     with _conn(db_path) as conn:
         audit = json.loads(models.get_setting(conn, "last_history_delete"))
-        assert audit["deleted"] == {"traffic_logs": 2}
+        assert audit["deleted"]["traffic_logs"] == 2
         assert models.get_setting(conn, "household_name") == "Home"
 
 
@@ -276,3 +328,13 @@ def test_secret_like_settings_hidden():
 
     for key in ("smtp_password", "smtp_pass", "api_key", "auth_header", "pairing_code"):
         assert privacy.is_secret_setting(key)
+
+
+def test_export_holds_every_table_with_household_data(db_path):
+    """"What Home Radar has stored" has to mean all of it; only public lists are left out."""
+    public_or_internal = {"cisa_kev", "blocklist_metadata", "threat_cache", "schema_version"}
+    with _conn(db_path) as conn:
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        exported = privacy.export_data(conn)
+    assert tables - public_or_internal - set(exported) == set()

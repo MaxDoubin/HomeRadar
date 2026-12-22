@@ -149,8 +149,9 @@ CREATE TABLE IF NOT EXISTS device_habits (
 );
 
 -- Group A: scores
--- Every domain a device has ever contacted. Not purged by retention, so an old
--- domain never looks "new" again after traffic_logs is trimmed.
+-- When each device first used a website, so a site it still uses never looks "new"
+-- after traffic_logs is trimmed. maintenance.cleanup_database forgets a name once the
+-- lookup history no longer holds it, and "Delete history" empties the table.
 CREATE TABLE IF NOT EXISTS seen_domains (
     device_id       INTEGER NOT NULL REFERENCES devices(id),
     domain          TEXT NOT NULL,
