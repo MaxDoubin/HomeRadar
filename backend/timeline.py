@@ -587,7 +587,7 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
         ).fetchone()
         line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
         name = _names(conn, [top]).get(top["device_id"]) if top else None
-        if name and top["n"] < c["threats_stopped"]:
+        if name and c["threats_stopped"] / 2 < top["n"] < c["threats_stopped"]:
             line += f" Most came from {name}."
         out.append(line)
     if c["new_devices"]:

@@ -634,7 +634,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
            GROUP BY bucket, +domain, block_category""",
         (cutoff_iso(hours=hours),),
     ).fetchall()
-    queries = bytes_sent = bytes_received = 0
+    queries = lookups = bytes_sent = bytes_received = 0
     blocked_total = 0
     domains: dict[str, list] = {}
     buckets: dict[str, list] = {}
@@ -649,6 +649,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
         entry[0] += count
         entry[1] = _add_nullable(entry[1], blocked)
         if domain is not None:
+            lookups += count  # the rest are connections the traffic monitor saw, not lookups
             dom = domains.setdefault(domain, [0, None])
             dom[0] += count
             dom[1] = _add_nullable(dom[1], blocked)
@@ -677,6 +678,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
         })
     return {
         "queries": queries,
+        "lookups": lookups,
         "blocked": blocked_total,
         "bytes_sent": bytes_sent,
         "bytes_received": bytes_received,

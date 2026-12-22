@@ -420,3 +420,21 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
     assert impact["threats_stopped"]["value"] == 2
     assert impact["devices_protected"]["value"] == 1
     assert impact["days_protected"]["value"] >= 1
+
+
+def test_most_came_from_needs_a_real_majority(db_path):
+    from backend import timeline
+    from backend.db import models
+    from backend.dns import categories
+
+    with models.get_conn(db_path) as conn:
+        ids = [models.upsert_device(conn, f"AA:BB:CC:DD:EE:0{n}", f"192.168.1.{n}", f"dev{n}", None) for n in (1, 2)]
+
+        def hit(device_id):
+            models.log_traffic(conn, device_id=device_id, domain="bad.example", was_blocked=True,
+                               block_category=categories.THREAT)
+        for device_id in ids:
+            hit(device_id)
+        assert "Most came from" not in timeline.weekly_summary(conn)["highlights"][0]
+        hit(ids[1])
+        assert "Most came from Dev2" in timeline.weekly_summary(conn)["highlights"][0].replace("dev2", "Dev2")
