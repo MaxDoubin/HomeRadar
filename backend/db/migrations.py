@@ -70,12 +70,13 @@ def _pre_migration_backup(conn: sqlite3.Connection, db_path: str | None, current
     if not db_path:
         return
     target = f"{db_path}.pre-v{current}.bak"
-    with closing(sqlite3.connect(target)) as destination:
-        conn.backup(destination)
-    try:  # the copy holds pairing secrets: owner-only
+    try:  # the copy holds pairing secrets: owner-only, before the first byte is written
+        os.close(os.open(target, os.O_CREAT | os.O_WRONLY, 0o600))
         os.chmod(target, 0o600)
     except OSError:
         pass
+    with closing(sqlite3.connect(target)) as destination:
+        conn.backup(destination)
 
 
 def apply_migrations(conn: sqlite3.Connection, db_path: str | None = None) -> int:

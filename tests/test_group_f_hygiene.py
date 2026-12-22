@@ -1,6 +1,7 @@
 """Group F3 data-hygiene tests: limits, retention, backups/restore, error envelope."""
 from __future__ import annotations
 
+import os
 import json
 import smtplib
 import sqlite3
@@ -342,6 +343,8 @@ def test_pre_migration_backup_taken_before_step(tmp_path, monkeypatch):
     models.init_db(path)
     assert ran == [1]
     assert (tmp_path / f"p.db.pre-v{before}.bak").exists()
+    if os.name == "posix":  # a full copy, pairing token included
+        assert (tmp_path / f"p.db.pre-v{before}.bak").stat().st_mode & 0o777 == 0o600
     with sqlite3.connect(path) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == before + 1
 
