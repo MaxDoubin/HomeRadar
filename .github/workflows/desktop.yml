@@ -38,7 +38,9 @@ jobs:
             label: Windows x64
             target: windows
             arch: x64
-          - os: ubuntu-latest
+          # Programs built here need the same or a newer system library, so build on an
+          # older Ubuntu than "latest": homes run older ones too.
+          - os: ubuntu-24.04
             label: Linux x64
             target: linux
             arch: x64

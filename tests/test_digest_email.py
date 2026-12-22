@@ -18,6 +18,7 @@ import pytest
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.alerts.email_digest import EmailSendError, build_digest, deliver, send_digest
 from backend.db import models
+from tests.ports import free_port
 
 SECRET = "hunter2-s3cret"
 UTC = timezone.utc
@@ -122,12 +123,6 @@ def smtp_stub():
     server.server_close()
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 def _smtp_body(port: int, **extra) -> dict:
     body = {
         "host": "127.0.0.1",
@@ -226,16 +221,16 @@ def test_test_email_override_is_not_saved(client, auth_headers, smtp_stub, db_pa
 
 def test_test_email_auth_rejected_is_sanitized(client, auth_headers, smtp_stub, caplog):
     caplog.set_level(logging.DEBUG)
-    body = _smtp_body(smtp_stub.port, password="wrong-pass-123")
+    body = _smtp_body(smtp_stub.port, password="wrong-password")
     resp = client.post("/settings/email/test", json=body, headers=auth_headers)
     data = resp.json()
     assert data == {"ok": False, "message": "Login was rejected"}
-    assert "wrong-pass-123" not in resp.text + caplog.text
+    assert "wrong-password" not in resp.text + caplog.text
     assert "535" not in resp.text and "Traceback" not in resp.text
 
 
 def test_test_email_refused_port_is_sanitized(client, auth_headers):
-    port = _free_port()
+    port = free_port()
     resp = client.post("/settings/email/test", json=_smtp_body(port), headers=auth_headers)
     assert resp.json() == {"ok": False, "message": f"Couldn't connect to 127.0.0.1:{port}"}
 

@@ -6,7 +6,10 @@ IPs). The only change made here is replacing that one function with a no-op in-p
 application source is untouched. Everything else (DNS proxy, trust loop, maintenance loop,
 WebSocket, middleware) is the real code.
 """
-import os, sys
+
+import os
+import sys
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 import uvicorn
 from backend import config, main

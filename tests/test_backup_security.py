@@ -22,6 +22,21 @@ def test_backup_path_rejects_windows_and_posix_traversal(tmp_path):
     assert backup_path("homeradar-not-a-timestamp.db", backups) is None
 
 
+def test_backup_path_only_returns_real_files_in_the_folder(tmp_path):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    outside = tmp_path / "private.db"
+    outside.write_bytes(b"outside")
+    name = "homeradar-20260101T000000000000Z.db"
+    link = backups / name
+    link.symlink_to(outside)
+    assert backup_path(name, backups) is None
+    link.unlink()
+    link.write_bytes(b"backup")
+    assert backup_path(name, backups) == link
+    assert backup_path(name, tmp_path / "missing") is None
+
+
 def test_rapid_backups_receive_unique_names(tmp_path):
     source = tmp_path / "source.db"
     backups = tmp_path / "backups"

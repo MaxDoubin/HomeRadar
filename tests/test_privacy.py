@@ -8,7 +8,7 @@ import pytest
 from backend import config, maintenance, privacy
 from backend.db import models
 
-SECRET = "hunter2-planted-secret"
+SECRET = "planted-secret-planted-secret"
 SMTP_PASS = "smtp-pass-xyz-123"
 
 
