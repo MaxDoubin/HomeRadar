@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config
+from backend.insights.naming import UNKNOWN_NAME, compute_display_name
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -59,7 +60,9 @@ def _parse(value: str | None) -> datetime | None:
 
 
 def device_name(row) -> str:
-    return row["hostname"] or " ".join(p for p in (row["vendor"], row["model"]) if p) or row["ip"] or "Unknown device"
+    """The device's name as the rest of the dashboard shows it, or its address."""
+    name = compute_display_name(dict(row))
+    return row["ip"] or name if name == UNKNOWN_NAME else name
 
 
 def compute_devices(conn, now: datetime | None = None) -> list[dict]:

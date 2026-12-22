@@ -278,3 +278,10 @@ def test_self_test_refuses_overlap(client, auth_headers, monkeypatch):
         assert client.post("/protection/self-test", headers=auth_headers).status_code == 429
     finally:
         protection._self_test_lock.release()
+
+
+def test_devices_have_the_names_the_family_knows():
+    base = {"hostname": None, "vendor": None, "device_type": "unknown", "ip": "192.168.1.9"}
+    assert protection.device_name({**base, "hostname": "tablet-7f", "custom_name": "Leo's tablet"}) == "Leo's tablet"
+    # A phone that hides its address has a placeholder where the maker would be.
+    assert protection.device_name({**base, "vendor": "Private / randomized MAC"}) == "192.168.1.9"

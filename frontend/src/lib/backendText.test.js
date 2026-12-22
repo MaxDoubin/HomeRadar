@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./i18n";
-import { translateBackend as tb, tServer } from "./backendText";
+import { translateBackend as tb, translateName, tServer } from "./backendText";
 
 afterEach(() => setLanguage("en"));
 
@@ -40,6 +40,10 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates the backend's stand-ins for a nameless device", () => {
+    expect(tb("Unnamed Nintendo device was approved")).toBe("Se aprobó: dispositivo Nintendo sin nombre");
+    expect(translateName("Unnamed Nintendo device")).toBe("Dispositivo Nintendo sin nombre");
+    expect(translateName("Kids device")).toBe("Kids device");
+    expect(translateName(null)).toBe(null);
     expect(tb("A device was blocked")).toBe("Se bloqueó: un dispositivo");
     expect(tb("Unknown device joined your network")).toBe("Dispositivo desconocido se conectó a tu red");
     expect(tb("Phone (private address) joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and looks like a phone (80% sure)."))
@@ -158,8 +162,8 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Home Radar stopped 4 dangerous connections. Most came from Kids' tablet."))
       .toBe("Home Radar detuvo 4 conexiones peligrosas. La mayoría vino de Kids' tablet.");
     // The listed names are devices' own names and stay as they are.
-    expect(tb("5 new devices joined your network: 192.0.2.1, Espressif device, Wi-Fi router."))
-      .toBe("Se conectaron 5 dispositivos nuevos a tu red: 192.0.2.1, Espressif device, Wi-Fi router.");
+    expect(tb("5 new devices joined your network: 192.0.2.1, Unnamed Espressif device, Kids device."))
+      .toBe("Se conectaron 5 dispositivos nuevos a tu red: 192.0.2.1, Dispositivo Espressif sin nombre, Kids device.");
     expect(tb("3 alerts raised, 3 still open.")).toBe("3 alertas, 3 siguen abiertas.");
     expect(tb("2 alerts raised, all handled.")).toBe("2 alertas, todas atendidas.");
     expect(tb("Protection settings were changed 1 time.")).toBe("Los ajustes de protección se cambiaron 1 vez.");

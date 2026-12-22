@@ -160,6 +160,13 @@ export function translateBackend(text) {
   return translate(text, language, 0);
 }
 
+// A device's name as the backend sends it. A real name comes back untouched; only what
+// the backend made up for a device without one ("Unnamed Nintendo device") is translated.
+export function translateName(name) {
+  const language = LANGUAGES[getLanguage()];
+  return language && name ? helpers(language, 0).name(name) : name;
+}
+
 // For text that arrives with values the caller already knows baked in ("Enter
 // 192.168.1.50 as the Preferred DNS and save."). If translateBackend() has no entry,
 // each known value is swapped back to its {placeholder}, which also finds entries

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
 import { parseTimestamp } from "../lib/time";
-import { translateBackend } from "../lib/backendText";
+import { translateBackend, translateName } from "../lib/backendText";
 import { explainAlert } from "../insights";
 import { fetchTimeline } from "../lib/timelineApi";
 
@@ -141,7 +141,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
           <div className="timeline-body">
             <p className="timeline-title">{translateBackend(item.title)}</p>
             {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{detailText(item)}</p>}
-            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: item.device_name }) : t("Open device")}</button>}
+            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: translateName(item.device_name) }) : t("Open device")}</button>}
           </div>
           {date && <time className="timeline-time" dateTime={date.toISOString()}>{timeOfDay(date)}</time>}
         </li>)}

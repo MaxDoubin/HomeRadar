@@ -29,6 +29,7 @@ export default {
 // "Espressif IoT device" is one: nobody at home names a thing that. "Kids' tablet" could be a real name, so
 // a maker followed by an everyday word is left alone.
 export const names = [
+  [/^Unnamed (.+) device$/, (m) => `Dispositivo ${m[1]} sin nombre`],
   [/^Device \(private address\)$/, () => "Dispositivo (dirección privada)"],
   [/^(.+) \(private address\)$/, (m, { type }) => `${type(m[1])} (dirección privada)`],
   [/^([^']+) (iot device|IoT device|smart device)$/, (m, { type }) => `${type(m[2] === "smart device" ? "iot device" : m[2])} ${m[1]}`],

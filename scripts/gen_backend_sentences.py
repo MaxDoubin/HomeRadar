@@ -101,6 +101,7 @@ def _timeline(conn) -> Iterator[str]:
     from backend.db import models
     from backend.dns import categories
     from backend.insights import demo_household
+    from backend.insights.naming import PRIVATE_VENDOR
 
     for mode in reversed(quarantine.MODES):
         quarantine.set_mode(conn, mode)
@@ -109,6 +110,8 @@ def _timeline(conn) -> Iterator[str]:
     for state in (1, 2, 0):
         models.set_device_authorization(conn, named, state)
     record_event(conn, "authorization_changed", "authorized")
+    for number, vendor in ((3, "Nintendo"), (4, PRIVATE_VENDOR)):
+        models.set_device_authorization(conn, _device(conn, number, None, vendor), 1)
     for enabled in (False, True):
         models.set_device_policy(conn, named, internet_enabled=enabled)
     models.set_device_policy(conn, named, blocked_domains=["example.com"])

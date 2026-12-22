@@ -63,7 +63,7 @@ _EVENT_KIND_SQL = """CASE
 _DEVICE_NAME_SQL = (
     "COALESCE(NULLIF(d.hostname, ''), "
     f"CASE WHEN d.vendor = '{PRIVATE_VENDOR}' THEN 'Device (private address)' "
-    "WHEN d.vendor IS NOT NULL AND d.vendor != '' THEN d.vendor || ' device' END, d.ip, d.mac)"
+    "WHEN d.vendor IS NOT NULL AND d.vendor != '' THEN 'Unnamed ' || d.vendor || ' device' END, d.ip, d.mac)"
 )
 
 

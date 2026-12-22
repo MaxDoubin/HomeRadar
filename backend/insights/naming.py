@@ -125,7 +125,8 @@ def _vendor_type_name(device: dict) -> str | None:
     if vendor and noun:
         return vendor if noun.lower() in vendor.lower() else f"{vendor} {noun}"
     if vendor and not _is_chip_maker(device.get("vendor")):
-        return f"{vendor} device"
+        # "Unnamed" says this is our description, not a name somebody gave it.
+        return f"Unnamed {vendor} device"
     if noun:
         return noun[0].upper() + noun[1:]
     return None
