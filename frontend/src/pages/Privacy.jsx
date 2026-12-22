@@ -4,6 +4,7 @@ import { DeviceIcon, Icon } from "../icons";
 import { YourData } from "../components/YourData";
 import { plural } from "../insights";
 import { t } from "../lib/i18n";
+import { serverText } from "../lib/serverText";
 
 const PERIODS = [{ hours: 24, label: "Last 24 hours" }, { hours: 168, label: "Last 7 days" }];
 
@@ -46,7 +47,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
           <article className="panel">
             <header><h2>{t("Top companies")}</h2></header>
             <ol className="company-list">{companies.map((company) => <li key={company.company}>
-              <span><strong>{company.company}</strong><small>{company.category} · {plural(company.devices || 0, "device")}</small></span>
+              <span><strong>{company.company}</strong><small>{serverText(company.category)} · {plural(company.devices || 0, "device")}</small></span>
               <span className="company-count"><b>{Number(company.requests).toLocaleString()}</b><small>{company.blocked ? t("{count} blocked", { count: Number(company.blocked).toLocaleString() }) : t("none blocked")}</small></span>
             </li>)}</ol>
           </article>

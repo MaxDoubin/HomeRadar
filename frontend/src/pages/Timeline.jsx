@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
 import { parseTimestamp } from "../lib/time";
+import { serverText } from "../lib/serverText";
+import { explainAlert } from "../insights";
 import { fetchTimeline } from "../lib/timelineApi";
 
 // Filter chips map to the backend's kind groups.
@@ -56,6 +58,14 @@ export function groupByDay(items, now = new Date()) {
     group.items.push({ item, date });
   }
   return groups;
+}
+
+// Alert descriptions are written case by case by the backend. When one has no
+// translation, show the plain explanation the Alerts page uses rather than English.
+function detailText(item) {
+  const text = serverText(item.detail);
+  if (text !== item.detail || getLanguage() === "en" || item.kind !== "alert_raised") return text;
+  return explainAlert({ title: String(item.title || "").replace(/^New alert: /, "") }).meaning;
 }
 
 export function Timeline({ onOpenDevice, pageSize = 30 }) {
@@ -129,8 +139,8 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
         {group.items.map(({ item, date }) => <li key={item.id} className={`timeline-item ${item.severity || "info"}`}>
           <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "radar"} /></span>
           <div className="timeline-body">
-            <p className="timeline-title">{item.title}</p>
-            {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{item.detail}</p>}
+            <p className="timeline-title">{serverText(item.title)}</p>
+            {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{detailText(item)}</p>}
             {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: item.device_name }) : t("Open device")}</button>}
           </div>
           {date && <time className="timeline-time" dateTime={date.toISOString()}>{timeOfDay(date)}</time>}
