@@ -42,7 +42,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
         raise HTTPException(status_code=404, detail="Not found")
     with get_conn() as conn:
         device = conn.execute(
-            "SELECT id, ip, mac FROM devices ORDER BY last_seen DESC LIMIT 1"
+            "SELECT id, ip, mac FROM devices WHERE ip IS NOT NULL ORDER BY last_seen DESC, id DESC LIMIT 1"
         ).fetchone()
         device_id = device["id"] if device else None
         habits_payload = None
@@ -54,7 +54,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
             existing = conn.execute(
                 "SELECT ip FROM devices WHERE mac = ?", (habits.DEMO_CAMERA_MAC,)
             ).fetchone()
-            ip = existing["ip"] if existing else _demo_free_ip(conn, device["ip"] if device else None)
+            ip = existing["ip"] if existing and existing["ip"] else _demo_free_ip(conn, device["ip"] if device else None)
             camera, result, alert_id = habits.simulate_night_upload(conn, ip)
             device_id = camera["id"]
             habits_payload = {

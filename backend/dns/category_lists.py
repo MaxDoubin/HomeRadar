@@ -60,6 +60,7 @@ about 260,000 and 115,000 (roughly 23 MB and 11 MB).
 """
 from __future__ import annotations
 
+import heapq
 import json
 import logging
 import os
@@ -380,6 +381,11 @@ class CategoryManager:
     def count(self, category: str) -> int:
         with self._lock:
             return len(self._domains.get(category, ()))
+
+    def sample_domains(self, category: str, limit: int = 3) -> list[str]:
+        """A few listed domains (stable order), for self-tests."""
+        with self._lock:
+            return heapq.nsmallest(limit, self._domains.get(category, ()))
 
     # -- switches
     def enabled(self, category: str, ctx=None) -> bool:

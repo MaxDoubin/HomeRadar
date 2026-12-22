@@ -425,7 +425,7 @@ def run_checkup(conn) -> dict:
         "findings": [], "summary": "", "all_clear": False,
     }
     if gateway_ip:
-        by_ip = {d["ip"]: d for d in devices if d.get("ip")}
+        by_ip = models.devices_by_ip(devices)
         gateway_device = by_ip.get(gateway_ip)
         report["gateway_device_id"] = gateway_device["id"] if gateway_device else None
         admin = check_admin_page(gateway_ip)

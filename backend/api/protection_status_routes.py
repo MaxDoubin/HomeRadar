@@ -27,7 +27,7 @@ def get_protection_setup():
     dependencies=[Depends(require_token)],
 )
 def run_self_test():
-    result = protection.run_self_test(services.blocklists)
+    result = protection.run_self_test(services.blocklists, services.categories)
     if result is None:
         raise HTTPException(status_code=429, detail="A self-test is already running. Wait a few seconds and try again.")
     return result

@@ -209,6 +209,10 @@ def upsert_device(
 ) -> int:
     now = _now()
     mac = mac.upper()
+    if ip:
+        # The router handed this address to a new device: whoever held it before has gone.
+        # Left in place, the old device's rules and history would follow the address.
+        conn.execute("UPDATE devices SET ip = NULL WHERE ip = ? AND mac != ?", (ip, mac))
     row = conn.execute(
         "SELECT id, ip, device_type FROM devices WHERE mac = ?",
         (mac,),
@@ -530,8 +534,25 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     return cur.rowcount > 0
 
 
+def devices_by_ip(devices: list[dict]) -> dict[str, dict]:
+    """Address -> the device that has it now.
+
+    Routers hand an address on once a device has been away, so an old row and a new one
+    can name the same address. The most recently seen device is the one using it; the
+    newest row breaks a tie, so the answer never depends on the order of the list.
+    """
+    current: dict[str, dict] = {}
+    for device in sorted(devices, key=lambda item: (item["last_seen"] or "", item["id"])):
+        if device.get("ip"):
+            current[device["ip"]] = device
+    return current
+
+
 def find_device_by_ip(conn, ip: str) -> dict | None:
-    row = conn.execute("SELECT * FROM devices WHERE ip = ?", (ip,)).fetchone()
+    """The device using ``ip`` now (same rule as :func:`devices_by_ip`)."""
+    row = conn.execute(
+        "SELECT * FROM devices WHERE ip = ? ORDER BY last_seen DESC, id DESC LIMIT 1", (ip,)
+    ).fetchone()
     return _device_dict(row) if row else None
 
 

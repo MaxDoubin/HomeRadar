@@ -1,6 +1,7 @@
 """Blocklist normalization, matching, persistence, and safe remote updates."""
 from __future__ import annotations
 
+import heapq
 import ipaddress
 import logging
 import os
@@ -428,7 +429,7 @@ class BlocklistManager:
     def sample_domains(self, limit: int = 3) -> list[str]:
         """A few listed domains (stable order), for self-tests."""
         with self._lock:
-            return sorted(self._domains)[:limit]
+            return heapq.nsmallest(limit, self._domains)
 
     def load(self) -> int:
         stamp = _file_stamp(self.path)

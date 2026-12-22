@@ -330,9 +330,12 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
         clean_legacy_vendors(conn)
         first_run = known_count == 0
         created: list[dict] = []
+        lookalikes: dict[int, str | None] = {}
         now_iso = now.isoformat()
         for info in results:
             is_new = info["mac"] not in rows
+            # Looked up before storing: storing hands this address over to the new device.
+            lookalike = _find_rotation_candidate(conn, info) if is_new else None
             conn.execute("SAVEPOINT discovery_device")
             try:
                 device_id = models.upsert_device(
@@ -360,13 +363,13 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
             info["id"] = device_id
             if is_new:
                 created.append(info)
+                lookalikes[device_id] = lookalike
 
         if first_run and len(created) >= FIRST_SCAN_SUMMARY_MIN:
             create_first_scan_summary(conn, created)
         else:
             for info in created:
-                lookalike = _find_rotation_candidate(conn, info)
-                create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
+                create_new_device_alert(conn, info["id"], info, rotation_hint=lookalikes[info["id"]])
 
         # Commit before the scan lock is released: under WAL a waiting scan on
         # another connection reads the last *committed* state, so without this it

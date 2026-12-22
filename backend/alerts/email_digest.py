@@ -127,7 +127,7 @@ def build_digest(conn) -> tuple[str, str]:
     ]
     lines.extend(
         f"- {device_display_name(dict(row))} "
-        f"({row['device_type']}, {row['ip']})"
+        f"({', '.join(str(part) for part in (row['device_type'], row['ip']) if part)})"
         for row in new_devices
     )
     if not new_devices:

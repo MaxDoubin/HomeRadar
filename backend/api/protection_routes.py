@@ -4,19 +4,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from backend import quarantine, services
+from backend import protection, services
 from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories
 from backend.dns.blocklists import normalize_domain
-from backend.dns.decision import (
-    REASON_PAUSED,
-    REASON_QUARANTINE,
-    QueryContext,
-    decide,
-)
-from backend.dns.policy import household_now
+from backend.dns.decision import ALLOW, REASON_PAUSED, REASON_QUARANTINE, REWRITE
+from backend.dns.proxy import decide_or_allow, lookup_context, read_snapshot
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -24,27 +19,14 @@ _BAD_DOMAIN = "That doesn't look like a website address. Try something like exam
 
 
 def _block_sources() -> list:
-    proxy = services.dns_proxy
-    return proxy.block_sources() if proxy is not None else [services.blocklists]
+    return services.block_sources()
 
 
-def _load_device_context(device_id: int | None):
-    """(device, policy, settings) for a device id, or (None, None, settings)."""
-    with get_conn() as conn:
-        settings = models.get_settings(conn)
-        device = models.get_device(conn, device_id) if device_id is not None else None
-        if device_id is not None and device is None:
-            raise HTTPException(status_code=404, detail="That device wasn't found.")
-        policy = models.get_device_policy(conn, device["id"]) if device else None
-    return device, policy, settings
-
-
-def _quarantine_decision(device: dict | None, domain: str):
-    """The same "waiting for approval" check the DNS proxy makes for this device."""
-    if device is None:
-        return None
-    with get_conn() as conn:
-        return quarantine.dns_decision(conn, device["id"], domain)
+def _get_device(conn, device_id: int | None) -> dict | None:
+    device = models.get_device(conn, device_id) if device_id is not None else None
+    if device_id is not None and device is None:
+        raise HTTPException(status_code=404, detail="That device wasn't found.")
+    return device
 
 
 def _scope_words(scope: str, device: dict | None) -> str:
@@ -68,26 +50,35 @@ def _evict(domain: str) -> None:
         proxy.cache.evict_domain(domain)
 
 
+_HELD_EXPLANATIONS = {
+    "paused": "This device is paused, so allowing a website won't help until that changes.",
+    "waiting": "This device is waiting for your approval, so allowing a website won't help until that changes.",
+    "blocked": "This device is blocked by your household, so allowing a website won't help until that changes.",
+}
+
+
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
 def check_domain(domain: str = Query(...), device_id: int | None = None):
     clean = normalize_domain(domain)
     if not clean:
         raise HTTPException(status_code=400, detail=_BAD_DOMAIN)
-    device, policy, settings = _load_device_context(device_id)
-    ctx = QueryContext(
-        domain=clean,
-        device=device,
-        policy=policy,
-        now=household_now(settings.get("household_timezone")),
-        settings=settings,
-        block_sources=_block_sources(),
-        quarantine=_quarantine_decision(device, clean),
-    )
-    decision = decide(ctx)
+    with get_conn() as conn:
+        device = _get_device(conn, device_id)
+        household = read_snapshot(conn)
+    # The same context, the same decision and the same look at redirects as a real lookup
+    # from this device gets (backend/dns/proxy.py), so the answer here can be trusted.
+    ctx = lookup_context(household, device, clean, "A", _block_sources())
+    decision = decide_or_allow(ctx)
+    redirects_to = None
+    proxy = services.dns_proxy
+    if proxy is not None and decision.action == ALLOW and clean not in household.custom:
+        decision, redirects_to = proxy.screen_redirects(ctx, decision)
     waiting = decision.blocked and decision.category == categories.QUARANTINE
-    locked = waiting or (
+    held = waiting or (  # nothing about a website changes this
         decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
     )
+    # Allowing a site never lets it forward a device to a dangerous one.
+    locked = held or (redirects_to is not None and decision.is_threat)
     result = {
         "domain": clean,
         "device_id": device_id,
@@ -99,17 +90,21 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "overridable": decision.blocked and not locked,
         "needs_confirm": decision.is_threat,
         "allowed_by": None,
+        "redirects_to": redirects_to,
+        "safe_version": (decision.rewrite or {}).get("provider") if decision.action == REWRITE else None,
+        "protection_on": protection.is_blocking(proxy),  # False: this is what would happen
     }
     if not decision.blocked and (decision.reason or "").startswith("allowed by"):
         result["allowed_by"] = decision.source
         result["matched_rule"] = decision.matched_rule
-    if locked:
+    if held:
+        result["explanation"] = _HELD_EXPLANATIONS[
+            "paused" if decision.reason == REASON_PAUSED else "waiting" if waiting else "blocked"
+        ]
+    elif locked:
         result["explanation"] = (
-            "This device is "
-            + ("paused" if decision.reason == REASON_PAUSED
-               else "waiting for your approval" if waiting
-               else "blocked by your household")
-            + ", so allowing a website won't help until that changes."
+            "This website sends visitors on to an address on the dangerous list, so allowing "
+            "it won't help."
         )
     return result
 
@@ -145,7 +140,9 @@ def allow_domain(body: AllowRequest):
         )
     device = policy = None
     if body.device_id is not None:
-        device, policy, _ = _load_device_context(body.device_id)
+        with get_conn() as conn:
+            device = _get_device(conn, body.device_id)
+            policy = models.get_device_policy(conn, body.device_id)
     if device and device.get("is_authorized") == 2:
         raise HTTPException(
             status_code=409,

@@ -251,6 +251,30 @@ def _minimal_any_reply(request: DNSRecord) -> bytes:
     return reply.pack()
 
 
+# What makes a "blocked" answer recognisably ours. The self-test looks for these, because an
+# ordinary "no such website" from the internet, or a filter further upstream, looks the
+# same in every other respect.
+BLOCK_MARKER_NAME = "blocked.homeradar.invalid"
+BLOCK_MARKER_TEXT = b"Blocked by Home Radar"
+
+
+def is_own_block(reply: DNSRecord) -> bool:
+    """True only for a block answer built by :func:`_blocked_reply`."""
+    if reply.header.rcode != RCODE.NXDOMAIN or reply.rr:
+        return False
+    for record in reply.auth:
+        if (record.rtype == QTYPE.SOA
+                and str(record.rdata.mname).rstrip(".").lower() == BLOCK_MARKER_NAME):
+            return True
+    for record in reply.ar:
+        if record.rtype == QTYPE.OPT and any(
+            option.code == 15 and bytes(option.data[2:]) == BLOCK_MARKER_TEXT
+            for option in record.rdata
+        ):
+            return True
+    return False
+
+
 def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
     """NXDOMAIN with a short-lived SOA, EDNS preserved and an Extended DNS Error."""
     question = request.q
@@ -260,16 +284,15 @@ def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
     reply.header.aa = 0
     reply.add_auth(RR(
         question.qname, QTYPE.SOA, rclass=question.qclass if question.qclass else 1, ttl=30,
-        rdata=SOA("blocked.homeradar.invalid.", "hostmaster.homeradar.invalid.",
+        rdata=SOA(f"{BLOCK_MARKER_NAME}.", "hostmaster.homeradar.invalid.",
                   (1, 3600, 600, 86400, 30)),
     ))
     opt = next((r for r in request.ar if r.rtype == QTYPE.OPT), None)
     if opt is not None:
         code = _EDE_FILTERED if decision.category == dns_categories.POLICY else _EDE_BLOCKED
-        text = b"Blocked by Home Radar"
         reply.add_ar(EDNS0(
             udp_len=1232, flags="do" if opt.ttl & 0x8000 else "",
-            opts=[EDNSOption(15, struct.pack("!H", code) + text)],
+            opts=[EDNSOption(15, struct.pack("!H", code) + BLOCK_MARKER_TEXT)],
         ))
     return reply.pack()
 
@@ -356,6 +379,111 @@ class _Snapshot:
     quarantined: frozenset = frozenset()  # device ids waiting for approval (Group C)
     expires: float = 0.0
     invalidated: bool = False
+
+
+def read_snapshot(conn) -> _Snapshot:
+    """The household's devices, rules and settings as a lookup sees them right now."""
+    settings = models.get_settings(conn)
+    devices = models.list_devices(conn)
+    try:
+        waiting = frozenset(
+            row["device_id"] for row in conn.execute(
+                "SELECT device_id FROM device_quarantine WHERE quarantined = 1"
+            ).fetchall()
+        )
+    except Exception:
+        waiting = frozenset()
+    return _Snapshot(
+        settings=settings,
+        devices_by_ip=models.devices_by_ip(devices),
+        policies={item["id"]: models.get_device_policy(conn, item["id"]) for item in devices},
+        modes={item["id"]: device_modes(conn, item["id"]) for item in devices},
+        quarantined=waiting,
+        custom=normalize_custom_records(settings.get("custom_dns_records")),
+        expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
+    )
+
+
+def household_sources(blocklists, categories: CategoryManager | None) -> list:
+    """The block lists a lookup is checked against, most dangerous first."""
+    if categories is None:
+        return [blocklists]
+    return [*categories.sources(), categories.gate(blocklists)]
+
+
+def lookup_context(
+    snapshot: _Snapshot, device: dict | None, domain: str, query_type: str, sources: list,
+) -> QueryContext:
+    """Everything ``decide()`` needs for one lookup.
+
+    The ONE place a lookup's context is put together: the proxy uses it for real lookups
+    and "Is this website blocked?" uses it to say what a real lookup would get, so the
+    two cannot drift apart. Raises if a waiting device's status cannot be read.
+    """
+    quarantined = None  # Group C: family
+    if device and device["id"] in snapshot.quarantined:
+        # Only devices that were waiting for approval when the snapshot loaded pay
+        # for a database read (guest passes and limited-guest rules depend on the
+        # domain and the clock); every other lookup stays off the database.
+        with get_conn() as conn:
+            quarantined = quarantine.dns_decision(conn, device["id"], domain)
+    return QueryContext(
+        domain=domain,
+        query_type=query_type,
+        device=device,
+        policy=snapshot.policies.get(device["id"]) if device else None,
+        now=household_now(snapshot.settings.get("household_timezone")),
+        settings=snapshot.settings,
+        block_sources=sources,
+        category_modes=snapshot.modes.get(device["id"], {}) if device else {},
+        quarantine=quarantined,  # Group C: family
+    )
+
+
+def decide_or_allow(ctx: QueryContext) -> Decision:
+    """``decide()``, failing open: a bug in a decision stage must never turn protection
+    off silently or take the household offline, so it resolves plainly, loudly logged."""
+    try:
+        return decide(ctx)
+    except Exception:
+        logger.exception("DNS decision failed for %s", ctx.domain)
+        return Decision()
+
+
+def alias_decision(
+    ctx: QueryContext, decision: Decision, targets: tuple[str, ...]
+) -> tuple[Decision, str] | None:
+    """(BLOCK decision, the name it is an alias of) if any name the answer redirects to
+    is one this device may not reach, else None. Pure in-memory work (the same
+    ``decide`` pipeline, the same lists); no database or network access.
+
+    A site the family allowlisted keeps working even when it is served through an
+    ad or tracking host (that is what the allowlist entry is for); only a
+    dangerous (THREAT) alias still blocks it.
+    """
+    allowlisted = decision.source in _ALLOWLIST_SOURCES
+    for target in targets[:_MAX_ALIASES]:
+        if target == ctx.domain:
+            continue
+        if allowlisted:
+            probe = replace(
+                ctx, domain=target, now=None,
+                policy={"allowed_domains": (ctx.policy or {}).get("allowed_domains") or []},
+            )
+        else:
+            probe = replace(ctx, domain=target)
+        try:
+            found = decide(probe)
+        except Exception:
+            logger.exception("DNS alias check failed for %s", target)
+            continue
+        if found.action != BLOCK or (allowlisted and not found.is_threat):
+            continue
+        return replace(
+            found, reason=f"{found.reason or 'blocked by Home Radar'} (alias of {target})",
+            matched_rule=found.matched_rule or target,
+        ), target
+    return None
 
 
 @dataclass
@@ -625,31 +753,7 @@ class DNSProxy:
 
     def _load_snapshot(self) -> _Snapshot:
         with get_conn() as conn:
-            settings = models.get_settings(conn)
-            devices = sorted(models.list_devices(conn), key=lambda item: item["id"])
-            policies = {item["id"]: models.get_device_policy(conn, item["id"]) for item in devices}
-            modes = (
-                {item["id"]: device_modes(conn, item["id"]) for item in devices}
-                if self.categories else {}
-            )
-            try:
-                waiting = frozenset(
-                    row["device_id"] for row in conn.execute(
-                        "SELECT device_id FROM device_quarantine WHERE quarantined = 1"
-                    ).fetchall()
-                )
-            except Exception:
-                waiting = frozenset()
-        by_ip: dict[str, dict] = {}
-        for device in devices:
-            if device.get("ip"):
-                by_ip.setdefault(device["ip"], device)
-        return _Snapshot(
-            settings=settings, devices_by_ip=by_ip, policies=policies, modes=modes,
-            quarantined=waiting,
-            custom=normalize_custom_records(settings.get("custom_dns_records")),
-            expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
-        )
+            return read_snapshot(conn)
 
     def _get_snapshot(self) -> _Snapshot:
         snapshot = self._snapshot
@@ -958,36 +1062,14 @@ class DNSProxy:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
         device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
-        quarantined = None  # Group C: family
-        if device and device["id"] in snapshot.quarantined:
-            # Only devices that were waiting for approval when the snapshot loaded pay
-            # for a database read (guest passes and limited-guest rules depend on the
-            # domain and the clock); every other lookup stays off the database.
-            try:
-                with get_conn() as conn:
-                    quarantined = quarantine.dns_decision(conn, device["id"], domain)
-            except Exception:
-                logger.exception("Could not check quarantine for %s", client_ip)
-                return self._safe_error(payload, RCODE.SERVFAIL)
-        settings = snapshot.settings
-        ctx = QueryContext(
-            domain=domain,
-            query_type=query.query_type,
-            device=device,
-            policy=snapshot.policies.get(device["id"]) if device else None,
-            now=household_now(settings.get("household_timezone")),
-            settings=settings,
-            block_sources=self.block_sources(),
-            category_modes=snapshot.modes.get(device["id"], {}) if device else {},
-            quarantine=quarantined,  # Group C: family
-        )
         try:
-            decision = decide(ctx)
+            ctx = lookup_context(
+                snapshot, device, domain, query.query_type, self.block_sources()
+            )
         except Exception:
-            # A bug in a decision stage must never turn protection off silently or
-            # take the household offline: fail open to plain resolution, loudly.
-            logger.exception("DNS decision failed for %s", domain)
-            decision = Decision()
+            logger.exception("Could not check quarantine for %s", client_ip)
+            return self._safe_error(payload, RCODE.SERVFAIL)
+        decision = decide_or_allow(ctx)
 
         if decision.action == BLOCK:
             # NXDOMAIN rather than REFUSED: a REFUSED answer makes many clients
@@ -1021,54 +1103,31 @@ class DNSProxy:
 
     # --- CNAME cloaking ---------------------------------------------------------------
 
-    def _alias_decision(
-        self, ctx: QueryContext, decision: Decision, targets: tuple[str, ...]
-    ) -> Decision | None:
-        """A BLOCK decision if any name the answer redirects to is one this device may
-        not reach, else None. Pure in-memory work (the same ``decide`` pipeline, the
-        same lists); no database or network access.
-
-        A site the family allowlisted keeps working even when it is served through an
-        ad or tracking host (that is what the allowlist entry is for); only a
-        dangerous (THREAT) alias still blocks it.
-        """
-        allowlisted = decision.source in _ALLOWLIST_SOURCES
-        for target in targets[:_MAX_ALIASES]:
-            if target == ctx.domain:
-                continue
-            if allowlisted:
-                probe = replace(
-                    ctx, domain=target, now=None,
-                    policy={"allowed_domains": (ctx.policy or {}).get("allowed_domains") or []},
-                )
-            else:
-                probe = replace(ctx, domain=target)
-            try:
-                found = decide(probe)
-            except Exception:
-                logger.exception("DNS alias check failed for %s", target)
-                continue
-            if found.action != BLOCK or (allowlisted and not found.is_threat):
-                continue
-            return replace(
-                found, reason=f"{found.reason or 'blocked by Home Radar'} (alias of {target})",
-                matched_rule=found.matched_rule or target,
-            )
-        return None
-
     def _screen_aliases(
         self, request: DNSRecord, payload: bytes, ctx: QueryContext, decision: Decision,
         targets: tuple[str, ...], response: bytes,
     ) -> tuple[Decision, bytes]:
         """Swap an answer for the usual block reply when it is a CNAME to a blocked name
         (CNAME cloaking, DNS-FZ-13). Returns the decision to log and the reply to send."""
-        blocked = self._alias_decision(ctx, decision, targets)
-        if blocked is None:
+        found = alias_decision(ctx, decision, targets)
+        if found is None:
             return decision, response
+        blocked = found[0]
         try:
             return blocked, _blocked_reply(request, blocked)
         except Exception:
             return blocked, self._safe_error(payload, RCODE.NXDOMAIN) or response
+
+    def screen_redirects(self, ctx: QueryContext, decision: Decision) -> tuple[Decision, str | None]:
+        """What an allowed lookup really gets once its answer is known: the same decision,
+        or a block when the site is an alias of a blocked name. For the website check;
+        looks the name up exactly as a device's lookup would (cache first)."""
+        try:
+            answer = self._resolve(DNSRecord.question(ctx.domain, "A").pack())
+            targets = alias_targets(DNSRecord.parse(answer))
+        except Exception:
+            return decision, None  # no answer to look at: the lookup itself is allowed
+        return alias_decision(ctx, decision, targets) or (decision, None)
 
     def _finish(self, pending: _Pending) -> bytes | None:
         """Slow path: upstream resolution (or a SafeSearch rewrite), then log."""
@@ -1117,9 +1176,7 @@ class DNSProxy:
 
     def block_sources(self) -> list:
         """Block lists consulted by the decision pipeline, most dangerous first."""
-        if self.categories is None:
-            return [self.blocklists]
-        return [*self.categories.sources(), self.categories.gate(self.blocklists)]
+        return household_sources(self.blocklists, self.categories)
 
     def _answer_rewrite(self, payload: bytes, decision: Decision, ctx: QueryContext) -> bytes | None:
         """Answer a lookup the pipeline asked to rewrite (SafeSearch). None = resolve normally."""
