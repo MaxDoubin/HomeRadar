@@ -7,7 +7,7 @@ export default {
   "Last 24 hours": "Últimas 24 horas",
   "Last 7 days": "Últimos 7 días",
   "Couldn't load the report": "No se pudo cargar el informe",
-  "Home Radar didn't answer. Check that it's running, then try again.": "Home Radar no respondió. Comprueba que esté en marcha y vuelve a intentarlo.",
+  "Home Radar didn't answer. Check that it's running, then try again.": "Home Radar no respondió. Revisa que esté funcionando e inténtalo de nuevo.",
   "This fills in once your devices use Home Radar for their website lookups (DNS). The Settings page explains how to turn that on.": "Esto se completa cuando tus dispositivos usan Home Radar para sus consultas de sitios web (DNS). La página de Ajustes explica cómo activarlo.",
   "Tracking summary": "Resumen de rastreo",
   "tracker requests": "solicitudes a rastreadores",

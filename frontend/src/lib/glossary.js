@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { t, tc } from "./i18n";
 
 // Plain-English, one-sentence definitions for the technical words Settings uses.
 // The English text is the i18n key: components call glossaryEntry(term) to get translated text.
@@ -49,5 +49,5 @@ export const GLOSSARY = {
 // Returns { label, definition } for a term, translated into the current language.
 export function glossaryEntry(term) {
   const entry = GLOSSARY[term];
-  return entry ? { label: t(entry.label), definition: t(entry.definition) } : null;
+  return entry ? { label: tc("glossary", entry.label), definition: t(entry.definition) } : null;
 }

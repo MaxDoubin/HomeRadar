@@ -12,7 +12,7 @@ export default {
   "Playing {step} of {total}…": "Reproduciendo {step} de {total}…",
   "Play demo story": "Reproducir historia de demostración",
   "blocked": "bloqueado",
-  // The Home page uses "blocked" for lookups ("bloqueadas"); this one is a device.
+  // The Home page uses "lookups|blocked" ("bloqueadas"); these are a device.
   "device|blocked": "bloqueado",
   "needs review": "por revisar",
   "trusted": "de confianza",
@@ -43,7 +43,7 @@ export default {
   "Looks like": "Parece ser",
   "{confidence}% confident, based on its manufacturer and how it behaves.": "{confidence}% de certeza, según su fabricante y cómo se comporta.",
   "Home Radar can't tell what this is from its manufacturer and behavior.": "Home Radar no puede saber qué es según su fabricante y su comportamiento.",
-  "Trust score": "Nivel de confianza",
+  "Trust score": "Puntuación de confianza",
   "{score} / 100": "{score} / 100",
   "Calculating…": "Calculando…",
   "Your family has approved this device.": "Tu familia aprobó este dispositivo.",
