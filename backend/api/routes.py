@@ -45,9 +45,9 @@ from backend.api import (
 
 router = APIRouter()
 
-router.include_router(system_routes.router)  # /status, /health, /dashboard
+router.include_router(system_routes.router, tags=["System"])  # /status, /health, /dashboard
 router.include_router(device_routes.router)  # /devices/..., /habits/summary, /inventory/summary
-router.include_router(alert_routes.router)  # /alerts
+router.include_router(alert_routes.router, tags=["Alerts"])  # /alerts
 router.include_router(traffic_routes.router)  # /traffic
 router.include_router(trust_routes.router)  # /trust/recalculate, /findings, /audit
 router.include_router(dns_routes.router)  # /blocklists, /dns

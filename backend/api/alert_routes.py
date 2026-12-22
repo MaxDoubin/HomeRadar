@@ -9,14 +9,14 @@ from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.monitor.trust_scoring import refresh_device_trust
 
-router = APIRouter(tags=["Alerts"])
+router = APIRouter()
 
 
 class AlertUpdate(BaseModel):
     resolved: bool = True
 
 
-@router.get("/alerts", summary="List alerts, optionally only unresolved ones")
+@router.get("/alerts")
 def get_alerts(
     unresolved_only: bool = False,
     limit: int | None = Query(None, ge=1, le=1000),
@@ -31,7 +31,7 @@ def get_alerts(
         return quarantine.decorate_alerts(conn, alerts)  # Group C: family
 
 
-@router.patch("/alerts/{alert_id}", summary="Resolve or update one alert", dependencies=[Depends(require_token)])
+@router.patch("/alerts/{alert_id}", dependencies=[Depends(require_token)])
 def update_alert(alert_id: PathId, update: AlertUpdate):
     with get_conn() as conn:
         row = conn.execute("SELECT device_id FROM alerts WHERE id = ?", (alert_id,)).fetchone()

@@ -148,6 +148,12 @@ def _household_network(conn) -> ipaddress.IPv4Network:
     return ipaddress.IPv4Network("192.168.1.0/24")
 
 
+def _block_category(domain: str) -> str:
+    """Why a seeded lookup was blocked: a known tracker is an ad/tracker block,
+    anything else counts as a threat, the same split the statistics use."""
+    return categories.ADS_TRACKERS if match_tracker(domain) else categories.THREAT
+
+
 def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random) -> tuple[int, int]:
     conn.execute(
         "DELETE FROM traffic_logs WHERE device_id = ? AND threat_reason = ?",
@@ -168,7 +174,7 @@ def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random)
             (
                 device_id, domain, rng.randint(60, 90), 0 if is_blocked else rng.randint(90, 400),
                 int(is_blocked), "warning" if is_blocked else "none", DEMO_MARKER, "A",
-                categories.ADS_TRACKERS if is_blocked else None, created.isoformat(),
+                _block_category(domain) if is_blocked else None, created.isoformat(),
             )
         )
     conn.executemany(

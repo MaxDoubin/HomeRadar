@@ -12,10 +12,10 @@ from backend.monitor.household_grade import summary as grade_summary
 from backend.monitor.trust_scoring import household_score
 from backend.services import blocklists
 
-router = APIRouter(tags=["System"])
+router = APIRouter()
 
 
-@router.get("/status", summary="Device, alert and security-score overview (public)")
+@router.get("/status")
 def get_status(request: Request):
     if not getattr(request.state, "homeradar_trusted", False):
         # Unpaired remote callers learn liveness, not household details.
@@ -34,7 +34,7 @@ def get_status(request: Request):
     }
 
 
-@router.get("/health", summary="Minimal health probe for uptime monitors")
+@router.get("/health")
 def get_health(request: Request):
     with get_conn() as conn:
         report = health_report(conn)
@@ -68,7 +68,7 @@ def get_health(request: Request):
     return report
 
 
-@router.get("/dashboard", summary="Aggregated home-screen payload for the dashboard")
+@router.get("/dashboard")
 def get_dashboard():
     with get_conn() as conn:
         devices = models.list_devices(conn)

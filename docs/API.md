@@ -19,8 +19,8 @@ In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors get on-applianc
 
 | Method | Path | Summary | Auth |
 |---|---|---|---|
-| GET | `/alerts` | List alerts, optionally only unresolved ones | On-appliance browser, or pairing token |
-| PATCH | `/alerts/{alert_id}` | Resolve or update one alert | Pairing token |
+| GET | `/alerts` | Get Alerts | On-appliance browser, or pairing token |
+| PATCH | `/alerts/{alert_id}` | Update Alert | Pairing token |
 
 ## DNS protection
 
@@ -173,9 +173,9 @@ In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors get on-applianc
 
 | Method | Path | Summary | Auth |
 |---|---|---|---|
-| GET | `/status` | Device, alert and security-score overview (public) | None |
-| GET | `/health` | Minimal health probe for uptime monitors | None |
-| GET | `/dashboard` | Aggregated home-screen payload for the dashboard | On-appliance browser, or pairing token |
+| GET | `/status` | Get Status | None |
+| GET | `/health` | Get Health | None |
+| GET | `/dashboard` | Get Dashboard | On-appliance browser, or pairing token |
 | POST | `/scan` | Trigger a network discovery scan now | Pairing token |
 
 ## Timeline
