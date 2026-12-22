@@ -209,7 +209,7 @@ An always-allowed entry cannot unblock a known-malware site unless you confirmed
 | Gaming | Off | Built-in list of major services only |
 | Streaming | Off | Built-in list of major services only |
 
-Each category can be set for the household and overridden for one device. The built-in lists cover well-known services only; the downloaded lists are much larger. See [Block lists and their licences](#block-lists-and-their-licences).
+Each category can be set for the household and overridden for a person or one device. The built-in lists cover well-known services only; the downloaded lists are much larger. See [Block lists and their licences](#block-lists-and-their-licences).
 
 ### SafeSearch and YouTube Restricted Mode
 
@@ -265,7 +265,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Docker, native Debian, kiosk, desktop, and live-ISO build paths
 - Demo mode (`HOMERADAR_DEMO_MODE=true`) for presenting without scanning a real network, with clearly labelled simulated events
 
-**Where the controls are.** People, pauses and school-night bedtimes are on the Family page. Per-device rules (pause, bedtime, blocked and allowed sites, SafeSearch) are in the device panel. Household SafeSearch, the always-allowed list, bypass protection, new-device approval and guest passes, the household clock (time zone and wake-up time) and the weekly email with its mail-server form are in Settings. The per-category switches are the one control without a dashboard screen: they are set through the API (`/dns/categories`), and with nothing changed malware & phishing and ads & trackers are blocked and the other categories are not.
+**Where the controls are.** People, pauses and school-night bedtimes are on the Family page. Per-device rules (pause, bedtime, blocked and allowed sites, SafeSearch) are in the device panel. Household SafeSearch, the always-allowed list, bypass protection, new-device approval and guest passes, the household clock (time zone and wake-up time) and the weekly email with its mail-server form are in Settings. "What to block" (blocking by category) is on the Protection page for the whole home, on the Family page for a person and in the device panel for one device; with nothing changed, malware & phishing and ads & trackers are blocked and the other categories are not.
 
 ---
 
@@ -384,8 +384,6 @@ The fuzzing harnesses (`tests/fuzz/` for DNS, `tests/fuzz_api/` for the API), th
 Home Radar is at version 2.0.0, which is **not released yet**. The 2.0 overhaul is being finished on top of the version that placed third in the 2026 Congressional App Challenge (Nevada District 3).
 
 What is implemented and tested in the appliance: discovery, the DNS decision pipeline with categories, SafeSearch, allow lists and bypass protection, family profiles, pauses, bedtimes, new-device approval and guest passes, honest scores and grade, internet health, the timeline, privacy controls, pairing and the hardened management interface, backups and restore, the Spanish interface, and the desktop, Docker and mobile build paths.
-
-What does not have a dashboard screen: the per-category switches (`/dns/categories`, `/devices/{id}/dns/categories`). Everything else in the feature list is reachable from the dashboard.
 
 Known open items: four DNS findings from fuzzing are tracked with tests and listed in [SECURITY.md](SECURITY.md). Upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device.
 

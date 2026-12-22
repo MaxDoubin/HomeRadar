@@ -131,10 +131,13 @@ time. It is an estimate: Home Radar counts the 5-minute stretches of the day in 
 of the person's devices looked up a website, so background chatter can overcount and long
 reading sessions can undercount.
 
-Removing a device from a person removes the bedtime and pause that came from that person.
+Removing a device from a person removes the bedtime, the pause and the choices of what to
+block that came from that person.
 
 **Where to find it:** the **Family** page (under **More** on a phone). Add a person, pick
-their devices, and use the pause and bedtime controls described in the next section.
+their devices, and use the pause and bedtime controls described in the next section. **What
+to block** on their card is explained under
+[Blocking kinds of websites](#blocking-kinds-of-websites).
 
 ## Pausing the internet and bedtimes
 
@@ -182,8 +185,29 @@ by site.
 | Gaming | Off | Game stores and online game services such as Steam, Roblox and Xbox |
 | Streaming | Off | Video and music streaming such as Netflix, YouTube and Spotify |
 
-Each category can be switched for the whole household, and one device can be set
-differently (for example, social media off for a child's tablet only).
+**Where to find it:**
+
+- **For everyone at home:** the **Protection** page, under **What to block**. Each kind has a
+  switch, with how many sites were blocked in the last 24 hours and how many devices and
+  people have their own choice. A change is saved right away.
+- **For one person:** the **Family** page, **What to block** on their card. Each kind can be
+  "Same as home", "Block" or "Allow". It applies to all of that person's devices, including
+  ones you add later.
+- **For one device:** open the device, then **What to block** under "Rules & bedtime".
+
+You can start from an age and change anything afterwards:
+
+| Starting point | Blocks | Everything else |
+|---|---|---|
+| Young child | Ads & trackers, adult content, gambling, social media | Same as home |
+| Teen | Adult content, gambling | Same as home |
+| Adult | Nothing extra | Same as home |
+
+**Which choice counts?** The nearest one: the device's own, then the person's, then the
+home's. Between a person and their device, the later choice wins. If you allow social media
+on Mia's tablet after blocking it for Mia, the tablet keeps it until you change social media
+for Mia again. Her card lists the devices that differ. When a device leaves a person, or you
+remove the person, the device goes back to what it had before.
 
 Honest limits:
 
@@ -196,10 +220,9 @@ Honest limits:
 - The big lists are downloaded onto your own Home Radar computer from their publishers; a
   category you switch on may take a few minutes to fill the first time. The lists and
   their licences are named in the [README](../README.md#block-lists-and-their-licences).
-
-**Dashboard status:** the category switches are in the engine (`/dns/categories`,
-`/devices/{id}/dns/categories`) but do not have a dashboard screen in this version. With
-nothing changed, malware & phishing and ads & trackers are blocked and the rest are not.
+- Blocking social media, gaming or streaming can also stop apps that share the same
+  servers. If something you need breaks, choose "Allow" for that person or device.
+- Choices are saved even when protection is off, but nothing is blocked until it is on.
 
 ## SafeSearch and YouTube Restricted Mode
 

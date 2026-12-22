@@ -138,12 +138,13 @@ Es una estimación: Home Radar cuenta los tramos de 5 minutos del día en que al
 dispositivos buscó un sitio web, así que la actividad de fondo puede contar de más y una
 lectura larga puede contar de menos.
 
-Si quitas un dispositivo de una persona, se le quitan la hora de dormir y la pausa que
-venían de esa persona.
+Si quitas un dispositivo de una persona, se le quitan la hora de dormir, la pausa y las
+elecciones de qué bloquear que venían de esa persona.
 
 **Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
 persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
-explican en la siguiente sección.
+explican en la siguiente sección. **Qué bloquear**, en su tarjeta, se explica en
+[Bloquear tipos de sitios web](#bloquear-tipos-de-sitios-web).
 
 ## Pausar el internet y la hora de dormir
 
@@ -195,8 +196,31 @@ sitio por sitio.
 | Videojuegos | Apagada | Tiendas y servicios de juegos en línea como Steam, Roblox y Xbox |
 | Streaming | Apagada | Video y música en línea como Netflix, YouTube y Spotify |
 
-Cada categoría se puede cambiar para toda la casa, y un dispositivo puede tener un ajuste
-distinto (por ejemplo, redes sociales apagadas solo en la tableta de un niño).
+**Dónde está:**
+
+- **Para todos en casa:** en la página **Protección**, en **Qué bloquear**. Cada tipo tiene un
+  interruptor y muestra cuántos bloqueos hubo en las últimas 24 horas y cuántos dispositivos
+  y personas tienen su propia elección. Los cambios se guardan de inmediato.
+- **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
+  puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
+  dispositivos, también a los que agregues después.
+- **Para un dispositivo:** abre el dispositivo y ve a **Qué bloquear**, en "Reglas y hora de
+  dormir".
+
+Puedes empezar por la edad y cambiar después lo que quieras:
+
+| Punto de partida | Bloquea | Todo lo demás |
+|---|---|---|
+| Niña o niño pequeño | Anuncios y rastreadores, contenido para adultos, apuestas, redes sociales | Igual que en casa |
+| Adolescente | Contenido para adultos, apuestas | Igual que en casa |
+| Adulto | Nada más | Igual que en casa |
+
+**¿Qué elección cuenta?** La más cercana: la del dispositivo, luego la de la persona y luego
+la de la casa. Entre una persona y su dispositivo, manda la más reciente. Si permites las
+redes sociales en la tableta de Mia después de bloquearlas para Mia, la tableta las conserva
+hasta que cambies otra vez las redes sociales para Mia. En su tarjeta se ven los dispositivos
+que son distintos. Cuando un dispositivo deja de ser de una persona, o quitas a la persona,
+vuelve a lo que tenía antes.
 
 Límites, con honestidad:
 
@@ -212,11 +236,11 @@ Límites, con honestidad:
   categoría recién encendida puede tardar unos minutos en llenarse la primera vez. Las
   listas y sus licencias están en el
   [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
-
-**Estado en el panel:** los interruptores de categorías están en el motor
-(`/dns/categories`, `/devices/{id}/dns/categories`) pero no tienen pantalla en esta
-versión. Si no cambias nada, se bloquean malware y phishing y anuncios y rastreadores, y lo
-demás no.
+- Bloquear redes sociales, videojuegos o streaming también puede afectar a apps que usan los
+  mismos servidores. Si algo que necesitas deja de funcionar, elige "Permitir" para esa
+  persona o ese dispositivo.
+- Las elecciones se guardan aunque la protección esté apagada, pero no se bloquea nada hasta
+  que esté encendida.
 
 ## SafeSearch y el Modo restringido de YouTube
 

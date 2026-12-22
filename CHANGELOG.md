@@ -56,10 +56,11 @@ the finding in that record that the change addresses.
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
-  (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category has a small built-in
-  list and, where a freely licensed one exists, a downloaded list. The category switches
-  have no dashboard screen yet.
+  (off by default), each set for the household, a person or one device
+  (`/dns/categories`, `/people/{id}/categories`, `/devices/{id}/dns/categories`). Each category has a small built-in
+  list and, where a freely licensed one exists, a downloaded list. "What to block" on the
+  Protection page, in the device panel and on the Family page sets them, and the website
+  check names the category and whose choice it was.
 - Household and per-device allow lists that actually unblock sites. A site on the malware
   list needs an explicit confirmation, and a confirmed household entry applies even when a
   device also lists the site.
@@ -74,6 +75,8 @@ the finding in that record that the change addresses.
 
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
+- What to block per person, applied to all their devices, with age starting points (young
+  child, teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
 - Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
   bedtime still works unchanged.

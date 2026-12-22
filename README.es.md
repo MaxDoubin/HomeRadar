@@ -231,7 +231,6 @@ Lo mismo, con más detalle, está en [NOTICE.md](NOTICE.md) (en inglés).
 
 Home Radar está en la versión 2.0.0, que **todavía no se ha publicado**.
 
-- Lo único de la lista de funciones que no tiene pantalla en el panel son los interruptores por categoría (adultos, apuestas, redes sociales, videojuegos, streaming); por ahora se cambian con la API (`/dns/categories`). Sin cambiar nada, se bloquean malware y phishing y anuncios y rastreadores.
 - Cuatro hallazgos de las pruebas de DNS siguen abiertos y en seguimiento con pruebas; están en [SECURITY.md](SECURITY.md).
 - Home Radar reenvía las búsquedas a internet por DNS normal (puerto 53), sin cifrar, y el panel usa HTTP sin cifrar dentro de tu red.
 - Antes de llamarlo listo para producción, todavía falta validarlo en redes reales con varias computadoras viejas y hacer una prueba de una semana completa en una casa. Las pruebas de carga se hicieron solo en parte ([docs/perf/SUMMARY.md](docs/perf/SUMMARY.md), en inglés).

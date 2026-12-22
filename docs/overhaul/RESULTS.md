@@ -143,7 +143,6 @@ capacity figures above describe the old code and there is no after-fix capacity 
 - The four DNS findings in the table above.
 - Upstream DNS is plain port 53; there is no DNS-over-TLS, DNS-over-HTTPS or DNSSEC
   validation. The dashboard is plain HTTP on the LAN.
-- The category switches have no dashboard screen.
 - The endurance and failure drills listed above, and a re-run of the load harness.
 - Mutation testing beyond the four modules in the table.
 - The iOS companion changes were written without a Swift toolchain and have not been run
