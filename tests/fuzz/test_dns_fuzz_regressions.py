@@ -280,6 +280,52 @@ def test_cname_chain_screening_rules(patched_db, tmp_path):
     proxy.stop()
 
 
+# DNS-FZ-13: a DNAME moves a whole branch of names; it is screened like a CNAME whether or not the server
+# also sends the CNAME it stands for, and even when the rule names only the moved name.
+@pytest.mark.parametrize("with_cname", [True, False])
+def test_dname_to_a_blocked_name_is_screened_like_a_cname(patched_db, tmp_path, with_cname):
+    from dnslib import RR as _RR
+
+    from backend.dns.cache import DNAME
+
+    moves = {
+        "a.b.old.test": ("old.test", "x.tracker.test", "a.b.x.tracker.test"),
+        "one.old2.test": ("old2.test", "mixed.test", "one.mixed.test"),
+        "two.old2.test": ("old2.test", "mixed.test", "two.mixed.test"),
+        "fine.old3.test": ("old3.test", "cdn.test", "fine.cdn.test"),
+    }
+    proxy, asked = _proxy_with_canned_answers(tmp_path, {"tracker.test", "one.mixed.test"}, {})
+
+    def forward(payload):
+        req = DNSRecord.parse(payload)
+        name = str(req.q.qname).rstrip(".")
+        asked.append(name)
+        owner, target, final = moves[name]
+        reply = req.reply()
+        reply.add_answer(_RR(owner, QTYPE.DNAME, rdata=DNAME(target), ttl=60))
+        if with_cname:
+            reply.add_answer(*_RR.fromZone(f"{name}. 60 IN CNAME {final}."))
+        reply.add_answer(*_RR.fromZone(f"{final}. 60 IN A 203.0.113.8"))
+        return reply.pack()
+    proxy._forward = forward
+
+    def ask(name):
+        return DNSRecord.parse(proxy._process(build_query(name), "10.0.0.5"))
+    for _ in range(2):   # fresh, then cached
+        assert ask("a.b.old.test").header.rcode == RCODE.NXDOMAIN and not ask("a.b.old.test").rr
+        assert ask("one.old2.test").header.rcode == RCODE.NXDOMAIN
+        for name in ("two.old2.test", "fine.old3.test"):   # the rest of the branch keeps working
+            answer = ask(name)
+            assert answer.rr[0].rtype == QTYPE.DNAME and str(answer.rr[0].rdata) == moves[name][1] + "."
+            assert answer.rr[-1].rtype == QTYPE.A
+    assert sorted(asked) == sorted(moves)   # each resolved once, then served and screened from the cache
+    assert proxy.flush_logs()
+    with models.get_conn(patched_db) as c:
+        reasons = {r[0] for r in c.execute("select threat_reason from traffic_logs where domain = 'a.b.old.test'")}
+    assert len(reasons) == 1 and "alias of a.b.x.tracker.test" in reasons.pop()
+    proxy.stop()
+
+
 # DNS-FZ-13: a site the family allowlisted keeps working when it is served through an ad host (that is what the
 # entry is for), but a THREAT-list alias still blocks it; a block-list update applies to already-cached answers.
 def test_cname_screening_respects_allowlist_but_not_for_threats(patched_db, tmp_path):

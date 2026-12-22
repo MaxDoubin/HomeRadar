@@ -176,7 +176,7 @@ _STALE_ERROR_LOG_SECONDS = 10.0
 _UPSTREAM_RECOVERY_SECONDS = 30.0
 _EDE_BLOCKED = 15   # RFC 8914 "Blocked"
 _EDE_FILTERED = 17  # RFC 8914 "Filtered"
-_MAX_ALIASES = 16   # CNAME targets checked per answer; real chains are 1-4 long
+_MAX_ALIASES = 16   # alias targets checked per answer; real chains are 1-4 long
 
 
 class UpstreamError(Exception):
@@ -1096,7 +1096,7 @@ class DNSProxy:
         return response
 
     def _screen_upstream_answer(self, pending: _Pending, response: bytes) -> tuple[Decision, bytes]:
-        """Check a freshly resolved answer for CNAMEs to blocked names."""
+        """Check a freshly resolved answer for CNAMEs or DNAMEs to blocked names."""
         if not response or not may_have_aliases(response):
             return pending.decision, response  # plain A/AAAA answer: nothing to parse
         try:
