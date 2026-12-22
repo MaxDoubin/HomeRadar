@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
 import { t } from "../../lib/i18n";
+import { ALWAYS_REACHABLE, AlwaysReachableSection } from "./AlwaysReachableSection";
 import { HouseholdSection } from "./HouseholdSection";
 import { PhonesSection } from "./PhonesSection";
 import { PresentationSection } from "./PresentationSection";
@@ -11,6 +12,7 @@ import { WeeklyEmailSection } from "./WeeklyEmailSection";
 const SECTIONS = [
   { id: "household", label: "Household" },
   { id: "protection", label: "Protection" },
+  { id: ALWAYS_REACHABLE, label: "Always reachable" },
   { id: "email", label: "Weekly email" },
   { id: "phones", label: "Phones & tablets" },
   { id: "computer", label: "This computer" },
@@ -53,6 +55,8 @@ export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }
     <HouseholdSection settings={settings} setSettings={setSettings} settingsError={settingsError} />
 
     <ProtectionSection blocklists={blocklists} setBlocklists={setBlocklists} settings={settings} setSettings={setSettings} />
+
+    <AlwaysReachableSection />
 
     <WeeklyEmailSection settings={settings} setSettings={setSettings} />
 

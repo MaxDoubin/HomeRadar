@@ -70,12 +70,17 @@ function AppShell() {
   }, []);
   const mainRef = useRef(null);
   const firstPage = useRef(true);
+  const openSection = useRef(null); // set by a link to one section of the next page
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     if (firstPage.current) { firstPage.current = false; return; }
     // Move focus to the new page's heading so keyboard and screen-reader users land on it.
-    const heading = mainRef.current?.querySelector(".content h1");
+    // A link can also open one section of a page, such as "always reachable" in Settings.
+    const section = openSection.current && document.getElementById(`settings-${openSection.current}-title`);
+    openSection.current = null;
+    if (section) section.parentElement.scrollIntoView?.({ block: "start" });
+    const heading = section || mainRef.current?.querySelector(".content h1");
     const target = heading || mainRef.current;
     if (!target) return;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
@@ -191,7 +196,8 @@ function AppShell() {
   const demoAvailable = typeof data.status?.demo_mode === "boolean" ? data.status.demo_mode : !demoKnownOff;
   const topbarMessage = demoStory.message || scanMessage;
   const alertCount = data.alerts?.length || 0;
-  const navigate = (next) => {
+  const navigate = (next, section) => {
+    openSection.current = section || null;
     if (page === "Settings" && next !== "Settings") refreshSettings(); // picks up a changed notifications toggle
     setPage(next);
     if (next !== "Live") setLiveEvent(null);
@@ -219,7 +225,7 @@ function AppShell() {
         {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
-        {page === "Family" && <Family />}
+        {page === "Family" && <Family onNavigate={navigate} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
         {page === "Protection" && <Protection />}

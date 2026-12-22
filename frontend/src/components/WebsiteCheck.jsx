@@ -92,7 +92,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       </p>
       {result.blocked && <p>{explainBlock(result)}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
-      {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
+      {!result.blocked && result.allowed_by && <p className="subtle">{result.allowed_by === "always reachable" ? t("It is help that is always reachable. No pause, bedtime or block stops it, and visits are never written down.") : t("It is on your always-allowed list.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
       {result.explanation && <p className="subtle">{result.explanation}</p>}

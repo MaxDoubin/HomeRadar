@@ -303,6 +303,10 @@ export const patterns = [
     return reasons.every(Boolean) ? `${name(m[1])} ${reasons.join(" y ")}.` : null;
   }],
 
+  // Refused rules (backend/api/device_routes.py, settings_routes.py)
+  [/^(\S+) is always reachable, so it can't be blocked\.$/, (m) => `${m[1]} siempre está disponible, así que no se puede bloquear.`],
+  [/^(\S+) is always reachable, so it can't point somewhere else\.$/, (m) => `${m[1]} siempre está disponible, así que no puede apuntar a otro lugar.`],
+
   // Trust score reasons
   [/^Blocked from known malware sites (\d+) times?$/, (m) => `Bloqueado al intentar entrar en sitios de malware conocidos ${times(m[1])}`],
   [/^In the last 24 hours this device tried to reach known malicious sites (\d+) times?; Home Radar stopped each attempt\.$/,

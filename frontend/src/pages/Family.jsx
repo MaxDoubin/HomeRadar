@@ -3,6 +3,7 @@ import { api } from "../api";
 import { deviceName as baseName } from "../insights";
 import { friendlyError } from "../lib/format";
 import { t, getLanguage } from "../lib/i18n";
+import { ALWAYS_REACHABLE } from "./settings/AlwaysReachableSection";
 
 export const ROLES = [
   { id: "kid", label: "Kid" },
@@ -158,7 +159,15 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
   </li>;
 }
 
-export function Family() {
+// Said where pausing happens: help keeps working. The list itself lives in Settings.
+function HelpLine({ onNavigate }) {
+  return <p className="family-help subtle">
+    <span>{t("Crisis lines and Wi-Fi calling keep working during a pause or bedtime.")}</span>
+    {onNavigate && <button type="button" className="link-button" onClick={() => onNavigate("Settings", ALWAYS_REACHABLE)}>{t("See what is always reachable")}</button>}
+  </p>;
+}
+
+export function Family({ onNavigate }) {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -239,6 +248,7 @@ export function Family() {
       <div><h1>{t("Family")}</h1><p className="subtle">{t("Group devices by person, pause someone's internet in one tap and set bedtimes.")}</p></div>
       {status === "ready" && !draft && <button className="primary" onClick={() => startEdit(null)}>{t("Add a person")}</button>}
     </div>
+    {status === "ready" && <HelpLine onNavigate={onNavigate} />}
     {pageError && <p className="danger-text" role="alert">{pageError}</p>}
     {status === "loading" && <p className="subtle" role="status">{t("Loading your family…")}</p>}
     {status === "error" && <div className="panel empty-state" role="alert">

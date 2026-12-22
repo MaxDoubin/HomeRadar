@@ -214,7 +214,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
         <section><h4>{t("Internet access")}</h4>
           <label className="toggle-row"><span><b>{t("Allow internet")}</b><small>{t("Turn off to pause this device's internet lookups.")}</small></span><input type="checkbox" checked={policy.internet_enabled} onChange={(e) => setPolicy({ ...policy, internet_enabled: e.target.checked })} /></label>
           <label className="field"><span>{t("Blocked websites, separated by commas")}</span><input value={(policy.blocked_domains || []).join(", ")} onChange={(e) => setPolicy({ ...policy, blocked_domains: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })} placeholder={t("example.com, social.example")} /></label>
-          {policyError && <p className="inline-error">{policyError}</p>}
+          {policyError && <p className="inline-error">{translateBackend(policyError)}</p>}
           <div className="row-end"><span className="good-text">{saved}</span><button onClick={savePolicy}>{t("Save")}</button></div>
         </section>
       </>}

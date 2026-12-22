@@ -19,6 +19,7 @@ function impl(path, options = {}) {
   if (path === "/settings") return Promise.resolve({ ...settingsFixture });
   if (path === "/health") return Promise.resolve({ status: "healthy", database: "ok", disk: { free_percent: 80 }, dns: { enabled: true }, warnings: [] });
   if (path === "/backups") return Promise.resolve({ backups: [{ name: "latest.db" }, { name: "old.db" }] });
+  if (path === "/dns/always-reachable") return Promise.resolve({ checked: "2026-12-22", groups: [] });
   if (path === "/blocklists") return Promise.resolve({ domain_count: 10, sources: [] });
   return Promise.resolve({});
 }

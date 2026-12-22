@@ -9,6 +9,9 @@ const json = (method, body) => ({ method, body: JSON.stringify(body) });
 export const checkDomain = (domain, deviceId) =>
   api(`/dns/check?domain=${encodeURIComponent(domain)}${deviceId != null ? `&device_id=${encodeURIComponent(deviceId)}` : ""}`);
 
+// The built-in help list (crisis lines, Wi-Fi calling). There is no way to change it.
+export const getAlwaysReachable = () => api("/dns/always-reachable");
+
 export const allowDomain = ({ domain, scope = "household", deviceId = null, minutes = null, confirmThreat = false }) =>
   api("/dns/allow", json("POST", {
     domain,
