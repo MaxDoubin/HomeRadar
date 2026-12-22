@@ -112,7 +112,7 @@ def test_digest_uses_display_name(db_path):
     with models.get_conn(db_path) as conn:
         models.set_device_custom_name(conn, 1, "Den TV")
         _, body = build_digest(conn)
-    assert "- Den TV (smart_tv" in body
+    assert "- Den TV (TV, " in body  # the kind in words, not the stored "smart_tv"
 
 
 def test_new_device_alert_text(db_path):
