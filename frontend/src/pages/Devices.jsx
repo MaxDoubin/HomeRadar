@@ -2,9 +2,9 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
 import { deviceName, deviceTypeLabel } from "../insights";
-import { t } from "../lib/i18n";
+import { t, tc } from "../lib/i18n";
 import { deviceCount, resultCount } from "../components/counts";
-import { stateLabel } from "../lib/status";
+import { stateLabel, trustRank } from "../lib/status";
 import { DeviceRow } from "../components/DeviceRow";
 
 const bare = (value) => String(value).toLowerCase().replace(/[^a-f0-9]/g, "");
@@ -51,8 +51,8 @@ const seenAt = (device) => Date.parse(device.last_seen) || 0;
 export const DEVICE_SORTS = [
   { key: "name", label: "Name", compare: byName },
   { key: "last_seen", label: "Last seen", compare: (a, b) => seenAt(b) - seenAt(a) || byName(a, b) },
-  // Least trusted first: those are the ones worth looking at.
-  { key: "trust", label: "Trust", compare: (a, b) => (a.trust_score ?? 0) - (b.trust_score ?? 0) || byName(a, b) },
+  // The devices most worth a look first: problems, then unapproved ones, then the healthy trusted ones.
+  { key: "trust", label: "Trust", compare: (a, b) => trustRank(a) - trustRank(b) || byName(a, b) },
   { key: "type", label: "Type", compare: (a, b) => text(deviceTypeLabel(a.device_type), deviceTypeLabel(b.device_type)) || byName(a, b) },
 ];
 
@@ -118,7 +118,7 @@ export function Devices({ devices, onSelect, onScan, busy }) {
     <div className="search"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search name, IP, MAC, vendor, or type…")} aria-label={t("Search devices")} /><span>{resultCount(filtered.length)}</span></div>
     <div className="device-view">
       <div className="chips" role="group" aria-label={t("Filter devices")}>
-        {DEVICE_FILTERS.map((item) => <button key={item.key} type="button" className="chip" aria-pressed={view.filter === item.key} onClick={() => update({ filter: item.key })}>{t(item.label)} <b>{counts[item.key]}</b></button>)}
+        {DEVICE_FILTERS.map((item) => <button key={item.key} type="button" className="chip" aria-pressed={view.filter === item.key} onClick={() => update({ filter: item.key })}>{tc("devices", item.label)} <b>{counts[item.key]}</b></button>)}
       </div>
       <label className="device-sort">{t("Sort by")} <select value={view.sort} onChange={(e) => update({ sort: e.target.value })}>
         {DEVICE_SORTS.map((item) => <option key={item.key} value={item.key}>{t(item.label)}</option>)}
@@ -129,7 +129,7 @@ export function Devices({ devices, onSelect, onScan, busy }) {
       {filtered.map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} showBandwidth owner={people[device.person_id]} />)}
       {!filtered.length && (query.trim()
         ? <div className="empty search-empty" role="status"><p>{t("No devices match “{query}”.", { query: query.trim() })}</p><p className="small-note">{t("You can search by name, IP address, MAC address, maker, type, or status such as “trusted”.")}</p><button onClick={() => setQuery("")}>{t("Clear search")}</button></div>
-        : <div className="empty search-empty" role="status"><p>{t("No devices in “{filter}” right now.", { filter: t(activeFilter.label) })}</p>{view.filter !== "all" && <button onClick={() => update({ filter: "all" })}>{t("Show all devices")}</button>}</div>)}
+        : <div className="empty search-empty" role="status"><p>{t("No devices in “{filter}” right now.", { filter: tc("devices", activeFilter.label) })}</p>{view.filter !== "all" && <button onClick={() => update({ filter: "all" })}>{t("Show all devices")}</button>}</div>)}
     </article>
   </section>;
 }

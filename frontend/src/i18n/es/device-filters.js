@@ -1,7 +1,8 @@
 // Spanish strings for the Devices page filter chips, sort control and owner chip.
 export default {
   "Filter devices": "Filtrar dispositivos",
-  "All": "Todos",
+  // "All" devices; alerts.js has the feminine "All" for alerts.
+  "devices|All": "Todos",
   "Online now": "En línea ahora",
   "Sort by": "Ordenar por",
   "Name": "Nombre",
