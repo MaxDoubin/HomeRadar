@@ -30,6 +30,8 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY --chown=homeradar:homeradar backend backend
 COPY --chown=homeradar:homeradar kiosk kiosk
 COPY --chown=homeradar:homeradar --from=dashboard /src/frontend/dist frontend/dist
+# So a backup can be restored without a checkout (docs/INSTALL.md, "Restoring a backup").
+COPY --chown=homeradar:homeradar scripts/restore_backup.py scripts/restore_backup.py
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/homeradar-entrypoint
 
 ENV HOMERADAR_DB_PATH=/data/homeradar.db \
