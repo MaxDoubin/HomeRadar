@@ -8,7 +8,7 @@ from backend import quarantine, services
 from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
-from backend.dns import allowlist, categories
+from backend.dns import allowlist, categories, essential
 from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import (
     REASON_PAUSED,
@@ -100,7 +100,9 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "needs_confirm": decision.is_threat,
         "allowed_by": None,
     }
-    if not decision.blocked and (decision.reason or "").startswith("allowed by"):
+    if not decision.blocked and (
+        decision.source == essential.SOURCE or (decision.reason or "").startswith("allowed by")
+    ):
         result["allowed_by"] = decision.source
         result["matched_rule"] = decision.matched_rule
     if locked:

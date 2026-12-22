@@ -24,6 +24,7 @@ from backend.api import (
     device_routes,
     digest_routes,
     email_routes,
+    essential_routes,
     family_routes,
     dns_routes,
     pairing_routes,
@@ -72,3 +73,4 @@ router.include_router(timeline_routes.router)  # /timeline, /timeline/weekly-sum
 router.include_router(quarantine_routes.router)  # Group C: family: quarantine + guest passes
 
 router.include_router(family_routes.router)  # /people, /devices/{id}/pause
+router.include_router(essential_routes.router)  # /dns/always-reachable
