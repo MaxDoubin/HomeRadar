@@ -56,9 +56,11 @@ describe("EmailSettings", () => {
     expect(screen.getByLabelText("Connection security")).toHaveValue("starttls");
     expect(screen.getByLabelText("Username")).toHaveValue("radar");
     expect(screen.getByLabelText("Send from")).toHaveValue("radar@example.com");
-    expect(screen.getByLabelText("Send to")).toHaveValue("me@example.com");
+    // One address to manage: it is edited in the box above, and only shown here.
+    expect(screen.queryByLabelText("Send to")).toBeNull();
+    expect(screen.getByTestId("email-recipient")).toHaveTextContent("Emails go to me@example.com.");
     expect(screen.getByLabelText(/^Password/)).toHaveValue("");
-    expect(screen.getByTestId("password-saved")).toHaveTextContent("A password is saved.");
+    expect(screen.getByTestId("password-saved")).toHaveTextContent("A password is saved. It is never shown here.");
   });
 
   it("does not claim a saved password when none is set", async () => {
@@ -75,7 +77,7 @@ describe("EmailSettings", () => {
     await user.selectOptions(screen.getByLabelText("Connection security"), "ssl");
     await user.click(screen.getByRole("button", { name: "Save email settings" }));
     await screen.findByText("Email settings saved.");
-    expect(calls("/settings/email", "PUT")[0]).toEqual({ host: "mail.example.org", port: 587, tls_mode: "ssl", username: "radar", from: "radar@example.com", to: "me@example.com" });
+    expect(calls("/settings/email", "PUT")[0]).toEqual({ host: "mail.example.org", port: 587, tls_mode: "ssl", username: "radar", from: "radar@example.com" });
 
     await user.type(screen.getByLabelText(/^Password/), "s3cret");
     await user.click(screen.getByRole("button", { name: "Save email settings" }));
@@ -100,25 +102,74 @@ describe("EmailSettings", () => {
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Save email settings" }));
     await waitFor(() => expect(screen.getByLabelText(/^Server address/)).toHaveAttribute("aria-invalid", "true"));
-    expect(screen.getAllByText("Enter a hostname like smtp.example.com").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/^Server address/)).toHaveAccessibleDescription("Enter a hostname like smtp.example.com");
+    expect(screen.getByText("Fix the highlighted fields, then try again.")).toBeInTheDocument();
   });
 
   it("sends a test email with the unsaved form and shows the backend's message", async () => {
     const user = await open();
-    await user.clear(screen.getByLabelText("Send to"));
-    await user.type(screen.getByLabelText("Send to"), "other@example.com");
+    await user.clear(screen.getByLabelText("Server address"));
+    await user.type(screen.getByLabelText("Server address"), "mail.example.org");
     await user.click(screen.getByRole("button", { name: "Send test email" }));
     const ok = await screen.findByText("Test email sent to me@example.com");
     expect(ok.closest(".notice")).toHaveClass("good");
     const sent = calls("/settings/email/test", "POST")[0];
-    expect(sent.to).toBe("other@example.com");
+    expect(sent.host).toBe("mail.example.org");
+    expect(sent).not.toHaveProperty("to");
     expect(sent).not.toHaveProperty("password");
+    expect(calls("/settings/email", "PUT")).toHaveLength(0);
 
-    testReply = { ok: false, message: "Connection refused" };
+    testReply = { ok: false, message: "Couldn't connect to mail.example.org:587" };
     await user.click(screen.getByRole("button", { name: "Send test email" }));
-    const bad = await screen.findByText("Connection refused");
+    const bad = await screen.findByText("Couldn't connect to mail.example.org:587");
     expect(bad.closest(".notice")).toHaveClass("warn");
     expect(screen.queryByText("Test email sent to me@example.com")).not.toBeInTheDocument();
+  });
+
+  it("turns the server's short reasons into plain words", async () => {
+    const user = await open();
+    for (const [reason, plain] of [
+      ["SMTP host is not set", "Add your mail server's address first."],
+      ["No recipient address is set", "Add the address the summary goes to first, in the box above."],
+      ["Login was rejected", "The mail server didn't accept that username and password."],
+    ]) {
+      testReply = { ok: false, message: reason };
+      await user.click(screen.getByRole("button", { name: "Send test email" }));
+      expect(await screen.findByText(plain)).toBeInTheDocument();
+      expect(screen.queryByText(reason)).toBeNull();
+    }
+  });
+
+  it("never holds or shows the saved password, even after saving a new one", async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText(/^Password/), "hunter2-secret");
+    await user.click(screen.getByRole("button", { name: "Save email settings" }));
+    await screen.findByText("Email settings saved.");
+    expect(screen.getByLabelText(/^Password/)).toHaveValue("");
+    expect(screen.getByTestId("password-saved")).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("hunter2-secret");
+    // The next test send relies on the saved password instead of sending it again.
+    await user.click(screen.getByRole("button", { name: "Send test email" }));
+    await screen.findByText("Test email sent to me@example.com");
+    expect(calls("/settings/email/test", "POST")[0]).not.toHaveProperty("password");
+  });
+
+  it("re-reads who the email goes to when the address above is saved, keeping typed edits", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<EmailSettings recipient="me@example.com" />);
+    await screen.findByDisplayValue("smtp.example.com");
+    await user.clear(screen.getByLabelText("Username"));
+    await user.type(screen.getByLabelText("Username"), "typed-not-saved");
+    view.to = "family@example.com";
+    rerender(<EmailSettings recipient="family@example.com" />);
+    await waitFor(() => expect(screen.getByTestId("email-recipient")).toHaveTextContent("Emails go to family@example.com."));
+    expect(screen.getByLabelText("Username")).toHaveValue("typed-not-saved");
+  });
+
+  it("says so when there is no address to send to", async () => {
+    view.to = "";
+    await open();
+    expect(screen.getByTestId("email-recipient")).toHaveTextContent("No address to send to yet. Add one in the box above.");
   });
 
   it("shows and saves the weekly schedule", async () => {
@@ -130,7 +181,7 @@ describe("EmailSettings", () => {
     expect(within(form).getByText("Last email sent")).toBeInTheDocument();
     expect(within(form).getByText("Next email").nextSibling.textContent).toMatch(/2026/);
     expect(within(form).getByText("Last sent").nextSibling.textContent).toMatch(/2026/);
-    expect(within(form).getByText("Europe/Madrid")).toBeInTheDocument();
+    expect(within(form).getByText(/^Europe\/Madrid/)).toBeInTheDocument();
 
     await user.selectOptions(day, "0");
     await user.click(within(form).getByRole("checkbox"));
@@ -142,10 +193,10 @@ describe("EmailSettings", () => {
   });
 
   it("shows the last error and a skipped status", async () => {
-    schedule = { ...schedule, status: "skipped: SMTP host is not set", last_error: "Login failed", last_error_at: "2026-12-04T07:30:00+01:00", last_sent_at: null };
+    schedule = { ...schedule, status: "skipped: SMTP host is not set", last_error: "Login was rejected", last_error_at: "2026-12-04T07:30:00+01:00", last_sent_at: null };
     await open();
-    expect(await screen.findByText("Skipped: SMTP host is not set")).toBeInTheDocument();
-    expect(screen.getByText(/Login failed/)).toBeInTheDocument();
+    expect(await screen.findByText("Not sent: Add your mail server's address first.")).toBeInTheDocument();
+    expect(screen.getByText(/The mail server didn't accept that username and password\./)).toBeInTheDocument();
     expect(screen.getByText("Never")).toBeInTheDocument();
   });
 
@@ -160,7 +211,15 @@ describe("EmailSettings", () => {
     setLanguage("es");
     await open();
     expect(screen.getByRole("button", { name: "Enviar correo de prueba" })).toBeInTheDocument();
-    expect(screen.getByText("Hay una contraseña guardada.")).toBeInTheDocument();
+    expect(screen.getByText("Hay una contraseña guardada. Nunca se muestra aquí.")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Viernes" })).toBeInTheDocument();
+    expect(screen.getByTestId("email-recipient")).toHaveTextContent("Los correos se envían a me@example.com.");
+    const user = userEvent.setup();
+    testReply = { ok: false, message: "Couldn't connect to smtp.example.com:587" };
+    await user.click(screen.getByRole("button", { name: "Enviar correo de prueba" }));
+    expect(await screen.findByText("No se pudo conectar con smtp.example.com:587")).toBeInTheDocument();
+    testReply = { ok: true, message: "Test email sent to me@example.com" };
+    await user.click(screen.getByRole("button", { name: "Enviar correo de prueba" }));
+    expect(await screen.findByText("Correo de prueba enviado a me@example.com")).toBeInTheDocument();
   });
 });

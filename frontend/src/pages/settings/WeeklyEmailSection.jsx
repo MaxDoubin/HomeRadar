@@ -56,6 +56,6 @@ export function WeeklyEmailSection({ settings, setSettings }) {
       <Notice {...(digestNotice || {})} />
       {digestPreview && <div className="email-preview"><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
     </div>
-    <div className="panel"><EmailSettings /></div>
+    <div className="panel"><EmailSettings recipient={settings?.digest_email || ""} /></div>
   </SettingsGroup>;
 }
