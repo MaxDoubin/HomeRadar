@@ -27,11 +27,13 @@ docker/ deploy/ iso/ scripts/               Packaging and install paths
 backend/
 ├── main.py              App object, lifespan, background loops, DNS/traffic threads, mDNS advert
 ├── config.py            Environment-driven settings (docs/CONFIGURATION.md)
-├── security.py          ApplianceSecurityMiddleware: local-vs-remote trust, token check,
-│                        security headers, demo-mode limits
-├── pairing.py           Management token, six-digit pairing codes, lockout, require_token
-├── services.py          Process-wide objects: the BlocklistManager and the running DNSProxy
-├── maintenance.py       Retention pruning, verified SQLite backups, health report
+├── security.py          ApplianceSecurityMiddleware: Host allow-list (421), loopback trust
+│                        (Origin must match Host, no proxy headers), token check, security
+│                        headers, demo-mode allow-list, token redaction in logs
+├── pairing.py           Management token, six-digit pairing codes, per-IP and global
+│                        lockout, require_token
+├── services.py          Process-wide objects: BlocklistManager, CategoryManager, running DNSProxy
+├── maintenance.py       Retention pruning, atomic verified backups and restore, health report
 ├── runtime_helpers.py   Packaged-desktop helpers (parent watchdog, missing-frontend warning)
 ├── tls.py               Shared TLS context for outbound HTTPS
 ├── activity.py          record_event(): the one writer for the household activity log
@@ -40,14 +42,16 @@ backend/
 ├── timeline.py          Merged activity feed, weekly summary, impact numbers
 ├── privacy.py           Outside-connection inventory, history deletion, data export
 ├── protection.py        Protection coverage, setup guidance, DNS self-test
-├── api/                 One APIRouter per domain (below) + websocket.py + deps.py
+├── api/                 One APIRouter per domain (below) + websocket.py, hardening.py, deps.py
 ├── dns/                 Proxy and the decision pipeline (below)
 ├── discovery/           LAN discovery, fingerprinting, OUI vendor table (below)
 ├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
-│                        exposure_audit, anomaly_detection, habits, threat_intel, cisa_kev
-├── insights/            trackers, bedtime, vulnerabilities, demo_household, kev_sample
+│                        household_grade, blocklist_status, exposure_audit,
+│                        anomaly_detection, habits, threat_intel, cisa_kev
+├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
 ├── alerts/              email_digest, smtp_settings, digest_scheduler
-└── db/                  schema.sql + models.py (data access and additive migration)
+└── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
+                         user_version), blockstats.py (threat/tracker/other), timeutil.py
 ```
 
 ### API routers (`backend/api/`)
@@ -55,12 +59,17 @@ backend/
 `routes.py` contains no endpoints. It only combines the domain routers into the single
 `router` that `main.py` mounts. FastAPI matches in registration order, so the include
 order in `routes.py` is part of the API's behaviour; new routers go at the end.
-`deps.py` holds shared dependencies. Write endpoints depend on `pairing.require_token`.
+`deps.py` holds shared dependencies. Write endpoints depend on `pairing.require_token`,
+so they need the token even from the appliance's own screen; reads are gated for remote
+clients by the prefix list in `security.py`. `tests/test_trust_boundary_review.py`
+enumerates every route and fails if one is outside that boundary. `hardening.py` adds the
+256 KB body limit (413), the `error: {code, message}` envelope and the
+`X-HomeRadar-API-Version` header. The OpenAPI and docs endpoints are switched off.
 
 | Module | Paths |
 | --- | --- |
 | `system_routes` | `/status`, `/health`, `/dashboard` |
-| `device_routes` | `/devices`, `/devices/{id}` (authorization, traffic, habits, trust, policy, findings), `/habits/summary`, `/inventory/summary` |
+| `device_routes` | `/devices`, `/devices/{id}` (authorization, name, traffic, habits, trust, policy, findings, audit), `/habits/summary`, `/inventory/summary` |
 | `alert_routes` | `/alerts` |
 | `traffic_routes` | `/traffic`, `/traffic/summary`, `/traffic/observe` |
 | `trust_routes` | `/trust/recalculate`, `/findings`, `/audit` |
@@ -72,6 +81,7 @@ order in `routes.py` is part of the API's behaviour; new routers go at the end.
 | `scan_routes` | `/scan` |
 | `pairing_routes` | `/pair/start`, `/pair/status`, `/pair/claim`, `/pair/local-token`, `/pair/regenerate` |
 | `demo_routes` | `/demo/simulate-attack` |
+| `scores_routes` | `/scores/household` |
 | `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test` |
 | `health_routes` | `/internet-health/status`, `/history`, `/outages`, `/check` |
 | `router_checkup_routes` | `/router-checkup` |
@@ -79,6 +89,7 @@ order in `routes.py` is part of the API's behaviour; new routers go at the end.
 | `safesearch_routes` | `/dns/safesearch`, `/devices/{id}/dns/safesearch` |
 | `bypass_routes` | `/dns/bypass` |
 | `protection_routes` | `/dns/check`, `/dns/allow` |
+| `category_routes` | `/dns/categories`, `/dns/categories/update`, `/devices/{id}/dns/categories` |
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
 | `timeline_routes` | `/timeline`, `/timeline/weekly-summary`, `/impact` |
 | `quarantine_routes` | `/settings/quarantine`, `/quarantine/devices`, `/devices/{id}/guest-pass` |
@@ -87,21 +98,24 @@ order in `routes.py` is part of the API's behaviour; new routers go at the end.
 Two routers are mounted directly by `main.py`: `insights_routes` (`/bedtime`,
 `/privacy/report`, `/devices/{id}/privacy`, `/vulnerabilities`,
 `/devices/{id}/vulnerabilities`, `/demo/household-activity`) and `websocket` (`/ws`,
-authenticated dashboard snapshots; a rejected token closes with code 4401).
+dashboard snapshots built once and shared by all clients; close codes: 4403 Host or Origin
+not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections).
 
 ### DNS (`backend/dns/`)
 
 | Module | Role |
 | --- | --- |
-| `proxy.py` | `DNSProxy`: UDP and TCP listeners, a 32-worker thread pool, upstream forwarding, custom local records, logging |
+| `proxy.py` | `DNSProxy`: supervised UDP and TCP listeners; three bounded worker pools (fast answers, upstream lookups, TCP); per-client rate limit and TCP caps; validated upstream forwarding with failover; custom local records; a policy snapshot cached for a few seconds; a background log writer |
 | `decision.py` | `decide(QueryContext) -> Decision`: the single ordered answer for every lookup |
 | `categories.py` | The `block_category` vocabulary |
+| `category_lists.py` | `CategoryManager`: built-in and downloaded list per category, household and per-device switches, the source and licence table |
+| `blocklist_schedule.py` | Decides which downloads are due and the retry backoff |
 | `policy.py` | Per-device policy: custom domains, quiet hours, weekly schedules, timed pauses, household timezone |
 | `allowlist.py` | Household and per-device "always allow" entries (in memory, expiry checked per lookup) |
 | `bypass.py` | Encrypted-DNS / Private Relay canaries, public resolver names, bypass detection |
 | `blocklists.py` | `BlocklistManager`: parse, match (exact and parent domain), persist, safe HTTPS updates |
 | `safesearch.py` | SafeSearch and YouTube Restricted Mode via CNAME rewrite |
-| `cache.py` | Thread-safe TTL-aware response cache |
+| `cache.py` | Thread-safe TTL-aware response cache, keyed on the question and the EDNS/DO/CD/RD bits, with negative caching |
 
 **Decision order** (first stage with an opinion wins):
 
@@ -120,8 +134,12 @@ authenticated dashboard snapshots; a rejected token closes with code 4401).
 An override (3-4) cancels stages 5-8, except that a `threat` list hit is only allowed
 when the allowlist entry is `threat_confirmed`. The bypass and safesearch stages and the
 household allowlist are imported lazily, so a missing optional module never breaks DNS.
-The proxy currently passes one block source, the community blocklist, whose hits are
-categorised `ads_trackers`.
+The proxy passes the block sources in order, most dangerous first: each enabled category
+list (`threat`, then the content categories), then the community list (StevenBlack and
+OISD), which counts as `ads_trackers` and obeys that category's switch. The first source
+that lists the name gives the block its category. `threat` is always on and has no built-in
+list: it is empty until the first download. The lists are downloaded at runtime and are
+not part of the repository ([NOTICE.md](../NOTICE.md)).
 
 **Categories** (`categories.py`): `threat`, `ads_trackers`, `adult`, `gambling`,
 `social`, `gaming`, `streaming`, `policy`, `quarantine`, `bypass`. Only `threat` means
@@ -132,12 +150,12 @@ counted or described as a threat. Allowed lookups store `NULL`.
 
 ```mermaid
 flowchart TD
-    C[Device on the LAN] -->|UDP or TCP query| P[DNSProxy._process]
+    C[Device on the LAN] -->|UDP or TCP query| P[DNSProxy: rate limit, bounded queue]
     P --> L{Client on a local network?}
     L -- no --> R1[REFUSED]
-    L -- yes --> Q[inspect_query: parse name and type]
-    Q -- malformed --> R2[FORMERR]
-    Q --> CTX[Load from SQLite: device by IP, device policy,<br/>settings, quarantine.dns_decision]
+    L -- yes --> Q[Parse: one question, a query, opcode QUERY]
+    Q -- malformed --> R2[FORMERR or NOTIMP]
+    Q --> CTX[Policy snapshot: device by IP, device policy,<br/>settings, quarantine.dns_decision]
     CTX -- database error --> R3[SERVFAIL]
     CTX --> D[decision.decide QueryContext]
     D -- stage raised --> FO[Fail open: plain allow, logged]
@@ -149,19 +167,27 @@ flowchart TD
     CU -- yes --> CR[Answer from custom_dns_records]
     CU -- no --> CA{Cache hit?}
     CA -- yes --> RESP[Response]
-    CA -- no --> UP[Forward to upstream resolvers, cache the answer]
+    CA -- no --> UP[Forward to upstream resolvers, validate the reply,<br/>cache the answer]
     UP -- all upstreams failed --> R4[SERVFAIL]
     UP --> RESP
     CR --> RESP
     SS --> RESP
     NX --> REC
-    RESP --> REC[_record: traffic_logs row with block_category,<br/>bypass.detect, alert only for threat blocks]
+    RESP --> REC[_record: queued for the log writer: traffic_logs row with<br/>block_category, bypass.detect, alert only for threat blocks]
     REC --> C
 ```
 
 Blocks answer `NXDOMAIN` rather than `REFUSED`, because `REFUSED` makes many clients
-retry the router's secondary DNS and skip bedtime and pauses. Recording runs after the
-response is chosen; a failed write never changes the answer.
+retry the router's secondary DNS and skip bedtime and pauses. Recording is queued for a
+writer thread after the response is chosen; a failed or dropped write never changes or
+delays the answer. A change made through the API invalidates the policy snapshot, so it
+applies to the next lookup.
+
+Known gaps, tracked by strict-xfail tests in `tests/fuzz/test_dns_fuzz_regressions.py`:
+names inside a reply are not checked, so a CNAME to a blocked name passes (DNS-FZ-13);
+cached replies keep the first asker's letter case (DNS-FZ-15); stored per-device rules in
+wildcard or leading-dot form never match (DNS-FZ-03); a small EDNS query can get a 4 KB UDP
+reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
 
 ### Discovery (`backend/discovery/`)
 
@@ -179,8 +205,6 @@ response is chosen; a failed write never changes the answer.
    `backend/discovery/data/oui_vendors.json` (6-hex-digit OUI -> vendor), loaded lazily
    once under a lock, with a small built-in table of consumer brands taking priority.
    It also detects randomized (locally administered) MACs.
-   `backend/discovery/oui_data/mac-vendors.txt` is the text-format source table kept
-   alongside it; the lookup code reads only the JSON file.
    `python -m backend.main --lookup-oui <mac>` is the packaged-build self check.
 
 ### Family, quarantine, timeline, activity
@@ -224,13 +248,16 @@ claim, records `digest_last_error`, and retries no sooner than one hour later.
 ## Background work (`backend/main.py`)
 
 The lifespan handler runs `init_db()`, prints a first-run pairing code if setup is not
-complete, then starts these asyncio tasks. Each catches and logs its own exceptions.
+complete, then starts these asyncio tasks. Each catches and logs its own exceptions,
+records `last_run` and `last_error` in `loop_status`, and does its database work in a
+worker thread so the event loop stays free.
 
 | Loop | Does | Interval |
 | --- | --- | --- |
 | `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
-| `_blocklist_loop` | `blocklists.update` when auto-update and URLs are configured | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |
 | `_health_loop` | `run_health_check`; sleeps first; only when `HOMERADAR_HEALTH_CHECK_ENABLED` | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
@@ -249,12 +276,18 @@ off unless `HOMERADAR_CORS_ORIGINS` is set.
 ## Data model
 
 One SQLite file. `backend/db/schema.sql` creates the tables; `models.init_db()` then
-applies additive migrations (guarded `ALTER TABLE ... ADD COLUMN`), so older databases
-upgrade in place without losing inventory or authorization state.
+applies the additive column upgrades (guarded `ALTER TABLE ... ADD COLUMN`), so older
+databases upgrade in place without losing inventory or authorization state. That state is
+schema version 1. Later changes go in `db/migrations.py` as numbered steps tracked with
+`PRAGMA user_version` and recorded in `schema_version`: each step runs in one transaction
+with its version bump, a copy of the database is saved as `<db>.pre-v<N>.bak` before the
+first real step, and a database from a newer release is refused. No step beyond the
+baseline exists yet.
 
 Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `settings`,
 `threat_cache`, `blocklist_metadata`, `cisa_kev`, `behavior_baselines`,
-`device_policies`, `exposure_findings`, `device_habits`.
+`device_policies`, `exposure_findings`, `device_habits`, `seen_domains`,
+`habit_flagged_hours`.
 
 2.0 additions:
 
@@ -270,6 +303,9 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `events.meta` | `models.py` | Optional JSON for structured activity fields |
 | `device_safesearch_overrides` | `schema.sql` | Per-device SafeSearch / YouTube override; `NULL` follows the household |
 | `dns_allowlist` | `schema.sql` | Household or device allow entries with `expires_at` and `threat_confirmed` |
+| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category; no row follows the household |
+| `schema_version` | `schema.sql` | Applied migration versions |
+| Trust columns on `devices` | `models.py` | `trust_factors` (the stored breakdown), `trust_computed_at`, `trust_status` |
 | Discovery columns on `devices` | `models.py` | `friendly_name`, `name_source`, `mac_randomized`, `brand`, `product_family`, `last_fingerprinted_at` |
 
 New indexes cover `events(created_at)`, `events(event_type, created_at)`,
@@ -287,11 +323,10 @@ main.jsx            Mounts <App>, imports styles/index.css and accessibility.css
 App.jsx             App shell: /dashboard load + live socket, page switching, demo story,
                     alert notifications, sidebar/top bar, device drawer, report, setup
 api.js              fetch wrapper, token storage and cookie, pairing, dashboard socket
-demo.js             Demo-mode API and socket stand-ins
 insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
-                    Timeline, Protection, Privacy, Traffic, InternetHealth, ReportCard,
-                    SetupWizard
+                    Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
+                    ReportCard, SetupWizard
 pages/settings/     Settings.jsx plus its sections (Household, Phones, Presentation,
                     Protection, ProtectionControls, DnsSettings, CustomDnsEditor,
                     ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
@@ -299,9 +334,11 @@ pages/settings/     Settings.jsx plus its sections (Household, Phones, Presentat
 components/         Shared pieces: Modal, Toast, Notice, InfoTip, MoreMenu, ThemeToggle,
                     LanguagePicker, DeviceRow, GradeMark, charts, and the device, bedtime,
                     privacy, protection and summary cards
+                    plus ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
 hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on 4401),
                     useAlertTracking (fresh-alert highlight, aria-live text, notifications),
-                    useHouseholdChecks (bedtime and vulnerability data for Home)
+                    useHouseholdChecks (bedtime and vulnerability data for Home),
+                    useShortcuts (keyboard shortcuts; can be switched off)
 lib/                i18n, nav, format, time, status, theme, glossary, and API wrappers
                     dnsApi, protectionApi, timelineApi
 styles/             CSS partials
@@ -309,28 +346,29 @@ i18n/es/            Spanish dictionaries
 ```
 
 **Navigation.** `lib/nav.js` defines `NAV`, used by the desktop sidebar and the phone
-bottom bar. Items marked `more` (What happened, Protection, Privacy, Traffic, Internet
-health, Settings) move into the phone "More" sheet (`components/MoreMenu.jsx`).
+bottom bar. Items marked `more` (Family, What happened, Protection, Privacy, Traffic,
+Internet health, Settings) move into the phone "More" sheet (`components/MoreMenu.jsx`).
 
 **Data flow.** The shell loads `/dashboard` once, then merges `/ws` snapshots over it.
 Pages that own their data (Protection, Privacy, Timeline, Internet health, Settings)
 call the API themselves through `api.js` or the `lib/*Api.js` wrappers.
 
 **Styles.** `styles/index.css` only `@import`s partials: `tokens`, `base`, `controls`,
-`layout`, `components`, then one per screen or feature (`overview`, `devices`, `drawer`,
-`alerts`, `traffic`, `household`, `privacy`, `settings`, `setup`, `live`, `report`,
-`toast`, `modal`, `protection`, `health`, `timeline`, `protection-controls`). The import
-order is load-bearing: later partials win at equal specificity, and each partial keeps
-its narrow-screen rules at its end.
+`layout`, `components`, then one per screen or feature. The import order is load-bearing:
+later partials win at equal specificity, and each partial keeps its narrow-screen rules at
+its end. Light and dark themes are token sets in `tokens.css`.
 
 **i18n.** `lib/i18n.js` is gettext-style: strings are keyed by their English text, so
 `t("Devices")` returns the Spanish entry or falls back to the English itself, with
-`{name}` placeholders. English has no dictionary. Spanish lives in one file per area
-under `src/i18n/es/` (`alerts`, `common`, `devices`, `glossary`, `insights`, `live`,
-`overview`, `protection-controls`, `report`, `settings`, `setup`, `shell`, `timeline`),
-all loaded eagerly with `import.meta.glob` and merged. The language comes from
-`localStorage` (`homeradar-language`), then the browser language; `useLanguage()` in the
-shell re-renders the app when it changes.
+`{name}` placeholders, and `tc(context, text)` for words that translate differently by
+context. English has no dictionary. Spanish lives in one file per area under
+`src/i18n/es/`, all loaded eagerly with `import.meta.glob` and merged in file-name order
+(the last file wins on a duplicate key, so a key is never redefined with another meaning).
+The language comes from `localStorage` (`homeradar-language`), then the browser language;
+`useLanguage()` in the shell re-renders the app when it changes.
+
+**Content Security Policy.** The backend sends `script-src 'self'`, so the dashboard and
+the kiosk page use no inline scripts.
 
 ## Why passive + DNS proxy, not inline
 
