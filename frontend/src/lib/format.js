@@ -18,7 +18,7 @@ export function catalogDate(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(localeFor(), { month: "short", day: "numeric", year: "numeric" });
 }
 
-// Ends a phrase with one full stop, also when it already ends in one ("9:00 p. m.").
+// Ends a phrase with one full stop, also when it already ends in one ("9:00 p.m.").
 export const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // The server's own (English) words for a failed request, for code that needs to recognise

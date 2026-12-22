@@ -93,8 +93,8 @@ export default {
   "Something went wrong. Try again in a moment.": "Algo salió mal. Inténtalo de nuevo en un momento.",
 
   // Clock and vulnerabilities
-  "AM": "a. m.",
-  "PM": "p. m.",
+  "AM": "a.m.",
+  "PM": "p.m.",
   "{count} known exploited vulnerability affects products from {maker}.": "{count} vulnerabilidad conocida y explotada afecta a productos de {maker}.",
   "{count} known exploited vulnerabilities affect products from {maker}.": "{count} vulnerabilidades conocidas y explotadas afectan a productos de {maker}.",
 

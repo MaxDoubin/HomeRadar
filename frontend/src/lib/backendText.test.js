@@ -77,7 +77,7 @@ describe("translateBackend in Spanish", () => {
 
   it("translates habit explanations, including the \"vs.\" that is not a sentence break", () => {
     expect(tb("Living room camera sent 48 MB around 3 AM, when it is usually almost idle (about 12 KB), and contacted 4 websites it has never used before. Home Radar's habit model rated this hour 0.91 on a 0-1 unusualness scale (alerts start at 0.70)."))
-      .toBe("Living room camera envió 48 MB cerca de las 3 a. m., cuando normalmente casi no hace nada (unos 12 KB) y visitó 4 sitios web que nunca había usado. El modelo de hábitos de Home Radar puntuó esta hora con 0.91 en una escala de rareza de 0 a 1 (las alertas empiezan en 0.70).");
+      .toBe("Living room camera envió 48 MB cerca de las 3 a.m., cuando normalmente casi no hace nada (unos 12 KB) y visitó 4 sitios web que nunca había usado. El modelo de hábitos de Home Radar puntuó esta hora con 0.91 en una escala de rareza de 0 a 1 (las alertas empiezan en 0.70).");
     expect(tb("Kids' tablet sent 12x more data than it usually does around noon (1.2 GB vs. about 100 MB). Home Radar's habit model rated this hour 0.75 on a 0-1 unusualness scale (alerts start at 0.70)."))
       .toBe("Kids' tablet envió 12 veces más datos de lo habitual cerca del mediodía (1.2 GB frente a unos 100 MB). El modelo de hábitos de Home Radar puntuó esta hora con 0.75 en una escala de rareza de 0 a 1 (las alertas empiezan en 0.70).");
     expect(tb("TV made 300 DNS requests around midnight, about 5x its usual 60.")).toBe("TV hizo 300 consultas DNS cerca de la medianoche, unas 5 veces sus 60 habituales.");
@@ -142,10 +142,10 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Your internet is working normally.")).toBe("Tu internet funciona con normalidad.");
     expect(tb("Your internet is down. Your router is fine, so your internet provider may have a problem."))
       .toBe("Tu internet está caído. Tu router está bien, así que puede que tu proveedor de internet tenga un problema.");
-    expect(tb("Your internet was down for 1 hour 5 minutes at 3:07 PM")).toBe("Tu internet estuvo caído durante 1 hora y 5 minutos, desde las 3:07 p. m.");
-    expect(tb("Your internet has been down for less than a minute at 9:00 AM")).toBe("Tu internet lleva menos de un minuto caído, desde las 9:00 a. m.");
-    expect(tb("Your internet was slow for 12 minutes starting at 8:15 AM")).toBe("Tu internet estuvo lento durante 12 minutos, desde las 8:15 a. m.");
-    expect(tb("Your internet was slow for 12 minutes at 8:15 AM")).toBe("Tu internet estuvo lento durante 12 minutos, desde las 8:15 a. m.");
+    expect(tb("Your internet was down for 1 hour 5 minutes at 3:07 PM")).toBe("Tu internet estuvo caído durante 1 hora y 5 minutos, desde las 3:07 p.m.");
+    expect(tb("Your internet has been down for less than a minute at 9:00 AM")).toBe("Tu internet lleva menos de un minuto caído, desde las 9:00 a.m.");
+    expect(tb("Your internet was slow for 12 minutes starting at 8:15 AM")).toBe("Tu internet estuvo lento durante 12 minutos, desde las 8:15 a.m.");
+    expect(tb("Your internet was slow for 12 minutes at 8:15 AM")).toBe("Tu internet estuvo lento durante 12 minutos, desde las 8:15 a.m.");
   });
 
   it("translates what the family changed (timeline details)", () => {
@@ -242,9 +242,9 @@ describe("translateBackend on the timeline and health pages", () => {
   });
 
   it("translates the durations inside outage sentences", () => {
-    expect(tb("Your internet was down for 1 hour 5 minutes at 3:05 PM")).toBe("Tu internet estuvo caído durante 1 hora y 5 minutos, desde las 3:05 p. m.");
-    expect(tb("Your internet was slow for less than a minute starting at 9:00 AM")).toBe("Tu internet estuvo lento durante menos de un minuto, desde las 9:00 a. m.");
-    expect(tb("Your internet has been down for 2 minutes at 9:00 AM")).toBe("Tu internet lleva 2 minutos caído, desde las 9:00 a. m.");
+    expect(tb("Your internet was down for 1 hour 5 minutes at 3:05 PM")).toBe("Tu internet estuvo caído durante 1 hora y 5 minutos, desde las 3:05 p.m.");
+    expect(tb("Your internet was slow for less than a minute starting at 9:00 AM")).toBe("Tu internet estuvo lento durante menos de un minuto, desde las 9:00 a.m.");
+    expect(tb("Your internet has been down for 2 minutes at 9:00 AM")).toBe("Tu internet lleva 2 minutos caído, desde las 9:00 a.m.");
   });
 
   it("translates the router checkup, including multi-line steps", () => {
@@ -337,9 +337,9 @@ describe("what makes a sentence Spanish and a name not", () => {
   });
 
   it("writes hours the way the rest of the app does", () => {
-    expect(tb("Offline until 7:00 AM")).toBe("Sin internet hasta las 7:00 a. m.");
-    expect(tb("Goes offline at 1:30 PM")).toBe("Se queda sin internet a la 1:30 p. m.");
-    expect(tb("Goes offline at 12:30 PM")).toBe("Se queda sin internet a las 12:30 p. m.");
+    expect(tb("Offline until 7:00 AM")).toBe("Sin internet hasta las 7:00 a.m.");
+    expect(tb("Goes offline at 1:30 PM")).toBe("Se queda sin internet a la 1:30 p.m.");
+    expect(tb("Goes offline at 12:30 PM")).toBe("Se queda sin internet a las 12:30 p.m.");
   });
 
   it("only takes a number where a sentence has a number", () => {

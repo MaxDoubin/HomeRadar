@@ -96,7 +96,7 @@ function helpers(language, depth) {
     called: (piece, opens) => { const out = h.name(piece); return out === piece ? piece : (opens ? upperFirst : lowerFirst)(out); },
     // "smart TV" / "iot device" -> the device type as shown elsewhere in the app.
     type: (words) => deviceTypeLabel(String(words).trim().toLowerCase().replace(/\s+/g, "_")),
-    // "9:05 PM" -> "9:05 p. m.", as formatClock() writes it.
+    // "9:05 PM" -> "9:05 p.m.", as formatClock() writes it.
     clock: (text) => text.replace(/\b([AP]M)\b/g, (suffix) => t(suffix)),
     upperFirst,
     lowerFirst,

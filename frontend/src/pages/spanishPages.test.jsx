@@ -124,7 +124,7 @@ describe("pages in Spanish leave no English behind", () => {
     const { container, englishTexts } = await renderBoth(<InternetHealth />, () => screen.findByRole("heading", { name: "UPnP is turned on" }));
     expect(await screen.findByRole("heading", { name: "Tu internet está caído" })).toBeInTheDocument();
     expect(await screen.findByText("Tu internet está caído. Tu router está bien, así que puede que tu proveedor de internet tenga un problema.")).toBeInTheDocument();
-    expect(await screen.findByText("Tu internet estuvo caído durante 10 minutos, desde las 3:05 p. m.")).toBeInTheDocument();
+    expect(await screen.findByText("Tu internet estuvo caído durante 10 minutos, desde las 3:05 p.m.")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "El puerto 8080 está abierto hacia internet para Living room TV" })).toBeInTheDocument();
     expect(screen.getByText("Requiere atención pronto. Cosas por revisar en tu router: 4. Puertos abiertos hacia internet: 1.")).toBeInTheDocument();
     expect(leftoverEnglish(container, englishTexts)).toEqual([]);

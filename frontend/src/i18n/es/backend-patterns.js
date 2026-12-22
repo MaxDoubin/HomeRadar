@@ -9,7 +9,7 @@
 // device type, clock() "9:05 PM" as the rest of the app writes it.
 const n = (count, one, many) => `${count} ${Number(count) === 1 ? one : many}`;
 const joined = (count) => `se ${Number(count) === 1 ? "conectó" : "conectaron"} ${n(count, "dispositivo nuevo", "dispositivos nuevos")}`;
-// "las 9:05 p. m.", but "la 1:05 p. m."
+// "las 9:05 p.m.", but "la 1:05 p.m."
 const theHour = (text, clock) => `${/^1(\D|$)/.test(text) ? "la" : "las"} ${clock(text)}`;
 // "around 3 AM" / "around noon" as the habit model words it.
 const around = (hour, clock) => (hour === "midnight" ? "cerca de la medianoche" : hour === "noon" ? "cerca del mediodía" : `cerca de ${theHour(hour, clock)}`);
