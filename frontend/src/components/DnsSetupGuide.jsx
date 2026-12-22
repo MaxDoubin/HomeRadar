@@ -55,6 +55,7 @@ export function DnsPrintSheet({ address, steps, osSteps, portNote, port }) {
     <p>{t("Type this as the DNS server, in your router or on each device:")}</p>
     <p className="dns-print-address">{address || t("Address not available")}</p>
     {portNote && <p className="dns-print-note">{tServer(portNote, { port })}</p>}
+    <p><b>{t("Before you change your router, write down the DNS setting it has now. If this computer is ever off, websites stop opening on the devices that use it. Turn it back on, or put the old setting back, and they open again.")}</b></p>
     <section>
       <h2>{t("Best way: change your router once")}</h2>
       {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p>{t("No router steps available.")}</p>}
@@ -138,7 +139,8 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
     </div>
     <div className="dns-guide-step">
       <Sub>{t("Best way: change your router once")}</Sub>
-      <p className="subtle">{t("Every device on your network is covered, including ones you can't change yourself.")}</p>
+      <p className="subtle">{t("This covers nearly every device at home, including ones you can't change yourself. A device with its own DNS setting or a VPN can still skip Home Radar.")}</p>
+      <div className="notice" role="note"><p>{t("Before you change your router, write down the DNS setting it has now. If this computer is ever off, websites stop opening on the devices that use it. Turn it back on, or put the old setting back, and they open again.")}</p></div>
       {steps.length ? <ol className="step-list">{steps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p className="subtle">{t("No router steps available.")}</p>}
     </div>
     {notes.length > 0 && <div className="dns-guide-step">

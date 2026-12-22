@@ -43,7 +43,7 @@ describe("Home is honest when protection is off", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home Radar is watching your network. Protection is turned off.");
     expect(screen.getByText(/It isn't checking websites because protection is turned off\./)).toBeInTheDocument();
     expect(screen.queryByText(/Your home is protected/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/checking every website/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/checking the websites?/)).not.toBeInTheDocument();
 
     // The impact card (lifetime) uses the same split and doesn't say "protected" either.
     const card = (await screen.findByText("Your impact so far")).closest("section");
@@ -73,7 +73,7 @@ describe("Home is honest when protection is off", () => {
     first.unmount();
     serve({ "/protection/status": protection({ level: "protected", protected_devices: 4, dns_filtering_enabled: true }) });
     home({ status: { ...data.status, dns_enabled: true } });
-    expect(await screen.findByText(/checking every website they try to reach/)).toBeInTheDocument();
+    expect(await screen.findByText(/checking the websites they look up/)).toBeInTheDocument();
     expect(screen.getByTestId("stat-devices")).toHaveTextContent(/^4\s*devices protected$/);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your home is protected. Nothing needs you right now.");
     expect(screen.queryByTestId("protection-banner")).not.toBeInTheDocument();

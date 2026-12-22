@@ -21,9 +21,18 @@ export default {
   "A normal website didn't resolve. Check the appliance's internet connection.": "No se pudo consultar un sitio web normal. Revisa la conexión a internet del equipo de Home Radar.",
   "There is no blocklist loaded yet, so blocking can't be tested. Update the blocklists first.": "Aún no hay ninguna lista de bloqueo cargada, así que no se puede probar el bloqueo. Actualiza primero las listas de bloqueo.",
   "A known bad website was blocked.": "Se bloqueó un sitio web peligroso conocido.",
-  "That listed website doesn't seem to exist any more, so it proves nothing.": "Ese sitio de la lista parece que ya no existe, así que no demuestra nada.",
   "A known bad website was NOT blocked. It resolved normally.": "Un sitio web peligroso conocido NO se bloqueó. Se consultó con normalidad.",
   "No answer came back in time.": "No llegó ninguna respuesta a tiempo.",
+  "The filter isn't answering on this computer. Restart Home Radar, then try again.": "El filtro no responde en este equipo. Reinicia Home Radar y vuelve a probar.",
+  "Home Radar blocked this normal website itself. A pause or a block rule applies to the machine it runs on.": "El propio Home Radar bloqueó este sitio web normal. Hay una pausa o una regla de bloqueo que se aplica al equipo donde funciona.",
+  "Your settings allow every website this test could use, so blocking can't be tested. Turn on ad and tracker blocking, or update the blocklists.": "Tu configuración permite todos los sitios que esta prueba podría usar, así que no se puede probar el bloqueo. Activa el bloqueo de anuncios y rastreadores, o actualiza las listas de bloqueo.",
+  "A known bad website didn't open, but it wasn't Home Radar that stopped it, so this proves nothing. Another DNS service may be answering instead.": "Un sitio web peligroso conocido no se abrió, pero no fue Home Radar quien lo detuvo, así que esto no demuestra nada. Puede que esté respondiendo otro servicio de DNS.",
+
+  // Check a website: why allowing it would not help (backend/api/protection_routes.py)
+  "This device is paused, so allowing a website won't help until that changes.": "Este dispositivo está en pausa, así que permitir un sitio no servirá hasta que eso cambie.",
+  "This device is waiting for your approval, so allowing a website won't help until that changes.": "Este dispositivo está esperando tu aprobación, así que permitir un sitio no servirá hasta que eso cambie.",
+  "This device is blocked by your household, so allowing a website won't help until that changes.": "Tu hogar bloqueó este dispositivo, así que permitir un sitio no servirá hasta que eso cambie.",
+  "This website sends visitors on to an address on the dangerous list, so allowing it won't help.": "Este sitio envía a quienes lo visitan a una dirección de la lista de sitios peligrosos, así que permitirlo no servirá.",
 
   // Setup guide
   "this appliance's IP address": "la dirección IP del equipo de Home Radar",

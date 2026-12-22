@@ -242,7 +242,7 @@ private fun PairStep(
     onBack: () -> Unit,
     onPair: () -> Unit,
 ) {
-    Text("Enter the 6-digit pairing code shown on your HomeRadar appliance.")
+    Text("Enter the 6-digit pairing code. You can make one in Settings on your HomeRadar dashboard.")
     Spacer(Modifier.height(12.dp))
     OutlinedTextField(
         value = code,

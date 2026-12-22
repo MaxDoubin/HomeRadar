@@ -1,7 +1,7 @@
 // Spanish strings for the Live view (default export: { "English": "Español" }).
 export default {
   "Live view": "Vista en vivo",
-  "Every device on your network, and what Home Radar does when something happens.": "Todos los dispositivos de tu red y lo que hace Home Radar cuando pasa algo.",
+  "The devices on your network, and what Home Radar does when something happens.": "Los dispositivos de tu red y lo que hace Home Radar cuando pasa algo.",
   "Demo: simulated events": "Demostración: eventos simulados",
   "Demo scenarios": "Escenarios de demostración",
   "Try a scenario": "Prueba un escenario",
@@ -27,7 +27,7 @@ export default {
   "Internet": "Internet",
   "Router": "Router",
   "Home Radar": "Home Radar",
-  "Checks every request": "Revisa cada solicitud",
+  "Checks website lookups": "Revisa las consultas de sitios",
   "Blocked {target}": "Se bloqueó {target}",
   "Devices on your network": "Dispositivos en tu red",
   "Manufacturer": "Fabricante",
@@ -62,8 +62,8 @@ export default {
   "Marked as yours.": "Marcado como tuyo.",
   "Home Radar will keep watching it, but won't flag it as new again.": "Home Radar lo seguirá vigilando, pero no volverá a avisar que es nuevo.",
   "Request stopped": "Solicitud detenida",
-  "{name} tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.": "{name} intentó conectarse a una dirección de una lista de amenazas conocidas. Home Radar respondió en lugar de Internet, así que no pasó nada.",
-  "A device on your network tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.": "Un dispositivo de tu red intentó conectarse a una dirección de una lista de amenazas conocidas. Home Radar respondió en lugar de Internet, así que no pasó nada.",
+  "{name} tried to open a website that is on a list of dangerous sites. Home Radar refused to look it up, so nothing was loaded.": "{name} intentó abrir un sitio web que está en una lista de sitios peligrosos. Home Radar se negó a buscarlo, así que no se cargó nada.",
+  "A device on your network tried to open a website that is on a list of dangerous sites. Home Radar refused to look it up, so nothing was loaded.": "Un dispositivo de tu red intentó abrir un sitio web que está en una lista de sitios peligrosos. Home Radar se negó a buscarlo, así que no se cargó nada.",
   "From": "De",
   "Unknown device": "Dispositivo desconocido",
   "To": "A",

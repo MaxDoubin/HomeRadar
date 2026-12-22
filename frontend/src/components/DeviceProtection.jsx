@@ -92,8 +92,8 @@ export function AllowedWebsites({ deviceId = null, devices: devicesProp, onMissi
   const idBase = deviceId == null ? "household" : `device-${deviceId}`;
   return <div className="allowed-websites">
     <p className="subtle">{deviceId == null
-      ? t("Websites here are never blocked by Home Radar's lists, even if they would normally be. Rules for bedtime and paused devices still apply.")
-      : t("Websites here are never blocked for this device, even if they would normally be.")}</p>
+      ? t("Websites here open even at bedtime or when another rule would block them. They stay closed on a device that is paused, blocked or waiting for your approval.")
+      : t("On this device, websites here open even at bedtime or when another rule would block them. They stay closed while the device is paused, blocked or waiting for your approval.")}</p>
     <form className="inline-form" onSubmit={add} noValidate>
       <input id={`allow-domain-${idBase}`} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck="false" value={domain} onChange={(e) => { setDomain(e.target.value); setDomainError(""); }} placeholder={t("example.com")} aria-label={t("Website to always allow")} aria-invalid={domainError ? "true" : undefined} aria-describedby={domainError ? `allow-err-${idBase}` : undefined} />
       <select value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label={t("For how long")}>

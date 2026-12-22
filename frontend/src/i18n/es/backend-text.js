@@ -27,8 +27,8 @@ export default {
   "Contacting more websites than usual": "Visita más sitios web de lo habitual",
   "Sending more data than usual": "Envía más datos de lo habitual",
   "If you just switched it on or started using it, this is normal.": "Si acabas de encenderlo o de empezar a usarlo, es normal.",
-  "Review the list and approve the ones you recognize; you will only be alerted about new devices from now on.":
-    "Revisa la lista y aprueba los que reconozcas; a partir de ahora solo recibirás avisos de dispositivos nuevos.",
+  "Review the list and approve the ones you recognize.": "Revisa la lista y aprueba los que reconozcas.",
+  "From now on you'll get an alert when a new device joins.": "A partir de ahora recibirás una alerta cuando se conecte un dispositivo nuevo.",
   "It uses a private (randomized) Wi-Fi address, which phones and laptops do by default.":
     "Usa una dirección Wi-Fi privada (aleatoria), algo que los teléfonos y portátiles hacen por defecto.",
   "This can be ordinary roaming or a router restarting its Wi-Fi, but a sustained burst can also mean something is trying to knock devices off the network.":
@@ -95,7 +95,7 @@ export default {
   // Timeline
   "A new device showed up. Check that you recognise it.": "Apareció un dispositivo nuevo. Revisa que lo reconozcas.",
   "You said this device is allowed on your network.": "Indicaste que este dispositivo puede estar en tu red.",
-  "This device can no longer use your internet connection.": "Este dispositivo ya no puede usar tu conexión a internet.",
+  "Home Radar now refuses this device's website lookups, so websites and most apps stop working on it.": "Home Radar ahora rechaza las consultas de sitios web de este dispositivo, así que los sitios y la mayoría de las apps dejan de funcionar en él.",
   "It has not been approved yet.": "Todavía no se ha aprobado.",
   "An alert was marked as handled": "Una alerta se marcó como atendida",
   "An alert was resolved.": "Se resolvió una alerta.",
@@ -172,19 +172,19 @@ export default {
 
   // Outside connections (backend/privacy.py)
   "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.":
-    "Descarga una lista pública de sitios conocidos de anuncios, rastreo y virus para que Home Radar pueda bloquearlos.",
+    "Descarga una lista pública de sitios web conocidos de anuncios, rastreadores y malware para que Home Radar pueda bloquearlos.",
   "Nothing about you or your devices. It is a plain download of a public file.":
     "Nada sobre ti ni tus dispositivos. Es solo la descarga de un archivo público.",
-  "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). You can still update the lists by hand from the DNS settings.":
-    "Deja desactivadas las actualizaciones automáticas de las listas de bloqueo (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). Podrás seguir actualizando las listas a mano desde los ajustes de DNS.",
+  "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular updates, set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. A missing list is still downloaded once.":
+    "Deja HOMERADAR_BLOCKLIST_URLS vacío. Para conservar la lista pero detener las actualizaciones periódicas, pon HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. Si falta la lista, se descarga una vez de todos modos.",
   "CISA known-exploited vulnerabilities catalog":
     "Catálogo de CISA de vulnerabilidades explotadas",
   "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.":
     "Descarga la lista del gobierno de EE. UU. con las fallas de seguridad que los delincuentes están usando, para señalar los dispositivos en riesgo.",
-  "Nothing about you or your devices. It is a plain download, and only when you ask for an update.":
-    "Nada sobre ti ni tus dispositivos. Es solo una descarga, y únicamente cuando pides una actualización.",
-  "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.":
-    "No presiones “actualizar” en el catálogo de vulnerabilidades, o deja HOMERADAR_CISA_KEV_URL vacío.",
+  "Nothing about you or your devices. It is a plain download, about once a week or when you ask for it.":
+    "Nada sobre ti ni tus dispositivos. Es una simple descarga, más o menos una vez por semana o cuando tú la pides.",
+  "Set HOMERADAR_CISA_KEV_URL to an empty value.":
+    "Deja HOMERADAR_CISA_KEV_URL vacío.",
   "AbuseIPDB reputation check":
     "Consulta de reputación en AbuseIPDB",
   "Asks a reputation service whether an internet address your devices talked to is known to be malicious.":
@@ -197,10 +197,14 @@ export default {
     "Resumen semanal por correo",
   "Sends your weekly security summary to the email address you chose, through your own mail provider.":
     "Envía tu resumen semanal de seguridad al correo que elegiste, a través de tu propio proveedor de correo.",
-  "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.":
-    "El correo de resumen: cuántos dispositivos y alertas hay. Solo llega a tu proveedor de correo y al destinatario.",
-  "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.":
-    "Deja HOMERADAR_SMTP_HOST vacío. Sin él no se envía ningún correo de resumen.",
+  "The summary itself: your score, new devices with their names and addresses, and the week's alerts. It passes through your mail provider to the address you chose.":
+    "El resumen: tu puntuación, los dispositivos nuevos con sus nombres y direcciones, y las alertas de la semana. Pasa por tu proveedor de correo hasta la dirección que elegiste.",
+  "Clear the address the summary goes to, in Settings.":
+    "Borra en Configuración la dirección a la que llega el resumen.",
+  "Downloads a public list of dangerous websites so Home Radar can block them.": "Descarga una lista pública de sitios web peligrosos para que Home Radar pueda bloquearlos.",
+  "Downloads a public list of this kind of website, only while you block it somewhere at home.": "Descarga una lista pública de este tipo de sitios web, solo mientras lo bloqueas para alguien en casa.",
+  "This list keeps your family safe from dangerous websites, so it has no off switch. Set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once.": "Esta lista protege a tu familia de sitios web peligrosos, así que no se puede apagar. Pon HOMERADAR_BLOCKLIST_AUTO_UPDATE=false para descargarla una sola vez.",
+  "Stop blocking this kind of website and the list isn't downloaded any more.": "Deja de bloquear este tipo de sitios web y la lista ya no se descarga.",
   "Internet connection test":
     "Prueba de conexión a internet",
   "Quickly loads a tiny web page to check that your internet is working.":
@@ -381,5 +385,9 @@ export const patterns = [
   tpl("Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
     "Home Radar puede hacer {total} tipos de conexión externa. Activas en este momento: {enabled}."),
   tpl("Ad and tracker blocklist ({host})", "Lista de bloqueo de anuncios y rastreadores ({host})"),
+  tpl("Malware & phishing list ({host})", "Lista: Malware y phishing ({host})"),
+  tpl("Adult content list ({host})", "Lista: Contenido para adultos ({host})"),
+  tpl("Gambling list ({host})", "Lista: Apuestas ({host})"),
+  tpl("Social media list ({host})", "Lista: Redes sociales ({host})"),
   tpl("Upstream DNS server ({host})", "Servidor DNS externo ({host})"),
 ];

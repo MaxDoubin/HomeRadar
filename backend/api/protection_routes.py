@@ -55,6 +55,7 @@ _HELD_EXPLANATIONS = {
     "waiting": "This device is waiting for your approval, so allowing a website won't help until that changes.",
     "blocked": "This device is blocked by your household, so allowing a website won't help until that changes.",
 }
+_LEADS_TO_DANGER = "This website sends visitors on to an address on the dangerous list, so allowing it won't help."
 
 
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
@@ -102,10 +103,7 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
             "paused" if decision.reason == REASON_PAUSED else "waiting" if waiting else "blocked"
         ]
     elif locked:
-        result["explanation"] = (
-            "This website sends visitors on to an address on the dangerous list, so allowing "
-            "it won't help."
-        )
+        result["explanation"] = _LEADS_TO_DANGER
     return result
 
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { t } from "../lib/i18n";
+import { tServer } from "../lib/serverText";
 import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
@@ -95,7 +96,10 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
-      {result.explanation && <p className="subtle">{result.explanation}</p>}
+      {result.blocked && result.redirects_to && <p className="subtle">{t("It sends visitors on to {target}, and that address is what gets blocked.", { target: result.redirects_to })}</p>}
+      {result.safe_version && <p className="subtle">{result.safe_version === "youtube" ? t("It opens in YouTube Restricted Mode.") : t("It opens with safe search on.")}</p>}
+      {result.explanation && <p className="subtle">{tServer(result.explanation)}</p>}
+      {result.protection_on === false && <p className="subtle"><b>{t("Protection isn't running, so nothing is being blocked right now. This is what would happen once it is on.")}</b></p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {canAllow && !allowed && !confirming && <div className="allow-controls">
         {deviceId == null && <label className="field"><span>{t("Allow for")}</span>

@@ -140,7 +140,7 @@ function LiveMap({ devices, event, onSelect }) {
     <div className={`map-node fixed radar${kind === "malicious_dns" ? " stopping" : ""}`} style={{ left: `${RADAR.x}%`, top: `${RADAR.y}%` }}>
       <span className="node-dot"><DeviceIcon name="radar" /></span>
       <span className="node-label">{t("Home Radar")}</span>
-      <span className="node-meta">{t("Checks every request")}</span>
+      <span className="node-meta">{t("Checks website lookups")}</span>
       {kind === "malicious_dns" && blockedTarget && <span key={event.id} className="stop-badge"><Icon name="stop" /> {t("Blocked {target}", { target: blockedTarget })}</span>}
     </div>
     {placed.map(({ device, x, y }) => {
@@ -225,7 +225,7 @@ function Investigation({ event, device, onAct }) {
   return <div className="investigation" aria-live="polite">
     <p className="panel-kicker">{state === "pending" ? (shown > steps.length ? t("Investigation complete") : t("Investigating new device…")) : t("Investigation complete")}</p>
     <h2>{deviceName(device)}</h2>
-    <p className="mono subtle">{device.ip} · {device.mac}</p>
+    <p className="mono subtle">{[device.ip, device.mac].filter(Boolean).join(" · ")}</p>
     <ol className="checks">
       {steps.map((step, index) => <li key={step.label} className={index < shown ? "done" : "waiting"}>
         <span className="check-mark">{index < shown && <Icon name="check" />}</span>
@@ -253,8 +253,8 @@ function BlockedRequest({ event, device }) {
     <p className="panel-kicker">{t("Request stopped")}</p>
     <h2>{t("Blocked {target}", { target })}</h2>
     <p className="subtle">{device
-      ? t("{name} tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.", { name: `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` })
-      : t("A device on your network tried to reach an address on a known threat list. Home Radar answered instead of the internet, so nothing got through.")}</p>
+      ? t("{name} tried to open a website that is on a list of dangerous sites. Home Radar refused to look it up, so nothing was loaded.", { name: `${deviceName(device)}${device.ip ? ` (${device.ip})` : ""}` })
+      : t("A device on your network tried to open a website that is on a list of dangerous sites. Home Radar refused to look it up, so nothing was loaded.")}</p>
     <dl className="facts">
       <div><dt>{t("From")}</dt><dd>{device ? deviceName(device) : t("Unknown device")}</dd></div>
       <div><dt>{t("To")}</dt><dd className="mono">{target}</dd></div>
@@ -329,7 +329,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
   else if (event?.kind === "night_upload" && event.alert) panel = <NightActivity event={event} device={current} />;
   return <section className="live-page" data-testid="live-view">
     <div className="page-heading">
-      <div><h1>{t("Live view")}</h1><p className="subtle">{t("Every device on your network, and what Home Radar does when something happens.")}</p></div>
+      <div><h1>{t("Live view")}</h1><p className="subtle">{t("The devices on your network, and what Home Radar does when something happens.")}</p></div>
       {showDemoLabel && <span className="demo-label">{t("Demo: simulated events")}</span>}
     </div>
     {demoAvailable && <div className="scenario-bar" role="group" aria-label={t("Demo scenarios")}>

@@ -107,6 +107,16 @@ describe("Privacy - Your data", () => {
     expect(JSON.parse(confirm.mock.calls[0][0].body)).toEqual({ confirmation_token: "tok1", scope: ["alerts", "traffic"] });
   });
 
+  it("names every kind of history in plain words and leaves out the empty ones", async () => {
+    setup({ "POST /privacy/delete-history/request": () => ({ confirmation_token: "t", scope: ["traffic"], will_delete: { traffic_logs: 5, seen_domains: 7, device_habits: 2, habit_flagged_hours: 0 } }) });
+    render(<Privacy />);
+    await userEvent.click(await screen.findByLabelText(/^Website lookups/, { selector: "input[type=checkbox]" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review what will be deleted" }));
+    expect(await screen.findByText(/remembered website names/)).toBeInTheDocument();
+    expect(screen.getByText(/learned habits/)).toBeInTheDocument();
+    expect(screen.queryByText(/unusual hours|habit_flagged_hours|seen_domains/)).toBeNull();
+  });
+
   it("cancel keeps history, and an expired token shows a clear error", async () => {
     const request = vi.fn(() => ({ confirmation_token: "tok1", expires_at: "x", scope: ["health"], will_delete: { health_samples: 5 } }));
     const expired = Object.assign(new Error("expired"), { status: 400 });

@@ -13,6 +13,7 @@ and expects a real address back.
 """
 from __future__ import annotations
 
+import logging
 import socket
 import threading
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config, services
 from backend.dns.proxy import decide_or_allow, is_own_block, lookup_context, read_snapshot
+
+logger = logging.getLogger("homeradar.protection")
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -302,6 +305,9 @@ def pick_blocked_names(names: list[str]) -> list[str]:
     return picked
 
 
+_NOT_ANSWERING = "The filter isn't answering on this computer. Restart Home Radar, then try again."
+
+
 def _ask(name: str) -> tuple[SelfTestReply | None, str]:
     """(reply, "") or (None, why there is none)."""
     try:
@@ -309,9 +315,10 @@ def _ask(name: str) -> tuple[SelfTestReply | None, str]:
     except (socket.timeout, TimeoutError):
         return None, "No answer came back in time."
     except ConnectionRefusedError:
-        return None, f"Nothing is answering website lookups on port {config.DNS_PORT} of this machine."
-    except Exception as exc:  # any failure is a failed test
-        return None, f"The test lookup failed ({type(exc).__name__})."
+        return None, _NOT_ANSWERING
+    except Exception:  # any failure is a failed test
+        logger.warning("Self-test lookup failed", exc_info=True)
+        return None, _NOT_ANSWERING
 
 
 def run_self_test(blocklist, categories=None) -> dict | None:

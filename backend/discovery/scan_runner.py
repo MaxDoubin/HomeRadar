@@ -420,7 +420,7 @@ def create_first_scan_summary(conn, devices: list[dict]) -> int:
         title=f"Home Radar found {count} {noun} on your network",
         description=(
             f"Home Radar found {count} {noun} on your network. Review the list and "
-            "approve the ones you recognize; you will only be alerted about new devices from now on."
+            "approve the ones you recognize. From now on you'll get an alert when a new device joins."
         ),
     )
 

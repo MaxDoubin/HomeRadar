@@ -1,6 +1,6 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
@@ -10,11 +10,13 @@ import { DeviceProtection, AllowedWebsites } from "./DeviceProtection";
 import { SafeSearchSettings, BypassSettings } from "../pages/settings/ProtectionControls";
 import { Traffic } from "../pages/Traffic";
 import es from "../i18n/es/protection-controls";
+import { setLanguage } from "../lib/i18n";
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 const blockedAds = { domain: "ads.example.com", blocked: true, category: "ads_trackers", reason: "x", matched_rule: "ads.example.com", overridable: true, needs_confirm: false };
 const threat = { ...blockedAds, domain: "evil.test", category: "threat", needs_confirm: true };
 let routes;
+afterEach(() => setLanguage("en"));
 beforeEach(() => {
   api.mockReset();
   routes = {};
@@ -64,6 +66,37 @@ describe("WebsiteCheck", () => {
     await userEvent.click(screen.getByRole("checkbox"));
     await userEvent.click(confirm);
     await waitFor(() => expect(JSON.parse(calls("POST /dns/allow")[0][1].body).confirm_threat).toBe(true));
+  });
+  const check = async (result, language = "en") => {
+    setLanguage(language);
+    routes["GET /dns/check"] = result;
+    routes["GET /devices"] = [];
+    render(<WebsiteCheck />);
+    await userEvent.type(screen.getByRole("textbox"), result.domain);
+    await userEvent.click(screen.getByRole("button", { name: language === "es" ? "Revisar" : "Check" }));
+    await screen.findByText(result.domain);
+  };
+  it("says when nothing is really being blocked, because protection is off", async () => {
+    await check({ ...blockedAds, protection_on: false });
+    expect(screen.getByText(/^Protection isn't running, so nothing is being blocked right now\./)).toBeInTheDocument();
+  });
+  it("stays quiet about protection while it is running, and with an older answer", async () => {
+    await check({ ...blockedAds, protection_on: true });
+    expect(screen.queryByText(/Protection isn't running/)).toBeNull();
+    cleanup();
+    await check(blockedAds);
+    expect(screen.queryByText(/Protection isn't running/)).toBeNull();
+  });
+  it("names the address a forwarding site leads to, and explains in Spanish", async () => {
+    await check({ ...threat, domain: "shop.example", redirects_to: "evil.example", overridable: false,
+      explanation: "This website sends visitors on to an address on the dangerous list, so allowing it won't help." }, "es");
+    expect(screen.getByText("Envía a quienes lo visitan a evil.example, y esa dirección es la que se bloquea.")).toBeInTheDocument();
+    expect(screen.queryByText(/This website sends visitors/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Permitir este sitio web" })).toBeNull();
+  });
+  it("says a search page opens in its safe version", async () => {
+    await check({ ...blockedAds, domain: "google.com", blocked: false, category: null, reason: null, safe_version: "safesearch" });
+    expect(screen.getByText("It opens with safe search on.")).toBeInTheDocument();
   });
   it("offers no allow button when the block can't be overridden", async () => {
     routes["GET /dns/check"] = { ...blockedAds, overridable: false, explanation: "This device is paused." };

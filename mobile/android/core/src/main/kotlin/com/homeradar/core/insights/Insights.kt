@@ -60,12 +60,12 @@ private val ALERT_GUIDES = listOf(
     Guide(
         "new_device", Regex("new device", RegexOption.IGNORE_CASE),
         "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
-        "Recognize it? Mark it as yours. If not, block it and Home Radar cuts off its web access.",
+        "Recognize it? Mark it as yours. If not, block it so websites and most apps stop working on it. To take it off your Wi-Fi completely, change your Wi-Fi password.",
     ),
     Guide(
         "deauth", Regex("deauth", RegexOption.IGNORE_CASE),
         "Someone nearby is sending signals that knock devices off your Wi-Fi. Attackers often do this first, to trick devices into reconnecting to a fake network.",
-        "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack.",
+        "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting protects the devices that support it.",
     ),
     Guide(
         "malicious", Regex("suspicious connection|malicious|threat", RegexOption.IGNORE_CASE),
@@ -73,9 +73,9 @@ private val ALERT_GUIDES = listOf(
         "Block the device if you don't recognize this activity, then update it and run a malware scan.",
     ),
     Guide(
-        "blocked", Regex("blocked dns request", RegexOption.IGNORE_CASE),
-        "Home Radar stopped a device from reaching a website on a malware, phishing, or tracking blocklist. Nothing got through.",
-        "No action needed. This is Home Radar doing its job.",
+        "blocked", Regex("blocked dns request|blocked a dangerous website", RegexOption.IGNORE_CASE),
+        "A device tried to open a website on a list of known malware, phishing or scam sites. Home Radar refused to look it up, so nothing was loaded.",
+        "You don't need to do anything right now. If it keeps happening, check that device for apps or browser extensions you don't recognize.",
     ),
     Guide(
         "anomaly", Regex("anomaly|unusual", RegexOption.IGNORE_CASE),

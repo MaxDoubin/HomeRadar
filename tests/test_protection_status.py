@@ -229,7 +229,8 @@ def test_self_test_garbage_reply(client, auth_headers, monkeypatch, tmp_path):
     _load(monkeypatch, tmp_path, {"bad.example.net"})
     _patch_dns(monkeypatch, lambda n: b"junk")
     body = client.post("/protection/self-test", headers=auth_headers).json()
-    assert body["ok"] is False and "failed" in body["allowed_test"]["detail"]
+    # Whatever answered is not the filter, and "failed" gave a family nothing to do.
+    assert body["ok"] is False and body["allowed_test"]["detail"].startswith("The filter isn't answering")
 
 
 def test_self_test_off_sends_nothing(client, auth_headers, monkeypatch):

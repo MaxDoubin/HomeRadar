@@ -66,13 +66,13 @@ private let alertGuides: [AlertGuide] = [
         kind: "new_device",
         pattern: "new device",
         meaning: "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
-        action: "Recognize it? Mark it as yours. If not, block it and Home Radar cuts off its web access."
+        action: "Recognize it? Mark it as yours. If not, block it so websites and most apps stop working on it. To take it off your Wi-Fi completely, change your Wi-Fi password."
     ),
     AlertGuide(
         kind: "deauth",
         pattern: "deauth",
         meaning: "Someone nearby is sending signals that knock devices off your Wi-Fi. Attackers often do this first, to trick devices into reconnecting to a fake network.",
-        action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack."
+        action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting protects the devices that support it."
     ),
     AlertGuide(
         kind: "malicious",
@@ -82,9 +82,9 @@ private let alertGuides: [AlertGuide] = [
     ),
     AlertGuide(
         kind: "blocked",
-        pattern: "blocked dns request",
-        meaning: "Home Radar stopped a device from reaching a website on a malware, phishing, or tracking blocklist. Nothing got through.",
-        action: "No action needed. This is Home Radar doing its job."
+        pattern: "blocked dns request|blocked a dangerous website",
+        meaning: "A device tried to open a website on a list of known malware, phishing or scam sites. Home Radar refused to look it up, so nothing was loaded.",
+        action: "You don't need to do anything right now. If it keeps happening, check that device for apps or browser extensions you don't recognize."
     ),
     AlertGuide(
         kind: "anomaly",

@@ -49,8 +49,8 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates new-device descriptions sentence by sentence, keeping unknown notes", () => {
-    expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize; you will only be alerted about new devices from now on."))
-      .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas; a partir de ahora solo recibirás avisos de dispositivos nuevos.");
+    expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize. From now on you'll get an alert when a new device joins."))
+      .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas. A partir de ahora recibirás una alerta cuando se conecte un dispositivo nuevo.");
     expect(tb("Espressif iot device joined the network at 192.0.2.137 (24:0A:C4:46:11:02) and looks like a iot device (62% sure). (Simulated for demonstration.)"))
       .toBe("Espressif iot device se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo IoT (62% de certeza). (Simulado para la demostración.)");
     expect(tb("Kitchen Pi joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and could not be identified yet. Some free note."))

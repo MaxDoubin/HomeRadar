@@ -92,6 +92,6 @@ describe("AlertGuide server-provided actions", () => {
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
     expect(screen.getByRole("button", { name: "Sí, bloquearlo" })).toBeInTheDocument();
-    expect(screen.getByText("¿Bloquear este dispositivo? Perderá el acceso a tu red.")).toBeInTheDocument();
+    expect(screen.getByText("¿Bloquear este dispositivo? Los sitios web y la mayoría de las apps dejarán de funcionar en él. Seguirá conectado a tu Wi-Fi.")).toBeInTheDocument();
   });
 });

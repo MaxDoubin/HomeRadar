@@ -18,8 +18,8 @@ Order (first stage that has an opinion wins):
  9. SafeSearch / YouTube Restricted Mode              -> rewrite
 10. otherwise                                         -> allow
 
-Stages 3-4 are "overrides": they only cancel stages 5, 6 and 8 (and 7) when the block
-isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
+Stages 3-4 are "overrides": they cancel stages 5 to 8 (so an allowed site opens at bedtime)
+when the block isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
 (``Allow.threat_confirmed``).  When a site is on both the device's own allowed domains and
 a confirmed allowlist entry, the confirmed entry is the one that applies.  Stages for later tracks (allowlist, bypass, categories,
 safe search) are plain functions in their own modules that this file imports lazily so a

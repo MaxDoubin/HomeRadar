@@ -8,6 +8,7 @@ English on the Spanish page and on the printed setup sheet.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from backend import config, protection
@@ -53,3 +54,43 @@ def test_every_protection_headline_has_a_spanish_entry(monkeypatch):
     monkeypatch.setattr(config, "DNS_ENABLED", False)
     cases.append(protection.summarize([covered], listening)[1])
     assert [s for s in cases if not _has_entry(source, s)] == []
+
+
+def test_every_self_test_sentence_has_a_spanish_entry():
+    """Every sentence in the self-test functions, not only those one run happens to show."""
+    import ast
+    import inspect
+
+    source = DICTIONARY.read_text(encoding="utf-8")
+    sentences = {protection._NOT_ANSWERING}
+    for function in (protection._ask, protection._test_allowed, protection._test_blocked, protection._run_self_test):
+        tree = ast.parse(inspect.getsource(function))
+        docstring = ast.get_docstring(tree.body[0], clean=False)
+        sentences |= {
+            node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and node.value != docstring and node.value.endswith(".")
+        }
+    sentences.discard("Self-test lookup failed")
+    assert len(sentences) > 12
+    assert [s for s in sorted(sentences) if not _has_entry(source, s)] == []
+
+
+def test_every_reason_allowing_will_not_help_has_a_spanish_entry():
+    from backend.api import protection_routes
+
+    source = DICTIONARY.read_text(encoding="utf-8")
+    sentences = [*protection_routes._HELD_EXPLANATIONS.values(), protection_routes._LEADS_TO_DANGER]
+    assert [s for s in sentences if not _has_entry(source, s)] == []
+
+
+def test_every_outside_connection_sentence_has_a_spanish_entry(db_path):
+    from backend import privacy
+    from backend.db import models
+
+    source = (DICTIONARY.parent / "server-text.js").read_text(encoding="utf-8")
+    with models.get_conn(db_path) as conn:
+        connections = privacy.build_connections(conn)["connections"]
+    sentences = {item[field] for item in connections for field in ("purpose", "data_sent", "how_to_disable")}
+    sentences |= {re.sub(r"\([^()]*\)$", "({host})", item["name"]) for item in connections}
+    assert [s for s in sorted(sentences) if not _has_entry(source, s)] == []

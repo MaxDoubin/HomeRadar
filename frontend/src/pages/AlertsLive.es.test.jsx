@@ -68,8 +68,8 @@ describe("Live view in Spanish", () => {
   });
 
   it("translates the blocked-request panel as whole sentences", () => {
-    renderLive({ event: { id: 2, kind: "malicious_dns", device: devices[1], alert: make(8, { title: "Suspicious connection: evil.example", device_id: 1 }) } });
+    renderLive({ event: { id: 2, kind: "malicious_dns", device: devices[1], alert: make(8, { title: "Blocked a dangerous website: evil.example", device_id: 1 }) } });
     expect(screen.getByRole("heading", { name: "Se bloqueó evil.example" })).toBeInTheDocument();
-    expect(screen.getByText(/^tablet \(192\.168\.1\.20\) intentó conectarse/)).toBeInTheDocument();
+    expect(screen.getByText(/^tablet \(192\.168\.1\.20\) intentó abrir un sitio web que está en una lista de sitios peligrosos/)).toBeInTheDocument();
   });
 });

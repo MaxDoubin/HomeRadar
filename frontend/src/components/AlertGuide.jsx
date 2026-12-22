@@ -50,7 +50,7 @@ function ServerActions({ alert, actions, onResolve }) {
   const pending = actions.map((action, index) => [action, key(action, index)]).find(([, id]) => id === confirming);
   return <>
     {pending ? <div className="alert-actions" role="group" aria-label={t("Confirm blocking this device")}>
-      <span>{t("Block this device? It will lose access to your network.")}</span>
+      <span>{t("Block this device? Websites and most apps will stop working on it. It stays on your Wi-Fi.")}</span>
       <button className="danger-button" onClick={() => run(pending[0], pending[1])}>{t("Yes, block it")}</button>
       <button onClick={() => setConfirming("")}>{t("Cancel")}</button>
     </div> : <div className="alert-actions">

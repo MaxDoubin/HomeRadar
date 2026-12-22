@@ -27,7 +27,7 @@ export default {
   "Turn on website protection": "Activa la protección de sitios web",
   "Home Radar can't block dangerous websites while protection is off.": "Home Radar no puede bloquear sitios web peligrosos mientras la protección está desactivada.",
   "Send your devices through Home Radar": "Haz que tus dispositivos pasen por Home Radar",
-  "Some devices aren't using Home Radar to check websites yet. One change on your router covers them all.": "Algunos dispositivos aún no usan Home Radar para revisar sitios web. Un solo cambio en tu router los cubre a todos.",
+  "Some devices aren't using Home Radar to check websites yet. One change on your router covers nearly all of them.": "Algunos dispositivos todavía no usan Home Radar para revisar los sitios web. Con un solo cambio en tu router quedan cubiertos casi todos.",
   "Download the blocklists": "Descarga las listas de bloqueo",
   "Home Radar needs its lists of dangerous websites before it can block them.": "Home Radar necesita sus listas de sitios web peligrosos para poder bloquearlos.",
   "Update the blocklists": "Actualiza las listas de bloqueo",

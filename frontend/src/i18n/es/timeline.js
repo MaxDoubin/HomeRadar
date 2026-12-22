@@ -55,7 +55,7 @@ export default {
   "devices watched over": "dispositivos vigilados",
   "day with Home Radar": "día con Home Radar",
   "days with Home Radar": "días con Home Radar",
-  "Dangerous connections stopped before they reached your devices": "Conexiones peligrosas detenidas antes de llegar a tus dispositivos",
+  "Dangerous website lookups stopped": "Consultas de sitios web peligrosos detenidas",
   "Ad and tracking requests kept out to protect your privacy": "Anuncios y rastreadores bloqueados para proteger tu privacidad",
   "Devices Home Radar has seen on your network": "Dispositivos que Home Radar ha visto en tu red",
   "How long Home Radar has been looking after your network": "Cuánto tiempo lleva Home Radar cuidando tu red",

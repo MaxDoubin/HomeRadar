@@ -186,7 +186,7 @@ def _event_item(row) -> dict[str, Any]:
     elif kind == "approval":
         title, detail = f"{who} was approved", "You said this device is allowed on your network."
     elif kind == "block":
-        title, detail = f"{who} was blocked", "This device can no longer use your internet connection."
+        title, detail = f"{who} was blocked", "Home Radar now refuses this device's website lookups, so websites and most apps stop working on it."
         severity = "notice"
     elif kind == "pending":
         title, detail = f"{who} is waiting for approval", "It has not been approved yet."

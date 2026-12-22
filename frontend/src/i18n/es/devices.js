@@ -41,7 +41,7 @@ export default {
   "Trust this device": "Confiar en este dispositivo",
   "Block this device": "Bloquear este dispositivo",
   "Reset decision": "Restablecer decisión",
-  "Trust it if it's yours. Block it to cut it off from the internet. Reset puts it back on your review list.": "Confía en él si es tuyo. Bloquéalo para cortarle el acceso a internet. Restablecer lo devuelve a tu lista por revisar.",
+  "Trust it if it's yours. Block it to stop websites and most apps on it, as long as it uses Home Radar. Reset puts it back on your review list.": "Confía en él si es tuyo. Bloquéalo para que los sitios web y la mayoría de las apps dejen de funcionar en él, siempre que use Home Radar. Restablecer lo devuelve a tu lista por revisar.",
   "Overview": "Resumen",
   "Trust score": "Puntuación de confianza",
   "Identification": "Identificación",
@@ -56,7 +56,7 @@ export default {
   "No notable signals yet.": "Aún no hay señales importantes.",
   "Activity & habits": "Actividad y hábitos",
   "Learned habits": "Hábitos aprendidos",
-  "Home Radar knows when this device is usually active and will flag anything unusual.": "Home Radar sabe cuándo suele estar activo este dispositivo y te avisará de cualquier cosa inusual.",
+  "Home Radar knows when this device is usually active and tells you when an hour looks very different.": "Home Radar sabe cuándo suele estar activo este dispositivo y te avisa cuando una hora se ve muy distinta.",
   "Still learning: {samples} of {needed} hours observed. Home Radar learns each device's normal routine before judging it.": "Aún está aprendiendo: {samples} de {needed} horas observadas. Home Radar aprende la rutina normal de cada dispositivo antes de juzgarlo.",
   "Recent websites": "Sitios web recientes",
   "Loading…": "Cargando…",
@@ -86,7 +86,7 @@ export default {
   "Couldn't save the bedtime.": "No se pudo guardar la hora de dormir.",
   "Every night, {window}.": "Todas las noches, {window}.",
   "Every night, {window}": "Todas las noches, {window}",
-  "Pause this device's internet every night, automatically.": "Pausa el internet de este dispositivo todas las noches, de forma automática.",
+  "Stop websites and most apps on this device every night.": "Haz que los sitios web y la mayoría de las apps dejen de funcionar en este dispositivo todas las noches.",
   "Offline from": "Sin conexión desde",
   "Back online at": "De nuevo en línea a las",
   "Bedtime starts": "Inicio de la hora de dormir",
@@ -123,4 +123,6 @@ export default {
   // Habits
   "Typical activity by hour of day. This event happened at {hour}.": "Actividad típica por hora del día. Este evento ocurrió a las {hour}.",
   "Typical activity by hour of day": "Actividad típica por hora del día",
+  "Websites you always allow still open at bedtime.": "Los sitios que siempre permites se siguen abriendo a la hora de dormir.",
+  "Not known right now. Another device has its old address.": "No se sabe ahora. Otro dispositivo tiene su dirección anterior.",
 };

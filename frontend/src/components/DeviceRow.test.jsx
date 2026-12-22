@@ -18,6 +18,13 @@ const row = (device) => render(<DeviceRow device={{ ...base, ...device }} onSele
 
 afterEach(() => setLanguage("en"));
 
+describe("DeviceRow address", () => {
+  it("leaves no dangling dot when another device took over the address", () => {
+    row({ ip: null });
+    expect(screen.getByText(/Sonos/).textContent).not.toMatch(/·\s*$|null/);
+  });
+});
+
 describe("DeviceRow trust band", () => {
   it("does not show 100 beside a device nobody has approved", () => {
     const { container } = row({ is_authorized: 0, ...trust(100, "unreviewed") });

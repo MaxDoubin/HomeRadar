@@ -56,6 +56,10 @@ export const TEMPLATES = [
   // Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
   "Ad and tracker blocklist ({host})",
+  "Malware & phishing list ({host})",
+  "Adult content list ({host})",
+  "Gambling list ({host})",
+  "Social media list ({host})",
   "Upstream DNS server ({host})",
 ];
 

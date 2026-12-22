@@ -56,7 +56,7 @@ struct AlertsView: View {
                     alertToBlock = nil
                 }
             } message: {
-                Text("Home Radar will cut off this device's internet access. You can unblock it later from the Devices tab.")
+                Text("Websites and most apps will stop working on it. It stays on your Wi-Fi. You can unblock it later from the Devices tab.")
             }
         }
     }

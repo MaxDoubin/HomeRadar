@@ -185,7 +185,7 @@ def test_wrong_port_says_so_quickly(home, client, auth_headers, monkeypatch):
     assert body["ok"] is False
     for part in ("allowed_test", "blocked_test"):
         assert body[part]["detail"] == (
-            f"Nothing is answering website lookups on port {wrong} of this machine.")
+            "The filter isn't answering on this computer. Restart Home Radar, then try again.")
     assert "isn't answering" in body["summary"]
 
 

@@ -42,7 +42,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     : cover.level === "off" ? `${watching} ${t("It isn't checking websites because protection is turned off.")}`
     : cover.level === "unprotected" ? `${watching} ${t("It isn't checking websites for any of them yet.")}`
     : cover.level === "partial" ? `${watching} ${t("It checks websites for {covered} of them.", { covered: cover.covered })}`
-    : deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking every website they try to reach.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking every website they try to reach.", { count: deviceCount });
+    : deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking the websites it looks up.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking the websites they look up.", { count: deviceCount });
   const allCovered = cover.known && cover.level === "protected";
   // Anything that changes the grade should refresh the steps for raising it.
   const gradeKey = `${score}:${devices.length}:${openAlerts}:${cover.level}`;
@@ -111,7 +111,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     <article className="panel devices-panel">
       <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{t("See all {count}", { count: devices.length })}</button></header>
       {devices.slice(0, 6).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
-      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find everything on your network.")}</p>}
+      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find the devices on your network.")}</p>}
     </article>
   </div>;
 }

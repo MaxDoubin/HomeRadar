@@ -43,7 +43,7 @@ export function Connections() {
 
 const FIELDS = [
   { key: "traffic_days", label: "Website lookups", hint: "How long to remember which websites each device looked up.", min: 1, max: 365 },
-  { key: "alert_days", label: "Alerts", hint: "How long to keep past alerts, including ones you've dealt with.", min: 7, max: 730 },
+  { key: "alert_days", label: "Alerts", hint: "How long to keep alerts that have been handled.", min: 7, max: 730 },
   { key: "health_days", label: "Internet checks", hint: "How long to keep internet speed and outage history.", min: 1, max: 90 },
 ];
 
@@ -78,7 +78,7 @@ export function RetentionControls() {
       const result = await saveRetention(Object.fromEntries(FIELDS.map((f) => [f.key, Number(values[f.key])])));
       setSaved(result);
       setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(result[f.key])])));
-      setStatus({ tone: "good", text: t("Saved. Older history is cleared out automatically each night.") });
+      setStatus({ tone: "good", text: t("Saved. Anything older is cleared out within about an hour.") });
     } catch (err) {
       setStatus({ tone: "bad", text: err.message ? t("Couldn't save: {message}", { message: err.message }) : t("Couldn't save. Try again.") });
     } finally { setBusy(false); }
@@ -116,7 +116,7 @@ export function DownloadData() {
     } finally { setBusy(""); }
   };
   return <div>
-    <p className="subtle">{t("Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.")}</p>
+    <p className="subtle">{t("Get a copy of what Home Radar has stored: devices, family rules, alerts, website lookups and settings. It holds the newest 200,000 entries of each kind. Passwords and keys are never included.")}</p>
     <div className="hero-actions">
       <button onClick={() => go("json")} disabled={Boolean(busy)}>{busy === "json" ? t("Preparing…") : t("Download as JSON")}</button>
       <button onClick={() => go("csv")} disabled={Boolean(busy)}>{busy === "csv" ? t("Preparing…") : t("Download as spreadsheets (ZIP)")}</button>
@@ -133,6 +133,7 @@ const SCOPES = [
 ];
 const TABLE_LABELS = {
   traffic_logs: "website lookups", alerts: "alerts", events: "device events", health_samples: "internet checks", health_outages: "outage records",
+  seen_domains: "remembered website names", device_habits: "learned habits", habit_flagged_hours: "unusual hours",
 };
 const tableLabel = (name) => (TABLE_LABELS[name] ? t(TABLE_LABELS[name]) : name.replace(/_/g, " "));
 
@@ -167,10 +168,10 @@ export function DeleteHistory() {
       setPending(null);
     } finally { setBusy(false); }
   };
-  const counts = pending ? Object.entries(pending.will_delete || {}) : [];
+  const counts = pending ? Object.entries(pending.will_delete || {}).filter(([, n]) => Number(n) > 0) : [];
   const totalCount = counts.reduce((a, [, n]) => a + Number(n || 0), 0);
   return <div>
-    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.")}</p>
+    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.")}</p>
     {!pending && <>
       <fieldset className="scope-picker"><legend>{t("What should be deleted?")}</legend>
         {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{t(s.label)}</b><small>{t(s.hint)}</small></span></label>)}
@@ -194,7 +195,7 @@ export function DeleteHistory() {
 export function YourData() {
   return <section className="your-data" aria-labelledby="your-data-title">
     <h2 id="your-data-title">{t("Your data")}</h2>
-    <p className="subtle">{t("Home Radar keeps everything on this computer. Here's exactly what it contacts, how long it remembers things, and how to take it with you or erase it.")}</p>
+    <p className="subtle">{t("Home Radar keeps its history on this computer. Here's what it contacts, how long it remembers things, and how to take a copy with you or erase it.")}</p>
     <article className="panel"><header><h3>{t("Outside connections")}</h3></header><Connections /></article>
     <article className="panel"><header><h3>{t("How long to keep history")}</h3></header><RetentionControls /></article>
     <article className="panel"><header><h3>{t("Download my data")}</h3></header><DownloadData /></article>
