@@ -6,34 +6,329 @@ All notable changes to Home Radar are documented here. The format is based on
 
 ## [2.0.0] — unreleased
 
-<!-- LEAD: add overhaul highlights here -->
+Home Radar 2.0 is a ground-up overhaul. Before any code changed, the whole project was
+audited area by area and every finding was independently verified; the record is in
+[docs/overhaul/](docs/overhaul/README.md). IDs such as `SHIP-03` or `FE-12` below point to
+the finding in that record that the change addresses.
+
+### Highlights
+
+- **Honest numbers.** Only real threats are called threats. Device scores start at 100 and
+  lose points only for specific, fixable problems; the household grade is built from six
+  parts that add up and lists what would raise it.
+- **Protection you can see and control.** A Protection page shows which devices really use
+  Home Radar, with a self-test and setup guide. Check whether a website is blocked and
+  why, keep an always-allowed list, block by category (adult, gambling, social, gaming,
+  streaming), turn on SafeSearch and YouTube Restricted Mode, and see when a device tries
+  to get around the filter.
+- **Built for families.** A Family page with people (kid, teen, adult, guest) who own
+  devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
+- **New devices can wait for approval.** Optional quarantine mode holds unknown devices
+  until a parent approves them, with guest passes that expire on their own.
+- **Honest alerts.** Only real threats raise alerts. Blocked ads, trackers and bedtime
+  rules are logged quietly as household choices, not as dangers.
+- **See what happened.** An activity timeline, a weekly summary, lifetime impact numbers,
+  and a weekly email digest that really sends.
+- **Is it the Wi-Fi or the internet?** Internet health monitoring with outage history, and
+  a read-only router checkup.
+- **Your data, your rules.** A "Your data" screen showing what is stored, how long it is
+  kept, with history deletion and export.
+- **English and Spanish.** The whole dashboard switches language, following the browser or
+  your choice.
+- **Works on phones and for everyone.** Every page is reachable on a phone, light and dark
+  themes, keyboard and screen-reader friendly dialogs, and severity shown by shape as well
+  as colour.
+- **Better companion apps.** Android and iOS can check for alerts in the background and
+  show clear "connecting" and "unreachable" states.
+- **Safer to install and ship.** Hardened desktop app, installer, Docker image and USB
+  appliance, and releases are only published after tests pass.
+- **Home Radar itself was attacked and hardened.** Two fuzzing harnesses (API and DNS) and
+  a route-by-route review of who can read what. Every API finding is fixed; four DNS
+  findings are still tracked and listed in [SECURITY.md](SECURITY.md).
 
 ### Added
 
+**DNS protection**
+
+- One ordered decision pipeline (`backend/dns/decision.py`): every lookup returns an
+  action, category, reason, source and matched rule.
+- `block_category` recorded for every blocked lookup (additive migration for existing
+  databases), with the category list in `backend/dns/categories.py`.
+- Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
+  ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
+  (off by default), each set for the household with per-device overrides
+  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category has a small built-in
+  list and, where a freely licensed one exists, a downloaded list. The category switches
+  have no dashboard screen yet.
+- Household and per-device allow lists that actually unblock sites. A site on the malware
+  list needs an explicit confirmation, and a confirmed household entry applies even when a
+  device also lists the site.
+- SafeSearch for Google (google.com and 65 country domains), Bing and DuckDuckGo, and
+  YouTube Restricted Mode (moderate or strict), household-wide or per device.
+- Bypass resistance and detection of encrypted-DNS use.
+- Protection status, step-by-step DNS setup guidance and a DNS self-test.
+- Dashboard controls for all of the above: website check, allow list, safe search and
+  bypass settings, also embedded per device in the device drawer.
+
+**Family and access**
+
+- People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
+  per-person summary, and a Family page in the dashboard.
+- Timed pauses per person or per device that expire on their own.
+- Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
+  bedtime still works unchanged.
+- Approve-before-access quarantine (`off`, `block` or `guest_limited`; off by default) and
+  guest passes that expire back to quarantine, with controls in Settings and Approve and
+  Block buttons on the new-device alert.
+- Household clock in Settings: time zone and wake-up time for bedtimes, pauses and the
+  weekly email.
+
+**Activity and reporting**
+
+- Activity timeline (`GET /timeline`, cursor-paginated), weekly summary
+  (`/timeline/weekly-summary`) and impact numbers (`/impact`), with Timeline, weekly
+  summary and lifetime impact cards in the dashboard.
+- New devices, approvals and blocks, alerts raised and resolved, and protection and
+  device-policy changes are now written to the activity log.
+- Weekly digest email: mail-server settings, test send and a weekly schedule, in Settings
+  and through the API. A send is attempted at most once per scheduled moment.
+
+**Network health and privacy**
+
+- Internet health monitoring with outage history, and an Internet health page.
+- Read-only router checkup (admin page exposure, UPnP port mappings).
+- Privacy transparency, retention settings, history deletion and data export, with a
+  "Your data" screen.
+
+**Scores and statistics**
+
+- Household grade from six explained components (devices reviewed, threat alerts, exposure
+  findings, vulnerabilities, DNS filtering, block lists) with ranked actions and the exact
+  points each would gain (`GET /scores/household`).
+- Blocked lookups are counted as threats, trackers or other, and the dashboard and report
+  card show them separately.
+- Block-list status (loaded, updating, failed, last success) reported honestly in the
+  sidebar and API.
+
+**Device discovery**
+
+- Richer mDNS/SSDP identity, concurrent name resolution and more robust ARP scanning.
+- Source-priority merging of discovery results, subnet filtering, better device naming,
+  gentler scanning and a first-scan summary.
+- Reworked device classifier: token matching, signal classes, brand and family.
+- Offline, thread-safe vendor lookup from a bundled IEEE OUI table, with randomized-MAC
+  detection (`SHIP-06`).
+- Switch for the ARP presence sweep and a threshold for the first-scan summary.
+
+**Dashboard**
+
+- English/Spanish interface switching (`lib/i18n.js`), with every screen translated:
+  Home, report card, setup wizard, Devices, device drawer, Alerts, Live view, Settings,
+  glossary and app shell. The language follows the browser, is remembered, and sets
+  `<html lang>` and the page title.
+- Auto/Light/Dark theme, applied before first paint and available in Settings.
+- Shared accessible Modal: moves focus in, traps Tab, closes on Escape, restores focus and
+  makes the rest of the page inert.
+- Toast notifications for the result of every action (`UX-08`, `FE-09`).
+- Skip link, navigation and main landmarks, and focus moved on page change (`UX-11`).
+- Alert filter chips, grouping of repeated alerts and a confirmed bulk resolve.
+- Phone "More" tab and sheet so every page is reachable from the bottom bar; hidden
+  devices on the Live view are listed, and map icons are 44px tap targets.
+- Settings reorganised into plain-English groups with a section index, glossary help and
+  a name/IP editor replacing raw JSON for local DNS entries.
+- Report card groups repeated alerts with counts and has a clean print layout.
+- Keyboard shortcuts with a `?` help dialog and an off switch, a What's new dialog after
+  an update, a language choice in the setup wizard, and a printable one-page DNS setup
+  sheet.
+- Bilingual kiosk status screen.
+
+**Companion apps**
+
+- Android: opt-in background alert checks with catch-up on launch, notifications grouped
+  by severity, connecting/unreachable states, friendly errors, and new Overview, Alerts,
+  Devices and Settings screens.
+- iOS: background alert polling, per-phone preferences, lenient decoding and new Alerts,
+  Devices and Overview screens (`MOB-01`, `MOB-02`, `MOB-03`, `MOB-05`–`MOB-08`,
+  `MOB-10`–`MOB-17`, `MOB-22`). The iOS changes were written without a Swift toolchain
+  and have not yet been compiled or run on a device.
+- Companion-app contract notes for the API the phones rely on.
+
+**Testing and tooling**
+
+- Playwright browser end-to-end smoke suite with a CI job (`TST-04`).
+- API fuzzing and attack harness (`tests/fuzz_api/`) with one regression test per finding
+  (FZ-01 to FZ-08). All eight are fixed and run as ordinary tests.
+- DNS fuzz harness (`tests/fuzz/`) with one regression test per finding (DNS-FZ-01 to
+  DNS-FZ-21). Seventeen are fixed; DNS-FZ-03, -13, -15 and -20 are still open and marked
+  `xfail(strict=True)`.
+- `tests/test_trust_boundary_review.py` enumerates every API route and fails if one is not
+  behind the pairing boundary.
+- Mutation testing of the security, pairing and DNS policy modules with new tests for the
+  survivors (`docs/quality/MUTATION_TESTING.md`), and a load and endurance harness
+  (`scripts/loadtest/`, partial results in `docs/perf/SUMMARY.md`).
+- Real Ruff, Mypy, Bandit and ESLint configuration, and `npm run lint` (`SHIP-15`).
+- Backend coverage floor of 88%, lint as a pull-request gate, a deeper Docker smoke test
+  (dashboard, `/status` and a DNS query) and XCTest on an iOS simulator (`TST-05`).
+- Dependabot for all ecosystems; Python 3.13 added to the test matrix.
 - Root `VERSION` file and `scripts/check_version.py`, which fails when the desktop,
   frontend, backend, Android or iOS version identifiers disagree with it.
+
+### Changed
+
+- Only threat blocks raise alerts (one per device and dangerous site per day, in plain
+  English) and set a warning threat level. Tracker and policy blocks are silent.
+- Device trust scores start at 100 and only deduct for evidence (they used to start at 50
+  and add points for being identified or trusted). Trust status and identification are
+  reported separately. The household grade no longer averages device scores.
+- Blocked lookups are answered `NXDOMAIN` instead of `REFUSED`, so clients do not retry
+  through another DNS server and skip a bedtime.
+- Category lists come from HaGeZi's `wildcard/*-onlydomains.txt` files (the medium threat
+  and gambling variants) and StevenBlack/hosts extensions. The abuse.ch URLhaus source was
+  removed because it now needs a personal Auth-Key.
+- `/status` and `/health` return only liveness to unpaired remote callers.
+- The interactive API docs and `/openapi.json` are no longer served.
+- Error responses keep `detail` and add `error: {code, message}`; every response carries
+  `X-HomeRadar-API-Version`.
+- All version identifiers are now 2.0.0 (they were 0.2.0, 0.3.0, 1.0.0 and 1.0). Android
+  `versionCode` is 20000.
+- The API routes are split into one module per area (`backend/api/*_routes.py`); the route
+  table and OpenAPI schema are unchanged.
+- The dashboard is split into page, component, hook and style modules, with `App.jsx`
+  keeping only the shell.
+- Device search matches only fields you can see.
+- The device drawer is grouped into Overview, Activity, Rules, Security and Privacy, with
+  per-section loading and error states, and follows live updates.
+- The setup wizard links to the step-by-step DNS guide; the protection banner sits at the
+  top of Home.
+- CI restructured: duplicate jobs removed, read-only default permissions, cancellation
+  only for pull requests, and the rolling release updated in place (`SHIP-12`, `SHIP-13`,
+  `SHIP-14`).
+- Desktop `build.sh` uses its own virtualenv, falls back across `python3`/`python`/`py -3`
+  and bundles the OUI list (`SHIP-25`, `SHIP-06`).
+- The USB appliance image builds from tracked files only with `npm ci`, drops i386, and
+  the kiosk waits for the backend, restarts on failure and shows the grade, alerts and LAN
+  address (`SHIP-09`, `SHIP-10`, `SHIP-11`, `SHIP-27`).
+- Docker, systemd and Render: time zone settings, `PORT` support and a data-directory
+  writability check (`SHIP-16`, `SHIP-17`, `SHIP-18`, `SHIP-26`).
+- `setup.sh` runs from the repository root, backs up first, merges existing environment
+  settings, pre-fetches blocklists and restarts the previous service if an upgrade fails
+  (`SHIP-07`, `SHIP-08`).
+
+### Removed
+
+- The unused no-backend dashboard demo (`frontend/src/demo.js`). Demo mode is the real
+  appliance with `HOMERADAR_DEMO_MODE=true`.
+- `backend/discovery/oui_data/`, a second copy of the vendor table the lookup never read.
+
+### Fixed
+
+- A fresh install blocked nothing because no list was downloaded; lists are now fetched
+  shortly after first start, retried with backoff, and reloaded when updated by the
+  systemd timer (`SHIP-01`).
+- The API no longer freezes on a large history: scoring, maintenance and the live snapshot
+  run off the event loop, time filters use indexes, and one snapshot is shared by all
+  dashboard connections (`REL-01`, `REL-02`).
+- DNS keeps answering blocked and cached names when the upstream is dead, clients are slow
+  or a flood arrives: separate bounded worker pools, per-client limits, and logging moved
+  off the answer path (`DNS-01`, `REL-03`, `REL-04`).
+- `/health` reports `degraded` when the database cannot be written (`REL-06`).
+
+- The "new alert" highlight now clears on its own (`FE-01`).
+- The live connection reconnects with backoff, stops when the page closes and sends you
+  back to pairing when the phone is signed out (`FE-02`).
+- A restored sign-in token is set again as the cookie the live connection needs (`FE-03`).
+- Failed actions no longer disappear silently (`FE-09`).
+- New alerts are announced to screen readers (`FE-10`).
+- Home no longer shows grade A or "Your home is protected" before data loads or when Home
+  Radar is unreachable (`FE-12`); the report card stays closed until there is real data.
+- Browser notifications respect the notifications setting and no longer flood (`FE-17`).
+- Unsaved Settings edits are kept when another form is saved; the blocklist notice no
+  longer shows all the time.
+- Internet health: a restart after a power cut no longer turns one bad sample into a long
+  false outage, and a crashing probe records "unknown" instead of a failure.
+- Protection self-test no longer reports a false positive when the upstream resolver
+  answers NXDOMAIN.
+- The desktop app stops its backend when it quits, including on Windows, and the backend
+  exits if its parent disappears (`SHIP-02`).
+- Desktop startup failures show one error page with retry and open-log actions instead of
+  hanging (`SHIP-04`); the app keeps a stable port between launches (`SHIP-05`).
+- The Linux desktop launcher works with or without the Chromium sandbox (`SHIP-21`).
+- Packaged builds resolve device vendors again and the smoke test checks for it
+  (`SHIP-06`, `SHIP-19`).
+- The systemd unit no longer hides `/proc/net`, which the network scanner reads.
+- Android: host parsing matches the HTTP client, guarded token reads, and a stalled live
+  connection is detected and restarted.
+- iOS: no stray socket reconnect after the token check.
+- Removed stale "now requires pairing" wording and the contradictory instruction to open
+  `http://<appliance-ip>:8000` from the appliance itself (it is `http://127.0.0.1:8000`).
+- Corrected the clone URL case in `docs/CONTRIBUTING.md`.
+
+### Security
+
+- Desktop shell: origin-exact allow lists for navigation, redirects and opened windows,
+  all permission requests denied, a Content Security Policy, URLs carrying credentials
+  refused, and only allow-listed environment variables passed on (`SHIP-03`, `SHIP-05`).
+- Publishing is gated on tests and happens only from `main` and `v*` tags; every GitHub
+  Action is pinned to a full commit SHA; images carry `sha-` tags and provenance
+  attestations (`SHIP-12`, `SHIP-13`).
+- systemd unit hardening (`SHIP-26`).
+- Data export neutralises spreadsheet formulas in CSV files and filters secret settings.
+- Router checkup only talks to a gateway on the local network and parses responses
+  defensively; SSDP discovery is hardened against redirects and hostile XML.
+- Android allows unencrypted connections only to private home-network addresses and
+  guards secure storage.
+- Host allow-list against DNS rebinding: requests for a name the appliance does not own get
+  HTTP 421 (`HOMERADAR_ALLOWED_HOSTS`, `HOMERADAR_PUBLIC_URL`) (`API-01`, `FZ-01`).
+- Loopback trust requires `Origin` to match `Host` and no proxy headers;
+  `/pair/local-token` also requires the `X-HomeRadar-Local` header. Forwarded headers are
+  honoured only with `HOMERADAR_TRUST_PROXY`.
+- WebSocket `Origin` check and a cap of 50 connections (`API-02`, `FZ-02`).
+- Household reads under `/scores`, `/protection`, `/internet-health`, `/router-checkup`,
+  `/timeline`, `/impact`, `/people` and `/demo` require the pairing token for remote
+  clients. Host syntax is strict, and the dashboard cookie is ignored on requests from
+  another origin.
+- Pairing lockout is counted under a lock per client address (5 guesses) with a global cap
+  (20) (`FZ-04`).
+- Demo mode uses an allow-list: remote visitors can read and fire the two simulated-event
+  endpoints, nothing else.
+- 256 KB request body limit, bounded ids, field size limits, control characters refused in
+  names and addresses (`FZ-05`, `FZ-07`, `FZ-08`); `GET /blocklists` no longer returns a
+  server path (`FZ-06`).
+- Pairing tokens passed as `?token=` are redacted from the logs.
+- Schema migrations tracked with `PRAGMA user_version`, with a copy of the database saved
+  before a migration. Backups are written atomically, verified, and stripped of pairing
+  secrets; `scripts/restore_backup.py` validates and restores one (`REL-10`).
+- Upstream DNS replies are validated (source, transaction ID, question) before being
+  relayed or cached (`DNS-03`).
+- Still open and tracked with tests: DNS-FZ-03 (stored wildcard per-device rules never
+  match), DNS-FZ-13 (CNAME cloaking), DNS-FZ-15 (cached replies do not echo 0x20 case),
+  DNS-FZ-20 (UDP amplification ratio). Upstream DNS is still plaintext. See
+  [SECURITY.md](SECURITY.md).
+
+### Docs
+
+- The pre-overhaul audit record, including the reliability and test-quality audit, under
+  `docs/overhaul/`.
 - `docs/CONFIGURATION.md`, a reference for every `HOMERADAR_*` environment variable,
   generated from `backend/config.py` by `scripts/gen_config_docs.py`.
-- `docs/TRUST_SCORE.md`, explaining exactly how device trust scores, the household score
-  and the letter grade are calculated.
+- `docs/TRUST_SCORE.md`, explaining exactly how device health scores and the six-part
+  household grade are calculated.
+- README rewritten for 2.0 and translated (`README.es.md`); a family guide for parents in
+  English and Spanish (`docs/FAMILY_GUIDE.md`, `docs/es/GUIA_FAMILIAR.md`).
+- `SECURITY.md` rewritten: threat model, access rules, fixed findings and tracked ones.
+- `NOTICE.md`: block lists are downloaded at runtime under their publishers' licences
+  (HaGeZi and OISD GPL-3.0, StevenBlack MIT) and are not shipped with Home Radar.
+- `docs/overhaul/RESULTS.md`: what the overhaul changed and how it was verified.
 - `docs/TROUBLESHOOTING.md`: port 53 and systemd-resolved, Docker Desktop bridge mode, port
   8000 conflicts, lost pairing codes, desktop startup failures, DNS rollback, empty
   blocklists.
 - `docs/EVALUATOR_QUICKSTART.md`, a five-minute path for judges and reviewers.
-- README "Try it in 60 seconds (demo mode)" section.
-
-### Changed
-
-- All version identifiers are now 2.0.0 (they were 0.2.0, 0.3.0, 1.0.0 and 1.0). Android
-  `versionCode` is 20000.
+- README "Try it in 60 seconds (demo mode)" section; feature list, security wording,
+  install commands and the CI description corrected; `docker run` examples set `TZ`; the
+  Android download is noted as a debug build.
+- Old-laptop guide rewritten around Debian netinst plus `setup.sh` or Docker, with the
+  limits of the USB image documented (`SHIP-24`).
 - `docs/SECURITY_PIPELINE.md` now describes the Isolation Forest habit model honestly,
   alongside the statistical baselines.
-- `docs/ARCHITECTURE.md` directory tree matches the real `backend/` layout.
-- README feature list, security wording and install commands corrected; `docker run`
-  examples now set `TZ`.
-
-### Fixed
-
-- Removed stale "now requires pairing" wording and the contradictory instruction to open
-  `http://<appliance-ip>:8000` from the appliance itself (it is `http://127.0.0.1:8000`).
-- Corrected the clone URL case in `docs/CONTRIBUTING.md`.
+- `docs/ARCHITECTURE.md` rewritten for 2.0 from the code.
+- `docs/CONTRIBUTING.md` documents lint and test commands that work.

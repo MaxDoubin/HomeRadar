@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Home Radar is still under active development. Security fixes are applied to the latest `main` branch and the newest release generated from it.
+Home Radar is still under active development. Security fixes are applied to the latest `main` branch and the newest release generated from it. This document describes Home Radar 2.0. The section "Security status in 2.0" lists what the overhaul audit and the fuzzing found, what was fixed, and what is still open.
 
 | Version | Security updates |
 |---|---|
@@ -18,7 +18,15 @@ Please do not publish exploit details in a normal issue, discussion, pull reques
 3. Include the affected version or commit, impact, reproduction steps, logs, and a suggested fix when available.
 4. Remove household IP addresses, MAC addresses, DNS history, tokens, API keys, and other personal network data from screenshots or logs.
 
-If GitHub private vulnerability reporting is unavailable, create a minimal public issue stating only that you need a private security contact. Do not include the vulnerability details in that issue.
+## Threat model
+
+Home Radar 2.0 is designed around two attackers.
+
+**1. Someone on the home Wi-Fi.** A guest, a compromised smart device, or anyone who has the Wi-Fi password can reach the appliance's API port and its DNS port. This attacker must not be able to read the device inventory, the people in the household, traffic history, the activity timeline, alerts or settings, change anything, or obtain the management token without the pairing code shown on the appliance.
+
+**2. A malicious website open in a browser on the appliance itself.** Home Radar trusts connections that arrive from loopback (the appliance's own screen, kiosk or desktop app) so first-time setup needs no password. A web page loaded in that same browser also connects from loopback, so it must not be able to use that trust to read data or the token (DNS rebinding, cross-site WebSocket, cross-site requests that ride on the dashboard's cookie).
+
+Out of scope: an attacker with a shell or physical access on the appliance, a compromised router, an on-path attacker between the appliance and its upstream DNS servers (see "Security limitations"), an appliance deliberately exposed to the public internet, and instances started with `HOMERADAR_DEMO_MODE=true`. Demo mode lets every visitor read the dashboard without pairing and must never be enabled on a real household appliance.
 
 ## Deployment boundary
 
@@ -27,38 +35,137 @@ Home Radar is intended for a trusted home LAN or a properly secured private VPN.
 - Keep TCP port 8000 behind the home router or private VPN.
 - Do not forward the dashboard port from the public internet.
 - Generate pairing codes only when adding a device.
-- Rotate the management token if a paired device is lost, sold, or compromised.
+- Rotate the management token (`POST /pair/regenerate`, or **Settings**) if a paired device is lost, sold, or compromised. Every paired device must then pair again.
 - Keep the operating system, Docker Engine, and Home Radar image updated.
 - Verify release downloads with `SHA256SUMS.txt`.
 - Use a unique SMTP application password when email digests are enabled.
-- Treat exported SQLite backups as sensitive household data.
+- Treat exported data and SQLite backups as sensitive household data.
+- Behind a reverse proxy, clients must pair; see "Reverse proxies and host names" in [docs/INSTALL.md](docs/INSTALL.md).
 
-## Authentication model
+## How access is decided
 
-- The appliance's own loopback browser can bootstrap the initial management token.
-- Remote browsers and mobile applications exchange a six-digit, ten-minute, single-use code for the management token.
-- Repeated incorrect code attempts trigger a temporary lockout.
-- Sensitive inventory, traffic, alert, settings, backup, digest, DNS, and threat-intelligence endpoints require authentication for remote clients.
-- Modifying endpoints also enforce token checks at the route level.
-- Remote WebSocket sessions require the same token.
-- Cross-origin browser access is disabled unless trusted origins are explicitly configured.
+The rules live in `backend/security.py` (HTTP), `backend/api/websocket.py` (`/ws`) and `backend/pairing.py`. `tests/test_trust_boundary_review.py` enumerates every API route from the routers and fails if a new route is not behind them.
+
+**Who counts as "the appliance itself".** A request is trusted as local only when all of these hold: the socket peer is a loopback address; the request carries no proxy header (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`, `Via`); and, if the browser sent an `Origin`, it is the same host and port as the `Host` it addressed (or an origin listed in `HOMERADAR_CORS_ORIGINS`). Uvicorn does not rewrite the client address from forwarded headers unless `HOMERADAR_TRUST_PROXY` is set.
+
+**Host allow-list.** Every HTTP request and WebSocket handshake must address the appliance by a name it owns: `localhost`, loopback, `homeradar.local`, the machine's hostname (also with `.local`), its own interface addresses, the host in `HOMERADAR_PUBLIC_URL`, anything listed in `HOMERADAR_ALLOWED_HOSTS`, or a literal private, loopback or link-local IP address. The value must be a plain name or address with an optional numeric port. Anything else is answered with HTTP 421 (WebSocket: close code 4403). This is the defence against DNS rebinding. The check is skipped in demo mode, where the public hostname is not known in advance.
+
+**What needs the management token.**
+
+| Request | The appliance's own screen | Any other device |
+|---|---|---|
+| `GET /status`, `GET /health` | Full answer | Liveness only: `/status` returns `status` and `dns_enabled`; `/health` returns `status`, the database check result and whether DNS is enabled and listening |
+| `POST /pair/claim` (redeem a pairing code) | Allowed | Allowed, rate limited |
+| `GET /pair/local-token` | Allowed, and only with the `X-HomeRadar-Local: 1` header, which a cross-site page cannot send without a CORS preflight that is refused | Refused (403) |
+| `POST /pair/start`, `GET`/`POST /setup` | Allowed without a token (the kiosk shows a pairing code; first-run setup) | Token required (403 without). `POST /setup` needs the token once setup is complete, even locally |
+| Every other read: devices, alerts, traffic, timeline, people, scores, protection status, internet health, settings, DNS settings, the backup list | Allowed | Token required (401 without) |
+| Reads that hand out bulk or sensitive data: `/privacy/connections`, `/privacy/retention`, `/privacy/export`, `GET /backups/{name}` (download), `GET /router-checkup` | Token required | Token required |
+| Every other change (`POST`, `PUT`, `PATCH`, `DELETE`) | Token required | Token required |
+| `/ws` live snapshots | Allowed | Token required (close code 4401) |
+
+A token is accepted from the `X-HomeRadar-Token` header, an `Authorization: Bearer` header, or the dashboard's `homeradar_token` cookie (`SameSite=Strict`). The cookie is ignored on any request whose `Origin` is not the appliance's own page, because `SameSite` does not separate two ports on the same host; a header token still works there. A wrong token is rejected even from loopback, and tokens are compared in constant time.
+
+**Pairing.** One long random management token per appliance. A new browser or phone gets it by entering a six-digit, single-use code that expires after ten minutes (30 minutes for the first-run code printed in the service log). Wrong guesses are counted in memory under a lock: five from one client address locks that address out for five minutes, and twenty in total locks pairing for everyone for five minutes. A guess made while no code is pending is refused without being counted.
+
+**WebSocket.** `/ws` checks `Host` and `Origin` before accepting, then the token. At most 50 dashboard connections are open at once (close code 1013 beyond that), and a connection is closed with 4401 when its token is regenerated. The WebSocket may carry the token in the query string for clients that cannot send headers; `?token=` values are redacted from the access log.
+
+**Other request hardening.**
+
+- Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413).
+- The interactive API docs and the OpenAPI schema (`/docs`, `/redoc`, `/openapi.json`) are not served.
+- Responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that denies camera, microphone and location, `Cache-Control: no-store`, and a `Content-Security-Policy` with `script-src 'self'` (no inline scripts).
+- Cross-origin browser access is off unless origins are listed in `HOMERADAR_CORS_ORIGINS`.
+- The API listens on `127.0.0.1` unless `HOMERADAR_API_HOST` is set. The Docker and systemd installs set it to `0.0.0.0` so the household can reach the dashboard.
+- Integer ids and counters are bounded, control characters are refused in the household name and email addresses, and `custom_dns_records` has a size limit.
+
+**Demo mode** (`HOMERADAR_DEMO_MODE=true`, used by the public Render demo). Visitors who are not on the appliance may read the dashboard without pairing and may call exactly two write endpoints, `POST /demo/simulate-attack` and `POST /demo/household-activity`, which only create events labelled *Simulated*. Every other change and everything under `/backups` is refused with 403, with or without a token. The Host allow-list is off in this mode.
+
+**DNS port.** The DNS proxy answers only clients on private, loopback, link-local or carrier-grade NAT addresses (plus networks listed in `HOMERADAR_DNS_ALLOWED_NETWORKS`) unless `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` is set; others get `REFUSED`. Each client address has a query rate limit, TCP connections are capped per address and have idle and total time limits, the work queues are bounded, and upstream replies are checked for source, transaction ID and question before they are relayed or cached.
+
+**Data at rest.**
+
+- Schema changes are tracked with `PRAGMA user_version`. Before a migration step changes an existing database, a copy is saved as `<database>.pre-v<N>.bak` with owner-only permissions. A database written by a newer release is refused rather than downgraded.
+- Backups are written under a temporary name, checked with `PRAGMA quick_check`, and renamed into place only if the check passes. The pairing token, pairing code and lockout state are removed from the copy.
+- `scripts/restore_backup.py` validates a backup (integrity, expected tables, schema version), copies the current database to `pre-restore/`, and then swaps the backup in. Devices must pair again after a restore.
+- `/health` includes a write probe, so a read-only or full disk shows as `degraded` instead of healthy.
+- A mail-server password saved through `/settings/email` is stored in the database as plain text, protected by the file's permissions like everything else in it. It is never returned by the API and is left out of exports, but it is present in backups.
+
+## Security status in 2.0
+
+The 2.0 overhaul started with a written audit of every area ([docs/overhaul/README.md](docs/overhaul/README.md)), followed by two fuzzing and attack harnesses: [tests/fuzz_api/](tests/fuzz_api/README.md) for the HTTP API and WebSocket, and [tests/fuzz/](tests/fuzz/README.md) for the DNS proxy. Both harnesses start their own instances on loopback and talk to nothing else. Each finding has one regression test in the normal test suite.
+
+### Fixed
+
+| Finding | Attacker | Fix | Test |
+|---|---|---|---|
+| DNS rebinding: any `Host` reached loopback trust, so a web page could read the token (API-01, FZ-01) | Website on the appliance | Host allow-list (421); loopback trust also requires `Origin` to match `Host` and no proxy headers; `/pair/local-token` needs `X-HomeRadar-Local: 1` | `tests/fuzz_api/test_regressions.py` |
+| Cross-site WebSocket: `/ws` streamed snapshots to any `Origin` (API-02, FZ-02) | Website on the appliance | Host and Origin checked before the handshake is accepted | same |
+| Cross-site `POST /pair/start` issued a pairing code (FZ-03) | Website on the appliance | Same Origin rule; a cross-origin loopback request is no longer local | same |
+| Pairing lockout race: parallel requests got about 20 guesses per window (FZ-04) | Home Wi-Fi | Failure counting under one lock, per client address plus a global cap | same |
+| HTTP 500 for ids and byte counters at or above 2**63 (FZ-05) | Paired client | Bounded integers | same |
+| `GET /blocklists` returned the server's file path (FZ-06) | Paired client | Field removed | same |
+| CR/LF accepted in the household name broke the digest email (FZ-07) | Paired client | Control characters refused | same |
+| No size limit on `custom_dns_records` or request bodies (API-12, FZ-08) | Paired client | Field limits and the 256 KB body limit | same |
+| `/status` and `/health` showed device count, score, upstream and disk use to any LAN host (API-18) | Home Wi-Fi | Trimmed to liveness for unpaired remote callers | `tests/test_trust_boundary_review.py` |
+| Household reads added during the overhaul (`/scores`, `/protection`, `/internet-health`, `/router-checkup`, `/timeline`, `/impact`, `/people`, `/demo`) were readable without pairing | Home Wi-Fi | Added to the token-protected prefixes; every route is now enumerated by a test | same |
+| A `Host` such as `localhost:8000/x?` was accepted as `localhost` | Website on the appliance | Strict Host syntax; the routed path is authorised, not a URL rebuilt from `Host` | same |
+| The dashboard cookie was honoured on requests from another port on the same host | Website on the appliance | Cookie dropped when `Origin` is not the appliance's own page | same |
+| The token could appear in the access log when passed as `?token=` (part of API-19) | Local log reader | Redacted in `uvicorn.access` and `uvicorn.error` | `tests/test_group_f_security.py` |
+| Proxy headers could change who looked local | Reverse-proxy setups | Ignored unless `HOMERADAR_TRUST_PROXY` is set; a loopback request carrying one is not trusted | `tests/test_group_f_security.py` |
+| Upstream DNS replies accepted without checking source, transaction ID or question, allowing cache poisoning (DNS-03, DNS-FZ-10, DNS-FZ-11) | Home Wi-Fi / off-path | Replies validated before relay and caching | `tests/fuzz/test_dns_fuzz_regressions.py` |
+| Slow or numerous DNS-over-TCP clients, floods, or a dead upstream stopped all DNS answers (DNS-01, DNS-FZ-16, -17, -18; REL-03, REL-04) | Home Wi-Fi | Separate bounded pools for fast answers, upstream work and TCP; per-address TCP cap and time limits; stale queries dropped | same |
+| Odd characters in a query name bypassed a block; responses, non-query opcodes and multi-question packets were processed; unparseable upstream replies prevented failover; EDNS replies replayed to plain clients; blocklist parser blocked whole sites from cosmetic rules and comments; one alert per unique blocked subdomain (DNS-FZ-01, -02, -04 to -09, -12, -14, -19, -21) | Home Wi-Fi / list publisher | Fixed individually | same |
+| API froze while database work ran on the event loop; `/health` reported healthy with an unwritable database; backups written straight to their final name (REL-01, REL-02, REL-06, REL-10) | Availability | Work moved to threads and indexed; write probe; atomic backups | `tests/test_group_f_hygiene.py` and the other `tests/test_group_f_*.py` files |
+
+The API harness found no vulnerability in remote-peer authentication, path and encoding tricks against the protected-prefix list, `/backups/{name}` path traversal, token comparison, stored XSS through hostnames, vendors, alerts or the household name, or WebSocket bad-token, oversized-frame and token-revocation handling.
+
+### Tracked (still open)
+
+These are known and each has a `xfail(strict=True)` test in `tests/fuzz/test_dns_fuzz_regressions.py`, so the suite turns red the moment one is fixed and the marker has to be removed. Run one with `pytest tests/fuzz/test_dns_fuzz_regressions.py -k <ID> --runxfail`. When a fix lands, move its row to the table above.
+
+| ID | What is open | Who it matters to | Status |
+|---|---|---|---|
+| DNS-FZ-03 | A per-device rule already stored in wildcard (`*.example.com`) or leading-dot (`.example.com`) form never matches. New rules in that form are refused by the API; rows saved earlier or imported are silently ignored, so a block a parent believes is set does nothing | Households with older per-device rules | Tracked |
+| DNS-FZ-13 | CNAME cloaking: when an allowed name answers with a CNAME to a blocked name, the answer is passed on. Only the name asked for is checked, not the names in the reply | Anyone relying on tracker or category blocking | Tracked |
+| DNS-FZ-15 | A cached reply echoes the question name in the letter case of whichever client filled the cache, not the current query. Clients that randomise case (0x20) to resist spoofing may reject the answer | Such clients; a correctness and spoofing-resistance issue, not a data leak | Tracked |
+| DNS-FZ-20 | A small EDNS query can get a UDP reply of about 4 KB (roughly 88 times larger). The per-client rate limit bounds volume but not the ratio, so the proxy can be used to amplify traffic at another host on the LAN, or on the internet if `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` is turned on | Other LAN hosts; internet hosts only with that setting on | Tracked |
+
+Also open, by design or not yet built (no test because there is nothing to regress):
+
+- **One shared token.** There is a single long-lived management token for the household, not one per device or per person. Rotating it signs every device out (rest of API-19).
+- **Plaintext upstream DNS.** Lookups are forwarded to the configured resolvers over UDP/TCP port 53. There is no DNS-over-TLS, DNS-over-HTTPS or DNSSEC validation (DNS-16), so the internet provider can see and an on-path attacker could alter lookups.
+- **No TLS on the dashboard.** The dashboard is plain HTTP on the LAN. Someone who can capture traffic on the home network could read the token from a paired device's requests. Use a reverse proxy with TLS if that matters to you.
 
 ## Data handled by Home Radar
 
-Home Radar may store device names, MAC addresses, local IP addresses, DNS query metadata, alerts, trust history, settings, and backups in local SQLite files. This information can reveal household behavior and must be protected accordingly.
+Home Radar may store device names, MAC addresses, local IP addresses, the names of people in the household and which devices are theirs, DNS query metadata (which device looked up which name, and when), alerts, trust history, internet health samples, settings, and backups in local SQLite files. This information can reveal household behavior and must be protected accordingly.
 
-Home Radar does not upload this database to a Home Radar cloud service. Optional third-party integrations may transmit limited data:
+Home Radar does not upload this database to a Home Radar cloud service. The appliance contacts these outside services, all listed with their purpose and on/off state on the dashboard's Privacy page (`GET /privacy/connections`):
 
-- AbuseIPDB receives public destination IP addresses when enabled.
-- The configured SMTP provider receives security digest email content.
-- Community blocklists and the CISA catalog are downloaded from their publishers.
+- Blocklist publishers (StevenBlack/hosts, OISD, HaGeZi) when lists are downloaded. Only the download request is sent.
+- CISA, for the Known Exploited Vulnerabilities catalog.
+- AbuseIPDB, only when an API key is configured: public destination IP addresses.
+- The configured SMTP provider, only when the weekly email is set up: the digest content.
+- The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).
+- The upstream DNS servers: every lookup that is not blocked or answered from cache.
+
+## Privacy controls
+
+All of these require the management token, including from the appliance's own screen, and are on the dashboard's Privacy page.
+
+- **Outside-connections list** (`GET /privacy/connections`): each connection above with its destination, purpose, whether it is switched on, when it was last used, what data is sent and how to turn it off.
+- **Retention** (`GET`/`PUT`/`PATCH /privacy/retention`): how long history is kept. Traffic 1 to 365 days (default 30), alerts 7 to 730 days (default 180), health samples 1 to 90 days (default 14).
+- **Delete history** (`POST /privacy/delete-history/request`, then `POST /privacy/delete-history`): two steps. The first returns a confirmation code and the row counts that would be deleted; the code is stored only as a SHA-256 hash, expires after 5 minutes, works once, and is valid only for the scope it was issued for (`traffic`, `alerts`, `events`, `health`). Devices, settings and pairing tokens are never deleted by this.
+- **Export** (`GET /privacy/export?format=json|csv`): a JSON file or a zip of CSV files with devices, alerts, events, traffic, exposure findings and health history (up to 200,000 rows per table) plus settings. Secret settings are left out, and CSV cells that start with a formula character are neutralised. Treat an export as sensitive household data.
 
 ## Security limitations
 
 Home Radar is a visibility and DNS-policy appliance, not a replacement for router firmware, endpoint protection, or a professionally managed firewall.
 
-- DNS controls do not stop direct-IP connections or encrypted DNS that bypasses the configured resolver.
+- DNS controls do not stop connections to a hard-coded IP address, a device that uses a VPN, or a device using encrypted DNS that Home Radar does not recognise. Bypass detection covers a fixed list of well-known public resolvers and the Firefox and iCloud Private Relay canary names.
+- A device only gets filtering, bedtimes, pauses and SafeSearch if it uses Home Radar as its DNS server. A phone on mobile data is outside the home network entirely.
+- Category lists are community-maintained and are neither complete nor error-free.
 - Passive observation may be incomplete on switched or isolated networks.
 - Device classification is evidence-based and may remain unknown.
 - Service-exposure checks use a limited set of common ports and do not attempt passwords or exploits.
-- Experimental anomaly detection can produce false positives and must remain explainable to the user.
+- Anomaly detection can produce false positives; every alert carries its reason.

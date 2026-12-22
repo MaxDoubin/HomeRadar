@@ -41,11 +41,13 @@ port mirroring is enabled.
 
 ## Explainable trust
 
-Every device starts at 50. Recognition, strong fingerprint confidence, explicit
-household authorization, and a clean recent history add points. Blocking, known-bad
-activity, repeated blocked DNS (ad and tracker lookups excluded), high domain variance,
-unresolved alerts, out-of-character activity, and exposure findings subtract points.
-Scores are clamped to 0-100; changes and reasons are stored in `trust_scores`. The full
+Every device starts at 100 and loses points only for evidence: lookups blocked as
+malware or phishing, threat-intelligence matches, unusually broad activity, open security
+alerts, out-of-character activity, and exposure findings. Ad and tracker blocks, bedtimes,
+pauses and the household's own blocks never lower a score. Whether a device is trusted, and
+how well it was identified, are reported separately and do not change the number. Scores
+are clamped to 0-100; changes and reasons are stored in `trust_scores`, and the full
+breakdown is stored with the device so the explanation always matches the number. The
 factor table is in [TRUST_SCORE.md](TRUST_SCORE.md).
 
 Two behavior detectors run alongside each other:
@@ -67,8 +69,10 @@ metadata already stored on the appliance, nothing is sent anywhere, and alerts a
 gated by human-readable reasons rather than a bare score. See
 [TRUST_SCORE.md](TRUST_SCORE.md) for how these signals feed the score.
 
-The household score is the average device trust score minus a severity-weighted open
-alert penalty. Dashboard and weekly-digest values come from the same calculation.
+The household grade is built from six components that add up to 100 (devices reviewed,
+threat alerts, exposure findings, vulnerabilities, DNS filtering, block lists) and comes
+with ranked actions; device scores are not averaged into it. Dashboard and weekly-digest
+values come from the same calculation.
 
 ## Operational resilience
 
@@ -85,7 +89,8 @@ surfaces degraded conditions without exposing credentials.
 
 Each inventoried device can pause internet access, define a recurring quiet-hour window,
 and add exact or parent-domain rules. Policy is enforced only for DNS handled by Home
-Radar; allow rules do not bypass the security blocklist.
+Radar; an allow rule does not unblock a site on the malware and phishing list unless the
+household confirmed it despite the warning.
 
 The exposure audit reuses ports already observed by fingerprinting. It reports concrete
 evidence such as an accepting Telnet, SMB, RTSP, FTP, HTTP, or Remote Desktop port and
