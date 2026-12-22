@@ -1,9 +1,10 @@
-# Overhaul branches still to merge
+# Overhaul branches and how they are merged
 
-`claude/program-overhaul-post-election-iuk0e4` holds the merged overhaul. It contains the
-code splits, groups C/D/E/G/H, partial B, the API fuzz harness, and dashboard tracks
-U1-U8 and I1-I5. The branches below were still being built when the session ended. Merge
-each one, then run the full backend and frontend suites.
+`claude/program-overhaul-post-election-iuk0e4` holds the merged overhaul. All the helper
+sessions below (groups A, B and F, the DNS fuzz harness, the load harness and the
+mutation-testing work) are merged into it. The burst branches are being merged as themed
+sets, described further down. What was verified and what was not is in
+[RESULTS.md](RESULTS.md).
 
 ## Helper sessions (larger work)
 | Branch | What it holds |

@@ -41,8 +41,8 @@ Notes:
 - **Built-in category lists** (`backend/dns/category_lists.py`) and the **tracker company
   table** (`backend/insights/trackers.py`): short lists of well-known public domain names,
   written for this project.
-- **MAC vendor table** (`backend/discovery/data/oui_vendors.json`, with its text form in
-  `backend/discovery/oui_data/`): derived from the IEEE's public OUI registry
+- **MAC vendor table** (`backend/discovery/data/oui_vendors.json`): derived from the IEEE's
+  public OUI registry
   (<https://standards-oui.ieee.org/>). See `backend/discovery/oui_lookup.py` for how it is
   regenerated.
 - **CISA sample catalog** (`backend/insights/kev_sample.py`): a short verbatim excerpt of
