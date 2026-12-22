@@ -61,7 +61,9 @@ Give the laptop a **fixed address** (a DHCP reservation in your router) so the D
 Do not change router DNS until one test device works.
 
 1. On a phone or PC, set the DNS server manually to the laptop's address and browse normally. Confirm queries appear in the dashboard.
-2. When you are happy, set the router's DHCP **DNS server** to the laptop's address. Keep the old value written down as a rollback.
+2. When you are happy, write down the DNS server your router uses now, then set the router's DHCP **DNS server** to the laptop's address.
+
+From now on the laptop has to stay on, awake and connected. If it is off, websites stop opening on every device that uses it. Turn it back on, or put the old DNS value back in the router, and they open again.
 
 ## Optional: a status screen
 

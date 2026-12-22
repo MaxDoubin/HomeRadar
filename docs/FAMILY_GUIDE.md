@@ -12,10 +12,12 @@ for kinds of websites.
 
 Home Radar protects a device when that device asks Home Radar to look up websites (this
 lookup service is called DNS). Blocking, bedtimes, pauses and safe search all work by
-answering, or refusing to answer, those lookups. Two things follow:
+answering, or refusing to answer, those lookups. Three things follow:
 
 - A device that does not use Home Radar for lookups is not filtered. See
   [Am I protected?](#am-i-protected-and-dns-setup).
+- A device that does use it needs it. If the Home Radar computer is off, websites stop
+  opening on that device. See [Quick answers](#quick-answers) for what to do.
 - Home Radar sees the *names* of websites (for example `youtube.com`), not the pages,
   messages or videos themselves.
 
@@ -82,7 +84,9 @@ New devices appear on the **Devices** page marked "Needs review". Open one and u
 "Decide about this device":
 
 - **Trust this device** if it is yours.
-- **Block this device** to cut it off from the internet (for devices using Home Radar).
+- **Block this device** to stop websites and most apps on it (for devices using Home
+  Radar). It stays on your Wi-Fi. To take a stranger's device off completely, change your
+  Wi-Fi password.
 - **Reset decision** puts it back on your review list.
 
 Not sure what it is? Check the maker, device type and "Recent websites" in the same panel.
@@ -144,6 +148,8 @@ their devices, and use the pause and bedtime controls described in the next sect
   back on.
 - **Bedtime**: set "Bedtime starts" and "Back online at" to pause the device every night
   automatically, for example 9:00 PM to 7:00 AM. Windows can cross midnight.
+  Websites on your [always-allowed list](#always-allowed-websites-and-check-a-website)
+  still open at bedtime.
 - **Blocked websites**: a comma-separated list blocked for just that device.
 
 The Home page lists your bedtimes in one place.
@@ -163,7 +169,10 @@ The Home page lists your bedtimes in one place.
 - Bedtimes and pauses follow the household clock. Set your time zone under "Household
   clock" in Settings, especially if Home Radar runs in Docker, which otherwise uses UTC.
 
-**Honest limits.** A pause stops new website lookups. An app that is already connected, or
+**Pause or bedtime?** During a bedtime, always-allowed websites still open, which is handy
+for a homework or music site. During a pause nothing new opens, allowed or not.
+
+**Honest limits.** A pause or bedtime stops new website lookups. An app that is already connected, or
 a video that is already playing, can carry on for a little while. A phone that switches to
 mobile data is no longer on your network at all.
 
@@ -236,6 +245,8 @@ If it is blocked, **Allow this website** adds it to your always-allowed list:
 - If the site is on a list of known malware, phishing or scam sites, Home Radar warns you
   and asks you to confirm that you understand the risk first. Choose "Keep it blocked"
   unless you are sure.
+- An allowed website opens even at bedtime, and even if it is on that device's own
+  "Blocked websites" list. Remove it here if you want bedtime to stop it too.
 - Some blocks cannot be overridden by an allow rule. Allowing a site also will not help a
   device you have blocked or whose internet is paused; lift that first.
 
@@ -244,7 +255,8 @@ a moment for devices to notice.
 
 ## The weekly email
 
-A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.
+A short summary of the week sent to one inbox: your score, new devices, the week's alerts,
+blocked threats and one tip.
 Set it up in **Settings** under "Weekly email":
 
 1. Enter the address under "Send the summary to" and save. With no address the email stays
@@ -271,8 +283,9 @@ seconds.
 **Set up protection** gives you one address to type in as the DNS server, with a copy
 button:
 
-- **Best way: change your router once.** Every device is covered, including ones you
-  cannot change yourself.
+- **Best way: change your router once.** This covers nearly every device, including ones
+  you cannot change yourself. A device with its own DNS setting or a VPN can still skip
+  Home Radar. Write down the DNS setting your router has now before you change it.
 - **Or set it on one device.** Steps are included for Windows, Mac, iPhone/iPad, Android,
   Chromebook and game consoles.
 - **Print setup instructions** gives you a one-page sheet to take to the router.
@@ -290,7 +303,8 @@ options:
    some games and hosting.
 
 **Stop apps from skipping Home Radar** (Settings). Some browsers and phones can send their
-lookups through a private route Home Radar cannot see. Three switches close those gaps:
+lookups through a private route Home Radar cannot see. Two switches close the most common
+ones, and a third tells you who is trying:
 
 - *Stop apps from switching DNS off*: tells browsers and Apple devices that private DNS is
   not available on this network. Side effects: iCloud Private Relay stops working at home,
@@ -337,12 +351,15 @@ and how many of those requests Home Radar blocked.
   to turn it off, and what Home Radar never sends.
 - **How long to keep history**: website lookups (30 days by default), alerts (180 days)
   and internet checks (14 days). Change the number of days or choose "Use recommended".
-  Older history is cleared automatically.
-- **Download my data**: a copy of everything stored (devices, alerts, website lookups and
-  settings) as JSON or as spreadsheets in a ZIP. Passwords and keys are never included.
+  Older history is cleared about once an hour. Open alerts stay until someone handles
+  them.
+- **Download my data**: a copy of what is stored (devices, family rules, alerts, website
+  lookups and settings, up to the newest 200,000 entries of each kind) as JSON or as spreadsheets in a ZIP. Passwords and keys are never included.
 - **Delete history**: choose what to delete (website lookups, alerts, device events,
   internet checks), review, then confirm. The confirmation expires, and an expired one
-  deletes nothing. Your devices and settings are not touched.
+  deletes nothing. Your devices and settings are not touched. Backups made earlier still
+  hold the history until newer ones replace them (Home Radar keeps the newest seven, about
+  a week).
 
 A note for families: the lookup history shows which sites each device visited. That is
 worth talking about openly with older kids, and shortening the history is a reasonable
@@ -356,4 +373,7 @@ choice.
 - **A device ignores the rules.** Check "Am I protected?", then the "Stop apps from
   skipping Home Radar" switches. A phone on mobile data is outside your network.
 - **The grade dropped.** Open the Alerts page and any device marked "Needs review".
-- **Everything is offline.** Check Internet health first.
+- **No websites open anywhere.** First check that the Home Radar computer is on: devices
+  that use it for lookups cannot open websites without it. If you cannot get it running,
+  put the router's old DNS setting back, then turn Wi-Fi off and on. If Home Radar is
+  running, look at Internet health.

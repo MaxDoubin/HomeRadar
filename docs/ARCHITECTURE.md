@@ -8,8 +8,11 @@ dashboard, the kiosk page, and (in a background thread) the DNS proxy. State liv
 single SQLite file.
 
 It never sits inline between devices and the router. It discovers devices passively and
-actively, and it answers DNS for the LAN, but the internet keeps working if Home Radar
-is unplugged.
+actively, and it answers DNS for the LAN. That is a real dependency: setup leaves the
+second DNS box empty (a second server lets devices skip Home Radar), so when Home Radar is
+off, devices that use it stay connected but cannot open websites by name. Recovery is to
+start it again or put the router's old DNS setting back; see
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 
 ```
 backend/      FastAPI app, DNS proxy, discovery, monitors, SQLite data layer
@@ -131,7 +134,7 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 9. SafeSearch / YouTube Restricted Mode -> rewrite.
 10. Otherwise -> allow.
 
-An override (3-4) cancels stages 5-8, except that a `threat` list hit is only allowed
+An override (3-4) cancels stages 5-8, bedtime included, except that a `threat` list hit is only allowed
 when the allowlist entry is `threat_confirmed`. The bypass and safesearch stages and the
 household allowlist are imported lazily, so a missing optional module never breaks DNS.
 The proxy passes the block sources in order, most dangerous first: each enabled category
@@ -374,7 +377,9 @@ the kiosk page use no inline scripts.
 
 Bridge or router mode would give deeper visibility, but any Home Radar crash would then
 take the family's internet down. Passive discovery plus being the LAN's DNS server gives
-most of the same visibility (every device, every lookup) with a mild failure mode: if
-the proxy dies, clients fall back to another DNS server after a timeout and nothing else
-breaks. The same principle applies inside the proxy: a bug in a decision stage fails
+most of the same visibility (the devices, and the lookups they send it) with a failure that
+a family can undo without touching the appliance: if the proxy dies, connections and the
+local network stay up but names stop resolving, until it restarts or the router gets its old
+DNS setting back. There is no automatic fallback, because a second DNS server would let
+devices skip bedtimes and blocking whenever they liked. The "do no harm" principle applies inside the proxy: a bug in a decision stage fails
 open to plain resolution and is logged.

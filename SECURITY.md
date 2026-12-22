@@ -142,10 +142,10 @@ Home Radar may store device names, MAC addresses, local IP addresses, the names 
 
 Home Radar does not upload this database to a Home Radar cloud service. The appliance contacts these outside services, all listed with their purpose and on/off state on the dashboard's Privacy page (`GET /privacy/connections`):
 
-- Blocklist publishers (StevenBlack/hosts, OISD, HaGeZi) when lists are downloaded. Only the download request is sent.
-- CISA, for the Known Exploited Vulnerabilities catalog.
+- Blocklist publishers (StevenBlack/hosts, OISD, HaGeZi) when lists are downloaded. Only the download request is sent. A list that is missing is downloaded once even with automatic updates off.
+- CISA, for the Known Exploited Vulnerabilities catalog, about once a week.
 - AbuseIPDB, only when an API key is configured: public destination IP addresses.
-- The configured SMTP provider, only when the weekly email is set up: the digest content.
+- The configured SMTP provider, only when the weekly email is set up: the digest content, which names new devices and quotes the week's alerts.
 - The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).
 - The upstream DNS servers: every lookup that is not blocked or answered from cache.
 
@@ -154,9 +154,9 @@ Home Radar does not upload this database to a Home Radar cloud service. The appl
 All of these require the management token, including from the appliance's own screen, and are on the dashboard's Privacy page.
 
 - **Outside-connections list** (`GET /privacy/connections`): each connection above with its destination, purpose, whether it is switched on, when it was last used, what data is sent and how to turn it off.
-- **Retention** (`GET`/`PUT`/`PATCH /privacy/retention`): how long history is kept. Traffic 1 to 365 days (default 30), alerts 7 to 730 days (default 180), health samples 1 to 90 days (default 14).
-- **Delete history** (`POST /privacy/delete-history/request`, then `POST /privacy/delete-history`): two steps. The first returns a confirmation code and the row counts that would be deleted; the code is stored only as a SHA-256 hash, expires after 5 minutes, works once, and is valid only for the scope it was issued for (`traffic`, `alerts`, `events`, `health`). Devices, settings and pairing tokens are never deleted by this.
-- **Export** (`GET /privacy/export?format=json|csv`): a JSON file or a zip of CSV files with devices, alerts, events, traffic, exposure findings and health history (up to 200,000 rows per table) plus settings. Secret settings are left out, and CSV cells that start with a formula character are neutralised. Treat an export as sensitive household data.
+- **Retention** (`GET`/`PUT`/`PATCH /privacy/retention`): how long history is kept. Traffic 1 to 365 days (default 30), alerts 7 to 730 days (default 180), health samples 1 to 90 days (default 14). The traffic setting also covers the list of website names the habit check keeps for each device. Only resolved alerts are removed by age. Backups made earlier keep what they held until newer ones replace them (`HOMERADAR_BACKUP_RETENTION_COUNT`, default 7).
+- **Delete history** (`POST /privacy/delete-history/request`, then `POST /privacy/delete-history`): two steps. The first returns a confirmation code and the row counts that would be deleted; the code is stored only as a SHA-256 hash, expires after 5 minutes, works once, and is valid only for the scope it was issued for (`traffic`, `alerts`, `events`, `health`). `traffic` includes what the habit check learned from it. Devices, settings and pairing tokens are never deleted by this, and existing backup files are not changed.
+- **Export** (`GET /privacy/export?format=json|csv`): a JSON file or a zip of CSV files with every table of household data: devices, people and their rules, alerts, events, traffic, scores, habits, exposure findings and health history (the newest 200,000 rows of each) plus settings. Public catalogs and caches are left out. Secret settings are left out, and CSV cells that start with a formula character are neutralised. Treat an export as sensitive household data.
 
 ## Security limitations
 

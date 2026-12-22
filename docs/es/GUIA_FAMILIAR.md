@@ -13,10 +13,13 @@ una sola cosa: los interruptores de tipos de sitios web.
 Home Radar protege un dispositivo cuando ese dispositivo le pide a Home Radar que busque
 los sitios web (ese servicio de búsqueda se llama DNS). Los bloqueos, la hora de dormir,
 las pausas y la búsqueda segura funcionan respondiendo, o negándose a responder, esas
-búsquedas. De ahí salen dos cosas:
+búsquedas. De ahí salen tres cosas:
 
 - Un dispositivo que no usa Home Radar para sus búsquedas no queda filtrado. Mira
   [¿Estoy protegido?](#estoy-protegido-y-configuración-del-dns).
+- Un dispositivo que sí lo usa depende de él. Si la computadora de Home Radar está apagada,
+  los sitios web dejan de abrirse en ese dispositivo. Mira qué hacer en
+  [Respuestas rápidas](#respuestas-rápidas).
 - Home Radar ve los *nombres* de los sitios (por ejemplo `youtube.com`), no las páginas,
   los mensajes ni los videos.
 
@@ -85,7 +88,9 @@ Los dispositivos nuevos aparecen en la página **Dispositivos** marcados como "P
 Abre uno y usa "Decide sobre este dispositivo":
 
 - **Confiar en este dispositivo** si es tuyo.
-- **Bloquear este dispositivo** para cortarle el internet (si usa Home Radar).
+- **Bloquear este dispositivo** para que los sitios web y la mayoría de las apps dejen de
+  funcionar en él (si usa Home Radar). Sigue conectado a tu Wi-Fi. Para sacar por completo
+  el dispositivo de un desconocido, cambia la contraseña del Wi-Fi.
 - **Restablecer decisión** lo regresa a tu lista de revisión.
 
 ¿No sabes qué es? Mira el fabricante, el tipo de dispositivo y los "Sitios web recientes"
@@ -154,7 +159,9 @@ dormir":
   vuelvas a encender.
 - **Hora de dormir**: pon "Inicio de la hora de dormir" y "De nuevo en línea a las" para
   pausar el dispositivo cada noche de forma automática, por ejemplo de 9:00 PM a 7:00 AM.
-  El horario puede cruzar la medianoche.
+  El horario puede cruzar la medianoche. Los sitios de tu lista de
+  [siempre permitidos](#sitios-siempre-permitidos-y-revisar-un-sitio-web) se siguen
+  abriendo a la hora de dormir.
 - **Sitios web bloqueados**: una lista separada por comas, solo para ese dispositivo.
 
 La página de Inicio reúne tus horas de dormir en un solo lugar.
@@ -176,7 +183,11 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
   del hogar", en Configuración, sobre todo si Home Radar corre en Docker, que de otro modo
   usa la hora UTC.
 
-**Límites, con honestidad.** Una pausa detiene las búsquedas nuevas de sitios. Una app que
+**¿Pausa u hora de dormir?** A la hora de dormir, los sitios siempre permitidos se siguen
+abriendo, lo que sirve para un sitio de tareas o de música. Durante una pausa no se abre
+nada nuevo, esté permitido o no.
+
+**Límites, con honestidad.** Una pausa o una hora de dormir detiene las búsquedas nuevas de sitios. Una app que
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
 teléfono que cambia a datos móviles ya no está en tu red.
 
@@ -253,6 +264,9 @@ Si está bloqueado, **Permitir este sitio web** lo agrega a tu lista de siempre 
 - Si el sitio está en una lista de sitios conocidos de malware, phishing o estafas, Home
   Radar te avisa y te pide confirmar que entiendes el riesgo. Elige "Mantener bloqueado" a
   menos que estés seguro.
+- Un sitio permitido se abre incluso a la hora de dormir, y aunque esté en la lista de
+  "Sitios web bloqueados" de ese dispositivo. Quítalo de aquí si quieres que la hora de
+  dormir también lo detenga.
 - Algunos bloqueos no se pueden anular con una regla de permitir. Permitir un sitio tampoco
   ayuda a un dispositivo que bloqueaste o que tiene el internet en pausa; quita eso primero.
 
@@ -261,8 +275,9 @@ puede tardar un momento en notarse en los dispositivos.
 
 ## El correo semanal
 
-Un resumen corto de la semana enviado a un solo buzón: dispositivos nuevos, amenazas
-bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal":
+Un resumen corto de la semana enviado a un solo buzón: tu puntuación, los
+dispositivos nuevos, las alertas de la semana, las amenazas bloqueadas y un consejo.
+Configúralo en **Configuración**, en "Correo semanal":
 
 1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
    apagado.
@@ -290,8 +305,10 @@ debería bloquearse, y comprueba las dos respuestas. Tarda unos segundos.
 **Configura la protección** te da una sola dirección para escribir
 como servidor DNS, con un botón para copiarla:
 
-- **La mejor forma: cambia tu router una vez.** Quedan cubiertos todos los dispositivos,
-  incluso los que no puedes cambiar tú.
+- **La mejor forma: cambia tu router una vez.** Quedan cubiertos casi todos los
+  dispositivos, incluso los que no puedes cambiar tú. Un dispositivo con su propio ajuste
+  de DNS o una VPN todavía puede saltarse Home Radar. Antes de cambiarlo, anota el ajuste
+  de DNS que tiene tu router ahora.
 - **O ponlo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
   Chromebook y consolas de videojuegos.
 - **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
@@ -309,8 +326,8 @@ Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opci
    molestar a algunos juegos y servidores caseros.
 
 **Evita que las apps se salten Home Radar** (Configuración). Algunos navegadores y
-teléfonos pueden mandar sus búsquedas por una ruta privada que Home Radar no ve. Tres
-interruptores cierran esos huecos:
+teléfonos pueden mandar sus búsquedas por una ruta privada que Home Radar no ve. Dos
+interruptores cierran los huecos más comunes y un tercero te avisa quién lo intenta:
 
 - *Evitar que las apps apaguen el DNS*: les dice a los navegadores y a los dispositivos
   Apple que el DNS privado no está disponible en esta red. Efectos: iCloud Private Relay
@@ -358,13 +375,17 @@ con las que se comunican tus dispositivos y cuántas de esas solicitudes bloque�
   cómo apagarlo y qué no envía nunca.
 - **Cuánto tiempo guardar el historial**: búsquedas de sitios (30 días de forma
   predeterminada), alertas (180 días) y revisiones de internet (14 días). Cambia el número
-  de días o elige el valor recomendado. El historial más viejo se borra solo.
-- **Descargar mis datos**: una copia de todo lo guardado (dispositivos, alertas, búsquedas
-  de sitios y configuración) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
+  de días o elige el valor recomendado. El historial más viejo se borra más o
+  menos cada hora. Las alertas abiertas se quedan hasta que alguien las atiende.
+- **Descargar mis datos**: una copia de lo guardado (dispositivos, reglas de la familia,
+  alertas, búsquedas de sitios y configuración, hasta las 200,000 entradas más recientes
+  de cada tipo) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
   contraseñas ni claves.
 - **Borrar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
   dispositivos, revisiones de internet), revisa y confirma. La confirmación caduca, y una
-  caducada no borra nada. Tus dispositivos y tu configuración no se tocan.
+  caducada no borra nada. Tus dispositivos y tu configuración no se tocan. Las copias de
+  seguridad anteriores conservan el historial hasta que otras más nuevas las reemplazan
+  (Home Radar guarda las siete más recientes, más o menos una semana).
 
 Una nota para las familias: el historial de búsquedas muestra qué sitios visitó cada
 dispositivo. Vale la pena hablarlo abiertamente con los hijos mayores, y acortar el
@@ -380,4 +401,7 @@ historial es una decisión razonable.
   tu red.
 - **Bajó la calificación.** Abre la página de Alertas y cualquier dispositivo "Por
   revisar".
-- **Todo está sin conexión.** Revisa primero la Salud del internet.
+- **No abre ningún sitio en toda la casa.** Primero revisa que la computadora de Home Radar
+  esté encendida: los dispositivos que la usan para buscar sitios no pueden abrirlos sin
+  ella. Si no logras encenderla, pon de nuevo el ajuste de DNS anterior en el router y
+  apaga y enciende el Wi-Fi. Si Home Radar está funcionando, mira la Salud del internet.

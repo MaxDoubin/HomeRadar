@@ -20,10 +20,10 @@ Mira todos los dispositivos de tu Wi-Fi, bloquea sitios peligrosos y los que no 
 
 Home Radar es un programa gratuito que cuida la red Wi-Fi de tu casa. Lo instalas en una computadora que ya tengas (esa laptop vieja guardada en el clóset sirve muy bien). Cuando tus dispositivos lo usan para buscar los nombres de los sitios web (un solo ajuste en tu router), Home Radar puede:
 
-- **Mostrarte todo lo que está conectado.** Teléfonos, televisores, cámaras, consolas y los aparatos que ya ni recordabas, cada uno con una puntuación de salud y sus motivos en palabras sencillas. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
+- **Mostrarte lo que está conectado.** Teléfonos, televisores, cámaras, consolas y los aparatos que ya ni recordabas, cada uno con una puntuación de salud y sus motivos en palabras sencillas. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
 - **Detener sitios conocidos de malware y fraude (phishing)**, y bloquear anuncios y rastreadores. También puedes apagar tipos completos de sitios: contenido para adultos, apuestas, redes sociales, videojuegos, streaming.
 - **Dar a los niños una hora de dormir y un botón de pausa.** Por dispositivo, o por persona en todos sus dispositivos, con horarios distintos para noches de escuela y fines de semana.
-- **Activar la búsqueda segura** en Google, Bing y DuckDuckGo, y el Modo restringido en YouTube, en cualquier navegador o app y sin instalar nada.
+- **Activar la búsqueda segura** en Google, Bing y DuckDuckGo, y el Modo restringido en YouTube, en cualquier navegador o app de un dispositivo que use Home Radar, sin instalar nada.
 - **Retener los dispositivos nuevos hasta que los apruebes** (opcional), con pases de invitado para las visitas.
 - **Contarte qué pasó**, en orden y con palabras normales, y responder "¿es el Wi-Fi o es el internet?" cuando todo va lento.
 - **Guardar los datos de tu familia en tu casa.** Tú decides cuánto tiempo se conservan, y puedes descargarlos o borrarlos.
@@ -166,15 +166,15 @@ Para que Home Radar pueda bloquear sitios peligrosos, tus dispositivos tienen qu
 2. **Revisa que todo esté sano.** Abre `http://<dirección-del-equipo>:8000/health` y confirma que el servicio y la base de datos estén bien. Echa un vistazo a la lista de dispositivos.
 3. **Prueba con un solo dispositivo.** En un teléfono o computadora, entra a los ajustes de Wi-Fi, cambia el DNS a "manual" y escribe la dirección de tu Home Radar.
 4. **Navega como siempre.** Confirma que tus páginas de costumbre cargan bien. En el panel, abre la página **Protección** y usa **Probar mi protección**.
-5. **Ahora sí, toda la casa.** Entra a la configuración de tu router y, en la sección de DHCP, pon la dirección de tu Home Radar como **servidor DNS**. Los demás dispositivos lo irán tomando solos al reconectarse.
-6. **Guarda el valor anterior.** Antes de cambiar el DNS del router, apunta el que tenía. Si algo falla o la computadora de Home Radar se apaga, lo vuelves a poner y todo regresa a como estaba.
+5. **Ahora sí, toda la casa.** Entra a la configuración de tu router, anota primero el DNS que tiene y, en la sección de DHCP, pon la dirección de tu Home Radar como **servidor DNS**. Los demás dispositivos lo irán tomando solos al reconectarse.
+6. **Guarda a mano el valor anterior.** Si algo falla o la computadora de Home Radar se apaga, lo vuelves a poner y todo regresa a como estaba.
 
 Ten en cuenta:
 
-- Si la computadora de Home Radar está apagada, los dispositivos que solo usan su DNS pueden quedarse sin poder abrir páginas por un rato. Por eso conviene dejarla siempre encendida y conectada al router por cable.
+- Si la computadora de Home Radar está apagada, los dispositivos que solo usan su DNS no pueden abrir páginas hasta que la enciendas o pongas de nuevo el DNS anterior en el router. Por eso conviene dejarla siempre encendida y conectada al router por cable.
 - Un dispositivo solo queda filtrado si usa Home Radar como DNS. La página Protección te muestra cuáles lo hacen.
 - El bloqueo por DNS no detiene a una app que se conecta directo a una dirección IP sin preguntar por el nombre del sitio, ni a un dispositivo que usa una VPN o un DNS cifrado propio que Home Radar no reconoce.
-- Una pausa o una hora de dormir detiene las búsquedas nuevas. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
+- Una pausa o una hora de dormir detiene las búsquedas nuevas, igual que bloquear un dispositivo: sigue conectado al Wi-Fi, pero los sitios web y la mayoría de las apps dejan de funcionar en él. Los sitios siempre permitidos se abren también a la hora de dormir, pero no durante una pausa. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
 - Las apps de escritorio (Windows, Mac) no ofrecen el servicio de DNS a la casa de forma predeterminada. Para proteger a toda la familia, usa la instalación en Linux.
 
 ¿Algo no funciona? Consulta la [solución de problemas](docs/TROUBLESHOOTING.md) (en inglés).
@@ -200,7 +200,7 @@ La información de tu familia se queda en tu casa.
 - **Sin suscripción y sin letra chiquita.** Home Radar es gratis y de código abierto bajo la [licencia MIT](LICENSE). Cualquiera puede revisar exactamente qué hace.
 - **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales. La página Privacidad lista cada servicio externo con el que habla Home Radar, qué le envía y cómo apagarlo.
 - **Tu panel es tuyo.** Cada navegador o teléfono tiene que vincularse con un código antes de poder ver datos sensibles o cambiar algo.
-- **No guardamos datos para siempre.** De forma predeterminada, el historial de búsquedas de sitios se conserva 30 días, las alertas 180 días y las revisiones de internet 14 días. Puedes cambiar esos plazos, descargar tus datos o borrar el historial desde la página Privacidad.
+- **No guardamos datos para siempre.** De forma predeterminada, el historial de búsquedas de sitios se conserva 30 días, las alertas 180 días y las revisiones de internet 14 días. Las alertas abiertas se quedan hasta que alguien las atiende. Puedes cambiar esos plazos, descargar tus datos o borrar el historial desde la página Privacidad; las copias de seguridad anteriores lo conservan hasta que otras más nuevas las reemplacen.
 
 Home Radar está pensado para la red de tu casa. No lo publiques directamente en internet; lee [SECURITY.md](SECURITY.md) (en inglés) antes de abrirlo más allá de tu red de confianza.
 

@@ -166,8 +166,8 @@ Do not change router DNS until the service and one test client work correctly.
 2. Configure one test client to use `<appliance-ip>` as its DNS server.
 3. Confirm ordinary domains resolve.
 4. Confirm a known test entry in the local blocklist is denied.
-5. Configure the router's DHCP DNS server as `<appliance-ip>`.
-6. Keep the router or provider resolver documented as the rollback setting.
+5. Write down the DNS setting the router has now. It is your way back if the appliance is ever off or broken: without it, devices cannot open websites until the setting is restored.
+6. Configure the router's DHCP DNS server as `<appliance-ip>`, and leave the second DNS box empty.
 
 Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filtering still works when optional passive traffic capture is disabled.
 

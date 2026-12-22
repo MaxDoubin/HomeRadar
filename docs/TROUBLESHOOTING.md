@@ -113,8 +113,10 @@ it keeps failing, open an issue and attach the last startup block of `backend.lo
 
 ## The appliance died and the household has no DNS (rollback)
 
-Home Radar sits beside your router, not inline, so the internet itself keeps working. Only
-name resolution is affected if the router hands out the appliance as its DNS server.
+Home Radar sits beside your router, not inline, so your internet connection stays up. But if
+the router hands out the appliance as its only DNS server, websites and most apps stop
+working on every device that uses it until the appliance is back or the setting is changed.
+If the computer is simply off or asleep, turning it on is enough.
 
 Fastest recovery, no matter what failed:
 

@@ -6,7 +6,7 @@
 
 **English** · [Español](README.es.md)
 
-See every device on your Wi-Fi, block dangerous and unwanted websites, set bedtimes and pauses for the kids, and get plain-language answers instead of jargon. In English and Spanish. No subscription. No cloud account. Open source.
+See the devices on your Wi-Fi, block dangerous and unwanted websites, set bedtimes and pauses for the kids, and get plain-language answers instead of jargon. In English and Spanish. No subscription. No cloud account. Open source.
 
 [![Tests](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MaxDoubin/HomeRadar/actions/workflows/tests.yml)
 [![Downloads](https://github.com/MaxDoubin/HomeRadar/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/MaxDoubin/HomeRadar/actions/workflows/desktop.yml)
@@ -25,10 +25,10 @@ See every device on your Wi-Fi, block dangerous and unwanted websites, set bedti
 
 Home Radar runs on a spare computer at home. Once your devices use it to look up website names (one setting on your router), it can:
 
-- **Show you everything on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language health score and the reasons behind it.
+- **Show you what is on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language health score and the reasons behind it.
 - **Stop known malware and phishing sites**, and block ads and trackers. You can also switch off whole kinds of sites: adult content, gambling, social media, gaming, streaming.
 - **Give kids a bedtime and a pause button.** Per device, or per person across all of their devices, with separate school-night and weekend times.
-- **Turn on SafeSearch** for Google, Bing and DuckDuckGo, and Restricted Mode for YouTube, on every browser and app with nothing to install.
+- **Turn on SafeSearch** for Google, Bing and DuckDuckGo, and Restricted Mode for YouTube, in every browser and app on a device that uses Home Radar, with nothing to install.
 - **Hold new devices until you approve them** (optional), with guest passes for visitors.
 - **Tell you what happened**, in order and in ordinary words, and answer "is it the Wi-Fi or the internet?" when things are slow.
 - **Keep your family's data at home.** History stays in a file on your own computer. You choose how long it is kept, and you can download or delete it.
@@ -175,7 +175,7 @@ See the complete [installation and rollback guide](docs/INSTALL.md) and the begi
 
 ## How it works
 
-Home Radar is one program with two jobs. It watches the local network to build a list of devices, and it acts as the DNS server for the home: the service every device asks to turn a name like `example.com` into an address. Answering, refusing or redirecting those lookups is how blocking, bedtimes, pauses and SafeSearch work. It does not sit between your devices and the router, so if the Home Radar computer is switched off, the internet keeps working once devices fall back to another DNS server.
+Home Radar is one program with two jobs. It watches the local network to build a list of devices, and it acts as the DNS server for the home: the service every device asks to turn a name like `example.com` into an address. Answering, refusing or redirecting those lookups is how blocking, bedtimes, pauses and SafeSearch work. It does not sit between your devices and the router, but devices that use it for lookups do depend on it: **if the Home Radar computer is switched off, websites stop opening on those devices.** Turn it back on, or put the router's old DNS setting back, and they open again. Write that old setting down before you change it.
 
 ### See every device
 
@@ -187,7 +187,7 @@ The local DNS proxy answers over UDP and TCP, with upstream failover, caching an
 
 1. A device the household blocked, or a new device waiting for approval
 2. A paused device (nothing overrides this)
-3. The device's own allowed sites, then the household's always-allowed list
+3. The device's own allowed sites, then the household's always-allowed list. A site here opens even at bedtime
 4. The device's own blocked sites
 5. Bedtime
 6. Attempts to switch to outside encrypted DNS
@@ -250,11 +250,11 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Activity timeline, weekly summary, lifetime impact numbers, and a printable household report card
 - Weekly email digest (through your own mail provider) with preview, send-now and a weekly schedule
 - Privacy page showing which tracking companies each device contacts, built from its DNS lookups
-- Data controls: outside-connections list, history retention settings, JSON or CSV export, and confirmed history deletion
+- Data controls: outside-connections list, history retention settings, JSON or CSV export, and confirmed history deletion (older backups keep the history until newer ones replace them)
 - Multi-signal device fingerprinting with confidence and evidence
 - Explainable device health scores and a household grade with "how to raise it"
 - Keyboard shortcuts with a `?` help dialog (they can be switched off), and a What's new dialog after an update
-- New-device, malicious-destination, threat-block, anomaly, bypass and service-exposure alerts; ad, tracker and bedtime blocks do not raise alerts
+- New-device, malicious-destination, threat-block, anomaly, bypass and slow- or lost-internet alerts; ad, tracker and bedtime blocks do not raise alerts
 - A vulnerability check that matches device makers against CISA's Known Exploited Vulnerabilities catalog (phrased as "products from this maker", never "this device is vulnerable")
 - Per-device habit model (a local Isolation Forest that learns each device's normal hourly rhythm and explains out-of-character hours in plain English) alongside statistical baselines, plus optional passive traffic observation and per-device bandwidth sparklines
 - Optional AbuseIPDB reputation checks
@@ -315,10 +315,10 @@ Home Radar runs alongside other devices rather than inline between the router an
 
 - A device is only filtered if it uses Home Radar for DNS. The Protection page shows which devices do.
 - DNS blocking cannot stop traffic sent directly to a hard-coded IP address, or a device using a VPN or its own encrypted DNS that Home Radar does not recognise.
-- A pause or bedtime stops new lookups. An app that is already connected can carry on for a short while, and a phone on mobile data is not on your network at all.
+- A pause or bedtime stops new lookups, and so does blocking a device: it stays on the Wi-Fi, but websites and most apps stop working on it. Sites on the always-allowed list still open at bedtime, never during a pause. An app that is already connected can carry on for a short while, and a phone on mobile data is not on your network at all.
 - A switched network may not expose every device's unicast packets without port mirroring.
 - ARP discovery is IPv4-specific; other discovery sources still provide additional evidence.
-- If the appliance is unavailable, clients configured only with its DNS address may temporarily lose name resolution. Keep the router's original resolver documented for rollback.
+- If the appliance is off or unreachable, devices that use only its DNS address cannot open websites until it is back or their DNS setting is changed. Write down the router's original DNS setting before you replace it, so you can put it back. See [troubleshooting](docs/TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 - The desktop applications run without elevated privileges by default, so raw-packet discovery and port-53 DNS service may be limited. A Linux appliance is the recommended protection mode.
 
 ---
