@@ -42,7 +42,7 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
   };
   const current = bedtimeRange(policy?.block_start, policy?.block_end);
   return <section className="device-bedtime" data-testid="device-bedtime">
-    <h3>{t("Bedtime")}</h3>
+    <h4>{t("Bedtime")}</h4>
     <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : t("Pause this device's internet every night, automatically.")}{status?.summary && current ? ` ${status.summary}.` : ""}</p>
     <div className="policy-times">
       <label><span>{t("Offline from")}</span><input type="time" aria-label={t("Bedtime starts")} value={start} onChange={(e) => setStart(e.target.value)} /></label>

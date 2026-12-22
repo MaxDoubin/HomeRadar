@@ -14,7 +14,7 @@ export function DeviceVulnerabilities({ deviceId }) {
   }, [deviceId]);
   const entry = result?.device;
   return <section data-testid="device-vulnerabilities">
-    <h3>{t("Known vulnerabilities")}</h3>
+    <h4>{t("Known vulnerabilities")}</h4>
     {!result && <p className="subtle">{t("Checking…")}</p>}
     {result?.status === "error" && <p className="subtle">{t("Couldn't run this check right now.")}</p>}
     {result?.status === "catalog_empty" && <p className="subtle">{result.message}</p>}

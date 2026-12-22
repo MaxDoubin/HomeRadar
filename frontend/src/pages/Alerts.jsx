@@ -96,6 +96,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
       {!busy && failed.length === 0 && resolvedCount > 0 && <p className="bulk-status good-text" role="status"><Icon name="check" /> {resolvedCount === 1 ? t("1\u00a0alert resolved.") : t("{count}\u00a0alerts resolved.", { count: resolvedCount })}</p>}
     </div>
     <div className="alert-list">
+      {groups.length > 0 && <h2 className="sr-only">{t("Open alerts")}</h2>}
       {groups.map((group) => {
         const { lead, severity, items } = group;
         const many = items.length > 1;

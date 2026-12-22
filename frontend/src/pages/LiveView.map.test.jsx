@@ -33,8 +33,8 @@ describe("Live map accessibility", () => {
     const map = screen.getByRole("group", { name: /map of your home network/i });
     const nodes = within(map).getAllByRole("button", { name: /, (trusted|blocked|needs review)/ });
     expect(nodes.length).toBe(13);
-    expect(within(map).getByRole("button", { name: /device-3, Smart TV, blocked/i })).toBeInTheDocument();
-    expect(within(map).getByRole("button", { name: /device-2, Iot camera, needs review/i })).toBeInTheDocument();
+    expect(within(map).getByRole("button", { name: /^device 3, Smart TV, blocked/i })).toBeInTheDocument(); // starts with the label as drawn
+    expect(within(map).getByRole("button", { name: /^device 2, camera, needs review/i })).toBeInTheDocument();
     const long = nodes[0];
     expect(long).toHaveAttribute("title", expect.stringContaining("The-Very-Long-Name-Of-The-Upstairs-Hallway-Smart-Speaker"));
   });

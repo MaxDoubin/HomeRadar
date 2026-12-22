@@ -11,7 +11,7 @@ export function DevicePrivacy({ deviceId }) {
     return () => { cancelled = true; };
   }, [deviceId]);
   return <section data-testid="device-privacy">
-    <h3>{t("Tracking")}</h3>
+    <h4>{t("Tracking")}</h4>
     {!result && <p className="subtle">{t("Checking…")}</p>}
     {result?.error && <p className="subtle">{t("Couldn't load tracking data right now.")}</p>}
     {result && !result.error && !result.tracker_requests && <p className="subtle">{result.dns_queries ? t("No tracking companies contacted in the last 24 hours.") : t("No website lookups recorded yet.")}</p>}

@@ -1,5 +1,4 @@
 /* Activity timeline, weekly summary and lifetime impact */
-.timeline-intro { margin: 0 0 14px; max-width: 64ch; }
 .timeline-filters { margin-bottom: 20px; }
 .timeline-status { padding: 24px 0; }
 .timeline-day { margin-bottom: 24px; }
@@ -7,7 +6,7 @@
 .timeline-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .timeline-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .timeline-item.warning { border-color: var(--warn-line); }
-.timeline-item.notice { border-color: var(--line-strong); }
+.timeline-item.notice { margin: 0; border-color: var(--line-strong); }
 .timeline-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .timeline-item.warning .timeline-icon { background: var(--warn-soft); color: var(--warn); }
 .timeline-icon .icon { width: 20px; height: 20px; }

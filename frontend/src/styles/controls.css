@@ -48,4 +48,3 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; a
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .chip[aria-pressed="true"] b { color: inherit; }
 .theme-toggle { display: grid; gap: 6px; }
-.appliance-status .theme-toggle-label, .theme-toggle-label { font-size: 13px; color: var(--muted); }

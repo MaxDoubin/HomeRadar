@@ -116,7 +116,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
   const active = FILTERS.find((entry) => entry.id === filter) || FILTERS[0];
 
   return <section className="timeline-page">
-    <p className="subtle timeline-intro">{t("A simple log of the important things Home Radar noticed and did, newest first.")}</p>
+    <div className="page-heading"><div><h1>{t("What happened")}</h1><p className="subtle">{t("A simple log of the important things Home Radar noticed and did, newest first.")}</p></div></div>
     <div className="chips timeline-filters" role="group" aria-label={t("Show only")}>
       {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => setFilter(entry.id)}>{t(entry.label)}</button>)}
     </div>

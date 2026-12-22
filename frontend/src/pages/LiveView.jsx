@@ -80,9 +80,10 @@ function deviceState(device) {
 const stateWord = (state) => (state === "blocked" ? tc("device", "blocked") : state === "pending" ? t("needs review") : t("trusted"));
 
 // Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
-export function nodeDescription(device) {
+// `name` is the label as drawn on the map, so voice control users can say what they see.
+export function nodeDescription(device, name = deviceName(device)) {
   const state = deviceState(device);
-  const vars = { name: deviceName(device), type: deviceTypeLabel(device.device_type), state: stateWord(state), ip: device.ip };
+  const vars = { name, type: deviceTypeLabel(device.device_type), state: stateWord(state), ip: device.ip };
   return device.ip ? t("{name}, {type}, {state}, {ip}", vars) : t("{name}, {type}, {state}", vars);
 }
 
@@ -149,10 +150,10 @@ function LiveMap({ devices, event, onSelect }) {
       return <button key={device.id} type="button"
         className={`map-node ${state}${isFocus ? ` focus ${kind}` : ""}`}
         style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
-        aria-label={nodeDescription(device)} title={nodeDescription(device)}>
+        aria-label={nodeDescription(device, mapLabel(device))} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>
-        <span className="node-meta">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
+        <span className="node-meta" aria-hidden="true">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
       </button>;
     })}
     {kind === "malicious_dns" && focus && <span key={event.id} className="packet" aria-hidden="true" style={{

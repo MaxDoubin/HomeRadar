@@ -128,7 +128,7 @@ export function ReportCard({ data, onClose }) {
   const deviceLine = (list) => list.length === 1 ? t("Device: {list}", { list: list[0] })
     : list.length > 4 ? t("Devices: {list} and {more} more", { list: list.slice(0, 4).join(", "), more: list.length - 4 })
     : t("Devices: {list}", { list: list.join(", ") });
-  return <Modal as="article" className="report" backdropClassName="report-backdrop" labelledBy="report-title" onClose={onClose}>
+  return <Modal className="report" backdropClassName="report-backdrop" labelledBy="report-title" onClose={onClose}>
       <div className="report-actions">
         <button className="primary" onClick={() => window.print()}>{t("Print / Save as PDF")}</button>
         <button onClick={onClose}>{t("Close")}</button>

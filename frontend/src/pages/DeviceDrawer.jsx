@@ -241,7 +241,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
 export function DeviceDrawer({ device, onClose, onUpdate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
-  return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
+  return <Modal className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
     <DrawerBody key={device.id} device={device} onClose={onClose} onUpdate={onUpdate} />
   </Modal>;
 }
