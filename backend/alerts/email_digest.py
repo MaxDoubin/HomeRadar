@@ -42,10 +42,11 @@ def friendly_error(exc: BaseException, cfg: SmtpSettings) -> str:
         return f"The mail server at {where} closed the connection unexpectedly"
     if isinstance(exc, TimeoutError):
         return f"Timed out connecting to {where}"
-    if isinstance(exc, OSError):
-        return f"Couldn't connect to {where}"
+    # Before OSError, which SMTPException is a kind of: the server did answer.
     if isinstance(exc, smtplib.SMTPException):
         return "The mail server returned an error"
+    if isinstance(exc, OSError):
+        return f"Couldn't connect to {where}"
     return "Couldn't send the email"
 
 
