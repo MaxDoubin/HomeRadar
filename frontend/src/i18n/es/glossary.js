@@ -4,7 +4,9 @@ export default {
   "upstream DNS": "DNS externo",
   "blocklist": "lista de bloqueo",
   "MAC address": "dirección MAC",
-  "IP address": "dirección IP",
+  "IP address": "Dirección IP",
+  // Inside a sentence ("¿Qué es dirección IP?") the glossary uses the lower-case form.
+  "glossary|IP address": "dirección IP",
   "CVE": "CVE",
   "CISA": "CISA",
   "pairing code": "código de vinculación",

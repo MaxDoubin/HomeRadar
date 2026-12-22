@@ -34,7 +34,7 @@
 .finding { padding: 16px 0; border-top: 1px solid var(--line); }
 .finding h3 { margin: 6px 0 4px; font-size: 16px; }
 .finding p { margin-bottom: 6px; }
-.finding-fix { padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+.finding-fix { white-space: pre-line; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
 .finding details { font-size: 14px; color: var(--muted); }
 .finding details ul { margin: 6px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
 
