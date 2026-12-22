@@ -25,6 +25,7 @@ from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
+from backend.monitor import address_guard
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -102,10 +103,25 @@ def _run_health() -> None:
         run_health_check(conn)
 
 
+def _run_address_check() -> None:
+    """Is this computer still where the router sends everyone? Contacts nobody."""
+    with get_conn() as conn:
+        address = address_guard.check(conn)
+    _announce_address(address)
+
+
 async def _health_loop():
     # Sleep first so short-lived app startups (and tests) never probe the network.
     while True:
         await asyncio.sleep(max(10, config.HEALTH_CHECK_INTERVAL_SECONDS))
+        try:
+            await asyncio.to_thread(_run_address_check)
+            _record_loop("address")
+        except Exception as exc:
+            logger.exception("Address check failed")
+            _record_loop("address", exc)
+        if not config.HEALTH_CHECK_ENABLED:  # that switch is about contacting the internet
+            continue
         try:
             await asyncio.to_thread(_run_health)
             _record_loop("health")
@@ -253,12 +269,12 @@ def _lan_ipv4() -> str | None:
     return None if address.startswith("127.") else address
 
 
-def _start_mdns_advertisement():
+def _start_mdns_advertisement(address: str | None = None):
     """Advertise `_http._tcp` as "HomeRadar on <host>" so the phone apps can find this appliance."""
     try:
         from zeroconf import ServiceInfo, Zeroconf
 
-        address = _lan_ipv4()
+        address = address or _lan_ipv4()
         if address is None:
             logger.info("mDNS advertisement skipped: no LAN address")
             return None
@@ -292,6 +308,47 @@ def _stop_mdns_advertisement(advertisement) -> None:
         zeroconf.close()
 
 
+class _Announcement:
+    """What the phone apps are told right now, and at which address."""
+
+    lock = threading.Lock()
+    active = False
+    current = None  # (zeroconf, info)
+    address: str | None = None
+
+
+def _begin_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = True
+        _Announcement.current = _start_mdns_advertisement()
+        info = _Announcement.current[1] if _Announcement.current else None
+        packed = getattr(info, "addresses", None)
+        _Announcement.address = socket.inet_ntoa(packed[0]) if packed else None
+
+
+def _announce_address(address: str | None) -> None:
+    """Announce again when the address changed, or when there was no network at start.
+
+    The old announcement is closed first: its sockets belong to the old address.
+    """
+    with _Announcement.lock:
+        if not _Announcement.active or address is None or address == _Announcement.address:
+            return
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = _start_mdns_advertisement(address)
+        _Announcement.address = address  # also after a failure, so it isn't retried every minute
+
+
+def _stop_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = False
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = None
+        _Announcement.address = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # uvicorn's dictConfig runs after this module is imported and resets the
@@ -310,9 +367,8 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_maintenance_loop()),
         asyncio.create_task(_kev_loop()),
         asyncio.create_task(_digest_loop()),
+        asyncio.create_task(_health_loop()),
     ]
-    if config.HEALTH_CHECK_ENABLED:
-        tasks.append(asyncio.create_task(_health_loop()))
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None
     traffic_monitor: PassiveTrafficMonitor | None = None
@@ -335,12 +391,12 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
-    mdns = await asyncio.to_thread(_start_mdns_advertisement) if config.MDNS_ADVERTISE else None
+    if config.MDNS_ADVERTISE:
+        await asyncio.to_thread(_begin_announcing)
     try:
         yield
     finally:
-        if mdns:
-            await asyncio.to_thread(_stop_mdns_advertisement, mdns)
+        await asyncio.to_thread(_stop_announcing)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

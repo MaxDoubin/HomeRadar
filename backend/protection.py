@@ -111,6 +111,20 @@ def dns_state(conn, proxy, now: datetime | None = None) -> dict:
     return {"listening": listening, "listen": f"{config.DNS_HOST}:{config.DNS_PORT}", "answering": answering}
 
 
+def uncover_since(devices: list[dict], moved_at: str) -> None:
+    """After an address change only lookups made since then prove a device found the new one."""
+    for device in devices:
+        if device["coverage"] == "covered" and (device["last_query_at"] or "") < moved_at:
+            device["coverage"] = "not_covered"
+
+
+def moved_headline(address: dict) -> str:
+    return (
+        f"Home Radar's address changed from {address['expected']} to {address['address']}, so devices "
+        "that still use the old one can't look up websites."
+    )
+
+
 def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
     """Return (level, plain-English headline). Never 'protected' while filtering is off."""
     total = len(devices)
@@ -129,9 +143,19 @@ def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
 
 
 def protection_status(conn, proxy, now: datetime | None = None) -> dict:
+    from backend.monitor import address_guard  # imported late: it uses lan_ipv4() above
+
     devices = compute_devices(conn, now)
     dns = dns_state(conn, proxy, now)
+    address = address_guard.describe(conn, now)
+    moved = address["state"] == address_guard.MOVED and dns["listening"]
+    if moved:
+        uncover_since(devices, address["moved_at"])
     level, headline = summarize(devices, dns)
+    if moved:
+        # Never "protected" until the family says the router has the new address.
+        level = "partial" if any(d["coverage"] == "covered" for d in devices) else "unprotected"
+        headline = moved_headline(address)
     if not config.DNS_ENABLED:
         # Past logs must never make a disabled filter look like it is working.
         for d in devices:
@@ -142,17 +166,23 @@ def protection_status(conn, proxy, now: datetime | None = None) -> dict:
         "total_devices": len(devices),
         "dns_filtering_enabled": config.DNS_ENABLED,
         "dns": dns,
-        "lan_ip": lan_ipv4(),
+        "lan_ip": address["address"],
         "headline": headline,
         "level": level,
+        "address": address,
         "devices": devices,
     }
 
 
 # ---- setup guidance -------------------------------------------------------
 
-def setup_data() -> dict:
-    ip = lan_ipv4()
+def setup_data(address: dict | None = None) -> dict:
+    """Setup steps, and the steps that undo each one (the rescue card prints those).
+
+    ``address`` is ``address_guard.describe()``. Its address wins over a plain route
+    lookup: it is the one the family already uses, even while a VPN is on.
+    """
+    ip = address["address"] if address else lan_ipv4()
     port = config.DNS_PORT
     shown = ip or "this appliance's IP address"
     port_note = None
@@ -207,6 +237,40 @@ def setup_data() -> dict:
                 f"Enter {shown} as the primary DNS, leave the secondary blank or repeat the same address, and test the connection.",
             ],
         },
+        # One entry per setup path above: "router", then every key of os_steps.
+        "undo_steps": {
+            "router": [
+                "Open your router's settings page and sign in.",
+                f"Go to the DNS settings, where {shown} was typed in.",
+                "Put back the old DNS value written on this card. If there is none, choose Automatic or leave the boxes empty.",
+                "Save, then turn Wi-Fi off and on on every device.",
+            ],
+            "windows": [
+                "Open Settings, then Network & internet, then Wi-Fi (or Ethernet) and your network.",
+                "Next to DNS server assignment choose Edit, then Automatic (DHCP), and save.",
+            ],
+            "macos": [
+                "Open System Settings, then Network, and choose Wi-Fi (or Ethernet), then Details.",
+                f"Choose DNS, select {shown}, click the minus button, and click OK.",
+            ],
+            "ios": [
+                "Open Settings, then Wi-Fi, and tap the (i) next to your network.",
+                "Tap Configure DNS, choose Automatic and tap Save.",
+            ],
+            "android": [
+                "Open Settings, then Network & internet, then Wi-Fi, and tap the gear next to your network.",
+                "Tap Edit, then Advanced options, change IP settings back to DHCP, and save.",
+            ],
+            "chromeos": [
+                "Open Settings, then Network, and select your Wi-Fi network.",
+                "Open Network, then Name servers, and choose Automatic name servers.",
+            ],
+            "game_consoles": [
+                "Open the console's network settings and choose to set up the connection manually.",
+                "Set DNS back to Automatic and test the connection.",
+            ],
+        },
+        "address": address,
         "isp_notes": [
             {
                 "title": "Cox Panoramic and other ISP gateways that lock DNS",
