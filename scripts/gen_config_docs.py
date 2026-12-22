@@ -18,6 +18,40 @@ CONFIG = ROOT / "backend" / "config.py"
 OUT = ROOT / "docs" / "CONFIGURATION.md"
 
 MEANINGS = {
+    "HOMERADAR_HEALTH_CHECK_ENABLED": "Run the internet health check (router, upstream DNS and one HTTPS test).",
+    "HOMERADAR_HEALTH_CHECK_INTERVAL": "Seconds between internet health checks (minimum 10).",
+    "HOMERADAR_HEALTH_PROBE_URL": "Small HTTPS address fetched to confirm the web is reachable.",
+    "HOMERADAR_HEALTH_PROBE_ENABLED": "Include the HTTPS test in the health check. Set `false` to contact only the router and the upstream DNS servers.",
+    "HOMERADAR_HEALTH_RETENTION_DAYS": "Default days of internet health samples to keep (the Privacy page can change it).",
+    "HOMERADAR_HEALTH_SLOW_DNS_MS": "A DNS check slower than this (milliseconds) counts as slow.",
+    "HOMERADAR_HEALTH_SLOW_HTTPS_MS": "An HTTPS check slower than this (milliseconds) counts as slow.",
+    "HOMERADAR_PORT_SCAN": "Check a short list of common ports on each device to help identify it. Set `false` to skip port checks entirely.",
+    "HOMERADAR_FINGERPRINT_INTERVAL_HOURS": "Hours before an already identified device is fingerprinted again.",
+    "HOMERADAR_FULL_SWEEP_EVERY": "Run the active sweep of the whole subnet every Nth discovery pass (and whenever no devices are known). Other passes only check presence.",
+    "HOMERADAR_MAX_PORT_SCAN_SOCKETS": "Most port-check connections open at the same time.",
+    "HOMERADAR_DNS_CACHE_MIN_TTL": "Shortest time (seconds) an answer is cached, even when the upstream TTL is lower.",
+    "HOMERADAR_DNS_NEGATIVE_MAX_TTL": "Longest time (seconds) a \"no such name\" or empty answer is cached.",
+    "HOMERADAR_DNS_ALLOWED_NETWORKS": "Extra client networks (CIDRs) the DNS proxy answers, besides private, loopback and link-local addresses.",
+    "HOMERADAR_DNS_RATE_LIMIT_QPS": "Sustained DNS queries per second allowed from one client address.",
+    "HOMERADAR_DNS_RATE_LIMIT_BURST": "Short burst of DNS queries allowed from one client address above the sustained rate.",
+    "HOMERADAR_DNS_WORKERS": "Worker threads for DNS answers that need no upstream (blocked, cached, local records).",
+    "HOMERADAR_DNS_UPSTREAM_WORKERS": "Worker threads for lookups forwarded to the upstream resolvers.",
+    "HOMERADAR_DNS_QUEUE_SIZE": "Most DNS queries waiting for a worker; beyond this new queries are dropped instead of queued.",
+    "HOMERADAR_DNS_STALE_SECONDS": "A queued UDP query older than this is dropped unanswered, because the client has already retried.",
+    "HOMERADAR_DNS_TCP_WORKERS": "Worker threads (and most simultaneous connections) for DNS over TCP.",
+    "HOMERADAR_DNS_TCP_MAX_PER_IP": "Most simultaneous DNS-over-TCP connections from one client address.",
+    "HOMERADAR_DNS_TCP_IDLE_SECONDS": "A DNS-over-TCP connection idle this long is closed.",
+    "HOMERADAR_DNS_TCP_CONNECTION_SECONDS": "Longest total lifetime of one DNS-over-TCP connection.",
+    "HOMERADAR_DNS_SNAPSHOT_TTL": "Seconds the DNS proxy reuses its in-memory copy of settings, devices and policies. Changes made through the API refresh it at once.",
+    "HOMERADAR_DNS_LOG_QUEUE_SIZE": "Most DNS log entries waiting to be written to the database; beyond this entries are dropped rather than delaying answers.",
+    "HOMERADAR_EVENT_RETENTION_DAYS": "Days of activity-log events to keep.",
+    "HOMERADAR_TRUST_HISTORY_KEEP": "Trust-score history rows kept per device.",
+    "HOMERADAR_FINDING_RETENTION_DAYS": "Days a resolved exposure finding is kept after it was last seen.",
+    "HOMERADAR_INFO_ALERT_EXPIRE_DAYS": "Unresolved info alerts older than this are resolved automatically.",
+    "HOMERADAR_WARNING_ALERT_EXPIRE_DAYS": "Unresolved warning alerts older than this are resolved automatically.",
+    "HOMERADAR_MAX_OPEN_ALERTS": "Most unresolved alerts kept open; the oldest beyond this are resolved automatically.",
+    "HOMERADAR_MAX_BODY_BYTES": "Largest request body the API accepts (HTTP 413 beyond it).",
+    "HOMERADAR_BACKUP_UPLOAD_MAX_BYTES": "Body limit for `POST`/`PUT` requests under `/backups/`, which are exempt from the normal limit.",
     "HOMERADAR_DB_PATH": "SQLite database file.",
     "HOMERADAR_DATA_DIR": "Directory for the blocklist, backups and other runtime data.",
     "HOMERADAR_LAN_SUBNET": "CIDR to scan (for example `192.168.1.0/24`). `auto` detects it from the active interface.",
@@ -78,6 +112,21 @@ EXTRA = [
         "IANA timezone (for example `America/Los_Angeles`) used for quiet hours and bedtimes when no "
         "household timezone is saved. Falls back to `TZ`, then the system clock. "
         "Read in `backend/dns/policy.py`, not `config.py`.",
+    ),
+    (
+        "HOMERADAR_ALLOWED_HOSTS",
+        "(unset)",
+        "list (comma-separated)",
+        "Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's "
+        "hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. "
+        "Read in `backend/security.py`.",
+    ),
+    (
+        "HOMERADAR_TRUST_PROXY",
+        "(unset)",
+        "any non-empty value",
+        "Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy "
+        "that overwrites `X-Forwarded-For`. Read in `backend/main.py`.",
     ),
 ]
 

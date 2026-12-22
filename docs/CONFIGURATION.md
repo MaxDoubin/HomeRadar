@@ -13,6 +13,10 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_PORT_SCAN_TIMEOUT` | `0.5` | float | Per-port TCP connect timeout (seconds) used for fingerprinting. |
 | `HOMERADAR_MDNS_TIMEOUT` | `2.0` | float | How long (seconds) each mDNS browse waits for answers. |
 | `HOMERADAR_SSDP_TIMEOUT` | `2.0` | float | How long (seconds) each SSDP/UPnP discovery waits for answers. |
+| `HOMERADAR_PORT_SCAN` | `true` | bool | Check a short list of common ports on each device to help identify it. Set `false` to skip port checks entirely. |
+| `HOMERADAR_FINGERPRINT_INTERVAL_HOURS` | `12` | float | Hours before an already identified device is fingerprinted again. |
+| `HOMERADAR_FULL_SWEEP_EVERY` | `10` | str | Run the active sweep of the whole subnet every Nth discovery pass (and whenever no devices are known). Other passes only check presence. |
+| `HOMERADAR_MAX_PORT_SCAN_SOCKETS` | `48` | int | Most port-check connections open at the same time. |
 | `HOMERADAR_FINGERPRINT_WORKERS` | `12` | int | Concurrent device fingerprinting workers. |
 | `HOMERADAR_API_HOST` | `127.0.0.1` | str | Address the dashboard/API binds to. Loopback by default; set `0.0.0.0` for LAN access (the Docker and systemd installs do). |
 | `HOMERADAR_API_PORT` | `8000` | int | TCP port for the dashboard and API. |
@@ -27,6 +31,21 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_DNS_TIMEOUT` | `3` | float | Seconds to wait for an upstream answer before failing over. |
 | `HOMERADAR_DNS_CACHE_SIZE` | `4096` | int | Maximum number of cached DNS answers. |
 | `HOMERADAR_DNS_CACHE_MAX_TTL` | `3600` | int | Upper bound (seconds) on how long an answer is cached. |
+| `HOMERADAR_DNS_CACHE_MIN_TTL` | `5` | int | Shortest time (seconds) an answer is cached, even when the upstream TTL is lower. |
+| `HOMERADAR_DNS_NEGATIVE_MAX_TTL` | `300` | int | Longest time (seconds) a "no such name" or empty answer is cached. |
+| `HOMERADAR_DNS_ALLOWED_NETWORKS` | (empty) | list (comma-separated) | Extra client networks (CIDRs) the DNS proxy answers, besides private, loopback and link-local addresses. |
+| `HOMERADAR_DNS_RATE_LIMIT_QPS` | `300` | float | Sustained DNS queries per second allowed from one client address. |
+| `HOMERADAR_DNS_RATE_LIMIT_BURST` | `600` | float | Short burst of DNS queries allowed from one client address above the sustained rate. |
+| `HOMERADAR_DNS_WORKERS` | `8` | int | Worker threads for DNS answers that need no upstream (blocked, cached, local records). |
+| `HOMERADAR_DNS_UPSTREAM_WORKERS` | `32` | int | Worker threads for lookups forwarded to the upstream resolvers. |
+| `HOMERADAR_DNS_QUEUE_SIZE` | `512` | int | Most DNS queries waiting for a worker; beyond this new queries are dropped instead of queued. |
+| `HOMERADAR_DNS_STALE_SECONDS` | `2` | float | A queued UDP query older than this is dropped unanswered, because the client has already retried. |
+| `HOMERADAR_DNS_TCP_WORKERS` | `16` | int | Worker threads (and most simultaneous connections) for DNS over TCP. |
+| `HOMERADAR_DNS_TCP_MAX_PER_IP` | `8` | int | Most simultaneous DNS-over-TCP connections from one client address. |
+| `HOMERADAR_DNS_TCP_IDLE_SECONDS` | `8` | float | A DNS-over-TCP connection idle this long is closed. |
+| `HOMERADAR_DNS_TCP_CONNECTION_SECONDS` | `30` | float | Longest total lifetime of one DNS-over-TCP connection. |
+| `HOMERADAR_DNS_SNAPSHOT_TTL` | `2` | float | Seconds the DNS proxy reuses its in-memory copy of settings, devices and policies. Changes made through the API refresh it at once. |
+| `HOMERADAR_DNS_LOG_QUEUE_SIZE` | `5000` | int | Most DNS log entries waiting to be written to the database; beyond this entries are dropped rather than delaying answers. |
 | `HOMERADAR_BLOCKLIST_PATH` | `<data dir>/blocklist.txt` | path | Normalized blocklist file the proxy loads. |
 | `HOMERADAR_BLOCKLIST_UPDATE_HOURS` | `24` | int | Hours between automatic blocklist refreshes. |
 | `HOMERADAR_BLOCKLIST_AUTO_UPDATE` | `false` | bool | Refresh blocklists from inside the running service. Off by default; the systemd timer or the API update them otherwise. |
@@ -55,13 +74,23 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_SMTP_FROM` | (empty) | str | Digest sender address. |
 | `HOMERADAR_SMTP_TO` | (empty) | str | Digest recipient address. |
 | `HOMERADAR_SMTP_USE_TLS` | `true` | bool | Use STARTTLS for SMTP. |
-| `HOMERADAR_HEALTH_CHECK_ENABLED` | `true` | bool | (undocumented) |
-| `HOMERADAR_HEALTH_CHECK_INTERVAL` | `60` | int | (undocumented) |
-| `HOMERADAR_HEALTH_PROBE_URL` | `https://www.gstatic.com/generate_204` | str | (undocumented) |
-| `HOMERADAR_HEALTH_PROBE_ENABLED` | `true` | bool | (undocumented) |
-| `HOMERADAR_HEALTH_RETENTION_DAYS` | `14` | int | (undocumented) |
-| `HOMERADAR_HEALTH_SLOW_DNS_MS` | `500` | float | (undocumented) |
-| `HOMERADAR_HEALTH_SLOW_HTTPS_MS` | `2000` | float | (undocumented) |
+| `HOMERADAR_HEALTH_CHECK_ENABLED` | `true` | bool | Run the internet health check (router, upstream DNS and one HTTPS test). |
+| `HOMERADAR_HEALTH_CHECK_INTERVAL` | `60` | int | Seconds between internet health checks (minimum 10). |
+| `HOMERADAR_HEALTH_PROBE_URL` | `https://www.gstatic.com/generate_204` | str | Small HTTPS address fetched to confirm the web is reachable. |
+| `HOMERADAR_HEALTH_PROBE_ENABLED` | `true` | bool | Include the HTTPS test in the health check. Set `false` to contact only the router and the upstream DNS servers. |
+| `HOMERADAR_HEALTH_RETENTION_DAYS` | `14` | int | Default days of internet health samples to keep (the Privacy page can change it). |
+| `HOMERADAR_HEALTH_SLOW_DNS_MS` | `500` | float | A DNS check slower than this (milliseconds) counts as slow. |
+| `HOMERADAR_HEALTH_SLOW_HTTPS_MS` | `2000` | float | An HTTPS check slower than this (milliseconds) counts as slow. |
+| `HOMERADAR_EVENT_RETENTION_DAYS` | `90` | int | Days of activity-log events to keep. |
+| `HOMERADAR_TRUST_HISTORY_KEEP` | `200` | int | Trust-score history rows kept per device. |
+| `HOMERADAR_FINDING_RETENTION_DAYS` | `30` | int | Days a resolved exposure finding is kept after it was last seen. |
+| `HOMERADAR_INFO_ALERT_EXPIRE_DAYS` | `30` | int | Unresolved info alerts older than this are resolved automatically. |
+| `HOMERADAR_MAX_BODY_BYTES` | `256 * 1024` | int | Largest request body the API accepts (HTTP 413 beyond it). |
+| `HOMERADAR_BACKUP_UPLOAD_MAX_BYTES` | `1024 * 1024 * 1024` | int | Body limit for `POST`/`PUT` requests under `/backups/`, which are exempt from the normal limit. |
+| `HOMERADAR_WARNING_ALERT_EXPIRE_DAYS` | `90` | int | Unresolved warning alerts older than this are resolved automatically. |
+| `HOMERADAR_MAX_OPEN_ALERTS` | `5000` | int | Most unresolved alerts kept open; the oldest beyond this are resolved automatically. |
 | `HOMERADAR_TIMEZONE` | (unset) | str | IANA timezone (for example `America/Los_Angeles`) used for quiet hours and bedtimes when no household timezone is saved. Falls back to `TZ`, then the system clock. Read in `backend/dns/policy.py`, not `config.py`. |
+| `HOMERADAR_ALLOWED_HOSTS` | (unset) | list (comma-separated) | Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. Read in `backend/security.py`. |
+| `HOMERADAR_TRUST_PROXY` | (unset) | any non-empty value | Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`. Read in `backend/main.py`. |
 
-57 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
+86 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
