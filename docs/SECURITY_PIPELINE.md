@@ -90,7 +90,8 @@ surfaces degraded conditions without exposing credentials.
 Each inventoried device can pause internet access, define a recurring quiet-hour window,
 and add exact or parent-domain rules. Policy is enforced only for DNS handled by Home
 Radar; an allow rule does not unblock a site on the malware and phishing list unless the
-household confirmed it despite the warning.
+household confirmed it despite the warning. A short built-in list of crisis lines and Wi-Fi
+calling names is always allowed and never recorded ([SECURITY.md](../SECURITY.md)).
 
 The exposure audit reuses ports already observed by fingerprinting. It reports concrete
 evidence such as an accepting Telnet, SMB, RTSP, FTP, HTTP, or Remote Desktop port and

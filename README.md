@@ -185,15 +185,16 @@ Home Radar combines ARP discovery, the operating system neighbor cache, mDNS/DNS
 
 The local DNS proxy answers over UDP and TCP, with upstream failover, caching and custom local records. Every lookup goes through one ordered decision (`backend/dns/decision.py`), so the log, the alerts, the statistics and the dashboard all agree on why something was blocked:
 
-1. A device the household blocked, or a new device waiting for approval
-2. A paused device (nothing overrides this)
-3. The device's own allowed sites, then the household's always-allowed list
-4. The device's own blocked sites
-5. Bedtime
-6. Attempts to switch to outside encrypted DNS
-7. Block lists, by category
-8. SafeSearch and YouTube Restricted Mode (a redirect to the provider's own "safe" address)
-9. Otherwise, allow
+1. A device the household blocked, or a new device waiting for approval (only Wi-Fi calling gets past this, so a phone can still call 911)
+2. Help that is always reachable: crisis lines and similar services, even on a paused device, and never logged
+3. A paused device
+4. The device's own allowed sites, then the household's always-allowed list
+5. The device's own blocked sites
+6. Bedtime
+7. Attempts to switch to outside encrypted DNS
+8. Block lists, by category
+9. SafeSearch and YouTube Restricted Mode (a redirect to the provider's own "safe" address)
+10. Otherwise, allow
 
 An always-allowed entry cannot unblock a known-malware site unless you confirmed it despite the warning. Blocked lookups are answered "no such site" (`NXDOMAIN`). If a decision stage fails, the lookup is resolved normally and the error is logged, so a bug cannot take the household offline.
 
@@ -244,6 +245,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Bypass protection: optional blocking of the "use my own DNS" canaries and well-known public encrypted-DNS services, with a list of devices that tried and one alert per device per day
 - Per-device internet pause, bedtime schedules, and per-device blocked sites
 - People profiles (kid, teen, adult, guest) that own devices, timed pauses (15 minutes, 1 hour, until tomorrow, until resumed), and school-night and weekend bedtimes
+- Crisis lines, abuse and runaway help, poison control and Wi-Fi calling stay reachable during a pause, bedtime or filter, and those visits are never written down
 - New-device approval (off by default) with guest passes from 1 hour to 7 days
 - Protection page showing which devices are covered, with a DNS self-test, a setup guide and a printable one-page setup sheet
 - Internet health monitoring with outage history, and a read-only router checkup

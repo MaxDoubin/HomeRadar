@@ -149,6 +149,16 @@ Home Radar does not upload this database to a Home Radar cloud service. The appl
 - The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).
 - The upstream DNS servers: every lookup that is not blocked or answered from cache.
 
+### Help that is never written down
+
+A child in trouble must be able to reach help from a paused, sleeping or filtered phone, and nobody at home should find that visit in a list later. `backend/dns/essential.py` holds one short list of names, each checked by hand with its source and date: US crisis, abuse, runaway, LGBTQ youth, trafficking, poison and veterans' lines, 911.gov, Nevada services, and the names phones look up for Wi-Fi calling. The dashboard shows the whole list under Settings, "Always reachable" (`GET /dns/always-reachable`).
+
+- **Why it can't be turned off.** The person who controls Home Radar may be the person someone needs help from. There is no setting, API or per-device rule that removes an entry, a new block rule or local DNS record for one is refused, and SafeSearch, categories and bedtime never see these names.
+- **What still stops it.** A name on the malware and phishing list is blocked, unless the household confirmed that site despite the warning. The same check applies to the names it redirects to. Because no alert is raised, Settings shows it instead.
+- **Strangers.** A device the household blocked, or one fully held for approval, gets none of the help sites. It does get the Wi-Fi calling names, so a visitor's phone can still call 911: they lead only to a phone company's gateway, which serves nothing but a phone with a working SIM, so they give a stranger no way to browse.
+- **Why it isn't logged.** These lookups, allowed or blocked, are dropped before the log writer, so they reach no table, statistic, habit, alert, timeline, export, email or backup, and log lines say "a name that is never logged". The optional traffic monitor skips the addresses those lookups returned (kept in memory for a day, so a restart forgets them). Lookups that an older version recorded are removed once, at the first maintenance pass. Backups made before that still contain them until they rotate out, and copies you saved elsewhere keep them.
+- **What can still show a visit.** The browser's history, the device itself, the router, the internet provider and the upstream DNS server. Other companies' parts of a help page are looked up under their own names and recorded as usual. The website typed into "Check a website" is not stored and is removed from the web server's access log.
+
 ## Privacy controls
 
 All of these require the management token, including from the appliance's own screen, and are on the dashboard's Privacy page.
