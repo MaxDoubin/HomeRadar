@@ -249,7 +249,15 @@ def device_modes(conn, device_id: int | None) -> dict[str, str]:
 
 
 def set_device_mode(conn, device_id: int, category: str, mode: str | None) -> None:
-    """Store a per-device override; ``None`` goes back to following the household."""
+    """Store a device's own override; ``None`` goes back to following the household.
+
+    The row is the device's own from here on, so any note that a family profile wrote it
+    (``device_category_person``, see ``backend/category_choices.py``) is dropped.
+    """
+    conn.execute(
+        "DELETE FROM device_category_person WHERE device_id = ? AND category = ?",
+        (device_id, category),
+    )
     if mode is None:
         conn.execute(
             "DELETE FROM device_category_overrides WHERE device_id = ? AND category = ?",

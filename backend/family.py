@@ -2,17 +2,20 @@
 
 Everything a person "does" to their devices goes through
 :func:`apply_person_settings_to_devices`, which writes the existing per-device
-policy mechanism (``device_policies``). Later per-device category settings can
-be fanned out from the same function.
+policy mechanism (``device_policies``) and, for the kinds of websites to block, the
+existing per-device overrides (see ``backend/category_choices.py``).
 
 Timed pauses store a UTC instant (``paused_until``) that the DNS policy
 compares at decision time, so no background job is needed for expiry.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, time, timedelta, timezone
 
+from backend import category_choices
 from backend.db import models
+from backend.dns import category_lists
 from backend.dns.policy import PAUSE_FOREVER, household_now, parse_instant, pause_active
 
 ROLES = ("kid", "teen", "adult", "guest")
@@ -82,6 +85,14 @@ def person_dict(conn, row, now: datetime | None = None) -> dict:
             "SELECT id FROM devices WHERE person_id = ? ORDER BY id", (person["id"],)
         ).fetchall()
     ]
+    choices = category_choices.person_modes(conn, person["id"])
+    person["category_choices"] = choices
+    person["blocked_categories"] = category_choices.blocked_for_person(
+        category_lists.household_choices(
+            {category_lists.SETTING_KEY: models.get_setting(conn, category_lists.SETTING_KEY) or ""}
+        ),
+        choices,
+    )
     return person
 
 
@@ -107,10 +118,10 @@ def _ensure_policy_row(conn, device_id: int) -> None:
 
 
 def apply_person_settings_to_devices(conn, person_id: int) -> int:
-    """Write a person's schedule and pause onto each of their devices' policies.
+    """Write a person's schedule, pause and category choices onto each of their devices.
 
-    The single fan-out point: add future per-device settings (e.g. category
-    filters) here. Returns the number of devices updated.
+    The single fan-out point: add future per-device settings here. Returns the
+    number of devices updated.
     """
     person = get_person(conn, person_id)
     if person is None:
@@ -133,14 +144,32 @@ def apply_person_settings_to_devices(conn, person_id: int) -> int:
                 _now_iso(), device_id,
             ),
         )
+    category_choices.apply_person_modes(conn, person_id, device_ids)
     return len(device_ids)
 
 
-def clear_person_effects(conn, device_ids: list[int]) -> None:
-    """Remove person-driven weekly schedule and pause from these devices.
+def set_person_categories(conn, person_id: int, modes: Mapping[str, str | None]) -> None:
+    """Choose what to block for a person (``None`` = same as home), on all their devices.
 
-    Device-level pauses and the legacy single bedtime are left untouched.
+    The later choice wins, so this also replaces what one of the devices had chosen for
+    itself in these categories. Only the categories are written: a pause set on a single
+    device must survive a change of what the person may visit.
     """
+    category_choices.save_person_modes(conn, person_id, modes)
+    conn.execute("UPDATE people SET updated_at = ? WHERE id = ?", (_now_iso(), person_id))
+    device_ids = [
+        r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))
+    ]
+    category_choices.apply_person_modes(conn, person_id, device_ids, over_own=modes)
+
+
+def clear_person_effects(conn, device_ids: list[int]) -> None:
+    """Remove person-driven weekly schedule, pause and category choices from these devices.
+
+    Device-level pauses and the legacy single bedtime are left untouched, and a category
+    choice the device had before it joined the person comes back.
+    """
+    category_choices.clear_person_modes(conn, device_ids)
     for device_id in device_ids:
         conn.execute(
             """UPDATE device_policies SET
@@ -162,10 +191,19 @@ def assign_devices(conn, person_id: int, device_ids: list[int], *, replace: bool
     if replace:
         current = {r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))}
         unassign_devices(conn, sorted(current - set(wanted)))
-    # Devices moving from another person lose that person's effects first.
-    clear_person_effects(conn, wanted)
-    for device_id in wanted:
+    # Devices moving from another person lose that person's effects first. Devices this
+    # person already had keep any choice made for them alone since.
+    joining = [
+        device_id for device_id in wanted if conn.execute(
+            "SELECT 1 FROM devices WHERE id = ? AND person_id IS NOT ?", (device_id, person_id)
+        ).fetchone()
+    ]
+    clear_person_effects(conn, joining)
+    for device_id in joining:
         conn.execute("UPDATE devices SET person_id = ? WHERE id = ?", (person_id, device_id))
+    category_choices.apply_person_modes(
+        conn, person_id, joining, over_own=category_choices.CHOICES
+    )
     apply_person_settings_to_devices(conn, person_id)
 
 
@@ -178,6 +216,7 @@ def unassign_devices(conn, device_ids: list[int]) -> None:
 def delete_person(conn, person_id: int) -> None:
     ids = [r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))]
     unassign_devices(conn, ids)
+    conn.execute("DELETE FROM person_category_choices WHERE person_id = ?", (person_id,))
     conn.execute("DELETE FROM people WHERE id = ?", (person_id,))
 
 

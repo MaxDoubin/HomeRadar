@@ -167,6 +167,22 @@ CREATE TABLE IF NOT EXISTS people (
     created_at      TEXT NOT NULL,
     updated_at      TEXT NOT NULL
 );
+-- What a person's profile blocks or allows; no row = same as the household.
+CREATE TABLE IF NOT EXISTS person_category_choices (
+    person_id   INTEGER NOT NULL REFERENCES people(id),
+    category    TEXT NOT NULL,
+    mode        TEXT NOT NULL CHECK (mode IN ('on', 'off')),
+    PRIMARY KEY (person_id, category)
+);
+-- Which device_category_overrides rows a profile wrote (no row = the device's own choice),
+-- and the device's own choice that was set aside for it. See backend/category_choices.py.
+CREATE TABLE IF NOT EXISTS device_category_person (
+    device_id   INTEGER NOT NULL REFERENCES devices(id),
+    category    TEXT NOT NULL,
+    person_id   INTEGER NOT NULL REFERENCES people(id),
+    own_mode    TEXT CHECK (own_mode IN ('on', 'off')),
+    PRIMARY KEY (device_id, category)
+);
 """
 
 # Additive columns for existing databases (guarded ALTER TABLE ADD COLUMN).
