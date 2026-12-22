@@ -254,9 +254,12 @@ def _prepare_first_run_pairing() -> None:
 
 def _lan_ipv4() -> str | None:
     # A UDP connect does a routing lookup without sending anything.
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect(("192.0.2.1", 9))
-        address = probe.getsockname()[0]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))
+            address = probe.getsockname()[0]
+    except OSError:  # no network yet: cable out, or a router still starting after a power cut
+        return None
     return None if address.startswith("127.") else address
 
 
@@ -297,6 +300,26 @@ def _stop_mdns_advertisement(advertisement) -> None:
         zeroconf.unregister_service(info)
     with contextlib.suppress(Exception):
         zeroconf.close()
+
+
+MDNS_CHECK_SECONDS = 60
+
+
+async def _mdns_loop(advertisement, address: str | None) -> None:
+    """Advertise again when the network comes up late or this computer's address changes."""
+    try:
+        while True:
+            await asyncio.sleep(MDNS_CHECK_SECONDS)
+            current = await asyncio.to_thread(_lan_ipv4)
+            if current is None or current == address:
+                continue
+            if advertisement:
+                await asyncio.to_thread(_stop_mdns_advertisement, advertisement)
+            address = current
+            advertisement = await asyncio.to_thread(_start_mdns_advertisement)
+    finally:
+        if advertisement:
+            await asyncio.to_thread(_stop_mdns_advertisement, advertisement)
 
 
 @asynccontextmanager
@@ -342,12 +365,14 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
-    mdns = await asyncio.to_thread(_start_mdns_advertisement) if config.MDNS_ADVERTISE else None
+    if config.MDNS_ADVERTISE:
+        address = await asyncio.to_thread(_lan_ipv4)
+        advertisement = await asyncio.to_thread(_start_mdns_advertisement)
+        tasks.append(asyncio.create_task(_mdns_loop(advertisement, address)))
+        await asyncio.sleep(0)  # let it start, so that stopping always withdraws the advertisement
     try:
         yield
     finally:
-        if mdns:
-            await asyncio.to_thread(_stop_mdns_advertisement, mdns)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -432,5 +457,6 @@ if __name__ == "__main__":
         host=config.API_HOST,
         port=config.API_PORT,
         reload=False,
-        proxy_headers=bool(os.environ.get("HOMERADAR_TRUST_PROXY")),
+        server_header=False,
+        proxy_headers=os.environ.get("HOMERADAR_TRUST_PROXY", "").strip().lower() not in {"", "0", "false", "no", "off"},
     )

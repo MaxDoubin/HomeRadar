@@ -397,6 +397,51 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     assert calls == ["start", ("stop", ("zc", "info"))]
 
 
+def test_mdns_follows_the_network(monkeypatch):
+    """The router starts later than the appliance after a power cut, then hands out a new address."""
+    addresses = iter([None, "192.168.1.20", "192.168.1.20", None, "192.168.1.31"])
+    calls, finished = [], asyncio.Event()
+
+    def lan_ipv4():
+        try:
+            return next(addresses)
+        except StopIteration:
+            finished.set()
+            return None
+
+    monkeypatch.setattr(main, "MDNS_CHECK_SECONDS", 0)
+    monkeypatch.setattr(main, "_lan_ipv4", lan_ipv4)
+    monkeypatch.setattr(
+        main, "_start_mdns_advertisement", lambda: calls.append("start") or f"ad {calls.count('start')}"
+    )
+    monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(f"stop {ad}"))
+
+    async def run():
+        task = asyncio.create_task(main._mdns_loop(None, None))
+        while not finished.is_set():
+            await asyncio.sleep(0.001)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(asyncio.wait_for(run(), 10))
+    assert calls == ["start", "stop ad 1", "start", "stop ad 2"]
+
+
+def test_lan_address_without_a_network_is_none(monkeypatch):
+    class Unreachable:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def connect(self, _address):
+            raise OSError(101, "Network is unreachable")
+
+    monkeypatch.setattr(main.socket, "socket", lambda *_a: Unreachable())
+    assert main._lan_ipv4() is None
+
+
 def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):
     async def _noop():
         return

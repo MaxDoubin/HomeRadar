@@ -11,8 +11,11 @@ Type=simple
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
+# Defaults for an appliance; /etc/homeradar/homeradar.env overrides them.
+Environment=HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=8000
+Environment=HOMERADAR_DATA_DIR=/var/lib/homeradar HOMERADAR_DB_PATH=/var/lib/homeradar/homeradar.db
 EnvironmentFile=-/etc/homeradar/homeradar.env
-ExecStart=/opt/homeradar/.venv/bin/python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-server-header
+ExecStart=/opt/homeradar/.venv/bin/python -m backend.main
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

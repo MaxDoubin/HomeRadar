@@ -7,6 +7,9 @@
 # those two capabilities to an unprivileged process.
 set -eu
 
+# The database and backups describe a household: keep them private to this user.
+umask 077
+
 if [ "$(id -u)" != "0" ]; then
     exec "$@"
 fi

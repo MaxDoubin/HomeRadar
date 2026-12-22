@@ -4,9 +4,8 @@ set -eu
 cd /opt/homeradar
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-cache-dir -r backend/requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-rm -rf frontend/node_modules
+.venv/bin/python -m compileall -q backend
+scripts/build_dashboard.sh
 
 # deploy/homeradar.service runs as this user; mirror scripts/setup.sh.
 if ! getent group homeradar >/dev/null; then

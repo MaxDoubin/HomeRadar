@@ -1,93 +1,142 @@
 #!/usr/bin/env bash
 # Install or upgrade Home Radar natively on Debian/Ubuntu (systemd).
-# Safe to re-run: it backs up the database, stops the service, syncs the code,
-# keeps your existing /etc/homeradar/homeradar.env values, and restarts.
+#
+#   sudo ./scripts/setup.sh
+#
+# Safe to run again. The new version is built next to the installed one while that keeps
+# working, so DNS is down only for the switch. The database is copied aside first, your
+# /etc/homeradar/homeradar.env values are kept, and if the new version does not start, the
+# previous one and its database come back.
 set -euo pipefail
 
-if [[ "${EUID}" -ne 0 ]]; then
-  echo "Run this installer with sudo."
+install_root=/opt/homeradar
+config_root=/etc/homeradar
+data_root=/var/lib/homeradar
+unit_root=/etc/systemd/system
+service_user=homeradar
+service_group=homeradar
+env_file="${config_root}/homeradar.env"
+units=(homeradar.service homeradar-blocklists.service homeradar-blocklists.timer)
+new_root="${install_root}.new"
+old_root="${install_root}.old"
+keep_upgrade_copies=3
+health_timeout=90
+
+fail() {
+  printf '%s\n' "$@" >&2
   exit 1
-fi
+}
+
+if [[ "${EUID}" -ne 0 ]]; then fail "Run this installer with sudo."; fi
 
 # Always operate on the repository this script lives in, never the caller's cwd.
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 if [[ ! -f backend/main.py || ! -d deploy || ! -f backend/requirements.txt ]]; then
-  echo "Refusing to install: ${repo_root} does not look like a Home Radar checkout"
-  echo "(expected backend/main.py, backend/requirements.txt and deploy/)."
-  exit 1
+  fail "Refusing to install: ${repo_root} does not look like a Home Radar checkout" \
+    "(expected backend/main.py, backend/requirements.txt and deploy/)."
+fi
+if [[ "${repo_root}" == "${install_root}" ]]; then
+  fail "Run this from your download of Home Radar, not from ${install_root}."
+fi
+if ! command -v apt-get >/dev/null || ! command -v systemctl >/dev/null; then
+  fail "This installer needs Debian or Ubuntu with systemd." \
+    "On other systems use Docker: see docs/INSTALL.md."
 fi
 
-install_root=/opt/homeradar
-config_root=/etc/homeradar
-data_root=/var/lib/homeradar
-service_user=homeradar
-service_group=homeradar
-env_file="${config_root}/homeradar.env"
-min_node_major=20
+exec 9>/run/lock/homeradar-setup.lock
+flock --nonblock 9 || fail "Another Home Radar installation is already running."
 
 apt-get update
 apt-get install -y --no-install-recommends \
-  ca-certificates curl iproute2 net-tools nodejs npm python3 python3-pip python3-venv rsync
-
-# The dashboard is built with Vite/Vitest, which need a reasonably modern Node.
-# Debian bookworm ships Node 18, so fail early with a clear message instead of
-# a confusing build error halfway through an upgrade.
-node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-if [[ "${node_major}" -lt "${min_node_major}" ]]; then
-  echo "Node.js ${min_node_major}+ is required to build the dashboard; found $(node --version 2>/dev/null || echo none)."
-  echo "Install a current Node.js (for example from https://nodejs.org or NodeSource), then re-run this script."
-  exit 1
+  ca-certificates curl iproute2 net-tools python3 python3-venv rsync xz-utils
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  fail "Home Radar needs Python 3.11 or newer; this system has $(python3 --version)." \
+    "Debian 12, Ubuntu 24.04 and later have it. On an older system use Docker: see docs/INSTALL.md."
 fi
 
-if ! getent group "${service_group}" >/dev/null; then
-  groupadd --system "${service_group}"
-fi
+if ! getent group "${service_group}" >/dev/null; then groupadd --system "${service_group}"; fi
 if ! id -u "${service_user}" >/dev/null 2>&1; then
-  useradd \
-    --system \
-    --gid "${service_group}" \
-    --home-dir "${data_root}" \
-    --shell /usr/sbin/nologin \
-    "${service_user}"
+  useradd --system --gid "${service_group}" --home-dir "${data_root}" \
+    --shell /usr/sbin/nologin "${service_user}"
 fi
-
-install -d -m 0755 -o root -g root "${install_root}" "${config_root}"
+install -d -m 0755 -o root -g root "${config_root}"
 install -d -m 0750 -o "${service_user}" -g "${service_group}" "${data_root}"
 
-restore_on_failure() {
-  local rc=$?
-  if [[ ${rc} -ne 0 ]]; then
-    echo "Upgrade failed; restarting the previous service." >&2
-    systemctl start homeradar.service || true
-  fi
+# ---------------------------------------------------------------- build the new version
+
+# An earlier run that was cut off between the two renames left only the old version.
+if [[ ! -e "${install_root}" && -d "${old_root}" ]]; then mv "${old_root}" "${install_root}"; fi
+
+previous=false
+if [[ -f "${install_root}/backend/main.py" ]]; then previous=true; fi
+was_active=false
+if systemctl is-active --quiet homeradar.service 2>/dev/null; then was_active=true; fi
+
+switched=false
+db_copy=""
+unit_copies=""
+
+health() {
+  local port
+  port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
+  curl --fail --silent --noproxy '*' --max-time 5 "http://127.0.0.1:${port:-8000}/health"
 }
 
-was_active=false
-if systemctl is-active --quiet homeradar.service 2>/dev/null; then
-  was_active=true
-fi
-
-# Upgrade safety: stop the service so the database is quiescent, then copy it
-# aside before any new code runs against it.
-if [[ "${was_active}" == true ]]; then
-  systemctl stop homeradar.service
-  # If anything below fails, bring the previous version back up.
-  trap restore_on_failure EXIT
-fi
-if [[ -f "${data_root}/homeradar.db" ]]; then
-  backup_dir="${data_root}/backups"
-  install -d -m 0750 -o "${service_user}" -g "${service_group}" "${backup_dir}"
-  backup_file="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
-  cp -p "${data_root}/homeradar.db" "${backup_file}"
-  for suffix in -wal -shm; do
-    [[ -f "${data_root}/homeradar.db${suffix}" ]] && cp -p "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}"
+wait_until_healthy() {
+  local deadline=$((SECONDS + health_timeout))
+  while ((SECONDS < deadline)); do
+    if health >/dev/null; then return 0; fi
+    sleep 1
   done
-  chown "${service_user}:${service_group}" "${backup_file}"*
-  echo "Database backed up to ${backup_file}"
-fi
+  return 1
+}
 
-rsync -a --delete \
+restore_database() {
+  rm -f "${data_root}/homeradar.db" "${data_root}/homeradar.db-wal" "${data_root}/homeradar.db-shm"
+  local suffix
+  for suffix in "" -wal -shm; do
+    if [[ -f "${db_copy}${suffix}" ]]; then
+      cp -p "${db_copy}${suffix}" "${data_root}/homeradar.db${suffix}"
+    fi
+  done
+}
+
+# Runs on every exit: tidies up, and on a failed upgrade puts the previous version back.
+finish() {
+  local rc=$?
+  trap - EXIT
+  set +e
+  if [[ ${rc} -ne 0 && "${switched}" == true ]]; then
+    systemctl stop homeradar.service
+    if [[ "${previous}" == true ]]; then
+      echo "The new version did not start. Putting the previous one back..." >&2
+      rm -rf "${install_root}"
+      mv "${old_root}" "${install_root}"
+      if [[ -n "${unit_copies}" ]]; then cp -p "${unit_copies}"/* "${unit_root}/"; fi
+      if [[ -n "${db_copy}" ]]; then restore_database; fi
+      systemctl daemon-reload
+    fi
+  fi
+  if [[ ${rc} -ne 0 && "${previous}" == true && "${was_active}" == true ]]; then
+    systemctl start homeradar.service
+    if wait_until_healthy; then
+      echo "The upgrade failed. The previous version is running again, with your data unchanged." >&2
+    else
+      echo "The upgrade failed and the previous version did not start either. Its log:" >&2
+      echo "  sudo journalctl -u homeradar --no-pager -n 50" >&2
+    fi
+  fi
+  rm -rf "${new_root}"
+  if [[ -n "${unit_copies}" ]]; then rm -rf "${unit_copies}"; fi
+  exit "${rc}"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+rm -rf "${new_root}"
+install -d -m 0755 -o root -g root "${new_root}"
+rsync -a \
   --exclude .git \
   --exclude .github \
   --exclude .env \
@@ -97,7 +146,10 @@ rsync -a --delete \
   --exclude frontend/dist \
   --exclude backend/data \
   --exclude /data \
+  --exclude /build \
+  --exclude /dist \
   --exclude /tests \
+  --exclude /e2e \
   --exclude /desktop \
   --exclude /mobile \
   --exclude /iso \
@@ -107,24 +159,22 @@ rsync -a --delete \
   --exclude .mypy_cache \
   --exclude .ruff_cache \
   --exclude '*.iso' \
-  "${repo_root}/" "${install_root}/"
+  "${repo_root}/" "${new_root}/"
 
-python3 -m venv "${install_root}/.venv"
-"${install_root}/.venv/bin/python" -m pip install --quiet --upgrade pip
-"${install_root}/.venv/bin/python" -m pip install --quiet -r "${install_root}/backend/requirements.txt"
+python3 -m venv "${new_root}/.venv"
+"${new_root}/.venv/bin/python" -m pip install --quiet --no-cache-dir --upgrade pip
+"${new_root}/.venv/bin/python" -m pip install --quiet --no-cache-dir -r "${new_root}/backend/requirements.txt"
+# The service may not write here, so without this it would compile itself on every start.
+"${new_root}/.venv/bin/python" -m compileall -q "${new_root}/backend"
+"${new_root}/scripts/build_dashboard.sh" "${new_root}"
 
-# Build needs devDependencies (vite), so a plain `npm ci` is required here; the
-# runtime appliance never executes Node. node_modules is removed afterwards.
-npm --prefix "${install_root}/frontend" ci
-npm --prefix "${install_root}/frontend" run build
-rm -rf "${install_root}/frontend/node_modules"
+chown -R root:root "${new_root}"
+chmod -R u=rwX,go=rX "${new_root}"
 
-chown -R root:root "${install_root}"
-chmod -R go-w "${install_root}"
+# ---------------------------------------------------------------- settings
 
 if [[ ! -f "${env_file}" ]]; then
-  install -m 0640 -o root -g "${service_group}" \
-    "${install_root}/deploy/homeradar.env.example" "${env_file}"
+  install -m 0640 -o root -g "${service_group}" "${new_root}/deploy/homeradar.env.example" "${env_file}"
 else
   # Never overwrite the owner's values; only append variables that are new in
   # this release (keys absent from the file), so upgrades pick up new settings.
@@ -140,34 +190,103 @@ else
       added=$((added + 1))
       echo "Added new setting to ${env_file}: ${key}"
     fi
-  done <"${install_root}/deploy/homeradar.env.example"
+  done <"${new_root}/deploy/homeradar.env.example"
   chown root:"${service_group}" "${env_file}"
   chmod 0640 "${env_file}"
 fi
 
-install -m 0644 "${install_root}/deploy/homeradar.service" /etc/systemd/system/
-install -m 0644 "${install_root}/deploy/homeradar-blocklists.service" /etc/systemd/system/
-install -m 0644 "${install_root}/deploy/homeradar-blocklists.timer" /etc/systemd/system/
-systemctl daemon-reload
+# ---------------------------------------------------------------- switch over
 
-# Fetch blocklists once before the first start so DNS blocking works at once.
-# Run the real (hardened) oneshot unit rather than sourcing the env file in a
-# shell: systemd's EnvironmentFile syntax allows unquoted spaces that a shell
-# would misparse. Best effort: a network hiccup must not abort the install.
-echo "Downloading blocklists (one-time, may take a minute)..."
-if ! systemctl start homeradar-blocklists.service; then
-  echo "Blocklist download failed; the daily timer will retry."
+if [[ "${was_active}" == true ]]; then systemctl stop homeradar.service; fi
+systemctl stop homeradar-blocklists.timer homeradar-blocklists.service 2>/dev/null || true
+
+if [[ -f "${data_root}/homeradar.db" ]]; then
+  backup_dir="${data_root}/backups"
+  install -d -m 0750 -o "${service_user}" -g "${service_group}" "${backup_dir}"
+  copy="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
+  for suffix in "" -wal -shm; do
+    if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
+      install -m 0600 -o "${service_user}" -g "${service_group}" \
+        "${data_root}/homeradar.db${suffix}" "${copy}${suffix}"
+    fi
+  done
+  db_copy="${copy}"
+  echo "Database copied to ${db_copy}"
 fi
 
-systemctl enable homeradar.service homeradar-blocklists.timer
+unit_copies="$(mktemp -d)"
+for unit in "${units[@]}"; do
+  if [[ -f "${unit_root}/${unit}" ]]; then cp -p "${unit_root}/${unit}" "${unit_copies}/"; fi
+done
+
+rm -rf "${old_root}"
+switched=true
+if [[ -e "${install_root}" ]]; then mv "${install_root}" "${old_root}"; fi
+mv "${new_root}" "${install_root}"
+# Files an owner may have kept inside the program folder.
+for kept in .env data backend/data; do
+  if [[ -e "${old_root}/${kept}" && ! -e "${install_root}/${kept}" ]]; then
+    cp -a "${old_root}/${kept}" "${install_root}/${kept}"
+  fi
+done
+for unit in "${units[@]}"; do install -m 0644 "${install_root}/deploy/${unit}" "${unit_root}/"; done
+systemctl daemon-reload
+
+if [[ ! -s "${data_root}/blocklist.txt" ]]; then
+  # Before the very first start, so DNS blocking works at once. Best effort: a network
+  # hiccup must not abort the install.
+  echo "Downloading blocklists (one time, may take a minute)..."
+  if ! systemctl start homeradar-blocklists.service; then
+    echo "The blocklist download failed. It is tried again every day."
+  fi
+fi
+
+systemctl enable --quiet homeradar.service homeradar-blocklists.timer
 systemctl restart homeradar.service
+if ! wait_until_healthy; then
+  journalctl -u homeradar --no-pager -n 30 >&2 || true
+  fail "Home Radar did not answer within ${health_timeout} seconds; the end of its log is above."
+fi
 systemctl start homeradar-blocklists.timer
 
+switched=false
+rm -rf "${old_root}"
+# The copies made by earlier upgrades would otherwise pile up for ever.
+if [[ -d "${data_root}/backups" ]]; then
+  find "${data_root}/backups" -maxdepth 1 -name 'pre-upgrade-*.db' -printf '%f\n' | sort -r |
+    tail -n +$((keep_upgrade_copies + 1)) |
+    while IFS= read -r name; do rm -f "${data_root}/backups/${name}"{,-wal,-shm}; done
+fi
+
+# ---------------------------------------------------------------- what to do next
+
+port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
 appliance_ip="$(hostname -I | awk '{print $1}')"
 echo
-echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:8000"
-echo "Retrieve the temporary first-run code with:"
-echo "  sudo journalctl -u homeradar --no-pager | grep 'PAIRING CODE'"
+echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:${port:-8000}"
+echo "If it asks for a pairing code, this shows it:"
+echo "  sudo journalctl -u homeradar --no-pager | grep 'PAIRING CODE:' | tail -n 1"
 echo
-echo "Do not change your router DNS setting until one test client works correctly."
-echo "Configuration: ${env_file}"
+
+listening="$(health | python3 -c '
+import json, sys
+dns = json.load(sys.stdin)["dns"]
+print("no" if dns.get("enabled") and dns.get("listening") is False else "yes")' || echo yes)"
+if [[ "${listening}" == no ]]; then
+  echo "One thing is left: another program holds port 53, so websites are not filtered yet."
+  if systemctl is-active --quiet systemd-resolved.service; then
+    cat <<'EOF'
+On this computer that is systemd-resolved. Hand the port over with:
+  sudo mkdir -p /etc/systemd/resolved.conf.d
+  printf '[Resolve]\nDNSStubListener=no\n' | sudo tee /etc/systemd/resolved.conf.d/homeradar.conf
+  sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
+  sudo systemctl restart systemd-resolved homeradar
+EOF
+  else
+    echo "See which one with: sudo ss -lntup 'sport = :53'"
+  fi
+  echo "More help: docs/TROUBLESHOOTING.md"
+else
+  echo "Do not change your router DNS setting until one test client works correctly."
+fi
+echo "Settings: ${env_file}"

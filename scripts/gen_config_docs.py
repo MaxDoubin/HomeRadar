@@ -124,7 +124,7 @@ EXTRA = [
     (
         "HOMERADAR_TRUST_PROXY",
         "(unset)",
-        "any non-empty value",
+        "`1` or `true`",
         "Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy "
         "that overwrites `X-Forwarded-For`. Read in `backend/main.py`.",
     ),
