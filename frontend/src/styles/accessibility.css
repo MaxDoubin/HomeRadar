@@ -1,0 +1,52 @@
+/* Rules that cut across every page: comfortable tapping on phones and tablets, very narrow or
+   zoomed windows, and high-contrast (forced colours) mode. Imported last, so they win. */
+
+/* Phones, tablets and touch laptops: every control is at least 44px tall. */
+@media (max-width: 900px), (pointer: coarse) {
+  button:not(.inline-link), .button, .settings-index a, .skip-link,
+  input:not([type="checkbox"]):not([type="radio"]), select, .language-picker select { min-height: 44px; }
+  .theme-toggle .segmented button, .alert-repeats button { min-height: 44px; }
+  .settings-index a { display: inline-flex; align-items: center; }
+  .chip { min-width: 44px; }
+  .drawer .close, .toast-close { width: 44px; min-height: 44px; }
+  .toast-close { margin: -10px -8px -10px 0; }
+  summary, .quarantine-about summary { padding-block: 12px; }
+  .check-row, .scope-option, .radio-row, .check-option { min-height: 44px; }
+  /* A text link beside a heading keeps the heading's height; its tap area reaches past it. */
+  .panel > header .text-button, .grade-action .text-button { margin-block: -11px; }
+  .grade-action small + .text-button { margin-top: -8px; }
+  /* The small "?" stays small to look at; the area that reacts to a finger is 44px. */
+  .infotip-button { position: relative; min-height: 28px; }
+  button.infotip-button:not(.inline-link) { min-height: 28px; }
+  .infotip-button::after { content: ""; position: absolute; inset: -9px; }
+}
+
+/* 320px wide, or 200% zoom and more: nothing scrolls sideways. */
+@media (max-width: 560px) {
+  .summary.compact { grid-template-columns: minmax(0, 1fr); }
+  .summary.compact > .fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 12px 16px; border-left: 0; }
+  .summary.compact > .fact + .fact { border-top: 1px solid var(--line); }
+  .panel, .protection-hero { padding-inline: 16px; }
+  .device-main strong { -webkit-line-clamp: 3; }
+  .settings-form .row-end, .retention-form .row-end { flex-wrap: wrap; }
+}
+
+/* High contrast (Windows contrast themes and similar): the browser replaces our colours and drops
+   backgrounds and shadows, so anything that was only a filled shape gets a border or keeps its own colours. */
+@media (forced-colors: active) {
+  .sev, .key, .habit-bars span, .coverage-bar span, .connection-state i, .packet, .chart-legend .swatch.bar { forced-color-adjust: none; background: CanvasText; }
+  .connection-state i.online { background: Highlight; }
+  .connection-state i:not(.online) { border: 2px solid CanvasText; background: Canvas; }
+  .key.blocked, .habit-bars span.now { background: Highlight; }
+  .coverage-bar, .toast, .drawer, .status, .coverage-pill, .calm-badge, .toast-mark, .check-mark, .protection-hero-icon,
+  .device-avatar, .bedtime-icon, .brand-mark, .grade-action-points, .impact-item, .never-sent, .notice, .email-preview,
+  .company-chips span, .story-chip, .demo-label, .verdict, .selftest-result, .finding, .finding-fix { border: 1px solid CanvasText; }
+  .activity-chart .bar, .health-chart .bar, .sparkline .bar { fill: CanvasText; opacity: 1; }
+  .activity-chart .bar.blocked, .health-chart .bar.warn, .health-chart .bar.bad { fill: Highlight; }
+  .headline.good::before, .attention > .empty::before { border: 2px solid CanvasText; }
+  /* What is chosen right now: filled with the system's own "selected" colours. */
+  nav button.active, .chip[aria-pressed="true"], .segmented button.selected, .theme-toggle .segmented button[aria-checked="true"],
+  .tab-row button.selected, .scenario-bar button.selected, .more-sheet > button.active { forced-color-adjust: none; border: 1px solid Highlight; background: Highlight; color: HighlightText; }
+  nav button.active .icon, .more-sheet > button.active .icon, .chip[aria-pressed="true"] b { color: inherit; }
+  .primary { border-width: 2px; }
+}

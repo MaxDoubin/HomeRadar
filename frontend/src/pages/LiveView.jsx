@@ -22,10 +22,13 @@ const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", i
 
 const MAX_MAP_DEVICES = 13;
 const NEW_DEVICE_WINDOW_MS = 24 * 3600 * 1000;
-const INTERNET = { x: 50, y: 7 };
+const INTERNET = { x: 50, y: 9 };
 const ROUTER = { x: 50, y: 30 };
-const RADAR = { x: 22, y: 12 };
+const RADAR = { x: 22, y: 14 };
 
+// Up to this many devices fit in one row, on a map that is less tall.
+const ONE_ROW = 6;
+const ONE_ROW_Y = 72;
 const TOP_Y = 56;
 const BOTTOM_Y = 84;
 
@@ -34,10 +37,10 @@ const BOTTOM_Y = 84;
 // passes underneath another device.
 function layoutDevices(devices) {
   const shown = devices.filter((device) => !["router", "access_point"].includes(device.device_type)).slice(0, MAX_MAP_DEVICES);
-  if (shown.length <= 6) {
+  if (shown.length <= ONE_ROW) {
     return shown.map((device, index) => {
       const x = shown.length === 1 ? 50 : 14 + (index * 72) / (shown.length - 1);
-      return { device, x, y: 64, path: `M${ROUTER.x} ${ROUTER.y} L${x} 64` };
+      return { device, x, y: ONE_ROW_Y, path: `M${ROUTER.x} ${ROUTER.y} L${x} ${ONE_ROW_Y}` };
     });
   }
   const topCount = Math.ceil((shown.length + 1) / 2);
@@ -79,11 +82,12 @@ function deviceState(device) {
 const stateWord = (state) => (state === "blocked" ? tc("device", "blocked") : state === "pending" ? t("needs review") : t("trusted"));
 
 // Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
-// `name` is the label as drawn on the map, so voice control users can say what they see.
+// `name` is the label as drawn on the map, with the status right after it as on screen, so
+// voice control users can say what they see.
 export function nodeDescription(device, name = deviceName(device)) {
   const state = deviceState(device);
   const vars = { name, type: deviceTypeLabel(device.device_type), state: stateWord(state), ip: device.ip };
-  return device.ip ? t("{name}, {type}, {state}, {ip}", vars) : t("{name}, {type}, {state}", vars);
+  return device.ip ? t("{name}, {state}, {type}, {ip}", vars) : t("{name}, {state}, {type}", vars);
 }
 
 // The devices the map has no room for, in the same order layoutDevices drops them.
@@ -122,7 +126,7 @@ function LiveMap({ devices, event, onSelect }) {
   const kind = event?.kind;
   const focus = placed.find((item) => item.device.id === focusId);
   const blockedTarget = kind === "malicious_dns" ? (event.alert?.title || "").split(": ").pop() : "";
-  return <div className="live-map" role="group" aria-label={t("Map of your home network")}>
+  return <div className={`live-map${placed.length <= ONE_ROW ? " one-row" : ""}`} role="group" aria-label={t("Map of your home network")}>
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
       <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className="link-radar" />
@@ -151,7 +155,7 @@ function LiveMap({ devices, event, onSelect }) {
         style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
         aria-label={nodeDescription(device, mapLabel(device))} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
-        <span className="node-label">{mapLabel(device)}</span>
+        <span className="node-label">{mapLabel(device)}</span>{" "}
         <span className="node-meta" aria-hidden="true">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
       </button>;
     })}

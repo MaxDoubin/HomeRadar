@@ -1,7 +1,7 @@
 /* Element defaults, text utilities, and shared keyframes. */
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-width: 320px; overflow-wrap: break-word; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
 p { margin: 0; }
 h1 { font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 6px; }
 h2 { font-size: 20px; line-height: 1.3; font-weight: 620; margin: 0; }

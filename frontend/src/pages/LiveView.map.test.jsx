@@ -64,7 +64,7 @@ describe("Live map accessibility", () => {
   });
 
   it("describes a node", () => {
-    expect(nodeDescription({ hostname: "Kids-Tablet", device_type: "tablet", is_authorized: 0, ip: "10.0.0.5" })).toBe("Kids-Tablet, Tablet, needs review, 10.0.0.5");
+    expect(nodeDescription({ hostname: "Kids-Tablet", device_type: "tablet", is_authorized: 0, ip: "10.0.0.5" })).toBe("Kids-Tablet, needs review, Tablet, 10.0.0.5");
   });
 });
 

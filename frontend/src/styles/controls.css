@@ -24,7 +24,7 @@ input, textarea, select {
   border: 1px solid var(--control-border); border-radius: 8px;
 }
 textarea { min-height: 96px; resize: vertical; }
-input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 0; border-color: var(--accent); }
+input:focus, input:focus-within, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 0; border-color: var(--accent); }
 input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--accent); }
 .field { display: grid; gap: 6px; margin-bottom: 16px; }
 .field > span { font-size: 14px; font-weight: 550; color: var(--text-2); }
@@ -48,3 +48,8 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; a
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .chip[aria-pressed="true"] b { color: inherit; }
 .theme-toggle { display: grid; gap: 6px; }
+
+/* Long words in Spanish: a button breaks onto a second line before it leaves the screen. */
+@media (max-width: 560px) {
+  button, .button { max-width: 100%; padding-block: 6px; line-height: 1.3; white-space: normal; }
+}

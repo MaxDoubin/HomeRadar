@@ -21,9 +21,11 @@
 .allowed-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .allowed-list li > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .allowed-list small { color: var(--muted); font-size: 13px; }
-.allowed-websites .inline-form { flex-wrap: wrap; }
+.allowed-websites .inline-form { flex-wrap: wrap; margin-top: 12px; }
+.allowed-websites .inline-form select { flex: 0 1 auto; width: auto; max-width: 100%; }
 .allowed-websites .inline-form input { flex: 1 1 180px; min-width: 0; }
 .protection-controls { margin-top: 16px; }
+.protection-controls > header + .subtle { margin-bottom: 14px; }
 .radio-group { border: 0; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
 .radio-group legend { padding: 0; margin-bottom: 4px; }
 .radio-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
