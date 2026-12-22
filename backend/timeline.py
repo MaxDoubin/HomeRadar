@@ -619,7 +619,7 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
     ]
     if summary["highlights"]:
         lines.append("Highlights")
-        lines += [f"  - {h}" for h in summary["highlights"]]
+        lines += [f"  - {' '.join(h.split())}" for h in summary["highlights"]]  # names stay on one line
         lines.append("")
     lines += [
         "The week in numbers",

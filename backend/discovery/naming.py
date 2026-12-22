@@ -9,6 +9,8 @@ from __future__ import annotations
 import ipaddress
 import re
 
+from backend.insights.naming import clean_announced
+
 _JUNK_NAMES = {
     "", "localhost", "_gateway", "gateway", "unknown", "none", "null", "android",
     "router", "modem",
@@ -38,7 +40,7 @@ def clean_name(raw: str | None) -> str | None:
     """Normalize a raw hostname/instance name into display text, or None if junk."""
     if not raw:
         return None
-    value = str(raw).strip().rstrip(".")
+    value = clean_announced(raw, 160).rstrip(".")
     value = _SUFFIX_RE.sub("", value)
     value = _UUID_TAIL_RE.sub("", value).strip(" -_")
     if is_junk_hostname(value):

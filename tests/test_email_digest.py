@@ -8,6 +8,8 @@ from backend.db import models
 
 
 def test_build_digest_with_seeded_device_and_alert(db_path):
+    """The email names what happened but carries no website or address: it leaves the
+    home and stays in mailboxes. The dashboard has the details."""
     with models.get_conn(db_path) as conn:
         models.upsert_device(
             conn,
@@ -19,7 +21,7 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
         )
         models.create_alert(
             conn,
-            None,
+            1,
             "warning",
             "Suspicious connection: 6.6.6.6",
             "Something bad happened",
@@ -30,10 +32,19 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
     assert config.HOUSEHOLD_NAME in subject or "Home" in subject
     assert "New devices: 1" in body
     assert "kitchen-cam" in body
-    assert "192.168.1.20" in body
     assert "camera" in body
-    assert "[WARNING] Suspicious connection: 6.6.6.6" in body
-    assert "Something bad happened" in body
+    assert "[WARNING] Suspicious connection (kitchen-cam)" in body
+    for private in ("192.168.1.20", "AA:BB", "6.6.6.6", "Something bad happened"):
+        assert private not in body
+    assert "Open Home Radar to see the details." in body
+
+
+def test_digest_lists_a_limited_number_of_new_devices(db_path):
+    with models.get_conn(db_path) as conn:
+        for i in range(45):
+            models.upsert_device(conn, f"02:00:00:00:00:{i:02X}", f"192.168.1.{i}", f"d{i}", None)
+        _, body = build_digest(conn)
+    assert body.count("(unknown)") == 20 and "- and 25 more" in body
 
 
 def test_build_digest_with_nothing_seeded_uses_fallback_text(db_path):

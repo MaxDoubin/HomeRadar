@@ -541,7 +541,7 @@ def test_digest_send_success(client, auth_headers, monkeypatch):
 
 
 def test_scan_trigger(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn: [{"mac": "AA:BB"}])
+    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn, **_: [{"mac": "AA:BB"}])
     response = client.post("/scan", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["devices_found"] == 1
@@ -787,7 +787,7 @@ def auth_matrix_context(client, db_path, patched_backups, patched_blocklists, mo
     backup = maintenance.create_backup()
 
     monkeypatch.setattr(threat_intel_routes, "update_catalog", lambda conn: 0)
-    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn: [])
+    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn, **_: [])
     monkeypatch.setattr(
         digest_routes,
         "send_digest",

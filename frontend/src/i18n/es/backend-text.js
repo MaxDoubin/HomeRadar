@@ -19,6 +19,19 @@ export default {
   // Alerts
   "New device connected": "Se conectó un dispositivo nuevo",
   "New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
+  "Many unknown devices appeared at once": "Aparecieron muchos dispositivos desconocidos a la vez",
+  "Home Radar found more new devices in one scan than a home normally gets, so it is adding them a few at a time.": "Home Radar encontró en un solo análisis más dispositivos nuevos de los que suele tener un hogar, así que los va agregando poco a poco.",
+  "One device pretending to be many can cause this.": "Puede ser un solo dispositivo que se hace pasar por muchos.",
+  "If you do not have a lot of visitors, change your Wi-Fi password.": "Si no tienes muchas visitas, cambia la contraseña de tu Wi-Fi.",
+  "A scan is already running. Try again in a minute.": "Ya hay un análisis en curso. Inténtalo de nuevo en un minuto.",
+
+  // Health warnings (backend/maintenance.py)
+  "database integrity check failed": "la comprobación de la base de datos encontró un problema",
+  "less than 500 MB disk space remains": "quedan menos de 500 MB de espacio en disco",
+  "DNS is enabled but no downloaded blocklist is present": "El DNS está activado, pero no hay ninguna lista de bloqueo descargada",
+  "The blocklist hasn't been downloaded yet": "La lista de bloqueo todavía no se ha descargado",
+  "The last blocklist update failed and no blocklist is loaded": "Falló la última actualización y no hay ninguna lista de bloqueo cargada",
+  "Home Radar has not finished looking for devices for several minutes, so new devices may be missing. Restart Home Radar.": "Home Radar lleva varios minutos sin terminar de buscar dispositivos, así que pueden faltar dispositivos nuevos. Reinicia Home Radar.",
   "Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
   "This device may be using its own encrypted DNS": "Este dispositivo podría estar usando su propio DNS cifrado",
   "This device may be using its own encrypted DNS, which skips Home Radar's protection. To fix it, turn off 'Secure DNS', 'Private DNS' or 'DNS over HTTPS' in the browser or in the device's network settings, or turn on blocking of public encrypted DNS in Home Radar.":
@@ -86,6 +99,8 @@ export default {
     "Exige autenticación a nivel de red, mantenlo actualizado y usa una contraseña fuerte.",
   "Unidentified device": "Dispositivo sin identificar",
   "Home Radar cannot confidently identify this device yet.": "Home Radar todavía no puede identificar este dispositivo con seguridad.",
+  "Find out whose device this is before you approve it.":
+    "Averigua de quién es este dispositivo antes de aprobarlo.",
   "Confirm who owns it. Authorize it only after matching its MAC address.":
     "Confirma de quién es. Apruébalo solo después de comprobar su dirección MAC.",
   "Device awaiting household review": "Dispositivo pendiente de revisión",
@@ -288,6 +303,10 @@ export const patterns = [
     (m, { name }) => `${name(m[1])} se conectó a la red en ${m[2]} (${m[3]}) y todavía no se pudo identificar.`],
   [/^(.+) joined the network at (\S+) \((\S+)\) and looks like an? (.+?)(?: \((\d+)% sure\))?\.$/,
     (m, { name, type, lowerFirst }) => `${name(m[1])} se conectó a la red en ${m[2]} (${m[3]}) y parece ser: ${lowerFirst(type(m[4]))}${m[5] ? ` (${m[5]}% de certeza)` : ""}.`],
+  [/^It uses the same name as (.+)\. Names can be copied, so check that device before you approve this one\.$/,
+    (m) => `Usa el mismo nombre que ${m[1]}. Los nombres se pueden copiar, así que revisa ese dispositivo antes de aprobar este.`],
+  [/^This device now calls itself (.+)\. Rename it if that is right\.$/,
+    (m) => `Este dispositivo ahora se presenta como ${m[1]}. Cámbiale el nombre si es correcto.`],
   [/^It may be (.+) reconnecting with a new private address\.$/, (m) => `Puede ser ${m[1]} volviendo a conectarse con una nueva dirección privada.`],
   [/^(\S+) contacted (\S+); (.+) confidence (\d+)%\.$/, (m) => `${m[1]} contactó con ${m[2]}; confianza de ${m[3]}: ${m[4]}%.`],
   [/^Home Radar saw (\d+) Wi-Fi disconnect \(deauthentication\) frames (aimed at many devices or broadcast to all of them|from one source) in a short window \((\d+) in all\)\.$/,

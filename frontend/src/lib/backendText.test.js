@@ -34,6 +34,15 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Unusual activity from Living Room TV")).toBe("Actividad inusual de Living Room TV");
   });
 
+  it("translates warnings about copied names and floods of new devices", () => {
+    expect(tb("It uses the same name as Mom's iPhone. Names can be copied, so check that device before you approve this one."))
+      .toBe("Usa el mismo nombre que Mom's iPhone. Los nombres se pueden copiar, así que revisa ese dispositivo antes de aprobar este.");
+    expect(tb("This device now calls itself Den TV. Rename it if that is right.")).toBe("Este dispositivo ahora se presenta como Den TV. Cámbiale el nombre si es correcto.");
+    const flood = tb("Home Radar found more new devices in one scan than a home normally gets, so it is adding them a few at a time. One device pretending to be many can cause this. If you do not have a lot of visitors, change your Wi-Fi password.");
+    expect(flood).toMatch(/^Home Radar encontró en un solo análisis.*cambia la contraseña de tu Wi-Fi\.$/);
+    expect(tb("Many unknown devices appeared at once")).toBe("Aparecieron muchos dispositivos desconocidos a la vez");
+  });
+
   it("never translates a device name the family or the device chose", () => {
     // "Printer", "All" and "Blocked" are dictionary words, but here they are names.
     expect(tb("Printer is waiting for approval")).toBe("Printer está esperando aprobación");

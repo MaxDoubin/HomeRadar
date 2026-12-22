@@ -133,6 +133,17 @@ def clean_custom_name(value) -> str:
     return re.sub(r" +", " ", text).strip()
 
 
+def clean_announced(value, limit: int = MAX_PRESENTED_NAME) -> str:
+    """One short, single-line text from something a device says about itself.
+
+    Every announced name and model goes through here where it enters (SSDP, mDNS,
+    reverse DNS), so line breaks, invisible characters and links cannot reach an
+    alert or the weekly email.
+    """
+    text = clean_custom_name(str(value or "")[: limit * 4])
+    return text.replace("://", " ")[:limit].strip()
+
+
 def compute_display_name(device: dict) -> str:
     custom = clean_custom_name(device.get("custom_name"))
     if custom:

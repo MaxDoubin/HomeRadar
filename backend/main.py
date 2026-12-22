@@ -20,7 +20,7 @@ from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
 from backend.db import get_conn, init_db, models
-from backend.discovery.scan_runner import run_discovery_scan
+from backend.discovery.scan_runner import run_discovery_scan, watch_for_stalls
 from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
@@ -51,6 +51,7 @@ def _record_loop(name: str, error: Exception | None = None) -> None:
 
 
 async def _discovery_loop():
+    watch_for_stalls()
     while True:
         try:
             await asyncio.to_thread(_run_discovery)
@@ -344,6 +345,7 @@ async def lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        watch_for_stalls(False)
         await shutdown_snapshot_hub()
         if dns_proxy:
             dns_proxy.stop()

@@ -62,7 +62,7 @@ export function ThisComputerSection({ health, backups, refreshSystem }) {
       <div className="setting-row">
         <div><b className={health ? (healthy ? "good-text" : "warn-text") : ""}>{health ? (healthy ? t("Running normally") : t("Needs attention")) : t("Checking…")}</b><p className="subtle">{t("Database {status} · {disk} · {backups} · DNS filtering {state}", { status: health?.database === "ok" ? t("ok") : (health?.database || "…"), disk: health ? t("{percent}% disk free", { percent: health.disk.free_percent }) : "…", backups: backups.length === 1 ? t("{count} backup", { count: 1 }) : t("{count} backups", { count: backups.length }), state: health?.dns?.enabled ? t("on") : t("off") })}</p></div>
       </div>
-      {(health?.warnings || []).map((warning) => <Notice key={warning} tone="warn" text={warning} />)}
+      {(health?.warnings || []).map((warning) => <Notice key={warning} tone="warn" text={t(warning)} />)}
       <div className="setting-row">
         <div><b>{t("Backups")} <InfoTip term="backup" /></b><p className="subtle">{t("Save a copy of Home Radar's information, then download it to keep somewhere safe.")}</p></div>
         <div className="button-pair"><button onClick={createBackup} disabled={!!busy}>{busy === "create" ? t("Creating backup…") : t("Create backup")}</button>{backups[0] && <button onClick={downloadLatest} disabled={!!busy}>{busy === "download" ? t("Downloading…") : t("Download latest")}</button>}</div>

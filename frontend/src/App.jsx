@@ -121,7 +121,7 @@ function AppShell() {
       else toast.info(t("Scan finished, but no devices answered. Check that this computer is on your home network."));
       await load();
     } catch (err) {
-      setScanMessage(t("Scan failed: {error}", { error: err.message }));
+      setScanMessage(t("Scan failed: {error}", { error: t(err.message) }));
       setScanFailed(true);
       toast.error(t("Couldn't finish the scan. {error}", { error: friendlyError(err) }));
     } finally {

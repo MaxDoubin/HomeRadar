@@ -379,6 +379,13 @@ def health_report(conn) -> dict:
         warnings.append("less than 500 MB disk space remains")
     if config.DNS_ENABLED and not config.BLOCKLIST_PATH.exists():
         warnings.append("DNS is enabled but no downloaded blocklist is present")
+    from backend.discovery.scan_runner import scans_stalled
+
+    if scans_stalled():
+        warnings.append(
+            "Home Radar has not finished looking for devices for several minutes, "
+            "so new devices may be missing. Restart Home Radar."
+        )
     from backend.monitor.blocklist_status import FAILED, NEVER_DOWNLOADED, blocklist_status
 
     blocklist_state = blocklist_status(conn)

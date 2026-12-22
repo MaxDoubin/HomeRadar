@@ -14,6 +14,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Iterable
 
 from backend import config
+from backend.insights.naming import clean_announced
 from backend.discovery.naming import best_friendly_name, is_junk_hostname
 from backend.discovery.oui_lookup import is_randomized_mac, lookup_vendor
 from backend.discovery.port_scanner import scan_ports
@@ -41,6 +42,10 @@ _MODEL_KEYS = ("model", "modelname", "md", "am", "ty", "product")
 # caller only waits a bounded time; a slow resolver can no longer stall a scan.
 _RDNS_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="homeradar-rdns")
 RDNS_TIMEOUT_SECONDS = 1.5
+MAX_HOSTNAME = 253
+# A device's list of services: enough for any real one, too little to fill a disk.
+MAX_SERVICES = 64
+MAX_SERVICE_LENGTH = 128
 
 
 def _reverse_lookup(ip: str) -> str | None:
@@ -56,7 +61,7 @@ def lookup_hostname(ip: str) -> str | None:
         name = _RDNS_POOL.submit(_reverse_lookup, ip).result(timeout=RDNS_TIMEOUT_SECONDS)
     except FutureTimeout:
         return None
-    return None if is_junk_hostname(name) else name
+    return None if is_junk_hostname(name) else clean_announced(name, MAX_HOSTNAME) or None
 
 
 
@@ -262,11 +267,11 @@ def _clean_service_name(name: str) -> str:
 
 def _advertised_model(observation: dict) -> str | None:
     if observation.get("model"):
-        return str(observation["model"])[:160]
+        return clean_announced(observation["model"]) or None
     properties = observation.get("properties") or {}
     for key in _MODEL_KEYS:
         if properties.get(key):
-            return str(properties[key])[:160]
+            return clean_announced(properties[key]) or None
     return None
 
 
@@ -287,6 +292,21 @@ def _stable_classification(prior: dict, classification: dict) -> dict:
         "confidence": prior_conf,
         "evidence": [*classification["evidence"], f"kept earlier type {prior_type}"],
     }
+
+
+def _bounded_services(*groups: Iterable[str]) -> list[str]:
+    """The service names in ``groups``, earlier groups first, cut to a fixed size.
+
+    What was stored before is added last, so a list that grew too large in the past
+    shrinks on the next scan instead of being carried along for ever.
+    """
+    kept: dict[str, None] = {}
+    for group in groups:
+        for value in sorted(set(group)):
+            kept.setdefault(str(value)[:MAX_SERVICE_LENGTH])
+            if len(kept) >= MAX_SERVICES:
+                return sorted(kept)
+    return sorted(kept)
 
 
 def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> dict:
@@ -316,7 +336,9 @@ def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> di
         open_ports = scan_ports(ip) or prior_ports  # a sleeping device keeps its ports
     else:
         open_ports = prior_ports
-    mdns_services = sorted(set(observation.get("mdns_services", [])) | set(prior.get("services") or []))
+    seen_mdns = observation.get("mdns_services", [])
+    prior_services = prior.get("services") or []
+    mdns_services = _bounded_services(seen_mdns, prior_services)
     ssdp_types = observation.get("ssdp_types", [])
     friendly_name, name_source = best_friendly_name(observation, known_hostname)
 
@@ -332,7 +354,7 @@ def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> di
         **_extra_classifier_kwargs(observation, friendly_name, randomized),
     )
     classification = _stable_classification(prior, classification)
-    services = sorted(set(mdns_services) | set(ssdp_types))
+    services = _bounded_services(seen_mdns, ssdp_types, prior_services)
     sources = sorted(set(observation.get("sources", ["arp"])) | set(prior.get("discovery_sources") or []))
     return {
         "ip": ip,

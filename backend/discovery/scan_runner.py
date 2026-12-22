@@ -5,12 +5,15 @@ import ipaddress
 import json
 import logging
 import threading
+import time
 from typing import Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
 
 from backend import config, quarantine
+from backend.activity import record_event
 from backend.db import models
 from backend.discovery.arp_scanner import detect_local_subnet
 from backend.discovery.arp_scanner import scan as arp_scan
@@ -21,6 +24,7 @@ from backend.discovery.neighbor_scanner import scan as neighbor_scan
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
+from backend.insights.naming import clean_announced
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -29,6 +33,46 @@ _SCAN_LOCK = threading.Lock()
 _scan_counter = 0
 # First scan of an empty database: summarize instead of one alert per device.
 FIRST_SCAN_SUMMARY_MIN = 3
+
+# One machine can answer for every free address with an invented MAC. After the first
+# scan only so many new devices are taken in per scan, fewer while a flood goes on.
+MAX_NEW_PER_SCAN = 30
+MAX_NEW_PER_SCAN_IN_FLOOD = 5
+FLOOD_NEW_PER_DAY = 200
+FLOOD_TITLE = "Many unknown devices appeared at once"
+FLOOD_DESCRIPTION = (
+    "Home Radar found more new devices in one scan than a home normally gets, so it is "
+    "adding them a few at a time. One device pretending to be many can cause this. If "
+    "you do not have a lot of visitors, change your Wi-Fi password."
+)
+# New devices left for later; one that is still there next time goes to the front.
+_postponed: set[str] = set()
+
+
+class ScanBusyError(RuntimeError):
+    """Another scan is running and enough callers are already waiting for it."""
+
+
+# A person pressing "Scan" while the periodic scan runs just waits for it (seconds). Only
+# a couple may wait, so a stuck scan can never use up the server's request threads.
+_waiting_callers = threading.BoundedSemaphore(2)
+SCAN_WAIT_SECONDS = 25.0
+
+# Monotonic time since when no scan has finished; None while no scan loop is running.
+_quiet_since: float | None = None
+STALLED_AFTER_INTERVALS = 5
+
+
+def watch_for_stalls(running: bool = True) -> None:
+    """Called when the periodic scan loop starts and stops, so a stuck scan can be reported."""
+    global _quiet_since
+    _quiet_since = time.monotonic() if running else None
+
+
+def scans_stalled() -> bool:
+    """True when the loop is running but no scan has finished for several intervals."""
+    limit = max(300.0, STALLED_AFTER_INTERVALS * float(config.ARP_SCAN_INTERVAL_SECONDS))
+    return _quiet_since is not None and time.monotonic() - _quiet_since > limit
 
 # Higher wins when sources disagree about a MAC's current IP.
 SOURCE_PRIORITY = {"arp": 3, "active_neighbor": 2, "neighbor_cache": 1}
@@ -254,12 +298,47 @@ def clean_legacy_vendors(conn) -> int:
 # Higher wins; a weaker source (e.g. reverse DNS on a presence tick when mDNS stayed
 # silent) must not overwrite a better stored name (e.g. a Cast name).
 NAME_SOURCE_RANK = {"cast": 5, "ssdp": 4, "mdns": 3, "mdns_host": 2, "hostname": 1}
+# Names from mDNS are filed under whatever address the announcement mentions, so any
+# device can announce one for another. (An SSDP name is read from the device itself.)
+_UNPROVEN_NAME_SOURCES = {"cast", "mdns", "mdns_host"}
+
+
+def _note_new_name(conn, device_id: int, name: str, now_iso: str) -> None:
+    """One timeline entry per new name, not one per scan."""
+    detail = f"This device now calls itself {name}. Rename it if that is right."
+    known = conn.execute(
+        "SELECT 1 FROM events WHERE device_id = ? AND event_type = 'name_announced'"
+        " AND (detail = ? OR created_at > ?) LIMIT 1",
+        (device_id, detail, (datetime.fromisoformat(now_iso) - timedelta(days=1)).isoformat()),
+    ).fetchone()
+    if known is None:
+        record_event(conn, "name_announced", detail, device_id=device_id, created_at=now_iso)
+
+
+def _limit_new_devices(conn, hosts: list[dict], known: set[str]) -> tuple[list[dict], bool]:
+    """Drop new devices beyond the per-scan limit. Returns (hosts, limit was hit)."""
+    global _postponed
+    new = [host for host in hosts if host["mac"] not in known]
+    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    recent = conn.execute(
+        "SELECT COUNT(*) FROM devices WHERE is_authorized = 0 AND custom_name IS NULL AND first_seen > ?",
+        (day_ago,),
+    ).fetchone()[0]
+    limit = MAX_NEW_PER_SCAN_IN_FLOOD if recent >= FLOOD_NEW_PER_DAY else MAX_NEW_PER_SCAN
+    if len(new) <= limit:
+        _postponed = set()
+        return hosts, False
+    # A real device is there scan after scan; invented ones usually change every time.
+    new.sort(key=lambda host: host["mac"] not in _postponed)
+    dropped = {host["mac"] for host in new[limit:]}
+    _postponed = dropped
+    return [host for host in hosts if host["mac"] not in dropped], True
 
 
 def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
     """Persist Group E naming/identity columns next to the base device upsert."""
     stored = conn.execute(
-        "SELECT friendly_name, name_source FROM devices WHERE id = ?", (device_id,)
+        "SELECT friendly_name, name_source, is_authorized FROM devices WHERE id = ?", (device_id,)
     ).fetchone()
     if (
         stored is not None
@@ -267,6 +346,17 @@ def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
         and NAME_SOURCE_RANK.get(str(info.get("name_source")), 0)
         < NAME_SOURCE_RANK.get(str(stored["name_source"]), 0)
     ):
+        info = {**info, "friendly_name": None, "name_source": None}
+    elif (
+        stored is not None
+        and stored["is_authorized"] == 1
+        and stored["friendly_name"]
+        and info.get("friendly_name")
+        and info["friendly_name"] != stored["friendly_name"]
+        and info.get("name_source") in _UNPROVEN_NAME_SOURCES
+    ):
+        # The family approved this device under a name: keep it, and mention the new one.
+        _note_new_name(conn, device_id, info["friendly_name"], now_iso)
         info = {**info, "friendly_name": None, "name_source": None}
     conn.execute(
         """UPDATE devices SET
@@ -296,15 +386,34 @@ def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
         )
 
 
-def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
+@contextmanager
+def _exclusive_scan(wait: bool):
+    if wait:
+        _SCAN_LOCK.acquire()
+    elif not _SCAN_LOCK.acquire(blocking=False):
+        if not _waiting_callers.acquire(blocking=False):
+            raise ScanBusyError
+        try:
+            if not _SCAN_LOCK.acquire(timeout=SCAN_WAIT_SECONDS):
+                raise ScanBusyError
+        finally:
+            _waiting_callers.release()
+    try:
+        yield
+    finally:
+        _SCAN_LOCK.release()
+
+
+def run_discovery_scan(conn, *, force_full: bool = False, wait: bool = True) -> list[dict]:
     """Perform one discovery pass and return fingerprinted devices.
 
-    Scans are serialized. Known devices get a cheap presence refresh; port
+    Scans are serialized; with ``wait=False`` a caller waits only briefly for a running
+    scan and gets ``ScanBusyError`` instead of queueing without limit. Known devices get a cheap presence refresh; port
     scanning runs only for new/moved devices or when the slow fingerprint
     interval has elapsed (or ``force_full``).
     """
-    global _scan_counter
-    with _SCAN_LOCK:
+    global _scan_counter, _quiet_since
+    with _exclusive_scan(wait):
         _scan_counter += 1
         known_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
         full_sweep = force_full or known_count == 0 or (_scan_counter - 1) % config.FULL_SWEEP_EVERY_N_SCANS == 0
@@ -319,6 +428,9 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
                 " FROM devices"
             ).fetchall()
         }
+        flooded = False
+        if known_count:
+            hosts, flooded = _limit_new_devices(conn, hosts, set(rows))
         for host in hosts:
             row = rows.get(host["mac"])
             full = force_full or _needs_full_fingerprint(row, host, now)
@@ -368,34 +480,52 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
                 lookalike = _find_rotation_candidate(conn, info)
                 create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
 
+        if flooded:
+            models.create_alert_once(
+                conn, None, "warning", FLOOD_TITLE, FLOOD_DESCRIPTION, alert_key="new-device-flood"
+            )
+
         # Commit before the scan lock is released: under WAL a waiting scan on
         # another connection reads the last *committed* state, so without this it
         # would not see the devices stored above and would announce them again.
         conn.commit()
+        if _quiet_since is not None:
+            _quiet_since = time.monotonic()
 
     return results
 
 
+ROTATION_AWAY_SCANS = 5
+
+
 def _find_rotation_candidate(conn, info: dict) -> str | None:
-    """Name of an older randomized-MAC device that this one may be a rotation of."""
-    if not info.get("mac_randomized"):
-        return None
+    """Name of a known private-address device that announces the same name as this new one
+    and has been away for a while, so it may be the same device with a new address.
+
+    The name is only a hint: anyone can copy it, and the alert says so.
+    """
     name = info.get("friendly_name")
+    if not info.get("mac_randomized") or not name:
+        return None
+    away_since = datetime.now(timezone.utc) - timedelta(
+        seconds=ROTATION_AWAY_SCANS * config.ARP_SCAN_INTERVAL_SECONDS
+    )
     row = conn.execute(
         """SELECT COALESCE(friendly_name, hostname, model) AS label FROM devices
-           WHERE mac != ? AND mac_randomized = 1
-             AND ((? IS NOT NULL AND (friendly_name = ? OR hostname = ?)) OR ip = ?)
+           WHERE mac != ? AND mac_randomized = 1 AND last_seen < ?
+             AND (friendly_name = ? OR hostname = ?)
            ORDER BY last_seen DESC LIMIT 1""",
-        (info["mac"], name, name, name, info["ip"]),
+        (info["mac"], away_since.isoformat(), name, name),
     ).fetchone()
-    return (row["label"] or "an existing device") if row else None
+    return clean_announced(row["label"]) or None if row else None
 
 
 def device_label(info: dict) -> str:
     """Human label for alerts; never a placeholder vendor string."""
     for key in ("friendly_name", "hostname", "model"):
-        if info.get(key):
-            return str(info[key])
+        label = clean_announced(info.get(key))
+        if label:
+            return label
     vendor = info.get("vendor")
     if vendor and not is_placeholder_vendor(vendor):
         kind = str(info.get("device_type") or "device")
@@ -439,9 +569,13 @@ def create_new_device_alert(
         severity = "info"
         description += " It uses a private (randomized) Wi-Fi address, which phones and laptops do by default."
         if rotation_hint:
-            description += f" It may be {rotation_hint} reconnecting with a new private address."
+            description += (
+                f" It uses the same name as {rotation_hint}. Names can be copied, so check that "
+                "device before you approve this one."
+            )
     title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family
-    if title != "New device connected":
+    let_in_as_router = kind == "router" and quarantine.get_mode(conn) != "off"
+    if title != "New device connected" or let_in_as_router:
         severity = "warning"  # a device held for approval always needs the household's attention
     return models.create_alert(
         conn,

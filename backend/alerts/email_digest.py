@@ -14,6 +14,7 @@ from backend.alerts.smtp_settings import SmtpSettings
 from backend.db import models
 from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
+from backend.insights.naming import clean_announced
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
 
@@ -103,6 +104,24 @@ def _clean_header(value: str, limit: int = 200) -> str:
     return _CONTROL.sub(" ", str(value)).strip()[:limit]
 
 
+MAX_LISTED_DEVICES = 20
+
+
+def _alert_line(row) -> str:
+    """One alert without the website or internet address in it.
+
+    Email leaves the home and stays in mailboxes, so it says what happened and on which
+    device; the dashboard has the rest. Titles keep those details after a colon."""
+    title = _clean_header(row["title"].split(": ")[0])
+    device = f" ({_device_name(row)})" if row["mac"] else ""
+    return f"- [{row['severity'].upper()}] {title}{device}"
+
+
+def _device_name(row) -> str:
+    """A device's name on one line: it can come from the device itself."""
+    return clean_announced(device_display_name(dict(row)))
+
+
 def build_digest(conn) -> tuple[str, str]:
     household_name = models.get_setting(conn, "household_name", config.HOUSEHOLD_NAME)
     score = household_score(conn)
@@ -113,14 +132,14 @@ def build_digest(conn) -> tuple[str, str]:
     ).fetchall()
     traffic = models.traffic_summary(conn, hours=24 * 7)
     alerts = conn.execute(
-        """SELECT severity, title, description FROM alerts
-           WHERE created_at >= ?
-           ORDER BY created_at DESC LIMIT 20""",
+        """SELECT d.*, a.severity, a.title FROM alerts a LEFT JOIN devices d ON d.id = a.device_id
+           WHERE a.created_at >= ?
+           ORDER BY a.created_at DESC LIMIT 20""",
         (cutoff_iso(days=7),),
     ).fetchall()
     subject = f"{_clean_header(household_name or '')} Home Radar digest: security score {score['score']}"
     lines = [
-        f"{household_name} weekly security digest",
+        f"{_clean_header(household_name or '')} weekly security digest",
         "=" * 42,
         f"Household security score: {score['score']}/100",
         f"DNS queries observed: {traffic['queries']}",
@@ -131,19 +150,15 @@ def build_digest(conn) -> tuple[str, str]:
         "-----------",
     ]
     lines.extend(
-        f"- {device_display_name(dict(row))} "
-        f"({row['device_type']}, {row['ip']})"
-        for row in new_devices
+        f"- {_device_name(row)} ({row['device_type']})" for row in new_devices[:MAX_LISTED_DEVICES]
     )
+    if len(new_devices) > MAX_LISTED_DEVICES:
+        lines.append(f"- and {len(new_devices) - MAX_LISTED_DEVICES} more")
     if not new_devices:
         lines.append("- None")
     lines.extend(["", "Recent alerts", "-------------"])
-    lines.extend(
-        f"- [{row['severity'].upper()}] {row['title']}: {row['description'] or ''}"
-        for row in alerts
-    )
-    if not alerts:
-        lines.append("- None")
+    lines.extend(_alert_line(row) for row in alerts)
+    lines.append("Open Home Radar to see the details." if alerts else "- None")
     lines.extend(_weekly_summary_section(conn))
     lines.extend(
         [
