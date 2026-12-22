@@ -301,8 +301,8 @@ def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int
     conn.execute("DELETE FROM events WHERE meta LIKE ?", (_SIMULATED_LIKE,))
     tablet = device_ids["tablet"]
     joined = {spec.key: spec.joined_days_ago for spec in _DEVICES} | {"router": _ROUTER_JOINED_DAYS_AGO}
-    for key, device_id in device_ids.items():
-        simulate_joined(conn, device_id, now - timedelta(days=joined[key]))
+    for key, joined_id in device_ids.items():
+        simulate_joined(conn, joined_id, now - timedelta(days=joined[key]))
 
     def ago(minutes: float) -> str:
         return (now - timedelta(minutes=minutes)).isoformat()

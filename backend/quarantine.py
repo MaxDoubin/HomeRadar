@@ -189,7 +189,8 @@ def _settle_alerts(conn, where: str, params: tuple) -> None:
     """Mark open alerts handled once nothing is left to decide about them."""
     from backend.db import models
 
-    for row in conn.execute(f"SELECT id FROM alerts WHERE is_resolved = 0 AND {where}", params).fetchall():
+    sql = f"SELECT id FROM alerts WHERE is_resolved = 0 AND {where}"  # nosec B608: fixed fragments, values are bound
+    for row in conn.execute(sql, params).fetchall():
         models.resolve_alert(conn, row["id"])
 
 
