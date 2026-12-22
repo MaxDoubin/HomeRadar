@@ -493,7 +493,15 @@ def server(tmp_path, patched_db, monkeypatch):
 
 
 def test_dead_upstream_never_delays_blocked_or_cached_answers(server, monkeypatch):
-    monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 1.0)
+    # The guarantee: an answer that needs no upstream never waits for one. Every lookup
+    # stuck on the dead upstream holds a worker for DNS_TIMEOUT_SECONDS, so an answer that
+    # queued behind them could not arrive in less than that. The timeout is the production
+    # 3 s and the bound is half of it: far from both the failure being guarded against and
+    # the plain CPU time the 3,000-packet flood costs on a busy test machine (it used to
+    # be 1 s against a 1 s timeout, which a loaded machine could miss with nothing wrong).
+    upstream_timeout = 3.0
+    limit = upstream_timeout / 2
+    monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", upstream_timeout)
     monkeypatch.setattr(config, "DNS_RATE_LIMIT_QPS", 0)
     dead = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # bound, never answers
     dead.bind(("127.0.0.1", 0))
@@ -511,12 +519,12 @@ def test_dead_upstream_never_delays_blocked_or_cached_answers(server, monkeypatc
         assert reply is not None, srv.proxy.stats()
         blocked = DNSRecord.parse(reply)
         assert blocked.header.rcode == RCODE.NXDOMAIN
-        assert time.monotonic() - begin < 1.0
+        assert time.monotonic() - begin < limit
         begin = time.monotonic()
         assert DNSRecord.parse(srv.udp(cached)).rr
-        assert time.monotonic() - begin < 1.0
-        dropped = srv.proxy.stats()["dropped"]
-        assert sum(dropped.values()) >= 0  # counters present
+        assert time.monotonic() - begin < limit
+        # ...and the upstream really was saturated while those two were answered.
+        assert srv.proxy.stats()["dropped"]["upstream_busy"] > 0
     finally:
         dead.close()
 

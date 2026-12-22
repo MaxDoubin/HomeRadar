@@ -10,15 +10,18 @@ import socket
 import struct
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RR, SOA
+from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RD, RR, SOA
 
 from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
 from backend.dns import bypass
 from backend.dns.blocklists import BlocklistManager
-from backend.dns.cache import DNSCache, request_cache_key
+from backend.dns.cache import (
+    DNSCache, alias_targets, echo_question, may_have_aliases, question_end,
+    request_cache_key,
+)
 from backend.dns import categories as dns_categories
 from backend.dns.category_lists import CategoryManager, device_modes
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
@@ -101,11 +104,18 @@ def normalize_custom_records(custom_records: str | None) -> dict[str, str]:
 
 
 _CLASSIC_UDP_LIMIT = 512
-_MAX_UDP_LIMIT = 4096
+# Largest UDP reply we ever send, whatever buffer the client advertises (the DNS Flag
+# Day 2020 value: fits one unfragmented packet on any sane path). A UDP source address
+# can be forged, so a 40-byte query asking for a 4 KB reply made the appliance a
+# reflection amplifier (DNS-FZ-20); bigger answers are sent as TC=1 and the client
+# fetches them over TCP, which cannot be spoofed.
+_MAX_UDP_LIMIT = 1232
+_ALLOWLIST_SOURCES = frozenset({"device allowlist", "household allowlist"})
 
 
 def udp_size_limit(request_payload: bytes) -> int:
-    """Largest UDP reply the client accepts: 512 bytes, or its EDNS buffer size."""
+    """Largest UDP reply the client gets: 512 bytes without EDNS, otherwise its
+    advertised buffer size, never above ``_MAX_UDP_LIMIT``."""
     try:
         request = DNSRecord.parse(request_payload)
     except Exception:
@@ -166,6 +176,7 @@ _STALE_ERROR_LOG_SECONDS = 10.0
 _UPSTREAM_RECOVERY_SECONDS = 30.0
 _EDE_BLOCKED = 15   # RFC 8914 "Blocked"
 _EDE_FILTERED = 17  # RFC 8914 "Filtered"
+_MAX_ALIASES = 16   # CNAME targets checked per answer; real chains are 1-4 long
 
 
 class UpstreamError(Exception):
@@ -179,6 +190,22 @@ def header_reply(payload: bytes, rcode: int) -> bytes | None:
     ident, flags = struct.unpack("!HH", payload[:4])
     out_flags = 0x8000 | (flags & 0x7800) | (flags & 0x0100) | 0x0080 | rcode
     return struct.pack("!HHHHHH", ident, out_flags, 0, 0, 0, 0)
+
+
+def overload_reply(payload: bytes) -> bytes | None:
+    """SERVFAIL for a query we are shedding, built from the raw bytes.
+
+    Same packet ``error_response(payload, SERVFAIL)`` produces, without parsing: this
+    runs once per shed lookup while the upstream is down or flooded, exactly when
+    every microsecond spent here delays the blocked and cached answers queued behind.
+    None when the question cannot be sliced out safely (the caller falls back).
+    """
+    end = question_end(payload)
+    if end is None or len(payload) < end + 4:
+        return None
+    ident, flags = struct.unpack("!HH", payload[:4])
+    out_flags = 0x8000 | (flags & 0x0100) | 0x0080 | RCODE.SERVFAIL
+    return struct.pack("!HHHHHH", ident, out_flags, 1, 0, 0, 0) + payload[12:end + 4]
 
 
 def classify_request(payload: bytes) -> tuple[DNSRecord | None, bytes | None]:
@@ -202,6 +229,26 @@ def classify_request(payload: bytes) -> tuple[DNSRecord | None, bytes | None]:
     if len(request.questions) != 1 or struct.unpack("!H", payload[4:6])[0] != 1:
         return None, header_reply(payload, RCODE.FORMERR)
     return request, None
+
+
+def _minimal_any_reply(request: DNSRecord) -> bytes:
+    """RFC 8482 answer to an ANY query: one small synthetic HINFO record.
+
+    ANY has no legitimate use for a home client and is the classic amplification
+    query (every record a name has, for one tiny question).
+    """
+    question = request.q
+    reply = request.reply()
+    reply.header.ra = 1
+    reply.header.aa = 0
+    reply.add_answer(RR(
+        question.qname, QTYPE.HINFO, rclass=question.qclass if question.qclass else 1,
+        ttl=3600, rdata=RD(b"\x07RFC8482\x00"),  # HINFO cpu="RFC8482" os=""
+    ))
+    opt = next((r for r in request.ar if r.rtype == QTYPE.OPT), None)
+    if opt is not None:
+        reply.add_ar(EDNS0(udp_len=_MAX_UDP_LIMIT, flags="do" if opt.ttl & 0x8000 else ""))
+    return reply.pack()
 
 
 def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
@@ -790,7 +837,7 @@ class DNSProxy:
         ident = request.header.id
         cached = self.cache.get(key, ident)
         if cached:
-            return cached
+            return echo_question(payload, cached)
         with self._inflight_lock:
             flight = self._inflight.get(key)
             owner = flight is None
@@ -802,12 +849,12 @@ class DNSProxy:
             if flight.error is not None:
                 raise OSError(str(flight.error) or "shared DNS lookup failed")
             assert flight.result is not None
-            return payload[:2] + flight.result[2:]
+            return echo_question(payload, payload[:2] + flight.result[2:])
         try:
             response = self._forward(payload)
             flight.result = response
             self.cache.put(key, response)
-            return response
+            return echo_question(payload, response)
         except BaseException as exc:
             flight.error = exc
             raise
@@ -893,6 +940,8 @@ class DNSProxy:
         """Fast path: everything that needs no upstream. Returns a reply, a _Pending
         lookup that still needs resolving, or None (drop)."""
         if not client_is_allowed(client_ip):
+            if len(payload) < 4 or payload[2] & 0x80:
+                return None  # never answer a response packet, not even with REFUSED
             logger.warning("Refusing DNS request from non-local client %s", client_ip)
             return self._safe_error(payload, RCODE.REFUSED)
 
@@ -953,13 +1002,73 @@ class DNSProxy:
         else:
             response = self._answer_custom(request, snapshot.custom)
             if response is None:
-                response = self.cache.get(request_cache_key(request), request.header.id)
-            if response is None:
-                return _Pending(request, payload, query, decision, device, client_ip, ctx)
+                # ANY is never served from here: over UDP it gets the minimal RFC 8482
+                # answer (_handle), over TCP _finish resolves it (cache included).
+                cached = None if question.qtype == QTYPE.ANY else self.cache.get_with_aliases(
+                    request_cache_key(request), request.header.id
+                )
+                if cached is None:
+                    return _Pending(request, payload, query, decision, device, client_ip, ctx)
+                response = echo_question(payload, cached[0])
+                if cached[1]:
+                    decision, response = self._screen_aliases(
+                        request, payload, ctx, decision, cached[1], response
+                    )
         if response is None:
             return None
         self._record(query, decision, device, client_ip, payload, response)
         return response
+
+    # --- CNAME cloaking ---------------------------------------------------------------
+
+    def _alias_decision(
+        self, ctx: QueryContext, decision: Decision, targets: tuple[str, ...]
+    ) -> Decision | None:
+        """A BLOCK decision if any name the answer redirects to is one this device may
+        not reach, else None. Pure in-memory work (the same ``decide`` pipeline, the
+        same lists); no database or network access.
+
+        A site the family allowlisted keeps working even when it is served through an
+        ad or tracking host (that is what the allowlist entry is for); only a
+        dangerous (THREAT) alias still blocks it.
+        """
+        allowlisted = decision.source in _ALLOWLIST_SOURCES
+        for target in targets[:_MAX_ALIASES]:
+            if target == ctx.domain:
+                continue
+            if allowlisted:
+                probe = replace(
+                    ctx, domain=target, now=None,
+                    policy={"allowed_domains": (ctx.policy or {}).get("allowed_domains") or []},
+                )
+            else:
+                probe = replace(ctx, domain=target)
+            try:
+                found = decide(probe)
+            except Exception:
+                logger.exception("DNS alias check failed for %s", target)
+                continue
+            if found.action != BLOCK or (allowlisted and not found.is_threat):
+                continue
+            return replace(
+                found, reason=f"{found.reason or 'blocked by Home Radar'} (alias of {target})",
+                matched_rule=found.matched_rule or target,
+            )
+        return None
+
+    def _screen_aliases(
+        self, request: DNSRecord, payload: bytes, ctx: QueryContext, decision: Decision,
+        targets: tuple[str, ...], response: bytes,
+    ) -> tuple[Decision, bytes]:
+        """Swap an answer for the usual block reply when it is a CNAME to a blocked name
+        (CNAME cloaking, DNS-FZ-13). Returns the decision to log and the reply to send."""
+        blocked = self._alias_decision(ctx, decision, targets)
+        if blocked is None:
+            return decision, response
+        try:
+            return blocked, _blocked_reply(request, blocked)
+        except Exception:
+            return blocked, self._safe_error(payload, RCODE.NXDOMAIN) or response
 
     def _finish(self, pending: _Pending) -> bytes | None:
         """Slow path: upstream resolution (or a SafeSearch rewrite), then log."""
@@ -967,6 +1076,7 @@ class DNSProxy:
         response: bytes | None = None
         if pending.decision.action == REWRITE:
             response = self._answer_rewrite(payload, pending.decision, pending.ctx)
+        decision = pending.decision
         if response is None:
             try:
                 response = self._resolve(payload)
@@ -976,12 +1086,28 @@ class DNSProxy:
                     pending.query.domain, str(exc) or type(exc).__name__,
                 )
                 response = self._safe_error(payload, RCODE.SERVFAIL)
+            else:
+                decision, response = self._screen_upstream_answer(pending, response)
         if response is None:
             return None
         self._record(
-            pending.query, pending.decision, pending.device, pending.client_ip, payload, response
+            pending.query, decision, pending.device, pending.client_ip, payload, response
         )
         return response
+
+    def _screen_upstream_answer(self, pending: _Pending, response: bytes) -> tuple[Decision, bytes]:
+        """Check a freshly resolved answer for CNAMEs to blocked names."""
+        if not response or not may_have_aliases(response):
+            return pending.decision, response  # plain A/AAAA answer: nothing to parse
+        try:
+            targets = alias_targets(DNSRecord.parse(response))
+        except Exception:
+            return pending.decision, response
+        if not targets:
+            return pending.decision, response
+        return self._screen_aliases(
+            pending.request, pending.payload, pending.ctx, pending.decision, targets, response
+        )
 
     def _process(self, payload: bytes, client_ip: str) -> bytes | None:
         result = self._prepare(payload, client_ip)
@@ -1143,10 +1269,25 @@ class DNSProxy:
         if self._is_stale(received):
             return
         result = self._prepare(payload, client[0])
+        if isinstance(result, _Pending) and result.request.q.qtype == QTYPE.ANY:
+            # Allowed, but ANY over UDP (unproven source address) is the classic
+            # amplification query: answer it locally and minimally (RFC 8482).
+            try:
+                minimal = _minimal_any_reply(result.request)
+            except Exception:
+                minimal = None
+            if minimal is not None:
+                self._record(
+                    result.query, result.decision, result.device, result.client_ip,
+                    payload, minimal,
+                )
+                self._send_udp(payload, minimal, client)
+                return
         if isinstance(result, _Pending):
             if not self._upstream_pool.submit(self._finish_udp, result, client, received):
                 self._count("upstream_busy")
-                self._send_udp(payload, self._safe_error(payload, RCODE.SERVFAIL), client)
+                shed = overload_reply(payload) or self._safe_error(payload, RCODE.SERVFAIL)
+                self._send_udp(payload, shed, client)
             return
         self._send_udp(payload, result, client)
 

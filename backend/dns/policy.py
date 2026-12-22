@@ -18,11 +18,38 @@ class PolicyDecision:
     reason: str | None = None
 
 
-def _entry_set(entries: list[str]) -> set[str]:
-    return {entry for entry in (normalize_domain(e) for e in entries) if entry}
+def normalize_rule(entry: object) -> str | None:
+    """Canonical form of one stored allow/block rule, or None if it is unusable.
+
+    Rules are suffix rules: ``x.com`` covers ``x.com`` and everything under it. Older
+    versions (and imported backups) could store the same intent as ``*.x.com`` or
+    ``.x.com``; the API refuses those spellings now, but a rule saved before then must
+    keep working instead of silently never matching (DNS-FZ-03), so they are read as
+    the suffix rule they meant. Nothing is rewritten in the database: reading the
+    rule tolerantly also covers restored backups and never destroys what was typed.
+    """
+    if not isinstance(entry, str):
+        return None
+    clean = normalize_domain(entry)
+    if clean is not None:
+        return clean
+    text = entry.strip()
+    if text.startswith("*."):
+        return normalize_domain(text[2:])
+    if text.startswith("."):
+        return normalize_domain(text[1:])
+    return None
 
 
-def _domain_matches(domain: str, entries: list[str], lenient: bool = False) -> bool:
+def _entry_set(entries: object) -> set[str]:
+    if isinstance(entries, str):  # a single rule stored bare instead of in a list
+        entries = [entries]
+    if not isinstance(entries, (list, tuple, set, frozenset)):
+        return set()  # null / damaged rule list: no rules, never a crash per lookup
+    return {entry for entry in (normalize_rule(e) for e in entries) if entry}
+
+
+def _domain_matches(domain: str, entries: object, lenient: bool = False) -> bool:
     """Does ``domain`` equal or sit under any of ``entries``?
 
     The default is strict (used for allow lists): a name with an unusable label never
@@ -33,7 +60,7 @@ def _domain_matches(domain: str, entries: list[str], lenient: bool = False) -> b
     return bool(suffixes) and not _entry_set(entries).isdisjoint(suffixes)
 
 
-def _blocked_match(domain: str, entries: list[str]) -> bool:
+def _blocked_match(domain: str, entries: object) -> bool:
     return _domain_matches(domain, entries, lenient=True)
 
 
