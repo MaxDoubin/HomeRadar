@@ -261,6 +261,18 @@ the finding in that record that the change addresses.
 - iOS: no stray socket reconnect after the token check.
 - Removed stale "now requires pairing" wording and the contradictory instruction to open
   `http://<appliance-ip>:8000` from the appliance itself (it is `http://127.0.0.1:8000`).
+- One name per device: every page, alert and API answer uses the same device name, and
+  makers appear under the name on the box ("Samsung", not "Samsung Electronics Co.,Ltd").
+- Alerts about a new device settle themselves, and lose their Approve and Block buttons,
+  once the device was approved or blocked anywhere else.
+- "Since you started" no longer shrinks when old history is cleaned up: running totals are
+  kept in `lifetime_totals`. Lookups blocked before categories were recorded get theirs.
+- Turning on website protection leads to the Protection page, where it is explained.
+- A stored `*.example.com` rule is logged as the rule, not as the site that was looked up.
+- The weekly numbers count devices, not events, and the email says the same as the
+  dashboard; bedtime blocks are no longer called threats there.
+- The "What Home Radar connects to" list knows about email set up in Settings.
+- The demo home has a consistent past: one device is new this week, not all of them.
 - Corrected the clone URL case in `docs/CONTRIBUTING.md`.
 
 ### Security
@@ -294,10 +306,14 @@ the finding in that record that the change addresses.
 - 256 KB request body limit, bounded ids, field size limits, control characters refused in
   names and addresses (`FZ-05`, `FZ-07`, `FZ-08`); `GET /blocklists` no longer returns a
   server path (`FZ-06`).
+- `/pair/local-token` never hands the token to a remote visitor of a public demo.
+- DNAME answers are screened for blocked names the way CNAME answers are.
 - Pairing tokens passed as `?token=` are redacted from the logs.
 - Schema migrations tracked with `PRAGMA user_version`, with a copy of the database saved
-  before a migration. Backups are written atomically, verified, and stripped of pairing
-  secrets; `scripts/restore_backup.py` validates and restores one (`REL-10`).
+  before a migration that could lose anything. Backups are written atomically, verified,
+  readable by their owner only, and stripped of pairing secrets and the email password
+  (older backups are cleaned once); a restored home asks for that password again.
+  `scripts/restore_backup.py` validates and restores one (`REL-10`).
 - Upstream DNS replies are validated (source, transaction ID, question) before being
   relayed or cached (`DNS-03`).
 - Still open and tracked with tests: DNS-FZ-03 (stored wildcard per-device rules never

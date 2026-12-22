@@ -51,7 +51,8 @@ backend/
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
 ├── alerts/              email_digest, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
-                         user_version), blockstats.py (threat/tracker/other), timeutil.py
+                         user_version), blockstats.py (threat/tracker/other),
+                         lifetime.py (totals that outlive the history), timeutil.py
 ```
 
 ### API routers (`backend/api/`)
@@ -201,6 +202,9 @@ reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
    mDNS and SSDP evidence and stores the winning type, confidence and evidence.
    `port_scanner.py` supplies open ports.
 6. `naming.py` picks a friendly name (Cast/SSDP/AirPlay, then mDNS, then a validated hostname).
+   Everything that shows a device uses its `compute_display_name`, and everything that shows
+   a maker its `friendly_vendor`; the classifier and the vulnerability matching read the raw
+   registry text.
 7. `oui_lookup.py` resolves MAC vendors fully offline from the bundled table
    `backend/discovery/data/oui_vendors.json` (6-hex-digit OUI -> vendor), loaded lazily
    once under a lock, with a small built-in table of consumer brands taking priority.
@@ -281,8 +285,10 @@ databases upgrade in place without losing inventory or authorization state. That
 schema version 1. Later changes go in `db/migrations.py` as numbered steps tracked with
 `PRAGMA user_version` and recorded in `schema_version`: each step runs in one transaction
 with its version bump, a copy of the database is saved as `<db>.pre-v<N>.bak` before the
-first real step, and a database from a newer release is refused. No step beyond the
-baseline exists yet.
+first step that could lose anything, and a database from a newer release is refused.
+Step 2 fills `block_category` on lookups blocked before it was recorded. It only leaves a
+bookmark; the rows are labelled newest first in short transactions, for one second at
+start and then in the maintenance loop, so millions of old rows never hold up a start.
 
 Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `settings`,
 `threat_cache`, `blocklist_metadata`, `cisa_kev`, `behavior_baselines`,
@@ -296,6 +302,7 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `people` | `models.py` | Family profiles: name, emoji, color, role (`kid`/`teen`/`adult`/`guest`), school-night and weekend bedtime windows, `paused_until` |
 | `devices.person_id` | `models.py` | Assigns a device to a person |
 | `device_policies` columns | `models.py` | `school_start/end`, `weekend_start/end`, `paused_until`, `pause_source`, `schedule_source` |
+| `lifetime_totals` | `schema.sql`, `lifetime.py` | Running counts behind `/impact`: threats, trackers, other blocks and lookups up to `counted_through_id`, plus the first day. Cleanup counts rows in the same transaction that prunes them; what is newer is counted live |
 | `device_quarantine` | `schema.sql` | `quarantined`, `quarantined_at`, `guest_pass_until` per device |
 | `health_samples` | `schema.sql` | One row per health pass: gateway, DNS and HTTPS reachability and latency |
 | `health_outages` | `schema.sql` | `kind` (`outage`/`slowdown`), `cause`, start, end, linked `alert_id` |
