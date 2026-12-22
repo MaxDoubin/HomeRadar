@@ -65,8 +65,8 @@ describe("Spanish insights and helpers", () => {
     expect(plural(1, "alert")).toBe("1 alerta");
     expect(overviewHeadline({ alerts: [{ severity: "warn" }], devices: [] }).text).toBe("Tu hogar está protegido. 1 alerta por revisar.");
     expect(reportTips({ devices: [{ is_authorized: 0 }] })[0]).toMatch(/^Revisa 1 dispositivo nuevo/);
-    expect(formatClock("21:00")).toBe("9:00 p. m.");
-    expect(bedtimeWindow("21:00", "07:00")).toBe("de 9:00 p. m. a 7:00 a. m.");
+    expect(formatClock("21:00")).toBe("9:00\u00a0p.\u00a0m.");
+    expect(bedtimeWindow("21:00", "07:00")).toBe("de 9:00\u00a0p.\u00a0m. a 7:00\u00a0a.\u00a0m.");
     expect(friendlyError({ status: 0 })).toMatch(/No se puede conectar con Home Radar/);
     expect(severityInfo("critical").label).toBe("Amenaza");
     expect(stateLabel({ is_authorized: 1 }).label).toBe("De confianza");

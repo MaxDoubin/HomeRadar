@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { t } from "../lib/i18n";
-import { bedtimeRange } from "./clock";
+import { bedtimeNights, bedtimeNow } from "../lib/bedtime";
+import { clockRange } from "../lib/clock";
 
 export const BEDTIME_PRESET = { block_start: "21:00", block_end: "07:00" };
 
@@ -33,18 +34,29 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
         body: JSON.stringify({ ...policy, block_start: next.block_start || null, block_end: next.block_end || null }),
       });
       onPolicySaved?.(saved);
-      setMessage(next.block_start ? t("Bedtime saved: {window}.", { window: bedtimeRange(next.block_start, next.block_end) }) : t("Bedtime turned off."));
+      setMessage(next.block_start ? t("Bedtime saved: {window}.", { window: clockRange(next.block_start, next.block_end) }) : t("Bedtime turned off."));
     } catch (err) {
       setError(err.fields?.block_start || err.fields?.block_end || err.message || t("Couldn't save the bedtime."));
     } finally {
       setBusy(false);
     }
   };
-  const current = bedtimeRange(policy?.block_start, policy?.block_end);
+  const current = clockRange(policy?.block_start, policy?.block_end);
+  // A person's bedtimes (Family page) win over the one set here. When they cover every
+  // night, a bedtime saved here would do nothing, so the form isn't offered.
+  const personal = (prefix) => Boolean(policy?.[`${prefix}_start`] && policy?.[`${prefix}_end`]);
+  const everyNight = personal("school") && personal("weekend");
+  const fromFamily = bedtimeNights({ nights: ["school", "weekend"].filter(personal).map((when) => ({ when, start: policy[`${when}_start`], end: policy[`${when}_end`] })) });
+  const now = bedtimeNow(status);
   return <section className="device-bedtime" data-testid="device-bedtime">
     <h4>{t("Bedtime")}</h4>
-    <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : t("Pause this device's internet every night, automatically.")}{status?.summary && current ? ` ${status.summary}.` : ""}</p>
-    <div className="policy-times">
+    {fromFamily.length > 0 && <>
+      <p className="subtle">{t("Set for the whole person on the Family page:")}</p>
+      <ul className="plain-list">{fromFamily.map((line) => <li key={line}>{line}</li>)}</ul>
+    </>}
+    {!everyNight && <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : fromFamily.length > 0 ? t("You can add a bedtime for this device on the other nights.") : t("Pause this device's internet every night, automatically.")}</p>}
+    {now && <p className="subtle">{now}</p>}
+    {!everyNight && <><div className="policy-times">
       <label><span>{t("Offline from")}</span><input type="time" aria-label={t("Bedtime starts")} value={start} onChange={(e) => setStart(e.target.value)} /></label>
       <label><span>{t("Back online at")}</span><input type="time" aria-label={t("Bedtime ends")} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
     </div>
@@ -52,7 +64,7 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
       <button onClick={() => { setStart(BEDTIME_PRESET.block_start); setEnd(BEDTIME_PRESET.block_end); }}>{t("9 PM to 7 AM")}</button>
       <button className="primary" disabled={busy || !start || !end} onClick={() => save({ block_start: start, block_end: end })}>{busy ? t("Saving…") : t("Save bedtime")}</button>
       {current && <button disabled={busy} onClick={() => save({ block_start: null, block_end: null })}>{t("Turn off")}</button>}
-    </div>
+    </div></>}
     {message && <p className="good-text small-note">{message}</p>}
     {error && <p className="inline-error">{error}</p>}
   </section>;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
+import { clockTime, localeFor } from "../lib/clock";
 import { parseTimestamp } from "../lib/time";
 import { serverText } from "../lib/serverText";
 import { explainAlert } from "../insights";
@@ -31,7 +32,6 @@ const ICONS = {
   score_change: "traffic",
 };
 
-const locale = () => (getLanguage() === "es" ? "es-US" : undefined);
 const dayKey = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
 export function dayLabel(date, now = new Date()) {
@@ -39,10 +39,10 @@ export function dayLabel(date, now = new Date()) {
   if (dayKey(date) === dayKey(now)) return t("Today");
   if (dayKey(date) === dayKey(yesterday)) return t("Yesterday");
   const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return date.toLocaleDateString(localeFor(), { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-export const timeOfDay = (date) => date.toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
+export const timeOfDay = clockTime;
 
 // Items arrive newest first; keep that order and start a new group whenever the day changes.
 export function groupByDay(items, now = new Date()) {

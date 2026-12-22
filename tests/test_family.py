@@ -283,6 +283,26 @@ def test_list_bedtimes_reports_active_window(client, auth_headers, patched_db):
         # Monday 12:00: next is Monday night's school window
         entry = list_bedtimes(conn, datetime(2026, 1, 5, 12, 0, tzinfo=NY))["devices"][0]
         assert entry["block_start"] == "21:00:00" and entry["summary"] == "Goes offline at 9:00 PM"
+        # The whole schedule is there too, whichever window comes next.
+        assert entry["nights"] == [
+            {"when": "school", "start": "21:00", "end": "07:00"},
+            {"when": "weekend", "start": "23:00", "end": "09:00"},
+        ]
+
+
+def test_bedtime_nights_says_every_night_only_when_it_is():
+    from backend.insights.bedtime import bedtime_nights
+
+    same = {"school_start": "21:00", "school_end": "07:00", "weekend_start": "21:00", "weekend_end": "07:00"}
+    every = [{"when": "every", "start": "21:00", "end": "07:00"}]
+    assert bedtime_nights(same) == every
+    assert bedtime_nights({"block_start": "21:00", "block_end": "07:00"}) == every
+    # Only school nights set, and no other bedtime to fall back on.
+    assert bedtime_nights({"school_start": "21:00", "school_end": "07:00"}) == [
+        {"when": "school", "start": "21:00", "end": "07:00"}
+    ]
+    assert bedtime_nights({"block_start": "21:00", "block_end": "21:00"}) == []
+    assert bedtime_nights({}) == []
 
 
 def test_list_bedtimes_reports_timed_pause(client, auth_headers, patched_db, monkeypatch):

@@ -1,12 +1,8 @@
 import React from "react";
-import { getLanguage, t } from "../lib/i18n";
+import { hourLabel } from "../lib/clock";
+import { t } from "../lib/i18n";
 
-export function hourLabel(hour) {
-  if (getLanguage() !== "en") return new Date(2000, 0, 1, hour).toLocaleTimeString("es-US", { hour: "numeric" });
-  if (hour === 0) return "12 AM";
-  if (hour === 12) return "12 PM";
-  return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
-}
+export { hourLabel };
 
 export function HabitProfile({ hours = [], highlightHour = null }) {
   const values = hours.length === 24 ? hours : Array(24).fill(0);

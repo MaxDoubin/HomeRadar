@@ -127,7 +127,7 @@ describe("HouseholdClock", () => {
     vi.setSystemTime(new Date("2026-07-14T19:05:00Z"));
     try {
       render(<Harness initial={{ household_timezone: "America/Los_Angeles", wake_time: "07:00" }} />);
-      expect(timeInZone("America/Los_Angeles", "en")).toBe("Tuesday 12:05 PM");
+      expect(timeInZone("America/Los_Angeles", "en")).toBe("Tuesday 12:05\u00a0PM");
       expect(screen.getByText("It is Tuesday 12:05 PM there now.")).toBeInTheDocument();
       expect(timeInZone("Not/AZone", "en")).toBe("");
     } finally {

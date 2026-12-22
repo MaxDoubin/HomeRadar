@@ -1,16 +1,7 @@
-import { formatClock } from "../insights";
-import { getLanguage, t } from "./i18n";
+import { localeFor } from "./clock";
+import { t } from "./i18n";
 
-// Locale for dates and numbers in the current interface language (undefined = browser default).
-export function localeFor() {
-  return getLanguage() === "es" ? "es-US" : undefined;
-}
-
-export function bedtimeWindow(start, end) {
-  const from = formatClock(start);
-  const to = formatClock(end);
-  return from && to ? t("{from} to {to}", { from, to }) : "";
-}
+export { clockRange as bedtimeWindow, localeFor } from "./clock";
 
 export function catalogDate(value) {
   if (!value) return "";

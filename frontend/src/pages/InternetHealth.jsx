@@ -5,7 +5,7 @@ import {
   getHealthHistory, getHealthStatus, getOutages, getRouterCheckup, runHealthCheck, runRouterCheckup,
 } from "../lib/protectionApi";
 import { timeAgo } from "../lib/time";
-import { localeFor } from "../lib/format";
+import { dateTimeLabel } from "../lib/clock";
 import { t } from "../lib/i18n";
 import { serverText } from "../lib/serverText";
 
@@ -28,8 +28,7 @@ export function formatDuration(seconds) {
 }
 
 function formatWhen(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(localeFor(), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return dateTimeLabel(new Date(value), { weekday: "short", month: "short", day: "numeric" });
 }
 
 const median = (values) => {

@@ -288,17 +288,8 @@ export function friendlyError(message = "", context = "") {
   return t("Something went wrong. Try again in a moment.");
 }
 
-// "21:00" or "21:00:00" -> "9:00 PM". Returns "" for anything that isn't a time.
-export function formatClock(value) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ""));
-  if (!match) return "";
-  const hours = Number(match[1]);
-  const minutes = match[2];
-  if (hours > 23 || Number(minutes) > 59) return "";
-  const suffix = hours < 12 ? t("AM") : t("PM");
-  const twelve = hours % 12 === 0 ? 12 : hours % 12;
-  return `${twelve}:${minutes} ${suffix}`;
-}
+// Kept here for existing importers; lib/clock.js decides how a time looks.
+export { clockTime as formatClock } from "./lib/clock";
 
 // A catalog match is about a maker's products, never proof that this device is
 // affected, so the wording always says so.

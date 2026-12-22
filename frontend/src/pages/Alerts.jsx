@@ -3,7 +3,8 @@ import { Icon } from "../icons";
 import { explainAlert } from "../insights";
 import { severityInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
-import { getLanguage, t } from "../lib/i18n";
+import { dateTimeLabel } from "../lib/clock";
+import { t } from "../lib/i18n";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
@@ -14,7 +15,7 @@ const FILTERS = [
 ];
 
 const RANK = { danger: 2, warn: 1, info: 0 };
-const when = (alert) => new Date(alert.created_at).toLocaleString(getLanguage() === "es" ? "es-US" : undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (alert) => dateTimeLabel(new Date(alert.created_at));
 const time = (alert) => new Date(alert.created_at).getTime() || 0;
 
 // Identical repeats (same title on the same device) collapse into one card with a count.

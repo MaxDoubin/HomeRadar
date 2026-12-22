@@ -1,5 +1,6 @@
 import React from "react";
 import { t } from "../lib/i18n";
+import { formatNumber } from "../lib/clock";
 
 const KNOWN = ["never_downloaded", "updating", "ready", "failed"];
 
@@ -40,7 +41,7 @@ export function BlocklistStatus({ data, loaded = true, onOpenSettings, onOpenPro
   }
   if (state === "updating") return <small data-blocklist-state="updating" role="status">{t("Updating blocklists…")}</small>;
   if (state === "ready") {
-    const blocking = t("Blocking {count} known bad domains", { count: count.toLocaleString() });
+    const blocking = t("Blocking {count} known bad domains", { count: formatNumber(count) });
     if (!stale) return <small data-blocklist-state="ready">{blocking}</small>;
     return <Line state="ready" action={onOpenSettings} actionLabel={t("Open Settings")}>
       {blocking}. {t("The list hasn't been refreshed in a while.")}

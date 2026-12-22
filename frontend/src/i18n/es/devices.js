@@ -84,6 +84,8 @@ export default {
   "Bedtime saved: {window}.": "Hora de dormir guardada: {window}.",
   "Bedtime turned off.": "Hora de dormir desactivada.",
   "Couldn't save the bedtime.": "No se pudo guardar la hora de dormir.",
+  "Set for the whole person on the Family page:": "Configurada para toda la persona en la página Familia:",
+  "You can add a bedtime for this device on the other nights.": "Puedes agregar una hora de dormir a este dispositivo para las demás noches.",
   "Every night, {window}.": "Todas las noches, {window}.",
   "Every night, {window}": "Todas las noches, {window}",
   "Pause this device's internet every night, automatically.": "Pausa el internet de este dispositivo todas las noches, de forma automática.",

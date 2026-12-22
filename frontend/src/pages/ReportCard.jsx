@@ -2,13 +2,15 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import {
-  deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
+  deviceName, deviceTypeLabel, explainAlert, reportTips,
 } from "../insights";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
-import { getLanguage, t } from "../lib/i18n";
+import { t } from "../lib/i18n";
 import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
+import { bedtimeSentence } from "../lib/bedtime";
+import { formatNumber, localeFor } from "../lib/clock";
 
 const MAX_ALERT_GROUPS = 8;
 // "This week" tiles, in order; zero counts are left out so the printed page stays short.
@@ -82,7 +84,7 @@ export function ReportCard({ data, onClose }) {
   const topCompany = extras.privacy?.top_companies?.[0]?.company;
   const vulnerable = (extras.vulnerabilities?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   const bedtimes = extras.bedtime?.devices || [];
-  const locale = getLanguage() === "es" ? "es-US" : "en-US";
+  const locale = localeFor();
   const weekCounts = extras.week?.counts || {};
   const weekStats = WEEK_STATS.map(([key, label]) => [key, label, Number(weekCounts[key])]).filter(([, , value]) => value > 0);
   const weekHighlights = Array.isArray(extras.week?.highlights) ? extras.week.highlights.filter((line) => typeof line === "string" && line.trim()).slice(0, MAX_HIGHLIGHTS) : [];
@@ -114,7 +116,7 @@ export function ReportCard({ data, onClose }) {
     : t("…and {alerts}\u00a0more alerts in {kinds}\u00a0other kinds: {list}. See the Alerts page for every one.", hiddenVars);
   const trackerSummary = () => {
     if (!privacyTotals.tracker_requests) return t("None of your devices contacted a known tracking company in the last 24 hours.");
-    const vars = { count: privacyTotals.companies || 0, times: Number(privacyTotals.tracker_requests).toLocaleString(), blocked: Number(privacyTotals.blocked_requests || 0).toLocaleString(), company: topCompany };
+    const vars = { count: privacyTotals.companies || 0, times: formatNumber(privacyTotals.tracker_requests), blocked: formatNumber(privacyTotals.blocked_requests), company: topCompany };
     if (vars.count === 1) return topCompany
       ? t("Your devices contacted {count}\u00a0tracking company {times} times in the last 24 hours, most often {company}. Home Radar blocked {blocked} of them.", vars)
       : t("Your devices contacted {count}\u00a0tracking company {times} times in the last 24 hours. Home Radar blocked {blocked} of them.", vars);
@@ -156,7 +158,7 @@ export function ReportCard({ data, onClose }) {
         <h3>{t("This week")}</h3>
         <p className="subtle">{t("The last 7 days on your network.")}</p>
         {weekStats.length > 0
-          ? <dl className="report-tiles">{weekStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+          ? <dl className="report-tiles">{weekStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{formatNumber(value)}</dd></div>)}</dl>
           : <p>{t("A quiet week. Nothing needed your attention.")}</p>}
         {weekHighlights.length > 0 && <>
           <h4>{t("Highlights")}</h4>
@@ -166,7 +168,7 @@ export function ReportCard({ data, onClose }) {
       {impactStats.length > 0 && <section className="report-section report-impact" data-testid="report-impact">
         <h3>{t("Since you started")}</h3>
         <p className="subtle">{sinceLabel ? t("Everything Home Radar has done for your home since {date}.", { date: sinceLabel }) : t("Everything Home Radar has done for your home so far.")}</p>
-        <dl className="report-tiles">{impactStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+        <dl className="report-tiles">{impactStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{formatNumber(value)}</dd></div>)}</dl>
       </section>}
       {wins.length > 0 && <section className="report-section" data-testid="report-wins">
         <h3>{t("What went well")}</h3>
@@ -193,7 +195,7 @@ export function ReportCard({ data, onClose }) {
           {extras.vulnerabilities?.status === "ok" && <li>{vulnerable.length
             ? t(vulnerable.length === 1 ? "{count}\u00a0device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date." : "{count}\u00a0devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.", { count: vulnerable.length, names: vulnerable.map((entry) => entry.name).join(", ") })
             : t("No device matched a maker on CISA's list of actively exploited vulnerabilities.")}</li>}
-          {bedtimes.map((entry) => <li key={entry.device_id}>{formatClock(entry.block_start) && formatClock(entry.block_end) ? t("Bedtime for {name}: every night, {start} to {end}.", { name: entry.name, start: formatClock(entry.block_start), end: formatClock(entry.block_end) }) : t("Bedtime for {name}: {summary}.", { name: entry.name, summary: entry.summary })}</li>)}
+          {bedtimes.map((entry) => <li key={entry.device_id}>{bedtimeSentence(entry)}</li>)}
         </ul>
       </section>}
       <section className="report-section">

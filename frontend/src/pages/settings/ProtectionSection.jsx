@@ -9,6 +9,7 @@ import { SafeSearchSettings, BypassSettings } from "./ProtectionControls";
 import { AllowedWebsites } from "../../components/DeviceProtection";
 import { QuarantineControls } from "../../components/QuarantineControls";
 import { t } from "../../lib/i18n";
+import { formatNumber } from "../../lib/clock";
 
 // `blocklists` lives in Settings because its system refresh reloads it too.
 export function ProtectionSection({ blocklists, setBlocklists, settings, setSettings }) {
@@ -60,7 +61,7 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
     setCisaNotice(null);
     try {
       const result = await api("/threat-intel/cisa-kev/update", { method: "POST" });
-      setCisaNotice({ tone: "good", text: t("Updated: {count} known vulnerabilities on file.", { count: Number(result.records || 0).toLocaleString() }) });
+      setCisaNotice({ tone: "good", text: t("Updated: {count} known vulnerabilities on file.", { count: formatNumber(result.records) }) });
     } catch (err) {
       setCisaNotice({ tone: "warn", text: friendlyError(err.message, "update"), detail: err.message });
     } finally {
@@ -71,7 +72,7 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
   return <SettingsGroup id="protection" title={t("Protection")} intro={t("What Home Radar blocks, and which outside services it relies on.")}>
     <div className="panel">
       <div className="setting-row">
-        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("Blocking {count} known malware, phishing, and tracking domains from {sources}.", { count: domainCount.toLocaleString(), sources: plural(blocklists.sources.length, "source") }) : t("Blocking {count} known malware, phishing, and tracking domains.", { count: domainCount.toLocaleString() })) : t("Blocklists haven't downloaded yet.")}</p></div>
+        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("Blocking {count} known malware, phishing, and tracking domains from {sources}.", { count: formatNumber(domainCount), sources: plural(blocklists.sources.length, "source") }) : t("Blocking {count} known malware, phishing, and tracking domains.", { count: formatNumber(domainCount) })) : t("Blocklists haven't downloaded yet.")}</p></div>
         <button onClick={updateBlocklists} disabled={blocklistBusy}>{blocklistBusy ? t("Updating…") : t("Update now")}</button>
       </div>
       {blocklistError && <Notice tone="warn" text={friendlyError(blocklistError, "update")} detail={blocklistError} />}

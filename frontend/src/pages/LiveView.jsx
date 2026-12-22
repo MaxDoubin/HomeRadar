@@ -5,10 +5,9 @@ import { deviceMaker, deviceName, deviceTypeLabel, explainAlert, usesPrivateAddr
 import { DeviceRow } from "../components/DeviceRow";
 import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
-import { getLanguage, t, tc } from "../lib/i18n";
+import { localeFor } from "../lib/clock";
+import { t, tc } from "../lib/i18n";
 import { serverText } from "../lib/serverText";
-
-const dateLocale = () => (getLanguage() === "es" ? "es-US" : undefined);
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
@@ -203,7 +202,7 @@ function Investigation({ event, device, onAct }) {
   const steps = [
     { label: t("Manufacturer"), value: deviceMaker(device) || t("Unknown"), detail: [device.mac ? t("Its hardware address starts with {prefix}.", { prefix: device.mac.slice(0, 8) }) : "", hint].filter(Boolean).join(" ") },
     { label: t("Name"), value: device.hostname || t("No name broadcast"), detail: device.hostname ? t("It announced this name on the network.") : t("Many cheap smart-home gadgets don't announce a name.") },
-    { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(dateLocale(), { month: "long", day: "numeric", year: "numeric" }) }) },
+    { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(localeFor(), { month: "long", day: "numeric", year: "numeric" }) }) },
     { label: t("Looks like"), value: deviceTypeLabel(device.device_type), detail: confidence > 0 ? t("{confidence}% confident, based on its manufacturer and how it behaves.", { confidence }) : t("Home Radar can't tell what this is from its manufacturer and behavior.") },
     { label: t("Trust score"), value: score != null ? t("{score} / 100", { score }) : t("Calculating…"), detail: approved ? t("Your family has approved this device.") : t("Devices stay lower until your family approves them.") },
   ];

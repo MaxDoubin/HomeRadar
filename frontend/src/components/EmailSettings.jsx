@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { getLanguage, t } from "../lib/i18n";
+import { dateTimeLabel } from "../lib/clock";
+import { t } from "../lib/i18n";
 import { tServer } from "../lib/serverText";
 import { Notice } from "./Notice";
 
@@ -50,7 +51,7 @@ function formatWhen(iso) {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(getLanguage(), { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return dateTimeLabel(date, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 }
 
 function statusLabel(status) {

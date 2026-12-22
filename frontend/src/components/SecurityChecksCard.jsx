@@ -5,6 +5,7 @@ import { friendlyError, vulnerabilitySummary } from "../insights";
 import { catalogDate } from "../lib/format";
 import { t } from "../lib/i18n";
 import { deviceCount, entryCount } from "./counts";
+import { formatNumber } from "../lib/clock";
 
 export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
   const [busy, setBusy] = useState(false);
@@ -35,8 +36,8 @@ export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
         {data.catalog_is_sample
           ? t("Checked {devices} against a demo sample of {entries} from CISA's list of actively exploited vulnerabilities.", { devices: deviceCount(data.devices?.length || 0), entries: entryCount(Number(data.catalog_size || 0)) })
           : catalogDate(data.catalog_updated_at)
-            ? t("Checked {devices} against CISA's list of {size} actively exploited vulnerabilities, updated {date}.", { devices: deviceCount(data.devices?.length || 0), size: Number(data.catalog_size || 0).toLocaleString(), date: catalogDate(data.catalog_updated_at) })
-            : t("Checked {devices} against CISA's list of {size} actively exploited vulnerabilities.", { devices: deviceCount(data.devices?.length || 0), size: Number(data.catalog_size || 0).toLocaleString() })}
+            ? t("Checked {devices} against CISA's list of {size} actively exploited vulnerabilities, updated {date}.", { devices: deviceCount(data.devices?.length || 0), size: formatNumber(data.catalog_size), date: catalogDate(data.catalog_updated_at) })
+            : t("Checked {devices} against CISA's list of {size} actively exploited vulnerabilities.", { devices: deviceCount(data.devices?.length || 0), size: formatNumber(data.catalog_size) })}
       </p>
       {matches.map((entry) => <div className="vuln-row" key={entry.device_id}>
         <i className="sev warn" aria-hidden="true" />
