@@ -67,8 +67,8 @@ describe("Report card: this week and since you started", () => {
     expect(within(section).getByRole("heading", { name: "Since you started" })).toBeInTheDocument();
     expect(tile(section, "Threats stopped")).toHaveTextContent("37");
     expect(tile(section, "Trackers blocked")).toHaveTextContent("18,204");
-    expect(tile(section, "Devices protected")).toHaveTextContent("12");
-    expect(tile(section, "Days protected")).toHaveTextContent("90");
+    expect(tile(section, "Devices watched over")).toHaveTextContent("12");
+    expect(tile(section, "Days with Home Radar")).toHaveTextContent("90");
     expect(within(section).getByText(/since September \d+, 2026/)).toBeInTheDocument();
   });
 
@@ -108,7 +108,7 @@ describe("Report card: this week and since you started", () => {
     expect(within(weekSection).getByText("Lo más destacado")).toBeInTheDocument();
     const impactSection = screen.getByTestId("report-impact");
     expect(within(impactSection).getByRole("heading", { name: "Desde que empezaste" })).toBeInTheDocument();
-    expect(within(impactSection).getByText("Días de protección")).toBeInTheDocument();
+    expect(within(impactSection).getByText("Días con Home Radar")).toBeInTheDocument();
     expect(within(impactSection).getByText(/desde el \d+ de septiembre de 2026/)).toBeInTheDocument();
   });
 });

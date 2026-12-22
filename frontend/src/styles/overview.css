@@ -80,3 +80,20 @@
   .fact span { font-size: 13px; }
   .overview-columns { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* "How to raise your grade" card on Home */
+.grade-actions { margin-bottom: 24px; }
+.grade-actions > .subtle { margin-bottom: 6px; }
+.grade-actions-list { list-style: none; margin: 0; padding: 0; }
+.grade-action { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.grade-action:first-child { border-top: 0; }
+.grade-action > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grade-action small { color: var(--muted); font-size: 13px; }
+.grade-action-points { flex: none; min-width: 84px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-style: normal; font-weight: 650; font-size: 13px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grade-mark.pending { color: var(--muted); }
+.grade-mark.pending strong { color: var(--muted); }
+@media (max-width: 640px) {
+  .grade-action { flex-wrap: wrap; }
+  .grade-action > span { flex-basis: calc(100% - 110px); }
+  .grade-action .text-button { margin-left: 98px; }
+}

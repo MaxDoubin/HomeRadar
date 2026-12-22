@@ -6,7 +6,7 @@ vi.mock("../api", () => ({
   api: vi.fn((path) => (path === "/settings" ? Promise.resolve({ household_name: "" }) : Promise.reject(new Error("offline")))),
 }));
 
-import { blockStats } from "../lib/blockStats";
+import { blockStats, coverage } from "../lib/blockStats";
 import { setLanguage } from "../lib/i18n";
 import { Overview } from "./Overview";
 import { ReportCard } from "./ReportCard";
@@ -22,11 +22,39 @@ const home = (data) => render(<Overview data={data} onNavigate={() => {}} onSele
 
 describe("blockStats", () => {
   it("only splits when the backend sends a breakdown", () => {
-    expect(blockStats({ blocked: 12 })).toEqual({ split: false, total: 12, threats: 0, trackers: 0 });
-    expect(blockStats({ blocked: 12, threats_blocked: 0, trackers_blocked: 12 })).toEqual({ split: true, total: 12, threats: 0, trackers: 12 });
+    expect(blockStats({ blocked: 12 })).toEqual({ split: false, total: 12, threats: 0, trackers: 0, other: 0 });
+    expect(blockStats({ blocked: 12, threats_blocked: 0, trackers_blocked: 12 })).toEqual({ split: true, total: 12, threats: 0, trackers: 12, other: 0 });
     expect(blockStats({ blocked: 5, threats_blocked: 1 })).toMatchObject({ split: true, threats: 1, trackers: 0 });
     expect(blockStats({ threats_blocked: null, trackers_blocked: null })).toMatchObject({ split: false, total: 0 });
     expect(blockStats()).toMatchObject({ split: false, total: 0 });
+  });
+
+  it("reads the real dashboard shape, including blocks that are neither threats nor trackers", () => {
+    expect(blockStats({ queries: 740, blocked: 170, threats_blocked: 2, trackers_blocked: 163, other_blocked: 5, hours: 24 }))
+      .toEqual({ split: true, total: 170, threats: 2, trackers: 163, other: 5 });
+  });
+});
+
+describe("coverage", () => {
+  const status = (extra) => ({ level: "partial", protected_devices: 2, total_devices: 4, dns_filtering_enabled: true, ...extra });
+
+  it("claims nothing until the appliance has answered", () => {
+    expect(coverage(undefined, {}, 4)).toEqual({ known: false, level: null, covered: 0, total: 4 });
+    expect(coverage(null, {}, 4)).toMatchObject({ known: false });
+    expect(coverage({}, {}, 4)).toMatchObject({ known: false });
+  });
+
+  it("counts only the devices that really use Home Radar", () => {
+    expect(coverage(status(), {}, 4)).toEqual({ known: true, level: "partial", covered: 2, total: 4 });
+    expect(coverage(status({ level: "protected", protected_devices: 4 }), {}, 4)).toMatchObject({ level: "protected", covered: 4 });
+    expect(coverage(status({ level: "unprotected", protected_devices: 0 }), {}, 4)).toMatchObject({ level: "unprotected", covered: 0 });
+  });
+
+  it("never counts a device as protected while protection is off", () => {
+    expect(coverage(status({ level: "off", protected_devices: 3 }), {}, 4)).toEqual({ known: true, level: "off", covered: 0, total: 4 });
+    expect(coverage(status({ dns_filtering_enabled: false, protected_devices: 3 }), {}, 4)).toMatchObject({ level: "off", covered: 0 });
+    // The status call failed, but the dashboard already says filtering is disabled.
+    expect(coverage(null, { dns_enabled: false }, 4)).toEqual({ known: true, level: "off", covered: 0, total: 4 });
   });
 });
 

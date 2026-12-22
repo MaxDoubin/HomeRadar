@@ -32,7 +32,6 @@ export default {
   "Security score {score} of 100": "Puntaje de seguridad {score} de 100",
   "Devices protected": "Dispositivos protegidos",
   "Need review": "Por revisar",
-  "Threats blocked today": "Amenazas bloqueadas hoy",
   "Open alerts": "Alertas abiertas",
   "What went well": "Lo que va bien",
   "What needs attention": "Lo que necesita atención",

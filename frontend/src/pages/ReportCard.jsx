@@ -2,9 +2,10 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import {
-  deviceName, deviceTypeLabel, explainAlert, formatClock, gradeVerdict, letterGrade, reportTips,
+  deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
 } from "../insights";
-import { blockStats } from "../lib/blockStats";
+import { blockStats, coverage } from "../lib/blockStats";
+import { householdGrade } from "../lib/grade";
 import { getLanguage, t } from "../lib/i18n";
 import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
@@ -22,8 +23,9 @@ const WEEK_STATS = [
 const IMPACT_STATS = [
   ["threats_stopped", "Threats stopped"],
   ["trackers_blocked", "Trackers blocked"],
-  ["devices_protected", "Devices protected"],
-  ["days_protected", "Days protected"],
+  // Every device seen and every day running, protected or not (see ImpactCard).
+  ["devices_protected", "Devices watched over"],
+  ["days_protected", "Days with Home Radar"],
 ];
 const MAX_HIGHLIGHTS = 5;
 // /impact sends { value, label } per number; accept a bare number too.
@@ -59,7 +61,7 @@ export function ReportCard({ data, onClose }) {
   useEffect(() => {
     let cancelled = false;
     api("/settings").then((result) => { if (!cancelled) setHousehold(result?.household_name || ""); }).catch(() => {});
-    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime", week: "/timeline/weekly-summary", impact: "/impact" };
+    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime", week: "/timeline/weekly-summary", impact: "/impact", protection: "/protection/status" };
     Promise.allSettled(Object.values(sources).map((path) => api(path))).then((results) => {
       if (cancelled) return;
       const loaded = {};
@@ -68,8 +70,12 @@ export function ReportCard({ data, onClose }) {
     });
     return () => { cancelled = true; };
   }, []);
-  const score = status.security_score ?? 100;
-  const grade = letterGrade(score);
+  // Same helpers as Home, so the printed numbers match what the page shows.
+  const graded = householdGrade(status);
+  const score = graded.score;
+  const grade = graded.letter;
+  const deviceCount = status.device_count ?? devices.length;
+  const cover = coverage(extras.protection, status, deviceCount);
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   const tips = reportTips({ devices, alerts, extras });
   const privacyTotals = extras.privacy?.totals;
@@ -91,7 +97,7 @@ export function ReportCard({ data, onClose }) {
   const hiddenAlerts = hiddenGroups.reduce((sum, group) => sum + group.count, 0);
   const trusted = devices.filter((device) => device.is_authorized === 1).length;
   const wins = [
-    score >= 80 && t("Your security score is {score} out of 100, a grade of {grade}.", { score, grade }),
+    score >= 80 && grade && t("Your security score is {score} out of 100, a grade of {grade}.", { score, grade }),
     !alerts.some((alert) => alert.severity === "critical") && t("No urgent alerts are open."),
     dangerous > 0 && (dangerous === 1 ? t("Home Radar blocked {count}\u00a0dangerous request today.", { count: 1 }) : t("Home Radar blocked {count}\u00a0dangerous requests today.", { count: dangerous })),
     trusted > 0 && (trusted === 1 ? t("{count}\u00a0device is marked as trusted.", { count: 1 }) : t("{count}\u00a0devices are marked as trusted.", { count: trusted })),
@@ -132,11 +138,13 @@ export function ReportCard({ data, onClose }) {
         <div><p className="kicker">{t("Home security report card")}</p><h1 id="report-title" tabIndex={-1} data-modal-initial>{household || t("Your household")}</h1><p className="subtle">{t("Prepared {date}", { date: today })}</p></div>
       </header>
       <section className="report-grade">
-        <strong className={`${tone(score)}-text`}>{grade}</strong>
-        <div><h2>{gradeVerdict(grade)}</h2><p>{t("Security score {score} of 100", { score })}</p></div>
+        {grade ? <strong className={`${tone(score)}-text`}>{grade}</strong> : <strong aria-label={t("No grade yet")}>–</strong>}
+        <div><h2>{graded.verdict}</h2>{grade && <p>{t("Security score {score} of 100", { score })}</p>}</div>
       </section>
       <section className={blocks.split ? "report-stats split" : "report-stats"}>
-        <div><strong>{status.device_count ?? devices.length}</strong><span>{t("Devices protected")}</span></div>
+        {cover.known
+          ? <div data-testid="report-stat-devices"><strong>{cover.level === "protected" ? cover.total : t("{covered} of {total}", { covered: cover.covered, total: cover.total })}</strong><span>{t("Devices protected")}</span></div>
+          : <div data-testid="report-stat-devices"><strong>{deviceCount}</strong><span>{t("Devices on your network")}</span></div>}
         <div><strong>{pending}</strong><span>{t("Need review")}</span></div>
         {blocks.split
           ? <><div data-testid="report-stat-threats"><strong>{blocks.threats}</strong><span>{t("Threats stopped today")}</span></div>

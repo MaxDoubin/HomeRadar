@@ -108,11 +108,15 @@ describe("ImpactCard", () => {
     expect(await screen.findByText("1,234")).toBeInTheDocument();
     expect(screen.getByText("threat stopped")).toBeInTheDocument();
     expect(screen.getByText("trackers blocked")).toBeInTheDocument();
-    expect(screen.getByText("days of protection")).toBeInTheDocument();
+    // Lifetime device and day counts don't depend on protection being on, so they aren't called "protected".
+    expect(screen.getByText("devices watched over")).toBeInTheDocument();
+    expect(screen.getByText("days with Home Radar")).toBeInTheDocument();
+    expect(screen.queryByText(/protected|of protection/)).not.toBeInTheDocument();
     unmount();
     setLanguage("es");
     render(<ImpactCard />);
-    expect(await screen.findByText("dispositivos protegidos")).toBeInTheDocument();
+    expect(await screen.findByText("dispositivos vigilados")).toBeInTheDocument();
+    expect(screen.getByText("días con Home Radar")).toBeInTheDocument();
     expect(screen.getByText("rastreadores bloqueados")).toBeInTheDocument();
   });
 
