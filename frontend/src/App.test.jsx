@@ -132,6 +132,8 @@ function defaultApiImpl(path, options = {}) {
     return Promise.resolve({ ...clone(original), is_authorized: state });
   }
   if (path === "/settings") return Promise.resolve(clone(settingsFixture));
+  // Home only calls devices "protected" when the appliance says their lookups go through it.
+  if (path === "/protection/status") return Promise.resolve({ level: "protected", protected_devices: 2, total_devices: 2, dns_filtering_enabled: true });
   if (path === "/health") return Promise.resolve(clone(healthFixture));
   if (path === "/backups") return Promise.resolve({ backups: [] });
   if (path === "/pair/start") return Promise.resolve({ code: "123456", expires_in: 600 });
@@ -564,7 +566,7 @@ describe("Household letter grade", () => {
     expect(screen.getByText(/solid, with a few things worth reviewing/i)).toBeInTheDocument();
     const strip = screen.getByLabelText(/protection summary/i);
     expect(strip).toHaveTextContent(/2\s*devices protected/i);
-    expect(strip).toHaveTextContent(/5\s*threats blocked today/i);
+    expect(strip).toHaveTextContent(/5\s*blocked lookups today/i);
     expect(strip).toHaveTextContent(/\$0\s*a month/i);
   });
 });

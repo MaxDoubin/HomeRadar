@@ -118,13 +118,17 @@ export function vendorHint(vendor) {
   return match ? t(match[1]) : "";
 }
 
-export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts } = {}) {
+// `protection` is the coverage level from lib/blockStats.js coverage(): "off",
+// "unprotected", "partial", "protected", or null while it is unknown. The headline only
+// says the home "is protected" when devices really are; otherwise it says what is true.
+export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts, protection = null } = {}) {
   const threats = alerts.some((alert) => alert.severity === "critical");
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   // The status count covers every open alert; fall back to the list we were given.
   const open = Number.isFinite(openAlerts) ? Math.max(openAlerts, alerts.length) : alerts.length;
-  const strong = score >= 80;
-  const lead = strong ? t("Your home is protected.") : t("Home Radar is protecting your home.");
+  const unprotected = protection === "off" || protection === "unprotected";
+  const strong = score >= 80 && !unprotected && protection !== "partial";
+  const lead = unprotected ? t("Home Radar is watching your network.") : strong ? t("Your home is protected.") : t("Home Radar is protecting your home.");
   if (threats) {
     return { tone: "danger", text: open === 1
       ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
@@ -136,6 +140,9 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
   if (pending) {
     return { tone: "warn", text: `${lead} ${pending === 1 ? t("{count}\u00a0device needs your review.", { count: pending }) : t("{count}\u00a0devices need your review.", { count: pending })}` };
   }
+  if (protection === "off") return { tone: "warn", text: `${lead} ${t("Protection is turned off.")}` };
+  if (protection === "unprotected") return { tone: "warn", text: `${lead} ${t("Your devices aren't protected yet.")}` };
+  if (protection === "partial") return { tone: "warn", text: `${lead} ${t("Some devices aren't protected yet.")}` };
   if (!strong) return { tone: "warn", text: `${lead} ${t("A few changes would make it safer.")}` };
   return { tone: "good", text: t("Your home is protected. Nothing needs you right now.") };
 }

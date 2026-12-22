@@ -2,13 +2,34 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import {
-  deviceName, deviceTypeLabel, explainAlert, formatClock, gradeVerdict, letterGrade, reportTips,
+  deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
 } from "../insights";
+import { blockStats, coverage } from "../lib/blockStats";
+import { householdGrade } from "../lib/grade";
 import { getLanguage, t } from "../lib/i18n";
 import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
 
 const MAX_ALERT_GROUPS = 8;
+// "This week" tiles, in order; zero counts are left out so the printed page stays short.
+const WEEK_STATS = [
+  ["threats_stopped", "Threats stopped"],
+  ["trackers_blocked", "Trackers blocked"],
+  ["new_devices", "New devices"],
+  ["alerts_raised", "Alerts raised"],
+  ["alerts_resolved", "Alerts handled"],
+  ["pauses", "Internet pauses"],
+];
+const IMPACT_STATS = [
+  ["threats_stopped", "Threats stopped"],
+  ["trackers_blocked", "Trackers blocked"],
+  // Every device seen and every day running, protected or not (see ImpactCard).
+  ["devices_protected", "Devices watched over"],
+  ["days_protected", "Days with Home Radar"],
+];
+const MAX_HIGHLIGHTS = 5;
+// /impact sends { value, label } per number; accept a bare number too.
+const impactValue = (entry) => { const value = Number(entry && typeof entry === "object" ? entry.value : entry); return Number.isFinite(value) ? value : null; };
 const SEVERITY_ORDER = { critical: 0, high: 1, warning: 1, medium: 2, low: 3, info: 4 };
 
 // Alerts of the same kind ("Suspicious connection: 1.2.3.4", "Suspicious connection: 5.6.7.8")
@@ -32,12 +53,15 @@ export function groupAlerts(alerts = [], devices = []) {
 
 export function ReportCard({ data, onClose }) {
   const { status = {}, devices = [], alerts = [], traffic = {} } = data;
+  const blocks = blockStats(traffic);
+  // With the breakdown, only real threats count as "dangerous"; without it, keep the old total.
+  const dangerous = blocks.split ? blocks.threats : blocks.total;
   const [household, setHousehold] = useState("");
   const [extras, setExtras] = useState({});
   useEffect(() => {
     let cancelled = false;
     api("/settings").then((result) => { if (!cancelled) setHousehold(result?.household_name || ""); }).catch(() => {});
-    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime" };
+    const sources = { vulnerabilities: "/vulnerabilities", privacy: "/privacy/report?hours=24", bedtime: "/bedtime", week: "/timeline/weekly-summary", impact: "/impact", protection: "/protection/status" };
     Promise.allSettled(Object.values(sources).map((path) => api(path))).then((results) => {
       if (cancelled) return;
       const loaded = {};
@@ -46,24 +70,36 @@ export function ReportCard({ data, onClose }) {
     });
     return () => { cancelled = true; };
   }, []);
-  const score = status.security_score ?? 100;
-  const grade = letterGrade(score);
+  // Same helpers as Home, so the printed numbers match what the page shows.
+  const graded = householdGrade(status);
+  const score = graded.score;
+  const grade = graded.letter;
+  const deviceCount = status.device_count ?? devices.length;
+  const cover = coverage(extras.protection, status, deviceCount);
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   const tips = reportTips({ devices, alerts, extras });
   const privacyTotals = extras.privacy?.totals;
   const topCompany = extras.privacy?.top_companies?.[0]?.company;
   const vulnerable = (extras.vulnerabilities?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   const bedtimes = extras.bedtime?.devices || [];
-  const today = new Date().toLocaleDateString(getLanguage() === "es" ? "es-US" : "en-US", { year: "numeric", month: "long", day: "numeric" });
+  const locale = getLanguage() === "es" ? "es-US" : "en-US";
+  const weekCounts = extras.week?.counts || {};
+  const weekStats = WEEK_STATS.map(([key, label]) => [key, label, Number(weekCounts[key])]).filter(([, , value]) => value > 0);
+  const weekHighlights = Array.isArray(extras.week?.highlights) ? extras.week.highlights.filter((line) => typeof line === "string" && line.trim()).slice(0, MAX_HIGHLIGHTS) : [];
+  const showWeek = Boolean(extras.week?.counts) || weekHighlights.length > 0;
+  const impactStats = IMPACT_STATS.map(([key, label]) => [key, label, impactValue(extras.impact?.[key])]).filter(([, , value]) => value !== null);
+  const sinceDate = extras.impact?.since ? new Date(extras.impact.since) : null;
+  const sinceLabel = sinceDate && !Number.isNaN(sinceDate.getTime()) ? sinceDate.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" }) : "";
+  const today = new Date().toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" });
   const groups = groupAlerts(alerts, devices);
   const shownGroups = groups.slice(0, MAX_ALERT_GROUPS);
   const hiddenGroups = groups.slice(MAX_ALERT_GROUPS);
   const hiddenAlerts = hiddenGroups.reduce((sum, group) => sum + group.count, 0);
   const trusted = devices.filter((device) => device.is_authorized === 1).length;
   const wins = [
-    score >= 80 && t("Your security score is {score} out of 100, a grade of {grade}.", { score, grade }),
+    score >= 80 && grade && t("Your security score is {score} out of 100, a grade of {grade}.", { score, grade }),
     !alerts.some((alert) => alert.severity === "critical") && t("No urgent alerts are open."),
-    (traffic.blocked || 0) > 0 && (traffic.blocked === 1 ? t("Home Radar blocked {count}\u00a0dangerous request today.", { count: 1 }) : t("Home Radar blocked {count}\u00a0dangerous requests today.", { count: traffic.blocked })),
+    dangerous > 0 && (dangerous === 1 ? t("Home Radar blocked {count}\u00a0dangerous request today.", { count: 1 }) : t("Home Radar blocked {count}\u00a0dangerous requests today.", { count: dangerous })),
     trusted > 0 && (trusted === 1 ? t("{count}\u00a0device is marked as trusted.", { count: 1 }) : t("{count}\u00a0devices are marked as trusted.", { count: trusted })),
   ].filter(Boolean).slice(0, 3);
   const grouped = groups.length < alerts.length;
@@ -102,15 +138,36 @@ export function ReportCard({ data, onClose }) {
         <div><p className="kicker">{t("Home security report card")}</p><h1 id="report-title" tabIndex={-1} data-modal-initial>{household || t("Your household")}</h1><p className="subtle">{t("Prepared {date}", { date: today })}</p></div>
       </header>
       <section className="report-grade">
-        <strong className={`${tone(score)}-text`}>{grade}</strong>
-        <div><h2>{gradeVerdict(grade)}</h2><p>{t("Security score {score} of 100", { score })}</p></div>
+        {grade ? <strong className={`${tone(score)}-text`}>{grade}</strong> : <strong aria-label={t("No grade yet")}>–</strong>}
+        <div><h2>{graded.verdict}</h2>{grade && <p>{t("Security score {score} of 100", { score })}</p>}</div>
       </section>
-      <section className="report-stats">
-        <div><strong>{status.device_count ?? devices.length}</strong><span>{t("Devices protected")}</span></div>
+      <section className={blocks.split ? "report-stats split" : "report-stats"}>
+        {cover.known
+          ? <div data-testid="report-stat-devices"><strong>{cover.level === "protected" ? cover.total : t("{covered} of {total}", { covered: cover.covered, total: cover.total })}</strong><span>{t("Devices protected")}</span></div>
+          : <div data-testid="report-stat-devices"><strong>{deviceCount}</strong><span>{t("Devices on your network")}</span></div>}
         <div><strong>{pending}</strong><span>{t("Need review")}</span></div>
-        <div><strong>{traffic.blocked || 0}</strong><span>{t("Threats blocked today")}</span></div>
+        {blocks.split
+          ? <><div data-testid="report-stat-threats"><strong>{blocks.threats}</strong><span>{t("Threats stopped today")}</span></div>
+            <div data-testid="report-stat-trackers"><strong>{blocks.trackers}</strong><span>{t("Ads & trackers blocked")}</span></div></>
+          : <div data-testid="report-stat-blocked"><strong>{blocks.total}</strong><span>{t("Blocked lookups today")}</span></div>}
         <div><strong>{alerts.length}</strong><span>{t("Open alerts")}</span></div>
       </section>
+      {showWeek && <section className="report-section report-week" data-testid="report-week">
+        <h3>{t("This week")}</h3>
+        <p className="subtle">{t("The last 7 days on your network.")}</p>
+        {weekStats.length > 0
+          ? <dl className="report-tiles">{weekStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+          : <p>{t("A quiet week. Nothing needed your attention.")}</p>}
+        {weekHighlights.length > 0 && <>
+          <h4>{t("Highlights")}</h4>
+          <ul className="report-list">{weekHighlights.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
+        </>}
+      </section>}
+      {impactStats.length > 0 && <section className="report-section report-impact" data-testid="report-impact">
+        <h3>{t("Since you started")}</h3>
+        <p className="subtle">{sinceLabel ? t("Everything Home Radar has done for your home since {date}.", { date: sinceLabel }) : t("Everything Home Radar has done for your home so far.")}</p>
+        <dl className="report-tiles">{impactStats.map(([key, label, value]) => <div key={key}><dt>{t(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl>
+      </section>}
       {wins.length > 0 && <section className="report-section" data-testid="report-wins">
         <h3>{t("What went well")}</h3>
         <ul className="report-list">{wins.map((win) => <li key={win}>{win}</li>)}</ul>
