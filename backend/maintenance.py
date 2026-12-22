@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import shutil
+import sys
 import time
 import sqlite3
 import contextlib
@@ -25,6 +26,9 @@ _SECRET_SETTING_KEYS = (
     "pairing_fail_count",
     "pairing_locked_until",
 )
+
+
+_SIDE_FILES = ("-wal", "-shm", "-journal")
 
 
 def create_backup(
@@ -113,6 +117,9 @@ def prune_backups(
     removed = 0
     for path in backups[max(1, keep):]:
         path.unlink()
+        # 1.x left SQLite side files next to its backups; they go with the backup.
+        for suffix in _SIDE_FILES:
+            Path(f"{path}{suffix}").unlink(missing_ok=True)
         removed += 1
     return removed
 
@@ -430,6 +437,18 @@ class RestoreError(RuntimeError):
     """The candidate backup is not safe to restore."""
 
 
+def _open_backup(path: Path) -> sqlite3.Connection:
+    """Open a backup read-only, also from a read-only disk or USB stick.
+
+    1.x backups are in WAL mode, which makes SQLite want to create side files next to
+    them. When there is no log to replay the file is complete, so it is opened as
+    immutable and nothing is written beside it.
+    """
+    log = _stat_or_none(Path(f"{path}-wal"))
+    immutable = "" if log and log.st_size else "&immutable=1"
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro{immutable}", uri=True, timeout=30)
+
+
 def validate_backup_for_restore(path: Path | str) -> dict:
     """Check that ``path`` is a complete, compatible Home Radar database.
 
@@ -440,10 +459,14 @@ def validate_backup_for_restore(path: Path | str) -> dict:
     from backend.db.migrations import SCHEMA_VERSION
 
     candidate = Path(path)
-    if not candidate.is_file():
+    try:
+        found = candidate.is_file()
+    except OSError as exc:
+        raise RestoreError(f"cannot read {candidate}: {exc.strerror or exc}") from exc
+    if not found:
         raise RestoreError(f"backup file not found: {candidate}")
     try:
-        with closing(sqlite3.connect(f"file:{candidate.resolve()}?mode=ro", uri=True, timeout=30)) as conn:
+        with closing(_open_backup(candidate)) as conn:
             result = conn.execute("PRAGMA integrity_check").fetchall()
             if [row[0] for row in result] != ["ok"]:
                 raise RestoreError(f"integrity_check failed: {result[0][0]}")
@@ -472,33 +495,74 @@ def restore_backup(
     """Replace the live database with a validated backup. The app must be stopped.
 
     The current database is first copied to ``pre-restore-<timestamp>.db`` so
-    the operation can be undone. The replacement is atomic (``os.replace``).
+    the operation can be undone, even when it is too damaged for SQLite to read.
+    The replacement is atomic (``os.replace``) and keeps the owner and mode the
+    live file had, because the service runs as its own user while a restore is
+    usually typed with sudo. Pairing secrets are dropped: a 1.x backup can still
+    hold a token the household has since revoked.
     """
     info = validate_backup_for_restore(backup_file)
     live = Path(db_path)
     pre_dir = pre_restore_dir or live.parent / "pre-restore"
+    owner = _stat_or_none(live) or _stat_or_none(live.parent)
     pre_dir.mkdir(parents=True, exist_ok=True)
+    _hand_over(pre_dir, owner, 0o700)
     pre_copy: Path | None = None
     if live.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         pre_copy = pre_dir / f"pre-restore-{stamp}.db"
-        with closing(sqlite3.connect(live, timeout=30)) as src, closing(
-            sqlite3.connect(pre_copy, timeout=30)
-        ) as dst:
-            src.backup(dst)
+        _copy_aside(live, pre_copy)
+        for path in (pre_copy, *(Path(f"{pre_copy}{suffix}") for suffix in _SIDE_FILES)):
+            if path.exists():
+                _hand_over(path, owner, 0o600)
     staged = live.with_name(live.name + ".restoring")
     try:
-        with closing(sqlite3.connect(f"file:{Path(backup_file).resolve()}?mode=ro", uri=True)) as src, closing(
-            sqlite3.connect(staged)
-        ) as dst:
+        with closing(_open_backup(Path(backup_file))) as src, closing(sqlite3.connect(staged)) as dst:
             src.backup(dst)
+            dst.executemany("DELETE FROM settings WHERE key = ?", ((key,) for key in _SECRET_SETTING_KEYS))
+            dst.commit()
+            # One self-contained file: a 1.x backup is in WAL mode.
+            dst.execute("PRAGMA journal_mode = DELETE").fetchone()
+        _hand_over(staged, owner, 0o600)
+        # The old side files must be gone first: SQLite would replay an old
+        # write-ahead log into the restored database.
+        for suffix in _SIDE_FILES:
+            Path(f"{live}{suffix}").unlink(missing_ok=True)
         os.replace(staged, live)
     except BaseException:
         staged.unlink(missing_ok=True)
         raise
-    for suffix in ("-wal", "-shm"):
-        Path(str(live) + suffix).unlink(missing_ok=True)
     return {**info, "pre_restore_copy": str(pre_copy) if pre_copy else None, "restored_to": str(live)}
+
+
+def _stat_or_none(path: Path) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except OSError:
+        return None
+
+
+def _hand_over(path: Path, owner: os.stat_result | None, mode: int) -> None:
+    """Give ``path`` to ``owner`` (when we may) and make it private to them."""
+    os.chmod(path, mode)
+    if owner is not None and sys.platform != "win32" and os.geteuid() == 0:
+        os.chown(path, owner.st_uid, owner.st_gid)
+
+
+def _copy_aside(live: Path, target: Path) -> None:
+    """Copy the live database, byte for byte if SQLite can no longer read it."""
+    try:
+        with closing(sqlite3.connect(live, timeout=30)) as src, closing(
+            sqlite3.connect(target, timeout=30)
+        ) as dst:
+            src.backup(dst)
+        return
+    except sqlite3.DatabaseError:
+        logger.warning("The current database is damaged; keeping an exact copy of its files")
+    for suffix in ("", *_SIDE_FILES):
+        source = Path(f"{live}{suffix}")
+        if source.exists():
+            shutil.copyfile(source, f"{target}{suffix}")
 
 
 # ---------------------------------------------------------------------------

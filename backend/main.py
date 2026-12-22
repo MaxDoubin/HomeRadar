@@ -225,20 +225,27 @@ async def _maintenance_loop():
 
 
 def _prepare_first_run_pairing() -> None:
-    """Create a temporary code for headless first-run installations.
+    """Create a temporary code when nobody is paired yet.
+
+    That is a first run, or a restored backup: backups carry no pairing token, and a
+    box without a screen would otherwise have no way to let its family back in.
 
     A desktop or kiosk browser can bootstrap through loopback. Docker and
     headless Debian users instead read this code from the local service logs and
     enter it into the remote browser pairing screen. The code is replaced on
-    each pre-setup restart and expires after thirty minutes.
+    each such restart and expires after thirty minutes.
     """
     with get_conn() as conn:
         setup_complete = models.get_setting(conn, "setup_complete", "false") == "true"
-        if setup_complete:
+        if setup_complete and pairing.anyone_paired(conn):
             return
         result = pairing.issue_pairing_code(conn, ttl_seconds=1800)
     logger.warning("=" * 72)
-    logger.warning("HOME RADAR FIRST-RUN PAIRING CODE: %s", result["code"])
+    logger.warning(
+        "HOME RADAR %sPAIRING CODE: %s", "" if setup_complete else "FIRST-RUN ", result["code"]
+    )
+    if setup_complete:
+        logger.warning("No device is paired (this happens after a backup is restored).")
     logger.warning("Enter this code in the dashboard within 30 minutes.")
     logger.warning("Docker: docker logs homeradar | grep 'PAIRING CODE'")
     logger.warning("systemd: journalctl -u homeradar | grep 'PAIRING CODE'")

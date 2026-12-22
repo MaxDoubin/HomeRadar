@@ -58,6 +58,11 @@ def get_or_create_token(conn) -> str:
     return token
 
 
+def anyone_paired(conn) -> bool:
+    """False until the first token is minted, and again after a backup is restored."""
+    return bool(models.get_setting(conn, _TOKEN_KEY))
+
+
 def regenerate_token(conn) -> str:
     """Mint a fresh token, invalidating every previously paired client."""
     token = generate_token()
@@ -66,9 +71,11 @@ def regenerate_token(conn) -> str:
 
 
 def verify_token(conn, presented: str | None) -> bool:
-    if not presented:
+    # Checking never mints a token: "no token yet" must stay visible at startup, where
+    # it means nobody is paired (a first run, or a restored backup).
+    token = models.get_setting(conn, _TOKEN_KEY)
+    if not presented or not token:
         return False
-    token = get_or_create_token(conn)
     return hmac.compare_digest(presented.encode("utf-8", "replace"), token.encode("utf-8"))
 
 

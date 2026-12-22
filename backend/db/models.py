@@ -112,6 +112,7 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_alerts_key ON alerts(device_id, alert_key, is_resolved)"
         )
+        _file_away_1x_block_notices(conn)
         # -- Group C: family (additive) ------------------------------------
         events_existing = {
             row[1] for row in conn.execute("PRAGMA table_info(events)").fetchall()
@@ -149,6 +150,21 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         bypass.seed_defaults(conn)
         conn.commit()
         migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
+
+
+def _file_away_1x_block_notices(conn) -> int:
+    """Resolve the "Blocked DNS request" alerts a 1.x database arrives with.
+
+    1.x opened a warning for every blocked ad, tracker or threat, without recording
+    which it was, so an upgraded home would start with hundreds of open alerts about
+    lookups that were already blocked. They stay in the history, marked resolved. Only
+    1.x rows have no ``alert_key``, and setting it means one the family reopens stays open.
+    """
+    return conn.execute(
+        """UPDATE alerts SET is_resolved = 1, alert_key = ?
+           WHERE alert_key IS NULL AND is_resolved = 0 AND title LIKE 'Blocked DNS request: %'""",
+        (derive_alert_key("Blocked DNS request"),),
+    ).rowcount
 
 
 _FAMILY_SCHEMA = """

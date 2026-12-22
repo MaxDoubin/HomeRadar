@@ -98,9 +98,14 @@ def test_verify_token_rejects_empty_wrong_and_prefix(conn):
     assert not pairing.verify_token(conn, t.swapcase() if t.swapcase() != t else "x")
 
 
-def test_verify_token_with_no_stored_token_creates_one_and_rejects(conn):
-    assert not pairing.verify_token(conn, "guess")
-    assert _get(conn, "pairing_token")
+def test_verify_token_with_no_stored_token_rejects_and_mints_nothing(conn):
+    """A stranger's (or a stale phone's) guess must not hide that nobody is paired: the
+    start-up code after a restored backup depends on it."""
+    for guess in ("guess", "", None):
+        assert not pairing.verify_token(conn, guess)
+    assert not pairing.anyone_paired(conn)
+    token = pairing.get_or_create_token(conn)
+    assert pairing.anyone_paired(conn) and pairing.verify_token(conn, token)
 
 
 # --- issuing / status -----------------------------------------------------
