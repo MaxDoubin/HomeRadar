@@ -137,3 +137,67 @@ test("rotateLog moves only oversized logs", () => {
   assert.equal(fs.readFileSync(`${log}.1`, "utf8").length, 10);
   assert.equal(lib.rotateLog(path.join(dir, "missing.log"), 5), false);
 });
+
+test("only our own healthy backend counts as ready", () => {
+  assert.equal(lib.isReadyResponse(200, { "x-homeradar-api-version": "2" }), true);
+  assert.equal(lib.isReadyResponse(200, { server: "something else" }), false);
+  assert.equal(lib.isReadyResponse(421, { "x-homeradar-api-version": "2" }), false);
+  assert.equal(lib.isReadyResponse(503, { "x-homeradar-api-version": "2" }), false);
+  assert.equal(lib.isReadyResponse(404), false);
+});
+
+function fakeClock() {
+  const clock = { time: 0, now: () => clock.time, sleep: async (ms) => void (clock.time += ms) };
+  return clock;
+}
+
+test("waiting ends when the backend answers", async () => {
+  const clock = fakeClock();
+  let probes = 0;
+  await lib.waitUntilReady({ probe: async () => ++probes === 4, exited: () => false, timeoutMs: 5000, ...clock });
+  assert.equal(probes, 4);
+  assert.equal(clock.time, 750);
+});
+
+test("waiting stops at once when the backend exits", async () => {
+  const clock = fakeClock();
+  await assert.rejects(
+    lib.waitUntilReady({ probe: async () => false, exited: () => clock.time >= 500, timeoutMs: 60000, ...clock }),
+    { problem: "stopped" },
+  );
+  assert.equal(clock.time, 500);
+});
+
+test("waiting gives up after the time limit", async () => {
+  const clock = fakeClock();
+  await assert.rejects(
+    lib.waitUntilReady({ probe: async () => false, exited: () => false, timeoutMs: 2000, ...clock }),
+    { problem: "timeout", message: /2 seconds/ },
+  );
+});
+
+test("a crashing backend is restarted a few times, then left alone", () => {
+  const clock = fakeClock();
+  const limiter = lib.createRestartLimiter({ max: 2, windowMs: 1000, now: clock.now });
+  assert.deepEqual([limiter.allow(), limiter.allow(), limiter.allow()], [true, true, false]);
+  clock.time = 1001;
+  assert.equal(limiter.allow(), true);
+  limiter.reset();
+  assert.deepEqual([limiter.allow(), limiter.allow(), limiter.allow()], [true, true, false]);
+});
+
+test("known causes are named, unknown ones fall back", () => {
+  assert.equal(lib.problemFromOutput("backend.db.migrations.SchemaTooNewError: x", "stopped"), "newer-data");
+  assert.equal(lib.problemFromOutput("sqlite3.OperationalError: database or disk is full", "stopped"), "disk-full");
+  assert.equal(lib.problemFromOutput("Traceback ...", "timeout"), "timeout");
+});
+
+test("a taken port is recognised on every system", () => {
+  for (const line of [
+    "[Errno 98] error while attempting to bind on address ('127.0.0.1', 1): address already in use",
+    "[Errno 48] error while attempting to bind on address",
+    "[Errno 10048] error while attempting to bind on address",
+    "[WinError 10013] An attempt was made to access a socket",
+  ]) assert.equal(lib.isPortConflict(line), true, line);
+  assert.equal(lib.isPortConflict("[Errno 13] Permission denied"), false);
+});

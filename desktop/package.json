@@ -5,7 +5,7 @@
   "main": "main.js",
   "desktopName": "HomeRadar",
   "scripts": {
-    "test": "node --check main.js && node --check lib.js && node --test \"test/*.test.js\"",
+    "test": "node --check main.js && node --check afterPack.js && node --test \"test/*.test.js\"",
     "build": "electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
@@ -36,6 +36,7 @@
       "main.js",
       "lib.js",
       "error.html",
+      "page-text.js",
       "loading.html",
       "package.json"
     ],
