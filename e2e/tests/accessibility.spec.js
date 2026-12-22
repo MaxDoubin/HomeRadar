@@ -29,12 +29,12 @@ const ON_THE_BAR = 4;
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-async function open(page, { theme = "light", language = "en", setUp = true } = {}) {
-  await page.addInitScript(([chosenTheme, chosenLanguage]) => {
+async function open(page, { theme = "light", language = "en", setUp = true, notesSeen = "" } = {}) {
+  await page.addInitScript(([chosenTheme, chosenLanguage, notes]) => {
     window.localStorage.setItem("homeradar-theme", chosenTheme);
     window.localStorage.setItem("homeradar-language", chosenLanguage);
-    window.localStorage.setItem("homeradar-whats-new-seen", "99");
-  }, [theme, language]);
+    if (notes) window.localStorage.setItem("homeradar-whats-new", notes);
+  }, [theme, language, notesSeen]);
   if (setUp) {
     await page.route("**/setup", (route) => (route.request().method() === "GET" && new URL(route.request().url()).pathname === "/setup"
       ? route.fulfill({ json: { complete: true } })
@@ -141,6 +141,18 @@ for (const theme of ["light", "dark"]) {
     expect.soft(await problems(page), "keyboard shortcuts").toEqual([]);
   });
 }
+
+test("the What's new dialog passes axe in both themes", async ({ page }) => {
+  await open(page, { notesSeen: "1.0" }); // a browser that saw an older version's notes
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toBeVisible();
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
+    await page.waitForTimeout(250);
+    expect.soft(await problems(page), theme).toEqual([]);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
 
 test("in Spanish on a 320px phone every page passes axe and fits the screen", async ({ page }) => {
   test.setTimeout(180_000);
