@@ -493,3 +493,38 @@ def test_overload_reply_matches_parsed_servfail(name, qtype, edns, rd):
     assert overload_reply(pkt) == error_response(pkt, RCODE.SERVFAIL)
     for junk in (b"", pkt[:11], pkt[:15], pkt[:12] + b"\xc0\x0c" + pkt[14:]):
         assert overload_reply(junk) is None
+
+
+# DNS-FZ-13: the household allowlist (the "Allow this site" button) is honoured the same way: the allowed site
+# keeps working behind a tracker alias and during bedtime; a threat alias still blocks it until that alias itself
+# is allowed with the explicit "yes, even though it is dangerous" confirmation.
+def test_cname_screening_with_household_allowlist(patched_db, tmp_path):
+    from backend.dns import allowlist
+    answers = {
+        "app.shop.test": ["app.shop.test. 60 IN CNAME x.tracker.test.", "x.tracker.test. 60 IN A 203.0.113.8"],
+        "bad.shop.test": ["bad.shop.test. 60 IN CNAME c2.malware.test.", "c2.malware.test. 60 IN A 203.0.113.66"],
+    }
+    proxy, _ = _proxy_with_canned_answers(tmp_path, {"tracker.test"}, answers)
+    threats = CategoryManager(tmp_path / "cats")
+    threats.replace(dns_categories.THREAT, {"malware.test"})
+    proxy.categories = threats
+    with models.get_conn(patched_db) as c:
+        kid = models.upsert_device(c, mac="aa:00:00:00:00:07", ip="10.0.0.7", hostname=None, vendor=None)
+        models.set_device_policy(c, kid, block_start="00:00", block_end="23:59:59")   # bedtime all day
+
+    def rcode(name, client="10.0.0.5"):
+        return DNSRecord.parse(proxy._process(build_query(name), client)).header.rcode
+    try:
+        assert rcode("app.shop.test") == RCODE.NXDOMAIN
+        allowlist.add("shop.test", "household")
+        proxy.invalidate_snapshot()
+        assert rcode("app.shop.test") == RCODE.NOERROR
+        assert rcode("app.shop.test", "10.0.0.7") == RCODE.NOERROR      # allowed through bedtime, alias included
+        assert rcode("bad.shop.test") == RCODE.NXDOMAIN                 # a dangerous alias is still blocked
+        allowlist.add("malware.test", "household")                      # allowed, but not confirmed as a threat
+        assert rcode("bad.shop.test") == RCODE.NXDOMAIN
+        allowlist.add("malware.test", "household", threat_confirmed=True)
+        assert rcode("bad.shop.test") == RCODE.NOERROR
+    finally:
+        allowlist.invalidate()
+        proxy.stop()

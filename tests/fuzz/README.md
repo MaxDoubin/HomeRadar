@@ -26,3 +26,7 @@ Loopback aliases 127.0.0.2/3/4 are used as source addresses for the paused / qua
 ## Notes
 * Only 4 cores are available in the cloud box; attackers and appliance share them, so qps numbers are pessimistic.
 * `atheris` installs on this Python; `atheris_dns.py` is a coverage-guided entry for the parse/cache path.
+* Status: DNS-FZ-01..24 are all fixed and are plain regression tests; nothing is `xfail` right now.
+* The in-process `process` oracle only judges block/allow for a single standard QUERY (responses are dropped,
+  other opcodes get NOTIMP, QDCOUNT != 1 gets FORMERR). Its stub upstream CNAME-cloaks every name starting with
+  `c` onto a blocked host, so the CNAME screening and the 0x20 question echo are fuzzed too.
