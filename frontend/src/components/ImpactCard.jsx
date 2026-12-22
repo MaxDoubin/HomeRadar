@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { t, getLanguage } from "../lib/i18n";
+import { formatNumber } from "../lib/clock";
+import { t } from "../lib/i18n";
 import { fetchImpact } from "../lib/timelineApi";
 
 // /impact counts every device Home Radar has seen and every day it has been running,
@@ -28,7 +29,6 @@ export function ImpactCard() {
   }, []);
 
   if (failed) return null; // optional extra; the rest of Home stays calm without it
-  const format = new Intl.NumberFormat(getLanguage() === "es" ? "es-US" : undefined);
 
   return <section className="panel impact-card" aria-labelledby="impact-title">
     <header><h2 id="impact-title">{t("Your impact so far")}</h2></header>
@@ -38,7 +38,7 @@ export function ImpactCard() {
         const value = asNumber(impact[key]);
         return <div key={key} className="impact-item">
           <dt>{t(value === 1 ? one : many)}</dt>
-          <dd className="impact-number">{format.format(value)}</dd>
+          <dd className="impact-number">{formatNumber(value)}</dd>
           <dd className="impact-help subtle">{t(help)}</dd>
         </div>;
       })}

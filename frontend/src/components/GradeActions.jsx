@@ -96,8 +96,8 @@ export function GradeActions({ devices = [], onNavigate, onSelect, refreshKey, l
     <ul className="grade-actions-list">
       {shown.map((action) => <li key={action.id} className="grade-action">
         <em className="grade-action-points">{points(action.points)}</em>
-        <span><strong>{action.title}</strong>{action.detail && <small>{action.detail}</small>}</span>
-        {action.go && <button className="text-button" onClick={() => go(action.go)} aria-label={`${action.go.label}: ${action.title}`}>{action.go.label}</button>}
+        <span><strong>{action.title}</strong>{action.detail && <small>{action.detail}</small>}
+          {action.go && <button className="text-button" onClick={() => go(action.go)} aria-label={`${action.go.label}: ${action.title}`}>{action.go.label}</button>}</span>
       </li>)}
     </ul>
     {hidden.length > 0 && <p className="more-note">{hidden.length === 1
