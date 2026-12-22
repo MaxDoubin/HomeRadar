@@ -7,6 +7,23 @@ overflow at 390x844 (`smoke.spec.js`); the Protection, Internet health, What hap
 pages plus the language picker and theme toggle (`tour.spec.js`); and the wall display in English and Spanish,
 including the short `/status` an unpaired remote device gets (`kiosk.spec.js`).
 
+## Screenshots for the documentation
+
+`scripts/screenshots.mjs` takes every picture in `docs/images` from the demo household, at
+twice the normal size, in English and Spanish, light and dark, desktop and phone. It starts
+`scripts/demo.py` itself, waits until the block lists are downloaded and adds the band that
+says the data is simulated. Build the dashboard first (step 2 below), then:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium       # skip if Chromium is already available
+node scripts/screenshots.mjs          # all pictures, or only some: home family-phone
+```
+
+Run it again after a visible change, look at the pictures, and run
+`python3 scripts/check_docs.py`, which reports pictures that are too large or not used.
+
 ## Run locally
 
 ```bash

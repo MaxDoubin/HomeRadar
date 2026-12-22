@@ -76,6 +76,8 @@ Abre cualquier dispositivo y lee "Por qué esta puntuación de confianza" para v
 motivos exactos. Las puntuaciones se recalculan cada 5 minutos de forma predeterminada.
 Más detalles (en inglés): [TRUST_SCORE.md](../TRUST_SCORE.md).
 
+![El panel de una tableta simulada: puntuación 91 y, en "Por qué esta puntuación de confianza", el motivo: se bloqueó 3 veces al intentar entrar en sitios de malware conocidos, lo que resta 9 puntos, con lo que conviene hacer.](../images/device-es-dark.webp)
+
 ## Revisar dispositivos nuevos
 
 Los dispositivos nuevos aparecen en la página **Dispositivos** marcados como "Por revisar".
@@ -191,6 +193,8 @@ sitio por sitio.
 | Redes sociales | Apagada | Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord y parecidas |
 | Videojuegos | Apagada | Tiendas y servicios de juegos en línea como Steam, Roblox y Xbox |
 | Streaming | Apagada | Video y música en línea como Netflix, YouTube y Spotify |
+
+![El panel Qué bloquear, con un interruptor para cada tipo de sitio. Malware y phishing está siempre activada, los anuncios y rastreadores se bloquean y lo demás se permite. Datos simulados.](../images/what-to-block-es-light.webp)
 
 **Dónde está:** el panel se llama **Qué bloquear** y aparece en tres lugares:
 

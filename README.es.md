@@ -10,7 +10,12 @@ Mira todos los dispositivos de tu Wi-Fi, bloquea sitios peligrosos y los que no 
 
 **Tercer lugar en el Congressional App Challenge 2026, Distrito 3 de Nevada.** La versión 2.0 es la renovación hecha después de la competencia.
 
-<img src="docs/images/dashboard.jpg" alt="El panel de Home Radar con una calificación de seguridad A, 10 dispositivos protegidos y ninguna alerta abierta" width="860">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-es-dark.webp">
+  <img src="docs/images/home-es-light.webp" alt="La página de inicio de Home Radar con una casa simulada: calificación de seguridad A, 4 de 5 dispositivos protegidos, 3 amenazas detenidas hoy y los pasos para subir la calificación." width="860">
+</picture>
+
+<sub>Todas las imágenes muestran la casa de demostración. Sus dispositivos y su actividad son simulados.</sub>
 
 </div>
 
@@ -27,6 +32,10 @@ Home Radar es un programa gratuito que cuida la red Wi-Fi de tu casa. Lo instala
 - **Retener los dispositivos nuevos hasta que los apruebes** (opcional), con pases de invitado para las visitas.
 - **Contarte qué pasó**, en orden y con palabras normales, y responder "¿es el Wi-Fi o es el internet?" cuando todo va lento.
 - **Guardar los datos de tu familia en tu casa.** Tú decides cuánto tiempo se conservan, y puedes descargarlos o borrarlos.
+
+| En el teléfono | Los dispositivos de cada persona | Quién te rastrea |
+|---|---|---|
+| <img src="docs/images/home-phone-es-light.webp" alt="Página de inicio en un teléfono: calificación A, 4 de 5 dispositivos protegidos y un botón para terminar la configuración. Datos simulados." width="250"> | <img src="docs/images/family-phone-es-dark.webp" alt="Página Familia en un teléfono, en modo oscuro: tarjetas de Mom y Leo con sus dispositivos, horas de dormir y lo que se bloquea, y botones para pausar el internet. Datos simulados." width="250"> | <img src="docs/images/privacy-phone-es-light.webp" alt="Página Privacidad en un teléfono: 7 empresas de rastreo detectadas en las últimas 24 horas, con cuántas solicitudes hizo cada una y cuántas se bloquearon. Datos simulados." width="250"> |
 
 Home Radar no intenta adivinar contraseñas, no ataca tus dispositivos y no hace escaneos invasivos.
 

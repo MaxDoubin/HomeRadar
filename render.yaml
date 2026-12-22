@@ -27,6 +27,9 @@ services:
     envVars:
       - key: HOMERADAR_DEMO_MODE
         value: "true"
+      # Fills the household with simulated devices, so the first page is not empty.
+      - key: HOMERADAR_DEMO_SEED
+        value: "true"
       - key: HOMERADAR_HOUSEHOLD_NAME
         value: "Home Radar Demo"
       - key: HOMERADAR_DNS_ENABLED

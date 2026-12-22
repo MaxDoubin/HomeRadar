@@ -73,6 +73,8 @@ A low grade means "look at this and read the reasons", never "you have been hack
 Open any device and read "Why this trust score" to see its exact reasons. Scores are
 recalculated every 5 minutes by default. Full details: [TRUST_SCORE.md](TRUST_SCORE.md).
 
+![The panel of a simulated kids' tablet: score 91, and under "Why this trust score" the reason: it was blocked from known malware sites 3 times, which costs 9 points, with what to do about it.](images/device-en-dark.webp)
+
 ## Reviewing new devices
 
 New devices appear on the **Devices** page marked "Needs review". Open one and use
@@ -179,6 +181,8 @@ by site.
 | Social media | Off | Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord and similar |
 | Gaming | Off | Game stores and online game services such as Steam, Roblox and Xbox |
 | Streaming | Off | Video and music streaming such as Netflix, YouTube and Spotify |
+
+![The What to block panel with a switch for each kind of website. Malware and phishing is always on, ads and trackers are blocked, the rest is allowed. Simulated data.](images/what-to-block-en-light.webp)
 
 **Where to find it:** the panel is called **What to block**, and it exists in three places:
 

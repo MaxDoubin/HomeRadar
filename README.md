@@ -15,7 +15,12 @@ See every device on your Wi-Fi, block dangerous and unwanted websites, set bedti
 
 **Third place, 2026 Congressional App Challenge, Nevada District 3.** Version 2.0 is the post-competition overhaul.
 
-<img src="docs/images/dashboard.jpg" alt="The Home Radar dashboard showing an A security grade, 10 protected devices, and no open alerts" width="860">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-en-dark.webp">
+  <img src="docs/images/home-en-light.webp" alt="Home Radar's home page for a simulated household: security grade A, 4 of 5 devices protected, 3 threats stopped today, and the steps that would raise the grade." width="860">
+</picture>
+
+<sub>All pictures show the demo household. Its devices and activity are simulated.</sub>
 
 </div>
 
@@ -32,6 +37,10 @@ Home Radar runs on a spare computer at home. Once your devices use it to look up
 - **Hold new devices until you approve them** (optional), with guest passes for visitors.
 - **Tell you what happened**, in order and in ordinary words, and answer "is it the Wi-Fi or the internet?" when things are slow.
 - **Keep your family's data at home.** History stays in a file on your own computer. You choose how long it is kept, and you can download or delete it.
+
+| On a phone | One person's devices | Who is tracking you |
+|---|---|---|
+| <img src="docs/images/home-phone-en-light.webp" alt="Home page on a phone: grade A, 4 of 5 devices protected and a button to finish the setup. Simulated data." width="250"> | <img src="docs/images/family-phone-en-dark.webp" alt="Family page on a phone in dark mode: cards for Mom and Leo with their devices, bedtimes and what is blocked, and buttons to pause the internet. Simulated data." width="250"> | <img src="docs/images/privacy-phone-en-light.webp" alt="Privacy page on a phone: 7 tracking companies seen in the last 24 hours, with how many requests each made and how many were blocked. Simulated data." width="250"> |
 
 New to this? Start with the **[family guide for parents](docs/FAMILY_GUIDE.md)** ([en español](docs/es/GUIA_FAMILIAR.md)). It explains each feature without networking terms, and is honest about what Home Radar cannot do.
 
@@ -212,6 +221,8 @@ An always-allowed entry cannot unblock a known-malware site unless you confirmed
 | Social media | Off | Built-in list of major services, plus a downloaded list when switched on |
 | Gaming | Off | Built-in list of major services only |
 | Streaming | Off | Built-in list of major services only |
+
+<img src="docs/images/what-to-block-en-light.webp" alt="The What to block panel on the Protection page: malware and phishing always on, ads and trackers blocked, and switches for adult content, gambling, social media, gaming and streaming. Simulated data." width="760">
 
 You choose them in the **What to block** panel: for the whole home on the Protection page, for one device in its details, or for all of a person's devices on the Family page. The built-in lists cover well-known services only; the downloaded lists are much larger. See [Block lists and their licences](#block-lists-and-their-licences).
 
