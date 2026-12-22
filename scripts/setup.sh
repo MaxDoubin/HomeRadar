@@ -75,15 +75,20 @@ if [[ "${was_active}" == true ]]; then
   # If anything below fails, bring the previous version back up.
   trap restore_on_failure EXIT
 fi
+# Everything in the data folder belongs to the service user, so work there as that user.
+# As root, a link planted in the folder could make this script overwrite or hand over any
+# file on the machine.
+as_service() { runuser -u "${service_user}" -- "$@"; }
+
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
-  install -d -m 0750 -o "${service_user}" -g "${service_group}" "${backup_dir}"
+  as_service mkdir -p -m 0750 "${backup_dir}"
   backup_file="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
-  cp -p "${data_root}/homeradar.db" "${backup_file}"
-  for suffix in -wal -shm; do
-    [[ -f "${data_root}/homeradar.db${suffix}" ]] && cp -p "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}"
+  for suffix in "" -wal -shm; do
+    if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
+      as_service cp -p "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}"
+    fi
   done
-  chown "${service_user}:${service_group}" "${backup_file}"*
   echo "Database backed up to ${backup_file}"
 fi
 
@@ -162,6 +167,16 @@ fi
 systemctl enable homeradar.service homeradar-blocklists.timer
 systemctl restart homeradar.service
 systemctl start homeradar-blocklists.timer
+
+# These copies hold everything, the access token included, so keep only the newest three.
+# The list is read once the new version is running.
+if [[ -d "${data_root}/backups" ]]; then
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  as_service bash -c '
+    ls -1t "$1"/pre-upgrade-*.db 2>/dev/null | tail -n +4 | while IFS= read -r old; do
+      rm -f -- "${old}" "${old}-wal" "${old}-shm"
+    done' _ "${data_root}/backups"
+fi
 
 appliance_ip="$(hostname -I | awk '{print $1}')"
 echo
