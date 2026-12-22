@@ -3,6 +3,8 @@ package com.homeradar.core
 import com.homeradar.core.net.AUTH_HEADER_NAME
 import com.homeradar.core.net.HomeRadarClient
 import com.homeradar.core.net.TokenProvider
+import com.homeradar.core.net.isNotFound
+import com.homeradar.core.net.isUnauthorized
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -229,5 +231,36 @@ class HomeRadarClientRequestTest {
         assertEquals("POST", request.method)
         assertEquals("/pair/claim", request.path)
         assertEquals("""{"code":"123456"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun `getProtectionStatus sends a GET to protection status and decodes the summary`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"level":"partial","protected_devices":3,"total_devices":5,"headline":"3 of 5 devices are protected."}"""
+            )
+        )
+        val client = clientWithToken("t")
+
+        val protection = client.getProtectionStatus()
+
+        assertEquals("partial", protection.level)
+        assertEquals(3, protection.protected_devices)
+        assertEquals(5, protection.total_devices)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/protection/status", request.path)
+        assertEquals("t", request.getHeader(AUTH_HEADER_NAME))
+    }
+
+    @Test
+    fun `getProtectionStatus surfaces a 404 from an older appliance as isNotFound`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"detail":"Not Found"}"""))
+        val client = clientWithToken("t")
+
+        val error = runCatching { client.getProtectionStatus() }.exceptionOrNull()
+
+        assertEquals(true, error?.isNotFound)
+        assertEquals(false, error?.isUnauthorized)
     }
 }

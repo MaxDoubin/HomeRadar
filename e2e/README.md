@@ -3,7 +3,9 @@
 Playwright tests that boot the real backend (demo mode, throwaway data dir) serving the built dashboard
 from `frontend/dist`, then drive it in Chromium. Covers first-run setup, the Home grade, the Devices list,
 a simulated alert on the Alerts page (via `POST /demo/simulate-attack`), console errors, and horizontal
-overflow at 390x844.
+overflow at 390x844 (`smoke.spec.js`); the Protection, Internet health, What happened and Privacy "Your data"
+pages plus the language picker and theme toggle (`tour.spec.js`); and the wall display in English and Spanish,
+including the short `/status` an unpaired remote device gets (`kiosk.spec.js`).
 
 ## Run locally
 

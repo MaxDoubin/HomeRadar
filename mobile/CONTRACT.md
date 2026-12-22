@@ -47,3 +47,7 @@ IPv6 link-local/ULA). A non-private host shows a warning and requires an explici
   `PUT /devices/{id}/policy` (inspect routes.py for the exact body). If a route is absent, the UI hides that action.
 - `GET /health` (real shape: status, database, disk{free_bytes,total_bytes,free_percent}, dns{enabled,listen,upstream},
   last_device_seen, last_blocklist_update, backup_count, warnings[]).
+- `GET /protection/status` (needs the pairing token; real shape: level `protected|partial|unprotected|off`, headline,
+  protected_devices, total_devices, dns_filtering_enabled, dns{listening,listen,answering}, lan_ip,
+  devices[{device_id,name,ip,coverage,last_query_at}]). The Overview's Protection card models only level, headline and
+  the two counts. A 404 (older appliance) hides the card.
