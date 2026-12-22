@@ -469,7 +469,17 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         assert policy["block_start"] == "21:00"  # legacy bedtime kept
 
         events = conn.execute("SELECT * FROM events WHERE meta LIKE '%\"simulated\"%'").fetchall()
-        assert len(events) == body["timeline_events"] == 4
+        # Each of the five devices joined and was approved, plus two settings events.
+        assert len(events) == body["timeline_events"] == 12
+        # The family's history fits its home: one laptop is new this week, not all of it.
+        week = timeline.weekly_summary(conn)
+        assert week["counts"]["new_devices"] == week["counts"]["approvals"] == 1
+        assert any("Sofia's laptop" in line for line in week["highlights"])
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE event_type = 'new_device'").fetchone()[0] == 5
+        assert timeline.impact_summary(conn)["devices_protected"]["value"] == 5
+        recent = conn.execute(
+            "SELECT hostname FROM devices WHERE julianday(first_seen) > julianday('now', '-7 days')").fetchall()
+        assert [r[0] for r in recent] == ["Sofia's laptop"]
         kinds = {item["kind"] for item in timeline.get_timeline(conn, limit=100)["items"]}
         assert {"new_device", "approval", "protection_change", "threat_blocked"} <= kinds
 
@@ -490,8 +500,8 @@ def test_household_demo_scores_come_from_the_real_scorer(
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
     again = insights_client.post("/demo/household-activity", headers=auth_headers).json()
-    # Seeding twice does not stack the evidence (the router is only listed when added).
-    assert again["devices"] == body["devices"][:4]
+    # Seeding twice does not stack the evidence, and lists the same simulated home.
+    assert again["devices"] == body["devices"]
     scores = {item["name"]: item["trust_score"] for item in body["devices"]}
     # Three stopped malware lookups (3 points each) and one open file-sharing port (5).
     assert scores == {

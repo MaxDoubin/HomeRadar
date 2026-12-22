@@ -83,6 +83,8 @@ _LAPTOP_DOMAINS = (
     ("googleads.g.doubleclick.net", 8, True),
 )
 
+_ROUTER_JOINED_DAYS_AGO = 35
+
 # 2.0 showcase: family profiles. (name, emoji, color, role, device keys,
 # school-night bedtime, weekend bedtime). Adults get no schedule.
 _PEOPLE = (
@@ -111,6 +113,7 @@ class _DemoDevice:
     domains: tuple[tuple[str, int, bool], ...]
     queries: int
     open_ports: tuple[int, ...] = ()
+    joined_days_ago: float = 34  # when this simulated home first saw it
 
 
 # Vendor names are the IEEE registry entries for each MAC prefix.
@@ -125,7 +128,7 @@ _DEVICES = (
     ),
     _DemoDevice(
         "phone", "3C:06:30:4A:11:52", "Mom's phone", "Apple, Inc.", "phone",
-        62, _PHONE_DOMAINS, 90,
+        62, _PHONE_DOMAINS, 90, joined_days_ago=33,
     ),
     _DemoDevice(
         "laptop", "F8:75:A4:6D:2E:13", "Sofia's laptop", "LCFC(HeFei) Electronics Technology co., ltd",
@@ -133,6 +136,7 @@ _DEVICES = (
         # Windows file sharing left on: the real exposure audit turns this into a
         # finding, so the laptop's health score is not a flat 100.
         open_ports=(445,),
+        joined_days_ago=190 / (24 * 60),  # the week's one new device, a few hours ago
     ),
 )
 _ROUTER = {"mac": "B0:C5:54:4C:21:01", "hostname": "Wi-Fi router", "vendor": "TP-Link"}
@@ -147,6 +151,24 @@ def _household_network(conn) -> ipaddress.IPv4Network:
         if isinstance(network, ipaddress.IPv4Network) and network.is_private:
             return network
     return ipaddress.IPv4Network("192.168.1.0/24")
+
+
+def simulate_joined(conn, device_id: int, when: datetime, detail: str | None = None) -> None:
+    """Give a simulated device the past it is shown with: first seen at ``when`` and, if
+    it is approved, approved a few minutes later. Seeding inserts every device now, and a home whose
+    devices all joined this minute contradicts its own weeks of history."""
+    device = conn.execute("SELECT hostname, is_authorized FROM devices WHERE id = ?", (device_id,)).fetchone()
+    conn.execute("UPDATE devices SET first_seen = ? WHERE id = ?", (when.isoformat(), device_id))
+    conn.execute(
+        "DELETE FROM events WHERE device_id = ? AND event_type IN ('new_device', 'authorization_changed')",
+        (device_id,),
+    )
+    record_event(conn, "new_device", detail or f"Simulated: {device['hostname']} joined the network",
+                 device_id=device_id, meta=SIMULATED_META, created_at=when.isoformat())
+    if device["is_authorized"] == 1:
+        # The timeline keys approvals off the exact detail text "authorized".
+        record_event(conn, "authorization_changed", "authorized", device_id=device_id,
+                     meta=SIMULATED_META, created_at=(when + timedelta(minutes=5)).isoformat())
 
 
 def _block_category(domain: str) -> str:
@@ -211,8 +233,13 @@ def _seed_kev_sample(conn) -> int:
 
 
 def _seed_router(conn, network: ipaddress.IPv4Network) -> dict | None:
-    """Add a router only when the inventory has none, so the vulnerability
-    check has the household's most important device to look at."""
+    """Add a router only when the inventory has none (or only this one), so the
+    vulnerability check has the household's most important device to look at."""
+    own = conn.execute(
+        "SELECT id FROM devices WHERE mac = ? AND discovery_sources LIKE '%\"demo\"%'", (_ROUTER["mac"],)
+    ).fetchone()
+    if own:  # seeded before: keep it, and let its history be refreshed with the rest
+        return {"device_id": own["id"], "name": _ROUTER["hostname"], "key": "router"}
     if conn.execute("SELECT 1 FROM devices WHERE device_type = 'router' LIMIT 1").fetchone():
         return None
     taken = {row["ip"] for row in conn.execute("SELECT ip FROM devices").fetchall()}
@@ -267,20 +294,20 @@ def _seed_people(conn, device_ids: dict[str, int]) -> list[dict]:
 
 
 def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int, int]:
-    """A new device approved, a protection change and a stopped threat.
+    """When each device joined, a protection change and a stopped threat.
 
     Every event carries ``meta.simulated`` so re-seeding replaces the set.
     Returns (events, threat rows)."""
     conn.execute("DELETE FROM events WHERE meta LIKE ?", (_SIMULATED_LIKE,))
-    laptop, tablet = device_ids["laptop"], device_ids["tablet"]
+    tablet = device_ids["tablet"]
+    joined = {spec.key: spec.joined_days_ago for spec in _DEVICES} | {"router": _ROUTER_JOINED_DAYS_AGO}
+    for key, device_id in device_ids.items():
+        simulate_joined(conn, device_id, now - timedelta(days=joined[key]))
 
     def ago(minutes: float) -> str:
         return (now - timedelta(minutes=minutes)).isoformat()
 
     events = (
-        ("new_device", "Simulated: Sofia's laptop joined the network", laptop, 190),
-        # The timeline keys approvals off the exact detail text "authorized".
-        ("authorization_changed", "authorized", laptop, 185),
         ("protection_changed", "Simulated: Safe search was turned on for the kids' devices", None, 300),
         ("bedtime_started", "Simulated: Leo's school-night bedtime started", tablet, 14 * 60),
     )
@@ -299,7 +326,7 @@ def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         threat_rows,
     )
-    return len(events), len(threat_rows)
+    return len(events) + 2 * len(device_ids), len(threat_rows)
 
 
 def _seed_health(conn, network: ipaddress.IPv4Network, now: datetime, rng: random.Random) -> dict:

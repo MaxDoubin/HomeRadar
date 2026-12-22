@@ -655,6 +655,10 @@ def simulate_night_upload(conn, ip: str, now: datetime | None = None) -> tuple[d
     anomaly_hour = latest_local_hour(now, 3, zone)
     rng = random.Random(7)  # nosec B311: deterministic demo data, not security
     seed_demo_history(conn, device_id, anomaly_hour, floor_hour(now), rng, zone)
+    from backend.insights.demo_household import simulate_joined
+
+    # It has a week of habits, so it can't have joined the home just now.
+    simulate_joined(conn, device_id, anomaly_hour - 30 * 24 * _HOUR)
     result = score_hour(conn, device_id, anomaly_hour)
     device = models.get_device(conn, device_id) or {"id": device_id, "hostname": DEMO_CAMERA_NAME}
     alert_id = None
