@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
 import { plural } from "../insights";
 import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
@@ -93,6 +94,8 @@ export function Protection() {
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
         </div>
       </div>
+
+      <WhatToBlock />
 
       <div className="panel protection-count">
         <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>

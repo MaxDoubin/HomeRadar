@@ -17,6 +17,11 @@ export const TEMPLATES = [
   "{who} is waiting for approval",
   "\"{title}\" was resolved.",
   "New alert: {title}",
+  // What to block (backend/api/category_routes.py)
+  "{category} is now blocked for {who}",
+  "{category} is now allowed for {who}",
+  "{category} for {who} is back to the usual setting",
+  "What to block was changed for {who}",
   "{who}'s safety score improved to {score}",
   "{who}'s safety score dropped to {score}",
   "It improved from {from} to {to}. Reason: {reason}.",
@@ -80,7 +85,9 @@ function translateLength(text) {
 }
 
 function translateValue(name, value) {
-  if (name === "who") return value === "A device" ? t(value) : value; // never touch a device's own name
+  // Only words the appliance wrote itself; never touch a person's or device's own name.
+  if (name === "who") return ["A device", "one device", "everyone at home"].includes(value) ? t(value) : value;
+  if (name === "category") return t(value);
   if (name === "title") return serverText(value);
   if (name === "length") return translateLength(value);
   return value;
