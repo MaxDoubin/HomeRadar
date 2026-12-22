@@ -152,7 +152,9 @@ jobs:
 
   ios:
     name: iOS companion app
-    runs-on: macos-15
+    # The Intel image has the same Xcode and simulators. GitHub often has no free Apple
+    # silicon machine, and then cancels the job after 15 minutes of waiting.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
