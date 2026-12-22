@@ -128,9 +128,13 @@ describe("secure bootstrap and pairing", () => {
       throw new Error(`Unexpected URL: ${url}`);
     }));
 
+    const behind = document.createElement("div");
+    document.body.append(behind);
     const freshApi = await import("./api");
     const ready = freshApi.tokenReady();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // The keyboard can't wander into the dashboard behind the pairing screen.
+    expect(behind.hasAttribute("inert")).toBe(true);
 
     const gate = document.querySelector(".hr-pairing-gate");
     expect(gate).not.toBeNull();
@@ -141,6 +145,8 @@ describe("secure bootstrap and pairing", () => {
     await expect(ready).resolves.toBe("paired-token");
     expect(freshApi.getStoredToken()).toBe("paired-token");
     expect(document.querySelector(".hr-pairing-gate")).toBeNull();
+    expect(behind.hasAttribute("inert")).toBe(false);
+    behind.remove();
   });
 
   it("resolves immediately from a token already stored in a fresh module", async () => {

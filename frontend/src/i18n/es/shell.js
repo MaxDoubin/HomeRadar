@@ -79,7 +79,7 @@ export default {
   "{span} ago": "hace {span}",
 
   // Pairing screen (built before the app loads)
-  "SECURE DEVICE PAIRING": "VINCULACIÓN SEGURA DE DISPOSITIVOS",
+  "Secure device pairing": "Vinculación segura de dispositivos",
   "Connect to Home Radar": "Conéctate a Home Radar",
   "Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device.": "Escribe el código de seis dígitos que aparece en el equipo Home Radar o que se genera en Configuración desde un dispositivo ya vinculado.",
   "Six-digit pairing code": "Código de vinculación de seis dígitos",

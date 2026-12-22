@@ -1,5 +1,66 @@
-/* Rules that cut across every page: comfortable tapping on phones and tablets, very narrow or
-   zoomed windows, and high-contrast (forced colours) mode. Imported last, so they win. */
+/* Rules that cut across every page: focus, disabled controls, comfortable tapping on phones and
+   tablets, very narrow or zoomed windows, reduced motion, and high contrast. Imported last, so they win. */
+
+:where(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button:disabled,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+::selection {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+* {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: var(--line-strong);
+    --muted: var(--text-2);
+  }
+
+  .panel,
+  input,
+  textarea {
+    border-width: 2px;
+  }
+}
+
 
 /* Phones, tablets and touch laptops: every control is at least 44px tall. */
 @media (max-width: 900px), (pointer: coarse) {
