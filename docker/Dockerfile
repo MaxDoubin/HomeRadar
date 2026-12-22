@@ -55,4 +55,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD curl --fail "http://127.0.0.1:${PORT:-8000}/health" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/homeradar-entrypoint"]
-CMD ["sh", "-c", "exec python3 -m uvicorn backend.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --no-server-header"]
+# backend.main starts the web server itself, so every install gets the same settings:
+# forwarded headers are ignored unless HOMERADAR_TRUST_PROXY is set.
+CMD ["sh", "-c", "HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=\"${PORT:-8000}\" exec python3 -m backend.main"]

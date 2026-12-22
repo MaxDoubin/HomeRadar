@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 
 from backend import timeline
+from backend.api.deps import RowId
 from backend.db import get_conn
 
 router = APIRouter(tags=["Timeline"])
@@ -15,8 +16,8 @@ def get_timeline(
     before: str | None = Query(None, description="Cursor: items older than this"),
     after: str | None = Query(None, description="Cursor: items newer than this"),
     kind: str | None = Query(None, description="Comma-separated kinds or groups"),
-    device_id: int | None = None,
-    person_id: int | None = None,
+    device_id: RowId | None = None,
+    person_id: RowId | None = None,
     since: str | None = None,
     until: str | None = None,
 ):

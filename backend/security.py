@@ -205,15 +205,23 @@ def loopback_trusted(headers: Mapping[str, str], client_host: str | None) -> boo
 
 
 class _RedactTokenFilter(logging.Filter):
-    """Keep ``?token=`` secrets out of uvicorn's access log."""
+    """Keep ``?token=`` secrets and very long addresses out of uvicorn's access log.
+
+    Anyone on the network can ask for a 60 KB address again and again; in full, those
+    lines would fill the disk."""
 
     _pattern = re.compile(r"([?&]token=)[^&\s\"]*", re.IGNORECASE)
+    _max_chars = 300
+
+    def _clean(self, value: str) -> str:
+        value = self._pattern.sub(r"\1[redacted]", value)
+        return value if len(value) <= self._max_chars else value[: self._max_chars] + "...[cut]"
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple):
             record.args = tuple(
-                self._pattern.sub(r"\1[redacted]", a) if isinstance(a, str) else a for a in args
+                self._clean(a) if isinstance(a, str) else a for a in args
             )
         if isinstance(record.msg, str):
             record.msg = self._pattern.sub(r"\1[redacted]", record.msg)

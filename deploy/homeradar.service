@@ -11,8 +11,11 @@ Type=simple
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
+# Reachable from the home network; homeradar.env can override both.
+Environment=HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=8000
 EnvironmentFile=-/etc/homeradar/homeradar.env
-ExecStart=/opt/homeradar/.venv/bin/python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-server-header
+# backend.main ignores forwarded headers unless HOMERADAR_TRUST_PROXY is set.
+ExecStart=/opt/homeradar/.venv/bin/python -m backend.main
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

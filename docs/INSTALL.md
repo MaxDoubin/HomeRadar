@@ -82,6 +82,7 @@ On a Linux appliance (host networking, so discovery can see the whole LAN):
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   --network host \
   --cap-drop ALL \
@@ -107,6 +108,7 @@ Home Radar quickly anywhere, publish the ports instead:
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   -p 8000:8000 -p 53:53/udp -p 53:53/tcp \
   --cap-drop ALL \

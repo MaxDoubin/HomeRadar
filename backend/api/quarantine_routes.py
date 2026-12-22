@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from backend import quarantine
 from backend.db import get_conn, models
-from backend.pairing import require_token
+from backend.api.deps import PathId, require_token
 
 router = APIRouter(tags=["Family"])
 
@@ -49,7 +49,7 @@ def get_quarantine_devices():
     summary="Start a time-limited guest pass for a device",
     dependencies=[Depends(require_token)],
 )
-def start_guest_pass(device_id: int, request: GuestPassRequest):
+def start_guest_pass(device_id: PathId, request: GuestPassRequest):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -66,7 +66,7 @@ def start_guest_pass(device_id: int, request: GuestPassRequest):
     summary="End a device's guest pass",
     dependencies=[Depends(require_token)],
 )
-def end_guest_pass(device_id: int):
+def end_guest_pass(device_id: PathId):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")

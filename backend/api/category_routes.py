@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend import config, services
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns import categories as cat
 from backend.dns import category_lists as lists
@@ -139,7 +139,7 @@ def _device_or_404(conn, device_id: int) -> None:
 
 
 @router.get("/devices/{device_id}/dns/categories")
-def get_device_categories(device_id: int):
+def get_device_categories(device_id: PathId):
     with get_conn() as conn:
         _device_or_404(conn, device_id)
         choices = lists.household_choices(models.get_settings(conn))
@@ -160,7 +160,7 @@ def get_device_categories(device_id: int):
 
 @router.put("/devices/{device_id}/dns/categories/{category_id}",
             dependencies=[Depends(require_token)])
-def set_device_category(device_id: int, category_id: str, body: DeviceCategoryMode):
+def set_device_category(device_id: PathId, category_id: str, body: DeviceCategoryMode):
     _known(category_id)
     if body.mode not in ("on", "off", "inherit"):
         raise HTTPException(status_code=400, detail="Mode must be 'on', 'off' or 'inherit'.")
@@ -178,7 +178,7 @@ def set_device_category(device_id: int, category_id: str, body: DeviceCategoryMo
 
 @router.delete("/devices/{device_id}/dns/categories/{category_id}",
                dependencies=[Depends(require_token)])
-def clear_device_category(device_id: int, category_id: str):
+def clear_device_category(device_id: PathId, category_id: str):
     _known(category_id)
     with get_conn() as conn:
         _device_or_404(conn, device_id)

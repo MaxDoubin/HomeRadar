@@ -11,6 +11,12 @@ services:
     image: ghcr.io/maxdoubin/homeradar:latest
     container_name: homeradar
     restart: unless-stopped
+    # Docker keeps container logs for ever by default; this caps them at 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     network_mode: host
     cap_drop:

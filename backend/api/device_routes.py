@@ -87,7 +87,7 @@ def update_device_authorization(device_id: PathId, update: AuthorizationUpdate):
 
 
 @router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])
-def update_device_name(device_id: int, update: DeviceNameUpdate):
+def update_device_name(device_id: PathId, update: DeviceNameUpdate):
     """Rename a device; a null or blank name reverts to the automatic one."""
     if update.name is not None and not isinstance(update.name, str):
         raise HTTPException(status_code=422, detail="name must be a string or null")

@@ -137,6 +137,7 @@ On a Linux appliance:
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   --network host \
   --cap-drop ALL \

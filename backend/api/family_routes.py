@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend import family
 from backend.activity import record_event
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
 
@@ -122,14 +122,14 @@ def create_person(body: PersonCreate):
 
 
 @router.get("/people/{person_id}", summary="Get one family member")
-def get_person(person_id: int):
+def get_person(person_id: PathId):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         return _person_response(conn, person_id)
 
 
 @router.patch("/people/{person_id}", summary="Update a family member", dependencies=[Depends(require_token)])
-def update_person(person_id: int, body: PersonUpdate):
+def update_person(person_id: PathId, body: PersonUpdate):
     values = body.model_dump(exclude_unset=True)
     with get_conn() as conn:
         _person_or_404(conn, person_id)
@@ -149,7 +149,7 @@ def update_person(person_id: int, body: PersonUpdate):
 
 
 @router.delete("/people/{person_id}", summary="Remove a family member", dependencies=[Depends(require_token)])
-def delete_person(person_id: int):
+def delete_person(person_id: PathId):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
         unassigned = [
@@ -167,7 +167,7 @@ def delete_person(person_id: int):
     summary="Replace the devices assigned to a family member",
     dependencies=[Depends(require_token)],
 )
-def set_person_devices(person_id: int, body: DeviceIds):
+def set_person_devices(person_id: PathId, body: DeviceIds):
     """Replace the person's device set (devices move from any other person)."""
     with get_conn() as conn:
         _person_or_404(conn, person_id)
@@ -181,7 +181,7 @@ def set_person_devices(person_id: int, body: DeviceIds):
     summary="Assign more devices to a family member",
     dependencies=[Depends(require_token)],
 )
-def add_person_devices(person_id: int, body: DeviceIds):
+def add_person_devices(person_id: PathId, body: DeviceIds):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         _check_devices(conn, body.device_ids)
@@ -194,7 +194,7 @@ def add_person_devices(person_id: int, body: DeviceIds):
     summary="Unassign one device from a family member",
     dependencies=[Depends(require_token)],
 )
-def remove_person_device(person_id: int, device_id: int):
+def remove_person_device(person_id: PathId, device_id: PathId):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         owned = conn.execute(
@@ -211,7 +211,7 @@ def remove_person_device(person_id: int, device_id: int):
     summary="Pause internet for all of a family member's devices",
     dependencies=[Depends(require_token)],
 )
-def pause_person(person_id: int, body: PauseRequest):
+def pause_person(person_id: PathId, body: PauseRequest):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
         until = family.pause_person(conn, person_id, body.duration)
@@ -229,7 +229,7 @@ def pause_person(person_id: int, body: PauseRequest):
     summary="Resume internet for a family member",
     dependencies=[Depends(require_token)],
 )
-def resume_person(person_id: int):
+def resume_person(person_id: PathId):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
         family.resume_person(conn, person_id)
@@ -240,7 +240,7 @@ def resume_person(person_id: int):
 
 
 @router.get("/people/{person_id}/summary", summary="Activity summary for one family member")
-def person_summary(person_id: int):
+def person_summary(person_id: PathId):
     with get_conn() as conn:
         _person_or_404(conn, person_id)
         return family.person_summary(conn, person_id)
@@ -251,7 +251,7 @@ def person_summary(person_id: int):
     summary="Set a family member's bedtime schedule",
     dependencies=[Depends(require_token)],
 )
-def set_person_schedule(person_id: int, body: ScheduleUpdate):
+def set_person_schedule(person_id: PathId, body: ScheduleUpdate):
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
         conn.execute(
@@ -277,7 +277,7 @@ def set_person_schedule(person_id: int, body: ScheduleUpdate):
     summary="Pause internet for one device",
     dependencies=[Depends(require_token)],
 )
-def pause_device(device_id: int, body: PauseRequest):
+def pause_device(device_id: PathId, body: PauseRequest):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
@@ -297,7 +297,7 @@ def pause_device(device_id: int, body: PauseRequest):
     summary="Resume internet for one device",
     dependencies=[Depends(require_token)],
 )
-def resume_device(device_id: int):
+def resume_device(device_id: PathId):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend import services
-from backend.api.deps import require_token
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 
 router = APIRouter(tags=["DNS protection"])
@@ -93,7 +93,7 @@ def update_safesearch(update: HouseholdUpdate):
     summary="Override SafeSearch for one device",
     dependencies=[Depends(require_token)],
 )
-def update_device_safesearch(device_id: int, update: DeviceUpdate):
+def update_device_safesearch(device_id: PathId, update: DeviceUpdate):
     with get_conn() as conn:
         _require_device(conn, device_id)
         row = conn.execute(
@@ -127,7 +127,7 @@ def update_device_safesearch(device_id: int, update: DeviceUpdate):
     summary="Remove the SafeSearch override for one device",
     dependencies=[Depends(require_token)],
 )
-def reset_device_safesearch(device_id: int):
+def reset_device_safesearch(device_id: PathId):
     with get_conn() as conn:
         _require_device(conn, device_id)
         conn.execute("DELETE FROM device_safesearch_overrides WHERE device_id = ?", (device_id,))
