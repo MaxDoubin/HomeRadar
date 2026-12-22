@@ -38,8 +38,8 @@ i18n dictionaries), so merge them one at a time and re-run the tests after each.
   hits are labelled `ads_trackers`. No malware or phishing list feeds the `threat` category,
   so "threats stopped" stays at 0. Add a malware/phishing source labelled `threat` (group B's
   category work was not finished) or split the community lists by category.
-- `backend/discovery/oui_data/mac-vendors.txt` is unused; the lookup reads
-  `backend/discovery/data/oui_vendors.json`. Delete it.
+- (fixed) `backend/discovery/oui_data/mac-vendors.txt` was unused and has been deleted; the
+  lookup reads `backend/discovery/data/oui_vendors.json`.
 - The Settings SafeSearch text says "and other search engines", but only Google, Bing and
   DuckDuckGo are rewritten.
 - Group A changed alert dedupe so that all "Blocked DNS request" alerts for one device share
