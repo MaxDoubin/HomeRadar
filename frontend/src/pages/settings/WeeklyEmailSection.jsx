@@ -43,7 +43,7 @@ export function WeeklyEmailSection({ settings, setSettings }) {
     event.preventDefault();
     save({ digest_email: draft.digest_email || "" }, { savedMessage: (saved) => (saved?.digest_email ? t("Saved. The weekly email will go to this address.") : t("Saved. The weekly email is turned off until you add an address.")) });
   };
-  return <SettingsGroup id="email" title={t("Weekly email")} intro={t("A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.")}>
+  return <SettingsGroup id="email" title={t("Weekly email")} intro={t("A short summary of the week sent to one inbox: your score, new devices, alerts, blocked threats and one tip.")}>
     <div className="panel">
       <form className="settings-form" onSubmit={submit}>
         <label className="field"><span>{t("Send the summary to")}</span><input type="email" aria-invalid={!!fieldErrors.digest_email} aria-describedby={fieldErrors.digest_email ? "digest-email-error" : undefined} value={draft.digest_email || ""} onChange={(e) => setField("digest_email", e.target.value)} placeholder="family@example.com" />{fieldErrors.digest_email && <small id="digest-email-error" className="field-error">{fieldErrors.digest_email}</small>}</label>

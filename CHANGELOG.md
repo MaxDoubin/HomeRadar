@@ -222,6 +222,21 @@ the finding in that record that the change addresses.
 
 ### Fixed
 
+**Promises kept**
+
+- "Test my protection" recognises Home Radar's own block in every blocking style. A real
+  block passes, and a site that is gone or blocked by another DNS service proves nothing.
+- "Check a website" and the DNS filter build their decision from the same code, so they
+  always agree. The check also says when protection is off, and names the address a site
+  forwards to.
+- When an address moves to another device, the old device gives it up. Rules, alerts and
+  history can no longer land on the wrong device.
+- Deleting or ageing out website history also clears the names and habits learned from it,
+  the export holds family rules, and every list download is on the Privacy page.
+- Sentences that promised too much now say what happens, in English and Spanish: websites
+  stop opening if the Home Radar computer is off (and what to do), always-allowed sites
+  open at bedtime but not during a pause, and a blocked device stays on the Wi-Fi.
+
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).
