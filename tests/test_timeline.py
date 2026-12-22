@@ -446,3 +446,19 @@ def test_a_phone_with_a_private_address_is_not_named_after_a_placeholder(conn):
     titles = [item["title"] for item in timeline.get_timeline(conn, limit=10)["items"]]
     assert "Device (private address) was approved" in titles
     assert not any("randomized" in title for title in titles)
+def test_most_came_from_needs_a_real_majority(db_path):
+    from backend import timeline
+    from backend.db import models
+    from backend.dns import categories
+
+    with models.get_conn(db_path) as conn:
+        ids = [models.upsert_device(conn, f"AA:BB:CC:DD:EE:0{n}", f"192.168.1.{n}", f"dev{n}", None) for n in (1, 2)]
+
+        def hit(device_id):
+            models.log_traffic(conn, device_id=device_id, domain="bad.example", was_blocked=True,
+                               block_category=categories.THREAT)
+        for device_id in ids:
+            hit(device_id)
+        assert "Most came from" not in timeline.weekly_summary(conn)["highlights"][0]
+        hit(ids[1])
+        assert "Most came from Dev2" in timeline.weekly_summary(conn)["highlights"][0].replace("dev2", "Dev2")

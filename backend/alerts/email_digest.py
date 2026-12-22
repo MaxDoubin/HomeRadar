@@ -133,7 +133,7 @@ def build_digest(conn) -> tuple[str, str]:
         f"{household_name} weekly security digest",
         "=" * 42,
         f"Household security score: {score['score']}/100",
-        f"Website lookups checked: {traffic['queries']}",
+        f"Website lookups checked: {traffic['lookups']}",
         f"Dangerous connections stopped: {traffic['threats_blocked']}",
         f"Ads and trackers blocked: {traffic['trackers_blocked']}",
         f"New devices: {joined}",

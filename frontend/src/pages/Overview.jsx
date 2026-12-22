@@ -98,7 +98,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       </article>
       <article className="panel activity">
         <header><h2>{t("Internet activity today")}</h2></header>
-        <p className="figure"><b>{traffic.queries || 0}</b> {t("lookups")} · <b className="warn-text">{blocks.total}</b> {tc("requests", "blocked")}</p>
+        <p className="figure"><b>{traffic.lookups ?? traffic.queries ?? 0}</b> {t("lookups")} · <b className="warn-text">{blocks.total}</b> {tc("requests", "blocked")}</p>
         <ActivityChart timeline={traffic.timeline} />
         <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>
       </article>
