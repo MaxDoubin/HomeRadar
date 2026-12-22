@@ -41,6 +41,7 @@ def always_reachable():
                     {
                         "name": service.name,
                         "phone": service.phone,
+                        "contact": service.contact,
                         "spanish": service.spanish,
                         "domains": list(service.domains),
                         "source": service.source,

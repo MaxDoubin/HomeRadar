@@ -459,6 +459,31 @@ def test_checked_websites_stay_out_of_the_access_log(caplog):
     assert "988" not in record.getMessage() and "device_id=1" in record.getMessage()
 
 
+def test_a_block_rule_that_would_do_nothing_is_refused(client, auth_headers, patched_db):
+    device = add_child(patched_db, blocked_domains='["rainn.org"]')
+    url = f"/devices/{device}/policy"
+
+    def save(*domains):
+        return client.put(url, headers=auth_headers, json={"blocked_domains": list(domains)})
+    assert save("games.example", "rainn.org").status_code == 200, "an old entry must not lock the form"
+    refused = save("games.example", "rainn.org", "www.988lifeline.org")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "www.988lifeline.org is always reachable, so it can't be blocked."
+
+
+def test_everything_the_list_says_has_a_spanish_wording():
+    import json
+    from pathlib import Path
+
+    spanish = (Path(__file__).parent.parent / "frontend/src/i18n/es/always-reachable.js").read_text("utf-8")
+    said = {label for _, label in essential.GROUPS}
+    for service in essential.SERVICES:
+        said |= {service.name, service.contact, service.spanish} - {None}
+        assert service.contact or service.phone or not service.spanish
+    missing = [text for text in sorted(said) if f"{json.dumps(text, ensure_ascii=False)}: " not in spanish]
+    assert missing == []
+
+
 # --- demo mode -----------------------------------------------------------------------
 
 def test_demo_visitors_can_read_it_and_demo_data_never_shows_a_help_visit(

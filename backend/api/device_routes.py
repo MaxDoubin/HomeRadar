@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
+from backend.dns import essential
 from backend.dns.blocklists import normalize_domain
 from backend.dns.policy import is_valid_clock
 from backend.insights.naming import clean_custom_name
@@ -176,6 +177,15 @@ def get_device_policy(device_id: PathId):
 def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
     try:
         with get_conn() as conn:
+            # Such a rule would do nothing (backend/dns/essential.py), so say so. One saved
+            # by an older version stays, or nothing else on this form could be saved.
+            saved = models.get_device_policy(conn, device_id)["blocked_domains"]
+            for domain in update.blocked_domains:
+                if essential.covers(domain) and domain not in saved:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"{domain} is always reachable, so it can't be blocked.",
+                    )
             policy = models.set_device_policy(conn, device_id, **update.model_dump())
             refresh_device_trust(conn, device_id)
             return {**policy, "device": models.get_device(conn, device_id)}

@@ -85,6 +85,7 @@ class Service:
     domains: tuple[str, ...]
     source: str                    # the page that confirms the domains
     phone: str | None = None       # how to reach it without the internet
+    contact: str | None = None     # the same as a sentence, when "Call ..." isn't enough
     spanish: str | None = None     # a Spanish-language option that was confirmed, else None
     checked: str = CHECKED
 
@@ -100,6 +101,7 @@ SERVICES: tuple[Service, ...] = (
         ),
         "https://988lifeline.org/ and https://www.samhsa.gov/mental-health/988",
         phone="988",
+        contact="Call or text 988.",
         spanish="Call 988 and press 2, or text AYUDA to 988.",
     ),
     Service(
@@ -119,6 +121,7 @@ SERVICES: tuple[Service, ...] = (
         CRISIS, "Crisis Text Line",
         ("crisistextline.org",),           # web chat at connect.crisistextline.org
         "https://www.crisistextline.org/",
+        contact="Text HOME to 741741.",
         spanish="Text HOLA to 741741.",
     ),
     Service(
@@ -127,14 +130,14 @@ SERVICES: tuple[Service, ...] = (
         "https://www.thehotline.org/ and "
         "https://acf.gov/ofvps/programs-services/hotlines-helplines",
         phone="1-800-799-7233",
-        spanish="The Spanish website is espanol.thehotline.org.",
+        spanish="Visit espanol.thehotline.org.",
     ),
     Service(
         ABUSE, "love is respect (dating abuse, for teens)",
         ("loveisrespect.org",),
         "https://www.loveisrespect.org/about/",
         phone="1-866-331-9474",
-        spanish="The Spanish website is espanol.loveisrespect.org.",
+        spanish="Visit espanol.loveisrespect.org.",
     ),
     Service(
         ABUSE, "StrongHearts Native Helpline",
@@ -148,14 +151,14 @@ SERVICES: tuple[Service, ...] = (
         "https://childhelp.org/hotline/ and "
         "https://www.childwelfare.gov/topics/responding/reporting/",
         phone="1-800-422-4453",
-        spanish="Counselors answer in Spanish.",
+        spanish="Call the same number.",
     ),
     Service(
         SEXUAL_ASSAULT, "National Sexual Assault Hotline (RAINN)",
         ("rainn.org",),                    # chat runs at hotline.rainn.org
         "https://rainn.org/help-and-healing/hotline/",
         phone="1-800-656-4673",
-        spanish="Support specialists answer in Spanish.",
+        spanish="Call the same number.",
     ),
     Service(
         MISSING, "National Runaway Safeline",
@@ -173,7 +176,7 @@ SERVICES: tuple[Service, ...] = (
         ),
         "https://www.missingkids.org/gethelpnow/cybertipline",
         phone="1-800-843-5678",
-        spanish="Someone who speaks Spanish can answer, and the report form is in Spanish too.",
+        spanish="Call the same number. The report form is in Spanish too.",
     ),
     Service(
         LGBTQ, "The Trevor Project",
@@ -193,7 +196,8 @@ SERVICES: tuple[Service, ...] = (
         ("humantraffickinghotline.org",),
         "https://humantraffickinghotline.org/ and https://acf.gov/acf-hotlines",
         phone="1-888-373-7888",
-        spanish="Staff answer in Spanish.",
+        contact="Call 1-888-373-7888 or text 233733.",
+        spanish="Call the same number.",
     ),
     Service(
         POISON, "Poison Control",
@@ -207,26 +211,29 @@ SERVICES: tuple[Service, ...] = (
         ("poisonhelp.org", "poisoncenters.org", "poisonhelp.hrsa.gov"),
         "https://poisonhelp.hrsa.gov/ and https://poisoncenters.org/get-poison-help",
         phone="1-800-222-1222",
-        spanish="The website poisonhelp.hrsa.gov has a Spanish version.",
+        spanish="Visit poisonhelp.hrsa.gov, which has a Spanish version.",
     ),
     Service(
         VETERANS, "Veterans Crisis Line",
         ("veteranscrisisline.net", "my.vavet.sites.va.gov"),  # the second is its chat
         "https://www.veteranscrisisline.net/get-help-now/chat/",
         phone="988",
-        spanish="The Spanish website is veteranscrisisline.net/es.",
+        contact="Call 988 and press 1, or text 838255.",
+        spanish="Visit veteranscrisisline.net/es.",
     ),
     Service(
         EMERGENCY, "911.gov, how to use 911",
         ("911.gov",),
         "https://www.911.gov/about",
         phone="911",
+        contact="In an emergency, call 911. This website only explains how 911 works.",
     ),
     Service(
         NEVADA, "Nevada 211",
         ("nevada211.org",),
         "https://www.nevada211.org/about-2-1-1 and https://adsd.nv.gov/programs/2-1-1/",
         phone="211",
+        contact="Dial 211 or call 1-866-535-5654.",
     ),
     Service(
         NEVADA, "SafeVoice, anonymous reports about school safety",
