@@ -44,7 +44,7 @@ class Findings:
         item = self.items.setdefault(key, {"kind": kind, "sig": sig, "count": 0, "detail": detail[:600]})
         item["count"] += 1
         if "repro" not in item and repro is not None:
-            item["repro"] = repro.hex() if isinstance(repro, bytes) else repro
+            item["repro"] = repro.hex() if isinstance(repro, (bytes, bytearray)) else str(repro)
 
     def exc(self, repro, e: BaseException) -> None:
         tb = traceback.extract_tb(e.__traceback__)[-1]
@@ -89,7 +89,13 @@ def _make_proxy(tmp: Path, models):
         px.forwarded.append(payload)
         from dnslib import DNSRecord, A, RR, QTYPE
         req = DNSRecord.parse(payload)
-        r = req.reply(); r.add_answer(RR(req.q.qname, QTYPE.A, ttl=30, rdata=A("203.0.113.9")))
+        r = req.reply()
+        if str(req.q.qname).lower().startswith("c"):   # some names are CNAME-cloaked onto a blocked host
+            from dnslib import CNAME
+            r.add_answer(RR(req.q.qname, QTYPE.CNAME, ttl=30, rdata=CNAME("cdn.evil.net")))
+            r.add_answer(RR("cdn.evil.net", QTYPE.A, ttl=30, rdata=A("203.0.113.66")))
+        else:
+            r.add_answer(RR(req.q.qname, QTYPE.A, ttl=30, rdata=A("203.0.113.9")))
         return r.pack()
     px._forward = fake_forward
     return px, P
@@ -163,7 +169,7 @@ def t_process(rng, F, tmp, models, state=_PROCESS_STATE):
             F.add("bad-response", "unparseable response", pkt, repr(e))
     if req is None or not req.questions:
         return
-    if req.header.qr and resp is not None:
+    if pkt[2] & 0x80 and resp is not None:   # the QR bit on the wire (not dnslib's view of a mutated header)
         F.add("reflection", "answers a packet that already has QR=1", pkt)
     if req.header.opcode != 0 and forwarded:
         F.add("opcode", f"forwards opcode {req.header.opcode} upstream", pkt)
@@ -171,8 +177,17 @@ def t_process(rng, F, tmp, models, state=_PROCESS_STATE):
         F.add("multi-question", "forwards QDCOUNT>1 upstream after checking only question 1", pkt)
     # decision oracle (public clients are refused regardless)
     if client == "8.8.8.8":
+        if pkt[2] & 0x80:
+            return   # a response packet gets no reply at all, from anyone (DNS-FZ-22)
         if resp is None or DNSRecord.parse(resp).header.rcode != RCODE.REFUSED:
             F.add("wrong-decision", "public client not REFUSED", pkt)
+        return
+    # The block/allow oracle only applies to what the proxy treats as a lookup: one standard QUERY.
+    # Responses are dropped, other opcodes get NOTIMP and QDCOUNT != 1 gets FORMERR (DNS-FZ-07/08/09),
+    # whatever the name is; the checks above already cover those.
+    if pkt[2] & 0x80 or req.header.opcode != 0 or len(req.questions) != 1 or int.from_bytes(pkt[4:6], "big") != 1:
+        if forwarded:
+            F.add("wrong-decision", "a packet that is not a single standard query was forwarded", pkt)
         return
     must_block = ref_blocked(qn, BLOCKED) or client in ("127.0.0.2", "127.0.0.3")
     if client == "127.0.0.4":
@@ -180,6 +195,15 @@ def t_process(rng, F, tmp, models, state=_PROCESS_STATE):
         must_block = must_block or (low == "kids-block.test" or low.endswith(".kids-block.test"))
     if must_block and (forwarded or resp is None or DNSRecord.parse(resp).header.rcode != RCODE.NXDOMAIN):
         F.add("wrong-decision", "blocked name resolved/forwarded", pkt, f"client={client} qname={qn!r} forwarded={forwarded}")
+    if resp is not None:
+        got = DNSRecord.parse(resp)
+        if got.questions and str(got.q.qname) != qn:
+            F.add("question-echo", "reply does not copy the question name as asked (0x20)", pkt, f"asked={qn!r} got={str(got.q.qname)!r}")
+        # CNAME cloaking: no reply may carry a record that names a blocked domain
+        # (a device's own allow rule covers the site it names even when an ad host serves it)
+        allowlisted = client == "127.0.0.4" and ref_blocked(qn, {"allowed.test"})
+        if not must_block and not allowlisted and any(ref_blocked(str(x.rdata), BLOCKED) for x in got.rr if x.rtype == 5):
+            F.add("wrong-decision", "CNAME to a blocked name returned to the client", pkt, f"client={client} qname={qn!r}")
 
 
 def t_cache(rng, F, tmp, models):
@@ -250,7 +274,7 @@ def t_policy(rng, F, tmp, models):
         F.exc(json.dumps([pol, dom]), e); return
     clean = pol and all(isinstance(v, (bool, str, list)) or v is None for v in pol.values())
     try:
-        if clean and all(isinstance(x, str) for k in ("blocked_domains", "allowed_domains") for x in (pol.get(k) or [])):
+        if clean and all(isinstance(pol.get(k) or [], list) and all(isinstance(x, str) for x in (pol.get(k) or [])) for k in ("blocked_domains", "allowed_domains")):
             want = _ref_policy(pol, dom, now)
             if want != got: F.add("wrong-decision", "policy differs from reference", json.dumps([pol, dom, str(now)]), f"got={got} want={want}")
     except Exception:
@@ -289,17 +313,24 @@ def t_blocklist(rng, F, tmp, models):
         if B.normalize_domain(dom) != dom or len(dom) > 253 or any(len(x) > 63 for x in dom.split(".")):
             F.add("blocklist", "accepted a non-canonical / over-long domain", dom.encode(), dom[:100])
     # lines that must NOT yield a block entry
+    cache: list = []
+
+    def listed_elsewhere():
+        """What the list blocks without its comment and cosmetic lines (a random domain can also be on a real line)."""
+        if not cache:
+            cache.append(B.parse_blocklist("\n".join(x for x in text.splitlines() if not x.strip().startswith("!") and "##" not in x)))
+        return cache[0]
     for line in text.splitlines():
         ll = line.strip()
         if "##" in ll and not ll.startswith(("#", "!")):
             host = ll.split("##", 1)[0]
-            if host in out and "," not in host:
+            if host in out and "," not in host and host not in listed_elsewhere():
                 F.add("false-positive", "cosmetic filter 'site##selector' blocks the whole site", line.encode("utf-8", "replace"))
         if ll.startswith("@@"):
             dd = ll[4:].split("^", 1)[0]
             if dd in out and not any(p.startswith(("0.0.0.0", "||" + dd)) and dd in p for p in parts if p != line):
                 F.add("false-positive", "adblock exception rule @@||d^ produced a block entry", line.encode())
-        if ll.startswith("!") and len(ll.split()) > 1 and any(w in out and w.count(".") for w in ll.split()[1:]):
+        if ll.startswith("!") and len(ll.split()) > 1 and any(w in out and w.count(".") and w not in listed_elsewhere() for w in ll.split()[1:]):
             F.add("false-positive", "domain mentioned in a '!' comment line gets blocked", line.encode("utf-8", "replace"))
     # matching oracle
     bm = B.BlocklistManager(tmp / "bl2.txt"); bm._domains = set(out)
@@ -390,7 +421,7 @@ def main():
         for k, v in r["findings"].items():
             m = merged.setdefault(f'{r["target"]}/{k}', dict(v, count=0)); m["count"] += v["count"]
     out = {"iterations": dict(total), "total_iterations": sum(total.values()), "workers": [{k: v for k, v in r.items() if k != "findings"} for r in results], "findings": merged}
-    Path(a.out).write_text(json.dumps(out, indent=1))
+    Path(a.out).write_text(json.dumps(out, indent=1, default=repr))
     print(json.dumps({"iterations": out["iterations"], "total": out["total_iterations"]}, indent=1))
     for k, v in sorted(merged.items()):
         print(f'[{v["count"]:>6}] {k}\n         repro={str(v.get("repro"))[:160]}\n         {v["detail"][:200]}')
