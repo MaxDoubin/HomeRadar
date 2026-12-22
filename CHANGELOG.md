@@ -21,6 +21,9 @@ the finding in that record that the change addresses.
   why, keep an always-allowed list, block by category (adult, gambling, social, gaming,
   streaming), turn on SafeSearch and YouTube Restricted Mode, and see when a device tries
   to get around the filter.
+- **Never lose the internet because of Home Radar.** It notices when its own address
+  changes, says once and plainly what to change in the router, and helps you keep the
+  address. A one-page rescue card for the fridge explains how to undo everything.
 - **Built for families.** A Family page with people (kid, teen, adult, guest) who own
   devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
 - **New devices can wait for approval.** Optional quarantine mode holds unknown devices
@@ -222,6 +225,7 @@ the finding in that record that the change addresses.
 
 ### Fixed
 
+- Printing the setup sheet from inside the first-run wizard gave a blank page.
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).

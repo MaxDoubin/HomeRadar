@@ -54,14 +54,14 @@ If you prefer containers, install Docker (`sudo apt-get install -y docker.io doc
    Enter the 6-digit code. (A browser on the laptop itself, at `http://127.0.0.1:8000`, skips pairing.)
 4. Follow the first-run wizard.
 
-Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes.
+Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes. The Protection page shows the hardware address to type in, and warns you if the address changes anyway.
 
 ## Step 4: Turn on protection
 
 Do not change router DNS until one test device works.
 
 1. On a phone or PC, set the DNS server manually to the laptop's address and browse normally. Confirm queries appear in the dashboard.
-2. When you are happy, set the router's DHCP **DNS server** to the laptop's address. Keep the old value written down as a rollback.
+2. When you are happy, set the router's DHCP **DNS server** to the laptop's address. Write the old value on the rescue card (Protection page) and keep the card on the fridge.
 
 ## Optional: a status screen
 

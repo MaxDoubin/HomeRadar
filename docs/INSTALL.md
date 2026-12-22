@@ -162,12 +162,15 @@ Do not expose port 8000 directly to the public internet. Home Radar is intended 
 
 Do not change router DNS until the service and one test client work correctly.
 
+Before you start, open **Protection** in the dashboard, print the **rescue card** (one page, how to undo all of this) and follow **Keep this address** so the appliance's address never changes.
+
 1. Confirm `http://<appliance-ip>:8000/health` reports a healthy database and service.
 2. Configure one test client to use `<appliance-ip>` as its DNS server.
 3. Confirm ordinary domains resolve.
 4. Confirm a known test entry in the local blocklist is denied.
 5. Configure the router's DHCP DNS server as `<appliance-ip>`.
-6. Keep the router or provider resolver documented as the rollback setting.
+6. Keep the router or provider resolver documented as the rollback setting. The rescue card has a box for it.
+7. Run **Test my protection** once. Home Radar then remembers this address and warns you if it ever changes ([how that works](TROUBLESHOOTING.md#home-radars-address-changed-websites-stopped-opening-at-home)).
 
 Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filtering still works when optional passive traffic capture is disabled.
 
