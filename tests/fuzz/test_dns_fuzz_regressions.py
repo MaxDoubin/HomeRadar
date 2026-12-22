@@ -122,13 +122,26 @@ def test_overlong_domain_not_accepted():
 
 
 # ------------------------------------------------------------------ live proxy fixtures
+def _free_dns_port() -> int:
+    """A port free for UDP and TCP alike: DNS uses both, and another program may hold just one."""
+    for _ in range(50):
+        with (
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp,
+            socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp,
+        ):
+            udp.bind(("127.0.0.1", 0))
+            try:
+                tcp.bind(udp.getsockname())
+            except OSError:
+                continue
+            return udp.getsockname()[1]
+    raise RuntimeError("no port is free for both UDP and TCP")
+
+
 @pytest.fixture
 def live(patched_db, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 0.5)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(("127.0.0.1", 0)); uport = s.getsockname()[1]
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    uport, port = _free_dns_port(), _free_dns_port()
     upstream = start_upstream(uport)
     bm = BlocklistManager(tmp_path / "blocklist.txt")
     bm.replace({"blocked.test"})

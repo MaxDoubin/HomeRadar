@@ -34,7 +34,7 @@ jobs:
         run: |
           set -o pipefail
           python -m pip install --upgrade pip pip-audit
-          python -m pip_audit -r backend/requirements.txt --strict 2>&1 | tee python-audit.log
+          python -m pip_audit --strict -r backend/requirements-dev.txt -r backend/requirements-build.txt 2>&1 | tee python-audit.log
       - id: frontend_audit
         name: Audit frontend dependencies
         continue-on-error: true
@@ -51,6 +51,13 @@ jobs:
         run: |
           set -o pipefail
           npm audit --audit-level=high 2>&1 | tee ../desktop-audit.log
+      - id: tooling_audit
+        name: Audit lint and browser-test dependencies
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          { npm audit --audit-level=high && npm --prefix e2e audit --audit-level=high; } 2>&1 | tee tooling-audit.log
       - name: Preserve dependency-audit logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -60,6 +67,7 @@ jobs:
             python-audit.log
             frontend-audit.log
             desktop-audit.log
+            tooling-audit.log
           if-no-files-found: error
           retention-days: 7
       - name: Enforce dependency-audit results
@@ -67,11 +75,13 @@ jobs:
           PYTHON_AUDIT: ${{ steps.python_audit.outcome }}
           FRONTEND_AUDIT: ${{ steps.frontend_audit.outcome }}
           DESKTOP_AUDIT: ${{ steps.desktop_audit.outcome }}
+          TOOLING_AUDIT: ${{ steps.tooling_audit.outcome }}
         run: |
-          printf 'python=%s\nfrontend=%s\ndesktop=%s\n' "$PYTHON_AUDIT" "$FRONTEND_AUDIT" "$DESKTOP_AUDIT"
+          printf 'python=%s\nfrontend=%s\ndesktop=%s\ntooling=%s\n' "$PYTHON_AUDIT" "$FRONTEND_AUDIT" "$DESKTOP_AUDIT" "$TOOLING_AUDIT"
           test "$PYTHON_AUDIT" = success
           test "$FRONTEND_AUDIT" = success
           test "$DESKTOP_AUDIT" = success
+          test "$TOOLING_AUDIT" = success
 
   android:
     name: Android lint and unit tests
@@ -109,6 +119,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -143,6 +155,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Install ShellCheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
       - id: shellcheck
@@ -151,7 +164,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          mapfile -d '' files < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+          # Scripts without an .sh name too: ISO build hooks and boot-time installers.
+          mapfile -d '' files < <(git grep -zlE '^#!/(usr/)?bin/(env )?(ba|da)?sh' -- ':!mobile/android/gradlew')
           if ((${#files[@]})); then shellcheck "${files[@]}"; fi 2>&1 | tee shellcheck.log
       - id: actionlint
         name: Validate GitHub Actions workflows
@@ -159,7 +173,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 2>&1 | tee actionlint.log
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 2>&1 | tee actionlint.log
       - id: hadolint
         name: Lint Dockerfile
         continue-on-error: true

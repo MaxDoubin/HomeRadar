@@ -300,7 +300,9 @@ def test_hostname_rules_cannot_affect_forwarding(patched_db, db_path, tmp_path, 
         def __init__(self, *a, **k): ...
         def settimeout(self, v): ...
         def connect(self, address): self.peer = address
-        def send(self, data): sent.append(self.peer); self.last = data
+        def send(self, data):
+            sent.append(self.peer)
+            self.last = data
         def recv(self, n): return self.last[:2] + _valid_answer(DNSRecord.question("x.example").pack())[2:]
         def __enter__(self): return self
         def __exit__(self, *e): return False
