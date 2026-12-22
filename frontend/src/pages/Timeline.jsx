@@ -137,7 +137,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
       <h2 id={`timeline-day-${group.key}`} className="timeline-day-title">{group.label}</h2>
       <ol className="timeline-list">
         {group.items.map(({ item, date }) => <li key={item.id} className={`timeline-item ${item.severity || "info"}`}>
-          <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "radar"} /></span>
+          <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "live"} /></span>
           <div className="timeline-body">
             <p className="timeline-title">{translateBackend(item.title)}</p>
             {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{detailText(item)}</p>}
