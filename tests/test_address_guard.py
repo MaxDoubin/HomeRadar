@@ -215,6 +215,13 @@ def test_two_matching_readings_make_one_critical_alert_with_the_fix(home):
     assert "different network" not in alert["description"] and "different connection" not in alert["description"]
 
 
+def test_the_grade_does_not_call_it_a_threat(home):
+    from backend.monitor.household_grade import is_threat_alert
+
+    home.pass_with(at(NEW), at(NEW))
+    assert is_threat_alert(dict(home.alerts()[0])) is False
+
+
 def test_going_back_resolves_the_alert_by_itself(home):
     home.pass_with(at(NEW), at(NEW))
     assert len(home.alerts(open_only=True)) == 1

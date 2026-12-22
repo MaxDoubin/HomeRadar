@@ -185,6 +185,8 @@ describe("when the address moved", () => {
     const spanish = translateBackend(ALERT.description);
     expect(spanish).toContain("busca el servidor DNS 192.168.1.50 y cámbialo a 192.168.1.73");
     expect(spanish).not.toMatch(/\b(the|your|this|then|and|when)\b/i);
+    // The security grade shows the headline as its reason.
+    expect(translateBackend("Home Radar's address changed from 192.168.1.50 to 192.168.1.73, so devices that still use the old one can't look up websites.")).toMatch(/^La dirección de Home Radar cambió de 192\.168\.1\.50 a 192\.168\.1\.73/);
   });
 });
 

@@ -370,6 +370,8 @@ export const patterns = [
 
   // Protection
   [/^All (\d+) of your devices are protected\.$/, (m) => (Number(m[1]) === 1 ? "Tu único dispositivo está protegido." : `Tus ${m[1]} dispositivos están protegidos.`)],
+  [/^Home Radar's address changed from (\S+) to (\S+), so devices that still use the old one can't look up websites\.$/,
+    (m) => `La dirección de Home Radar cambió de ${m[1]} a ${m[2]}, así que los dispositivos que todavía usan la anterior no pueden consultar sitios web.`],
   [/^None of your (\d+) devices are using Home Radar's protection yet\.$/, (m) => `Ninguno de tus ${m[1]} dispositivos usa todavía la protección de Home Radar.`],
   [/^(\d+) of your (\d+) devices are protected\.$/, (m) => `${m[1]} de tus ${m[2]} dispositivos ${Number(m[1]) === 1 ? "está protegido" : "están protegidos"}.`],
 
