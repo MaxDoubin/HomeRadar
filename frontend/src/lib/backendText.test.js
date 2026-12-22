@@ -152,6 +152,23 @@ describe("translateBackend in Spanish", () => {
     expect(tb("A quiet week: nothing needed your attention.")).toBe("Una semana tranquila: nada necesitó tu atención.");
   });
 
+  it("translates the weekly summary", () => {
+    expect(tb("3 dangerous connections stopped this week, and 1 new device joined."))
+      .toBe("Esta semana se detuvieron 3 conexiones peligrosas y se unió 1 dispositivo nuevo.");
+    expect(tb("This week: 5 new devices joined and 3 alerts raised.")).toBe("Esta semana: se unieron 5 dispositivos nuevos y hubo 3 alertas.");
+    expect(tb("This week: 1 alert raised.")).toBe("Esta semana: hubo 1 alerta.");
+    expect(tb("Home Radar stopped 4 dangerous connections. Most came from Kids' tablet."))
+      .toBe("Home Radar detuvo 4 conexiones peligrosas. La mayoría vino de Kids' tablet.");
+    // The listed names are devices' own names and stay as they are.
+    expect(tb("5 new devices joined your network: 192.0.2.1, Espressif device, Wi-Fi router."))
+      .toBe("Se unieron 5 dispositivos nuevos a tu red: 192.0.2.1, Espressif device, Wi-Fi router.");
+    expect(tb("3 alerts raised, 3 still open.")).toBe("3 alertas, 3 siguen abiertas.");
+    expect(tb("2 alerts raised, all handled.")).toBe("2 alertas, todas atendidas.");
+    expect(tb("Protection settings were changed 1 time.")).toBe("Los ajustes de protección se cambiaron 1 vez.");
+    expect(tb("Internet was paused 2 times.")).toBe("El internet se pausó 2 veces.");
+    expect(tb("1,204 ad and tracking requests were blocked.")).toBe("Se bloquearon 1,204 solicitudes de anuncios y rastreo.");
+  });
+
   it("translates the router checkup", () => {
     expect(tb("Your router looks fine: its admin page is protected and no apps have opened ports to the internet."))
       .toBe("Tu router se ve bien: su página de administración está protegida y ninguna app ha abierto puertos hacia internet.");

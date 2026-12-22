@@ -108,7 +108,7 @@ describe("Devices filters and sort", () => {
     expect(document.querySelector(".owner-chip")).toBeNull();
     unmount();
     api.mockClear();
-    render(<Devices devices={devices.map(({ person_id, ...d }) => d)} onSelect={() => {}} onScan={() => {}} />);
+    render(<Devices devices={devices.map((d) => ({ ...d, person_id: undefined }))} onSelect={() => {}} onScan={() => {}} />);
     expect(api.mock.calls.some(([path]) => path === "/people")).toBe(false);
   });
   it("is translated to Spanish", () => {

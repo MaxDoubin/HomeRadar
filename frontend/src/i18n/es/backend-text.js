@@ -330,6 +330,28 @@ export const patterns = [
   // "Label: -3" as stored in the score history.
   [/^(.+): ([+-]\d+)$/, (m, { all }) => { const label = all([m[1]]); return label ? `${label[0]}: ${m[2]}` : null; }],
 
+  // Weekly summary (backend/timeline.py)
+  [/^(\d+) dangerous connections? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
+    (m) => `Esta semana se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}${m[2] ? ` y se ${Number(m[2]) === 1 ? "unió" : "unieron"} ${n(m[2], "dispositivo nuevo", "dispositivos nuevos")}` : ""}.`],
+  [/^This week: (?:(\d+) new devices? joined)?(?: and )?(?:(\d+) alerts? raised)?\.$/, (m) => {
+    const parts = [];
+    if (m[1]) parts.push(`se ${Number(m[1]) === 1 ? "unió" : "unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")}`);
+    if (m[2]) parts.push(`hubo ${n(m[2], "alerta", "alertas")}`);
+    return parts.length ? `Esta semana: ${parts.join(" y ")}.` : null;
+  }],
+  [/^Home Radar stopped (\d+) dangerous connections?\.$/, (m) => `Home Radar detuvo ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}.`],
+  [/^Most came from (.+)\.$/, (m, { name }) => `La mayoría vino de ${name(m[1])}.`],
+  [/^(\d+) new devices? joined your network(?:: (.+))?\.$/,
+    (m) => `${Number(m[1]) === 1 ? "Se unió" : "Se unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")} a tu red${m[2] ? `: ${m[2]}` : ""}.`],
+  [/^(\d+) devices? blocked from your network\.$/, (m) => `${n(m[1], "dispositivo bloqueado", "dispositivos bloqueados")} en tu red.`],
+  [/^(\d+) alerts? raised, (?:(\d+) still open|all handled)\.$/,
+    (m) => `${n(m[1], "alerta", "alertas")}, ${m[2] ? (Number(m[2]) === 1 ? "1 sigue abierta" : `${m[2]} siguen abiertas`) : "todas atendidas"}.`],
+  [/^Protection settings were changed (\d+) times?\.$/, (m) => `Los ajustes de protección se cambiaron ${times(m[1])}.`],
+  [/^Internet was paused (\d+) times?\.$/, (m) => `El internet se pausó ${times(m[1])}.`],
+  [/^(\d+) changes? in device safety scores worth a look\.$/,
+    (m) => `${n(m[1], "cambio", "cambios")} en las puntuaciones de seguridad de los dispositivos que conviene mirar.`],
+  [/^([\d,]+) ad and tracking requests were blocked\.$/, (m) => `Se bloquearon ${m[1]} solicitudes de anuncios y rastreo.`],
+
   // Timeline
   [/^New alert: (.+)$/, (m, { tr }) => `Nueva alerta: ${tr(m[1])}`],
   [/^(.+) joined your network$/, (m, { name }) => `${name(m[1])} se conectó a tu red`],
