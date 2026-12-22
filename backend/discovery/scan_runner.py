@@ -18,6 +18,7 @@ from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import STATE_RANK
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
+from backend.insights.naming import device_type_words, with_article
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
@@ -399,10 +400,11 @@ def device_label(info: dict) -> str:
     vendor = info.get("vendor")
     if vendor and not is_placeholder_vendor(vendor):
         kind = str(info.get("device_type") or "device")
-        return f"{vendor} {kind.replace('_', ' ')}" if kind != "unknown" else str(vendor)
+        return f"{vendor} {device_type_words(kind)}" if kind != "unknown" else str(vendor)
     if info.get("mac_randomized"):
         kind = str(info.get("device_type") or "unknown")
-        return "Device (private address)" if kind == "unknown" else f"{kind.replace('_', ' ').title()} (private address)"
+        words = "device" if kind == "unknown" else device_type_words(kind)
+        return f"{words[0].upper()}{words[1:]} (private address)"
     return "Unknown device"
 
 
@@ -430,7 +432,7 @@ def create_new_device_alert(
     if kind == "unknown":
         classified = "and could not be identified yet"
     else:
-        classified = f"and looks like a {str(kind).replace('_', ' ')}"
+        classified = f"and looks like {with_article(device_type_words(kind))}"
         if info.get("confidence"):
             classified += f" ({round(info['confidence'] * 100)}% sure)"
     description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."

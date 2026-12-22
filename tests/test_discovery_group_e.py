@@ -196,6 +196,27 @@ def test_randomized_device_alert_is_info_and_never_uses_magic_label(monkeypatch,
     assert device["mac_randomized"] == 1 and device["vendor"] is None
 
 
+@pytest.mark.parametrize("dtype,vendor,rand,label,looks_like", [
+    ("iot_device", "Espressif", False, "Espressif IoT device", "looks like an IoT device"),
+    ("smart_tv", "Samsung", False, "Samsung smart TV", "looks like a smart TV"),
+    ("nas", "Synology", False, "Synology NAS", "looks like a NAS"),
+    ("access_point", None, True, "Access point (private address)", "looks like an access point"),
+    ("smart_tv", None, True, "Smart TV (private address)", "looks like a smart TV"),
+    ("phone", None, False, "Unknown device", "looks like a phone"),
+])
+def test_alert_names_the_device_type_as_the_dashboard_does(
+    monkeypatch, patched_db, db_path, dtype, vendor, rand, label, looks_like
+):
+    mac = "02:11:22:33:44:55" if rand else "AA:BB:CC:00:05:01"
+    _patch(monkeypatch, [{"ip": "192.168.1.20", "mac": mac, "source": "arp"}],
+           _fp(vendor=vendor, rand=rand, dtype=dtype))
+    with models.get_conn(db_path) as conn:
+        run_discovery_scan(conn)
+        description = models.list_alerts(conn)[0]["description"]
+    assert description.startswith(f"{label} joined the network at ")
+    assert f" and {looks_like} (" in description
+
+
 def test_friendly_name_persisted_and_legacy_vendor_cleaned(monkeypatch, patched_db, db_path):
     with models.get_conn(db_path) as conn:
         models.upsert_device(conn, "02:AA:AA:AA:AA:AA", "192.168.1.30", None, "Private / randomized MAC")

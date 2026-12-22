@@ -41,6 +41,22 @@ TYPE_NOUNS = {
     "wearable": "wearable",
 }
 
+# The capitals deviceTypeLabel() in frontend/src/insights.js uses, so an alert calls
+# a device type what the dashboard calls it.
+_TYPE_CAPITALS = {"iot": "IoT", "tv": "TV", "nas": "NAS"}
+
+
+def device_type_words(device_type) -> str:
+    """"iot_device" -> "IoT device", "smart_tv" -> "smart TV", for the middle of a sentence."""
+    words = str(device_type or "unknown").lower().replace("_", " ").split()
+    return " ".join(_TYPE_CAPITALS.get(word, word) for word in words)
+
+
+def with_article(words: str) -> str:
+    """"IoT device" -> "an IoT device", "NAS" -> "a NAS"."""
+    return f"{'an' if words[:1].lower() in tuple('aeiou') else 'a'} {words}"
+
+
 _JUNK_HOSTNAMES = {"unknown", "localhost", "none", "null", "n/a", "na", "*", "?", "-", "(unknown)", "unnamed"}
 _HOST_SUFFIX = re.compile(r"\.(local|lan|home|localdomain|internal|home\.arpa|fritz\.box)\.?$", re.I)
 _APPLE_NAME = re.compile(
