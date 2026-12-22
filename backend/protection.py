@@ -197,6 +197,9 @@ def setup_data(address: dict | None = None) -> dict:
         "lan_ip": ip,
         "recommended_dns": ip,
         "dns_port": port,
+        # Where the rescue card tells people to look first: this dashboard, by number, not by name.
+        "dashboard_port": config.API_PORT,
+        "dashboard_on_network": config.API_HOST.strip().lower() not in ("127.0.0.1", "localhost", "::1"),
         "port_note": port_note,
         "router_steps": [
             "Open your router's settings page (often 192.168.0.1 or 192.168.1.1) and sign in.",

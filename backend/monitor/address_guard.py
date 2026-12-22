@@ -76,8 +76,9 @@ _RESOLVER_FILES = (
 )
 _MAC = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$", re.IGNORECASE)
 
-# Demo mode never looks at the machine it runs on (it may be a public server).
-DEMO_ADDRESS, DEMO_ROUTER, DEMO_MAC = "192.168.1.50", "192.168.1.1", "02:00:5E:00:53:50"
+# Demo mode never looks at the machine it runs on (it may be a public server). The MAC is
+# from the range set aside for documentation.
+DEMO_ADDRESS, DEMO_ROUTER, DEMO_MAC = "192.168.1.50", "192.168.1.1", "00:00:5E:00:53:50"
 
 
 @dataclass(frozen=True)
