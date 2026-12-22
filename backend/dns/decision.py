@@ -33,7 +33,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from backend.dns import categories
-from backend.dns.policy import _domain_matches, active_span, pause_active
+from backend.dns.policy import _domain_matches, _entry_set, active_span, pause_active
 
 logger = logging.getLogger("homeradar.dns.decision")
 
@@ -142,14 +142,12 @@ def _pick_override(ctx: QueryContext) -> Override | None:
 
 
 def _matched_entry(domain: str, entries: list[str]) -> str:
-    from backend.dns.blocklists import normalize_domain, query_suffixes
+    """The rule that matched, read with the same normaliser that decided it matched
+    (so a stored ``*.x.com`` is named ``x.com``, not whatever was looked up)."""
+    from backend.dns.blocklists import query_suffixes
 
-    wanted = {e for e in (normalize_domain(entry) for entry in entries) if e}
-    suffixes = query_suffixes(domain)
-    for parent in suffixes:
-        if parent in wanted:
-            return parent
-    return suffixes[0] if suffixes else domain
+    wanted = _entry_set(entries)
+    return next((parent for parent in query_suffixes(domain) if parent in wanted), domain)
 
 
 def _optional_stage(module: str, ctx: QueryContext) -> Decision | None:
