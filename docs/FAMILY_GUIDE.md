@@ -5,7 +5,8 @@ Leer en español: [Guía familiar](es/GUIA_FAMILIAR.md).
 
 Everything here describes what the code in this repository does. Where a feature exists in
 Home Radar's engine but does not have a screen in the dashboard, this guide says so in a
-line that starts with "Dashboard status".
+line that starts with "Dashboard status". In 2.0 that applies to one thing: the switches
+for kinds of websites.
 
 ## The one idea to understand first
 
@@ -111,9 +112,13 @@ Things to know:
   (7 days). When it runs out, the device goes back to waiting. You can end a pass early.
 - You get a "New device waiting for approval" alert.
 
-**Dashboard status:** this version has no settings switch or guest-pass button in the
-dashboard. The feature is in the engine (`/settings/quarantine`, `/quarantine/devices`,
-`/devices/{id}/guest-pass`), so it needs someone comfortable calling the API.
+**Where to find it:** **Settings**, in the Protection section, under "New device
+approval". The three choices appear as "Let new devices online right away" (`off`), "Hold
+new devices until I approve them" (`block`) and "Let them online, and ask me to review"
+(`guest_limited`). Waiting devices are listed there with **Approve**, **Block** and guest
+pass buttons for 1 hour, 4 hours or 1 day. The "New device waiting for approval" alert has
+its own Approve and Block buttons. Passes of other lengths, up to 7 days, can be set through
+the API (`/devices/{id}/guest-pass`).
 
 ## Family profiles
 
@@ -128,9 +133,8 @@ reading sessions can undercount.
 
 Removing a device from a person removes the bedtime and pause that came from that person.
 
-**Dashboard status:** profiles are in the engine (`/people`) but do not have a dashboard
-screen in this version. What you can do in the dashboard is set rules one device at a time
-(next section).
+**Where to find it:** the **Family** page (under **More** on a phone). Add a person, pick
+their devices, and use the pause and bedtime controls described in the next section.
 
 ## Pausing the internet and bedtimes
 
@@ -144,17 +148,20 @@ screen in this version. What you can do in the dashboard is set rules one device
 
 The Home page lists your bedtimes in one place.
 
-**In the engine (per person or per device; see "Dashboard status" above)**
+**On the Family page (one person, all of their devices)**
 
-- **Timed pauses**: 15 minutes, 1 hour, "until tomorrow" or "until resumed". "Until
-  tomorrow" ends at the household wake time (7:00 AM by default); a pause started at 2 AM
-  ends at 7 AM the same morning. Timed pauses end on their own.
+- **Timed pauses**: 15 minutes, 1 hour, "Until tomorrow" or "Until I resume". "Until
+  tomorrow" ends at the household wake-up time (7:00 AM unless you change it under
+  "Household clock" in Settings); a pause started at 2 AM ends at 7 AM the same morning.
+  Timed pauses end on their own.
 - **School-night and weekend bedtimes**: each person can have two windows. School nights
   are Sunday to Thursday evenings; weekend nights are Friday and Saturday. A night is named
   for the evening it starts, so 2 AM on Saturday still belongs to Friday night. Times use
   the 24-hour clock (`21:00`), and each window needs both a start and an end.
 - Pausing a person, or changing their bedtimes, is copied to every device assigned to them
   and is recorded in the household activity log.
+- Bedtimes and pauses follow the household clock. Set your time zone under "Household
+  clock" in Settings, especially if Home Radar runs in Docker, which otherwise uses UTC.
 
 **Honest limits.** A pause stops new website lookups. An app that is already connected, or
 a video that is already playing, can carry on for a little while. A phone that switches to
@@ -243,18 +250,16 @@ Set it up in **Settings** under "Weekly email":
 1. Enter the address under "Send the summary to" and save. With no address the email stays
    off.
 2. Home Radar sends through your own mail provider, so it needs that provider's server
-   details. Until those are added, the weekly email is off.
-3. Under "Security summary" you can preview what this week's email would say, or send it
+   details. Fill in "Email server" in the same section (your provider's help pages list the
+   server address, port and password to use) and press **Send test email**. Until the
+   server details are added, the weekly email is off.
+3. Under "Weekly schedule" choose the day and time, or switch automatic sending off.
+4. Under "Security summary" you can preview what this week's email would say, or send it
    now.
 
-It goes out weekly, on Sunday at 6:00 PM household time unless the schedule is changed. If
+It goes out weekly, on Sunday at 6:00 PM household time unless you change the schedule. If
 a send fails, Home Radar tries again no sooner than an hour later and never sends the same
 week twice. The same summary is shown on the Home page.
-
-**Dashboard status:** the mail-server details and the send day and time do not have a
-dashboard form in this version. They are set by whoever installed Home Radar, through
-`/settings/email` and `/settings/digest-schedule` or the `HOMERADAR_SMTP_*` settings in
-[CONFIGURATION.md](CONFIGURATION.md).
 
 ## "Am I protected?" and DNS setup
 
@@ -270,6 +275,7 @@ button:
   cannot change yourself.
 - **Or set it on one device.** Steps are included for Windows, Mac, iPhone/iPad, Android,
   Chromebook and game consoles.
+- **Print setup instructions** gives you a one-page sheet to take to the router.
 
 **If your router will not let you change DNS (Cox Panoramic and other ISP gateways).**
 Gateways such as the Cox Panoramic Wifi gateway often lock this setting. You have three

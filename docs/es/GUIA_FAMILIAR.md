@@ -5,8 +5,8 @@ Read in English: [Family guide](../FAMILY_GUIDE.md).
 
 Todo lo que lees aquí describe lo que hace el código de este repositorio. Cuando una
 función existe en el motor de Home Radar pero no tiene pantalla en el panel, esta guía te
-lo dice en una línea que empieza con "Estado en el panel". Algunas pantallas aún no están
-traducidas; en esos casos verás el nombre en inglés entre paréntesis.
+lo dice en una línea que empieza con "Estado en el panel". En la versión 2.0 eso pasa con
+una sola cosa: los interruptores de tipos de sitios web.
 
 ## La idea que debes entender primero
 
@@ -117,9 +117,14 @@ Lo que debes saber:
   terminar el pase antes.
 - Recibes una alerta de dispositivo nuevo en espera de aprobación.
 
-**Estado en el panel:** esta versión no tiene interruptor ni botón de pase de invitado en
-el panel. La función está en el motor (`/settings/quarantine`, `/quarantine/devices`,
-`/devices/{id}/guest-pass`), así que necesitas a alguien que sepa usar la API.
+**Dónde está:** en **Configuración**, sección Protección, en "Aprobación de dispositivos
+nuevos". Las tres opciones aparecen como "Dejar que los dispositivos nuevos se conecten de
+inmediato" (`off`), "Retener los dispositivos nuevos hasta que yo los apruebe" (`block`) y
+"Dejar que se conecten y pedirme que los revise" (`guest_limited`). Ahí mismo se listan
+los dispositivos en espera, con botones para **aprobar**, **bloquear** y dar un pase de
+invitado de 1 hora, 4 horas o 1 día. La alerta de dispositivo nuevo en espera también trae
+sus propios botones de aprobar y bloquear. Los pases de otra duración, hasta 7 días, se
+pueden poner con la API (`/devices/{id}/guest-pass`).
 
 ## Perfiles de la familia
 
@@ -136,9 +141,9 @@ lectura larga puede contar de menos.
 Si quitas un dispositivo de una persona, se le quitan la hora de dormir y la pausa que
 venían de esa persona.
 
-**Estado en el panel:** los perfiles están en el motor (`/people`) pero no tienen pantalla
-en esta versión. Lo que sí puedes hacer en el panel es poner reglas dispositivo por
-dispositivo (siguiente sección).
+**Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
+persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
+explican en la siguiente sección.
 
 ## Pausar el internet y la hora de dormir
 
@@ -154,12 +159,12 @@ dormir":
 
 La página de Inicio reúne tus horas de dormir en un solo lugar.
 
-**En el motor (por persona o por dispositivo; mira "Estado en el panel" arriba)**
+**En la página Familia (una persona, todos sus dispositivos)**
 
-- **Pausas con tiempo**: 15 minutos, 1 hora, "hasta mañana" o "hasta que la reanudes".
-  "Hasta mañana" termina a la hora de despertar de la casa (7:00 AM de forma
-  predeterminada); una pausa que empieza a las 2 AM termina a las 7 AM de esa misma mañana.
-  Las pausas con tiempo terminan solas.
+- **Pausas con tiempo**: 15 minutos, 1 hora, "Hasta mañana" o "Hasta que yo lo reanude".
+  "Hasta mañana" termina a la hora de despertar de la casa (7:00 AM mientras no la cambies
+  en "Reloj del hogar", en Configuración); una pausa que empieza a las 2 AM termina a las
+  7 AM de esa misma mañana. Las pausas con tiempo terminan solas.
 - **Hora de dormir en noches de escuela y de fin de semana**: cada persona puede tener dos
   horarios. Las noches de escuela son las de domingo a jueves; las de fin de semana son
   viernes y sábado. Una noche lleva el nombre del día en que empieza, así que las 2 AM del
@@ -167,6 +172,9 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
   (`21:00`) y cada horario necesita inicio y fin.
 - Pausar a una persona, o cambiar sus horas de dormir, se copia a todos sus dispositivos y
   queda anotado en el registro de actividad de la casa.
+- Las horas de dormir y las pausas siguen el reloj del hogar. Pon tu zona horaria en "Reloj
+  del hogar", en Configuración, sobre todo si Home Radar corre en Docker, que de otro modo
+  usa la hora UTC.
 
 **Límites, con honestidad.** Una pausa detiene las búsquedas nuevas de sitios. Una app que
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
@@ -259,33 +267,34 @@ bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal"
 1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
    apagado.
 2. Home Radar envía por medio de tu propio proveedor de correo, así que necesita los datos
-   del servidor de ese proveedor. Mientras no se agreguen, el correo semanal está apagado.
-3. En "Resumen de seguridad" puedes ver lo que diría el correo de esta semana, o enviarlo
+   del servidor de ese proveedor. Llena "Servidor de correo" en esa misma sección (las
+   páginas de ayuda de tu proveedor dicen qué dirección, puerto y contraseña usar) y
+   presiona **Enviar correo de prueba**. Mientras no agregues esos datos, el correo semanal
+   está apagado.
+3. En "Programación semanal" elige el día y la hora, o apaga el envío automático.
+4. En "Resumen de seguridad" puedes ver lo que diría el correo de esta semana, o enviarlo
    ahora.
 
-Sale cada semana, el domingo a las 6:00 PM hora de la casa, a menos que se cambie el
-horario. Si un envío falla, Home Radar lo vuelve a intentar no antes de una hora después y
-nunca envía dos veces la misma semana. El mismo resumen aparece en la página de Inicio.
-
-**Estado en el panel:** los datos del servidor de correo y el día y la hora de envío no
-tienen formulario en el panel en esta versión. Los pone quien instaló Home Radar, con
-`/settings/email` y `/settings/digest-schedule` o con los ajustes `HOMERADAR_SMTP_*` de
-[CONFIGURATION.md](../CONFIGURATION.md) (en inglés).
+Sale cada semana, el domingo a las 6:00 PM hora de la casa, a menos que cambies la
+programación. Si un envío falla, Home Radar lo vuelve a intentar no antes de una hora
+después y nunca envía dos veces la misma semana. El mismo resumen aparece en la página de
+Inicio.
 
 ## ¿Estoy protegido? y configuración del DNS
 
-La página **¿Estoy protegido?** (Am I protected?) responde una sola pregunta: ¿cada
+La página **¿Estoy protegido?** responde una sola pregunta: ¿cada
 dispositivo de verdad está usando Home Radar? Muestra cuántos dispositivos están
-protegidos, y **Probar mi protección** (Test my protection) pide un sitio normal y uno que
+protegidos, y **Probar mi protección** pide un sitio normal y uno que
 debería bloquearse, y comprueba las dos respuestas. Tarda unos segundos.
 
-**Configurar la protección** (Set up protection) te da una sola dirección para escribir
+**Configura la protección** te da una sola dirección para escribir
 como servidor DNS, con un botón para copiarla:
 
 - **La mejor forma: cambia tu router una vez.** Quedan cubiertos todos los dispositivos,
   incluso los que no puedes cambiar tú.
 - **O ponlo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
   Chromebook y consolas de videojuegos.
+- **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
 
 **Si tu router no te deja cambiar el DNS (Cox Panoramic y otros equipos del proveedor).**
 Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opciones:
@@ -318,7 +327,7 @@ problemas: [TROUBLESHOOTING.md](../TROUBLESHOOTING.md) (ambos en inglés).
 
 ## Salud del internet
 
-La página **Salud del internet** (Internet health) te dice si el problema es tu internet o
+La página **Salud del internet** te dice si el problema es tu internet o
 es otra cosa. Muestra uno de estos estados: funciona, lento o poco confiable, o caído.
 Debajo hay tres revisiones:
 
@@ -332,7 +341,7 @@ También ves qué parte del tiempo tuviste internet, la velocidad típica de bú
 lista de cortes y momentos lentos. Un corte solo se registra después de dos revisiones
 malas seguidas, así que un tropiezo aislado no cuenta.
 
-La **revisión del router** (Router checkup), en la misma página, busca en tu router puertas
+La **revisión del router**, en la misma página, busca en tu router puertas
 abiertas que un extraño en internet podría usar, como una página de inicio de sesión sin
 cifrado o puertos abiertos para dispositivos. Puede tardar hasta un minuto.
 
@@ -340,10 +349,10 @@ cifrado o puertos abiertos para dispositivos. Puede tardar hasta un minuto.
 
 La página **Privacidad** tiene dos partes.
 
-**¿Quién te rastrea?** (Who's tracking you?) muestra las empresas de publicidad y analítica
+**¿Quién te rastrea?** muestra las empresas de publicidad y analítica
 con las que se comunican tus dispositivos y cuántas de esas solicitudes bloqueó Home Radar.
 
-**Tus datos** (Your data) cubre lo que guarda el propio Home Radar:
+**Tus datos** cubre lo que guarda el propio Home Radar:
 
 - **Conexiones externas**: cada servicio externo con el que habla Home Radar, qué envía,
   cómo apagarlo y qué no envía nunca.

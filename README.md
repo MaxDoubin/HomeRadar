@@ -245,7 +245,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Per-device internet pause, bedtime schedules, and per-device blocked sites
 - People profiles (kid, teen, adult, guest) that own devices, timed pauses (15 minutes, 1 hour, until tomorrow, until resumed), and school-night and weekend bedtimes
 - New-device approval (off by default) with guest passes from 1 hour to 7 days
-- Protection page showing which devices are covered, with a DNS self-test and setup guide
+- Protection page showing which devices are covered, with a DNS self-test, a setup guide and a printable one-page setup sheet
 - Internet health monitoring with outage history, and a read-only router checkup
 - Activity timeline, weekly summary, lifetime impact numbers, and a printable household report card
 - Weekly email digest (through your own mail provider) with preview, send-now and a weekly schedule
@@ -253,6 +253,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Data controls: outside-connections list, history retention settings, JSON or CSV export, and confirmed history deletion
 - Multi-signal device fingerprinting with confidence and evidence
 - Explainable device health scores and a household grade with "how to raise it"
+- Keyboard shortcuts with a `?` help dialog (they can be switched off), and a What's new dialog after an update
 - New-device, malicious-destination, threat-block, anomaly, bypass and service-exposure alerts; ad, tracker and bedtime blocks do not raise alerts
 - A vulnerability check that matches device makers against CISA's Known Exploited Vulnerabilities catalog (phrased as "products from this maker", never "this device is vulnerable")
 - Per-device habit model (a local Isolation Forest that learns each device's normal hourly rhythm and explains out-of-character hours in plain English) alongside statistical baselines, plus optional passive traffic observation and per-device bandwidth sparklines
@@ -264,7 +265,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Docker, native Debian, kiosk, desktop, and live-ISO build paths
 - Demo mode (`HOMERADAR_DEMO_MODE=true`) for presenting without scanning a real network, with clearly labelled simulated events
 
-**Where the controls are in this version.** Per-device rules (pause, bedtime, blocked and allowed sites, SafeSearch) are in the device panel. Household SafeSearch, the always-allowed list, bypass protection and the weekly email are in Settings. People profiles, timed pauses, school-night schedules, new-device approval, guest passes and the per-category switches are implemented in the appliance and its API; see [Project status](#project-status) for which of them have dashboard screens.
+**Where the controls are.** People, pauses and school-night bedtimes are on the Family page. Per-device rules (pause, bedtime, blocked and allowed sites, SafeSearch) are in the device panel. Household SafeSearch, the always-allowed list, bypass protection, new-device approval and guest passes, the household clock (time zone and wake-up time) and the weekly email with its mail-server form are in Settings. The per-category switches are the one control without a dashboard screen: they are set through the API (`/dns/categories`), and with nothing changed malware & phishing and ads & trackers are blocked and the other categories are not.
 
 ---
 
@@ -384,8 +385,7 @@ Home Radar is at version 2.0.0, which is **not released yet**. The 2.0 overhaul 
 
 What is implemented and tested in the appliance: discovery, the DNS decision pipeline with categories, SafeSearch, allow lists and bypass protection, family profiles, pauses, bedtimes, new-device approval and guest passes, honest scores and grade, internet health, the timeline, privacy controls, pairing and the hardened management interface, backups and restore, the Spanish interface, and the desktop, Docker and mobile build paths.
 
-<!-- STATUS: update this paragraph when dashboard screens land. -->
-What does not have a dashboard screen in this commit, and is reachable only through the API: people profiles and per-person pauses and schedules (`/people`), new-device approval and guest passes (`/settings/quarantine`, `/quarantine/devices`, `/devices/{id}/guest-pass`), the per-category switches (`/dns/categories`), and the mail-server settings and send day for the weekly email (`/settings/email`, `/settings/digest-schedule`).
+What does not have a dashboard screen: the per-category switches (`/dns/categories`, `/devices/{id}/dns/categories`). Everything else in the feature list is reachable from the dashboard.
 
 Known open items: four DNS findings from fuzzing are tracked with tests and listed in [SECURITY.md](SECURITY.md). Upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device.
 
