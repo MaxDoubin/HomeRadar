@@ -152,11 +152,13 @@ async def _blocklist_loop():
     First download shortly after start when a list is missing (even with auto-update
     off); refreshes only with auto-update on; failures retry with backoff (30 s up to
     1 h); a file rewritten by another process is picked up by the managers themselves.
+    Blocking a kind of website whose list is missing starts its download within seconds.
     """
     failures = 0
     delay: float = blocklist_schedule.STARTUP_DELAY_SECONDS
     while True:
-        await asyncio.sleep(delay)
+        if await services.list_downloads.sleep(delay):
+            await asyncio.sleep(blocklist_schedule.WAKE_SETTLE_SECONDS)
         try:
             outcome = await asyncio.to_thread(_blocklist_refresh_sync)
             await asyncio.to_thread(services.categories.reload_if_changed)

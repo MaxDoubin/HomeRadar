@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend import category_choices, family, services
 from backend.activity import record_event
-from backend.api.category_routes import record_choice
+from backend.api.category_routes import fetch_missing_lists, list_state, record_choice
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns import category_lists
@@ -82,10 +82,20 @@ class ScheduleUpdate(BaseModel):
         return self
 
 
+class DeviceChoice(BaseModel):
+    device_id: int = Field(ge=1, le=2**31 - 1)
+    category: str = Field(max_length=40)
+    mode: Literal["on", "off"]
+
+
 class CategoryChoices(BaseModel):
-    """Only the categories being changed. ``inherit`` = same as home."""
+    """Only the categories being changed. ``inherit`` = same as home.
+
+    ``device_choices`` puts back choices that single devices had of their own (an undo).
+    """
 
     choices: dict[str, Literal["on", "off", "inherit"]] = Field(min_length=1, max_length=20)
+    device_choices: list[DeviceChoice] = Field(default_factory=list, max_length=2000)
 
     @field_validator("choices")
     @classmethod
@@ -304,6 +314,7 @@ def _categories_response(conn, person_id: int) -> dict:
                 "household_enabled": household[c],
                 "mode": modes.get(c, "inherit"),
                 "effective_enabled": category_lists.INFO[c]["always_on"] or c in blocked,
+                "list_state": list_state(c),
             }
             for c in category_lists.ORDER
         ],
@@ -331,18 +342,26 @@ def get_person_categories(person_id: PathId):
 )
 def set_person_categories(person_id: PathId, body: CategoryChoices):
     """Applies to every device of this person now, and to devices added later. A choice
-    already made for one device in these categories is replaced: the later choice wins."""
+    already made for one device in these categories is replaced: the later choice wins.
+    To undo a change, send the earlier choices with the ``device_choices`` that were listed
+    before it."""
     modes = {c: None if mode == "inherit" else mode for c, mode in body.choices.items()}
     with get_conn() as conn:
         person = _person_or_404(conn, person_id)
         before = category_choices.person_modes(conn, person_id)
-        family.set_person_categories(conn, person_id, modes)
+        family.set_person_categories(
+            conn, person_id, modes,
+            [(c.device_id, c.category, c.mode) for c in body.device_choices],
+        )
         changed = [c for c, mode in modes.items() if before.get(c) != mode]
         if changed:
             record_choice(
                 conn, changed, person["name"], modes[changed[0]], person_id=person_id
             )
-        return _categories_response(conn, person_id)
+        reply = _categories_response(conn, person_id)
+    if "on" in modes.values():
+        fetch_missing_lists()
+    return reply
 
 
 @router.post(

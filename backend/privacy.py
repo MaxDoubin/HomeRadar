@@ -117,7 +117,8 @@ def build_connections(conn) -> dict:
         ),
         "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
         "how_to_disable": (
-            "Turn a category off under Protection, What to block, and its list is no longer downloaded. The "
+            "A list is no longer downloaded once nobody blocks that category: turn it off under Protection, "
+            "What to block, and for every person and device that has its own choice. The "
             "malware list is always downloaded once; with automatic blocklist updates off "
             "(HOMERADAR_BLOCKLIST_AUTO_UPDATE=false) it is not refreshed after that."
         ),

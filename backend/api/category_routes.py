@@ -72,7 +72,7 @@ def _count(category_id: str) -> int:
     return total
 
 
-def _list_state(category_id: str) -> str:
+def list_state(category_id: str) -> str:
     """How complete this category's list is, so the dashboard never overstates it.
 
     ``ready``           the full list has been downloaded
@@ -90,6 +90,18 @@ def _list_state(category_id: str) -> str:
     if not _count(category_id):
         return "not_downloaded"
     return "starter" if downloadable else "built_in"
+
+
+def fetch_missing_lists() -> None:
+    """Hurry the background download when something now blocked has no full list yet.
+
+    Without this a parent's choice would work with the short built-in list only until the
+    hourly check. Call it after the choice has been committed.
+    """
+    with get_conn() as conn:
+        wanted = [cat.ADS_TRACKERS, *services.categories.wanted(conn)]
+    if any(list_state(category) in ("starter", "not_downloaded") for category in wanted):
+        services.list_downloads.wake()
 
 
 def record_choice(
@@ -115,16 +127,20 @@ def record_choice(
 @router.get("/dns/categories", summary="Kinds of websites that can be blocked, for the home")
 def list_categories():
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    marks = ",".join("?" * len(lists.ORDER))
     with get_conn() as conn:
         choices = lists.household_choices(models.get_settings(conn))
         blocked = {
             r["block_category"]: r["n"] for r in conn.execute(
-                """SELECT block_category, COUNT(*) AS n FROM traffic_logs
-                   WHERE was_blocked = 1 AND block_category IS NOT NULL AND created_at >= ?
-                   GROUP BY block_category""", (since,),
+                # "+" keeps SQLite off the was_blocked index, which would read every blocked
+                # row of the last month instead of the last day's rows per category.
+                f"""SELECT block_category, COUNT(*) AS n FROM traffic_logs
+                    WHERE +was_blocked = 1 AND block_category IN ({marks}) AND created_at >= ?
+                    GROUP BY block_category""",  # nosec B608
+                (*lists.ORDER, since),
             ).fetchall()
         }
-        overrides, people = category_choices.counts(conn)
+        overrides, people = category_choices.overview(conn)
         categories_out = []
         for category_id in lists.ORDER:
             info = lists.INFO[category_id]
@@ -136,9 +152,10 @@ def list_categories():
                 "always_on": info["always_on"],
                 "domain_count": _count(category_id),
                 "sources": _source_rows(conn, category_id),
-                "list_state": _list_state(category_id),
+                "list_state": list_state(category_id),
                 "device_overrides_count": overrides.get(category_id, 0),
-                "people_count": people.get(category_id, 0),
+                "people_count": len(people.get(category_id, [])),
+                "people": people.get(category_id, []),
                 "blocked_24h": blocked.get(category_id, 0),
             })
     return {"categories": categories_out, "protection_on": is_blocking(services.dns_proxy)}
@@ -173,12 +190,13 @@ def set_category(category_id: str, body: CategoryToggle):
         )
     with get_conn() as conn:
         if not lists.INFO[category_id]["always_on"]:
-            before = lists.household_choices(models.get_settings(conn))[category_id]
-            lists.save_household_choice(conn, category_id, body.enabled)
+            before = lists.save_household_choice(conn, category_id, body.enabled)
             if before != body.enabled:
                 record_choice(
                     conn, [category_id], "everyone at home", "on" if body.enabled else "off"
                 )
+    if body.enabled:
+        fetch_missing_lists()
     return {"id": category_id, "enabled": True if lists.INFO[category_id]["always_on"]
             else body.enabled}
 
@@ -220,6 +238,7 @@ def get_device_categories(device_id: PathId):
             "mode": modes.get(category_id, "inherit"),
             "effective_enabled": info["always_on"]
             or (choices[category_id] if chosen is None else chosen == "on"),
+            "list_state": list_state(category_id),
         })
     return {
         "device_id": device_id, "categories": out, "person": person,
@@ -237,6 +256,8 @@ def _save_device_choice(device_id: int, category_id: str, mode: str | None) -> d
                 conn, [category_id], device.get("display_name") or "one device", mode,
                 device_id=device_id,
             )
+    if mode == "on":
+        fetch_missing_lists()
     return {"device_id": device_id, "id": category_id, "mode": mode or "inherit"}
 
 

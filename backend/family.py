@@ -10,7 +10,7 @@ compares at decision time, so no background job is needed for expiry.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timedelta, timezone
 
 from backend import category_choices
@@ -86,12 +86,13 @@ def person_dict(conn, row, now: datetime | None = None) -> dict:
         ).fetchall()
     ]
     choices = category_choices.person_modes(conn, person["id"])
+    household = category_lists.household_choices(
+        {category_lists.SETTING_KEY: models.get_setting(conn, category_lists.SETTING_KEY) or ""}
+    )
     person["category_choices"] = choices
-    person["blocked_categories"] = category_choices.blocked_for_person(
-        category_lists.household_choices(
-            {category_lists.SETTING_KEY: models.get_setting(conn, category_lists.SETTING_KEY) or ""}
-        ),
-        choices,
+    person["blocked_categories"] = category_choices.blocked_for_person(household, choices)
+    person["differing_devices"] = category_choices.differing_devices(
+        conn, person["id"], household, choices
     )
     return person
 
@@ -148,12 +149,19 @@ def apply_person_settings_to_devices(conn, person_id: int) -> int:
     return len(device_ids)
 
 
-def set_person_categories(conn, person_id: int, modes: Mapping[str, str | None]) -> None:
+def set_person_categories(
+    conn, person_id: int, modes: Mapping[str, str | None],
+    device_choices: Iterable[tuple[int, str, str]] = (),
+) -> None:
     """Choose what to block for a person (``None`` = same as home), on all their devices.
 
     The later choice wins, so this also replaces what one of the devices had chosen for
     itself in these categories. Only the categories are written: a pause set on a single
     device must survive a change of what the person may visit.
+
+    ``device_choices`` (device, category, mode) are given back to those devices afterwards,
+    which is how an undo restores what a device had chosen for itself. A device that has
+    left the person since, or a category that is not being changed, is ignored.
     """
     category_choices.save_person_modes(conn, person_id, modes)
     conn.execute("UPDATE people SET updated_at = ? WHERE id = ?", (_now_iso(), person_id))
@@ -161,6 +169,9 @@ def set_person_categories(conn, person_id: int, modes: Mapping[str, str | None])
         r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))
     ]
     category_choices.apply_person_modes(conn, person_id, device_ids, over_own=modes)
+    for device_id, category, mode in device_choices:
+        if device_id in device_ids and category in modes:
+            category_choices.set_device_mode(conn, device_id, category, mode)
 
 
 def clear_person_effects(conn, device_ids: list[int]) -> None:

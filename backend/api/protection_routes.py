@@ -18,7 +18,7 @@ from backend.dns.decision import (
     QueryContext,
     decide,
 )
-from backend.dns.policy import household_now
+from backend.dns.policy import active_span, household_now
 from backend.protection import is_blocking
 
 router = APIRouter(tags=["DNS protection"])
@@ -62,14 +62,37 @@ def _whose_choice(category: str | None, device: dict | None) -> dict | None:
 
 
 def _exempt_from(ctx: QueryContext) -> dict | None:
-    """The home blocks this kind of website, but this device or its owner may visit it."""
-    if "off" not in ctx.category_modes.values():
+    """The home or the device's owner blocks this kind of website, but not on this device.
+
+    ``decided_by`` is whose choice lets it through and ``blocked_for`` is who it is blocked
+    for otherwise.
+    """
+    if ctx.device is None or "off" not in ctx.category_modes.values():
         return None
+    with get_conn() as conn:
+        own = category_choices.own_modes(conn, ctx.device["id"])
+        owner = ctx.device.get("person_id")
+        theirs = category_choices.person_modes(conn, owner) if owner is not None else {}
+        person = conn.execute("SELECT name FROM people WHERE id = ?", (owner,)).fetchone()
+    # First without the device's own choices: is this blocked for its owner?
+    for_owner = decide(replace(ctx, category_modes=theirs))
+    category = for_owner.category or ""
+    if for_owner.blocked and theirs.get(category) == "on" and own.get(category) == "off":
+        return {
+            "category": category, "decided_by": _whose_choice(category, ctx.device),
+            "blocked_for": {
+                "scope": category_choices.PERSON, "person_id": owner,
+                "person_name": person["name"] if person else None,
+            },
+        }
     at_home = decide(replace(ctx, category_modes={}))
     if not at_home.blocked or ctx.category_modes.get(at_home.category or "") != "off":
         return None
     return {
-        "category": at_home.category, "decided_by": _whose_choice(at_home.category, ctx.device)
+        "category": at_home.category, "decided_by": _whose_choice(at_home.category, ctx.device),
+        "blocked_for": {
+            "scope": category_choices.HOME, "person_id": None, "person_name": None,
+        },
     }
 
 
@@ -119,6 +142,7 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         quarantine=_quarantine_decision(device, clean),
     )
     decision = decide(ctx)
+    span = active_span(policy, ctx.now) if decision.source == "device schedule" else None
     waiting = decision.blocked and decision.category == categories.QUARANTINE
     locked = waiting or (
         decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
@@ -133,6 +157,8 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "matched_rule": decision.matched_rule if decision.blocked else None,
         "overridable": decision.blocked and not locked,
         "needs_confirm": decision.is_threat,
+        # "HH:MM" when a bedtime is what blocks it right now, else null.
+        "bedtime_until": span[2][1].strftime("%H:%M") if span else None,
         "allowed_by": None,
         # For a kind of website (gambling, social media...): whose choice blocks it, or
         # whose choice lets this device visit it although the home blocks it.

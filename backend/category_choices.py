@@ -79,8 +79,21 @@ def blocked_for_person(household: dict[str, bool], modes: dict[str, str]) -> lis
     return [c for c in CHOICES if (modes[c] == "on" if c in modes else household[c])]
 
 
-def counts(conn) -> tuple[dict[str, int], dict[str, int]]:
-    """``(devices, people)`` with a choice of their own, per category."""
+def differing_devices(
+    conn, person_id: int, household: dict[str, bool], modes: dict[str, str]
+) -> list[dict]:
+    """The person's devices where something else is blocked than their profile says."""
+    blocked = blocked_for_person(household, modes)
+    names = {
+        choice["device_id"]: choice["device_name"]
+        for choice in own_choices_on_devices_of(conn, person_id)
+        if (choice["mode"] == "on") != (choice["category"] in blocked)
+    }
+    return [{"device_id": device_id, "device_name": name} for device_id, name in names.items()]
+
+
+def overview(conn) -> tuple[dict[str, int], dict[str, list[dict]]]:
+    """Per category: how many devices have a choice of their own, and which people do."""
     devices = {
         row["category"]: row["n"] for row in conn.execute(
             """SELECT o.category, COUNT(*) AS n FROM device_category_overrides o
@@ -89,11 +102,14 @@ def counts(conn) -> tuple[dict[str, int], dict[str, int]]:
                WHERE p.device_id IS NULL GROUP BY o.category"""
         ).fetchall()
     }
-    people = {
-        row["category"]: row["n"] for row in conn.execute(
-            "SELECT category, COUNT(*) AS n FROM person_category_choices GROUP BY category"
-        ).fetchall()
-    }
+    people: dict[str, list[dict]] = {}
+    for row in conn.execute(
+        """SELECT c.category, c.mode, people.id, people.name FROM person_category_choices c
+           JOIN people ON people.id = c.person_id ORDER BY people.name COLLATE NOCASE, people.id"""
+    ).fetchall():
+        people.setdefault(row["category"], []).append(
+            {"person_id": row["id"], "name": row["name"], "mode": row["mode"]}
+        )
     return devices, people
 
 
