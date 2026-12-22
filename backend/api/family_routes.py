@@ -157,7 +157,7 @@ def delete_person(person_id: PathId):
         ]
         family.delete_person(conn, person_id)
         record_event(
-            conn, "person_deleted", f"Removed {person['name']}", meta={"person_id": person_id}
+            conn, "person_deleted", "Removed a family member"
         )
     return {"deleted": True, "unassigned_device_ids": unassigned}
 

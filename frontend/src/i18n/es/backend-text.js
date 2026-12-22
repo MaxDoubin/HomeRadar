@@ -186,20 +186,12 @@ export default {
     "1. Abre la página de administración de tu router en un navegador (la dirección suele venir en la etiqueta del router).\n2. Inicia sesión con tu cuenta de administrador.\n3. Busca un menú llamado “UPnP”, “Advanced” o “NAT”.\n4. Desactiva UPnP, a menos que una consola de juegos o una app lo necesite.\n5. Guarda y revisa que tus juegos y apps sigan funcionando.",
 
   // Outside connections (backend/privacy.py)
-  "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.":
-    "Descarga una lista pública de sitios conocidos de anuncios, rastreo y virus para que Home Radar pueda bloquearlos.",
   "Nothing about you or your devices. It is a plain download of a public file.":
     "Nada sobre ti ni tus dispositivos. Es solo la descarga de un archivo público.",
-  "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). You can still update the lists by hand from the DNS settings.":
-    "Deja desactivadas las actualizaciones automáticas de las listas de bloqueo (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). Podrás seguir actualizando las listas a mano desde los ajustes de DNS.",
   "CISA known-exploited vulnerabilities catalog":
     "Catálogo de CISA de vulnerabilidades explotadas",
   "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.":
     "Descarga la lista del gobierno de EE. UU. con las fallas de seguridad que los delincuentes están usando, para señalar los dispositivos en riesgo.",
-  "Nothing about you or your devices. It is a plain download, and only when you ask for an update.":
-    "Nada sobre ti ni tus dispositivos. Es solo una descarga, y únicamente cuando pides una actualización.",
-  "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.":
-    "No presiones “actualizar” en el catálogo de vulnerabilidades, o deja HOMERADAR_CISA_KEV_URL vacío.",
   "AbuseIPDB reputation check":
     "Consulta de reputación en AbuseIPDB",
   "Asks a reputation service whether an internet address your devices talked to is known to be malicious.":
@@ -212,10 +204,6 @@ export default {
     "Resumen semanal por correo",
   "Sends your weekly security summary to the email address you chose, through your own mail provider.":
     "Envía tu resumen semanal de seguridad al correo que elegiste, a través de tu propio proveedor de correo.",
-  "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.":
-    "El correo de resumen: cuántos dispositivos y alertas hay. Solo llega a tu proveedor de correo y al destinatario.",
-  "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.":
-    "Deja HOMERADAR_SMTP_HOST vacío. Sin él no se envía ningún correo de resumen.",
   "Internet connection test":
     "Prueba de conexión a internet",
   "Quickly loads a tiny web page to check that your internet is working.":
@@ -230,12 +218,8 @@ export default {
     "El nombre del sitio web que se consulta (por ejemplo, example.com). No dice qué dispositivo preguntó.",
   "Change the DNS server in Settings. DNS lookups need some upstream server to work.":
     "Cambia el servidor DNS en Configuración. Las consultas DNS necesitan algún servidor externo para funcionar.",
-  "Your list of devices (names, addresses, makers)":
-    "Tu lista de dispositivos (nombres, direcciones, fabricantes)",
   "Your traffic history or which websites each device visited":
     "Tu historial de tráfico ni los sitios web que visitó cada dispositivo",
-  "Your alerts, events or health history":
-    "Tus alertas, eventos ni el historial de salud",
   "Your pairing code or access token":
     "Tu código de vinculación ni tu token de acceso",
 };

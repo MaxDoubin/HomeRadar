@@ -21,7 +21,7 @@ export const getPrivacyConnections = () => api("/privacy/connections");
 export const getRetention = () => api("/privacy/retention");
 export const saveRetention = (values) => api("/privacy/retention", { method: "PATCH", body: JSON.stringify(values) });
 export const requestDeleteHistory = (scope) => post("/privacy/delete-history/request", { scope });
-export const confirmDeleteHistory = (confirmation_token, scope) => post("/privacy/delete-history", { confirmation_token, scope });
+export const confirmDeleteHistory = (confirmation_token, scope, delete_backups = false) => post("/privacy/delete-history", { confirmation_token, scope, delete_backups });
 
 // Download the export as a file. fetch() is used directly because api() always parses JSON.
 export async function downloadExport(format = "json") {

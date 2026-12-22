@@ -184,8 +184,8 @@ def _sample_count(first_activity: datetime | None, end: datetime) -> int:
 
 
 def _record_seen_domains(conn, device_id: int) -> None:
-    """Remember the first time each domain was seen, in a table the retention
-    purge never touches, so a trimmed log can't make an old domain look new."""
+    """Remember the first time each domain was seen, so a trimmed log can't make a
+    domain the device still uses look new."""
     rows = conn.execute(
         """SELECT domain, MIN(julianday(created_at)) AS first_jd FROM traffic_logs
            WHERE device_id = ? AND domain IS NOT NULL AND domain != ''

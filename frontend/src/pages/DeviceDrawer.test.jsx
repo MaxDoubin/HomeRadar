@@ -137,3 +137,16 @@ describe("DeviceDrawer rename", () => {
     expect(screen.getByRole("button", { name: "Guardar nombre" })).toBeInTheDocument();
   });
 });
+
+describe("DeviceDrawer forget", () => {
+  it("removes a device only after a second tap", async () => {
+    const onForget = vi.fn();
+    open({ onForget });
+    await userEvent.click(screen.getByRole("button", { name: "Forget this device" }));
+    expect(api).not.toHaveBeenCalledWith("/devices/5", expect.anything());
+    expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Forget it" }));
+    expect(api).toHaveBeenCalledWith("/devices/5", { method: "DELETE" });
+    await waitFor(() => expect(onForget).toHaveBeenCalled());
+  });
+});

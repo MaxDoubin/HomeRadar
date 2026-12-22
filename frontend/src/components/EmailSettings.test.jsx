@@ -86,6 +86,18 @@ describe("EmailSettings", () => {
     await waitFor(() => expect(screen.getByLabelText(/^Password/)).toHaveValue(""));
   });
 
+  it("asks for the password again when the server changed", async () => {
+    const user = await open();
+    mocks.api.mockImplementation((path, options = {}) => (options.method === "PUT"
+      ? Promise.resolve({ ...view, host: "other.example.com", password_set: false, password_dropped: true }) : impl(path, options)));
+    const host = screen.getByLabelText("Server address");
+    await user.clear(host);
+    await user.type(host, "other.example.com");
+    await user.click(screen.getByRole("button", { name: "Save email settings" }));
+    expect(await screen.findByText("Saved. The mail server changed, so type the email password again and save.")).toBeInTheDocument();
+    expect(screen.queryByTestId("password-saved")).toBeNull();
+  });
+
   it("removes the saved password on request", async () => {
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Remove saved password" }));

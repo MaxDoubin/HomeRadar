@@ -13,21 +13,34 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from backend import config
+from backend.alerts import smtp_settings
 from backend.db import models
-from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
+from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists, copies_with_history
 
 TOKEN_SETTING = "history_delete_token"
 AUDIT_SETTING = "last_history_delete"
 TOKEN_TTL_SECONDS = 300
 EXPORT_ROW_CAP = 200_000
 
-# scope name -> tables it clears (never devices, settings or pairing tokens)
-DELETE_SCOPES = {
-    "traffic": ("traffic_logs",),
-    "alerts": ("alerts",),
-    "events": ("events",),
-    "health": ("health_samples", "health_outages"),
+# scope name -> {table: which rows} (never devices, settings or pairing tokens)
+_ALL_ROWS = "1 = 1"
+DELETE_SCOPES: dict[str, dict[str, str]] = {
+    "traffic": {"traffic_logs": _ALL_ROWS, "seen_domains": _ALL_ROWS},
+    # The timeline keeps the title of every alert, so those lines go with the alerts.
+    "alerts": {"alerts": _ALL_ROWS, "events": "event_type IN ('alert_raised', 'alert_resolved')"},
+    "events": {"events": _ALL_ROWS},
+    "health": {"health_samples": _ALL_ROWS, "health_outages": _ALL_ROWS},
 }
+
+
+def _rows_in_scope(scope: Sequence[str]) -> dict[str, str]:
+    """{table: SQL condition} for the chosen scopes; the wider choice wins."""
+    wanted: dict[str, str] = {}
+    for name in scope:
+        for table, rows in DELETE_SCOPES[name].items():
+            if wanted.get(table) != _ALL_ROWS:
+                wanted[table] = rows
+    return wanted
 
 _SECRET_WORDS = ("token", "password", "passwd", "pass", "secret", "key", "credential", "auth", "smtp_user")
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -77,7 +90,19 @@ def build_connections(conn) -> dict:
     except Exception:
         pass
 
-    blocklist_enabled = bool(config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS)
+    from backend import services
+    from backend.dns import category_lists
+
+    when = (
+        "Updated by itself regularly." if config.BLOCKLIST_AUTO_UPDATE else
+        "Downloaded once when missing. After that, only when you update by hand, "
+        "or by the daily update timer of a Linux install."
+    )
+    no_downloads = (
+        "Set HOMERADAR_LIST_DOWNLOADS=false. Home Radar then never downloads a list by "
+        "itself; the update buttons still work."
+    )
+    download = "Nothing about you or your devices. It is a plain download of a public file."
     for index, url in enumerate(config.BLOCKLIST_URLS):
         shown = safe_url(url)
         items.append({
@@ -85,15 +110,26 @@ def build_connections(conn) -> dict:
             "name": f"Ad and tracker blocklist ({_host(url)})",
             "kind": "blocklist_download",
             "destination": shown,
-            "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
-            "enabled": blocklist_enabled,
+            "purpose": "Downloads a public list of known ad, tracker and malware websites "
+                       f"so Home Radar can block them. {when}",
+            "enabled": config.LIST_DOWNLOADS,
             "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
-            "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
-            "how_to_disable": (
-                "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). "
-                "You can still update the lists by hand from the DNS settings."
-            ),
+            "data_sent": download,
+            "how_to_disable": no_downloads,
         })
+    for category in services.categories.wanted(conn):
+        for index, source in enumerate(category_lists.SOURCES.get(category, [])):
+            items.append({
+                "id": f"category-{category}-{index + 1}",
+                "name": f"{category_lists.INFO[category]['name']} list",
+                "kind": "blocklist_download",
+                "destination": source.url,
+                "purpose": f"Downloads a public list of websites of this kind so Home Radar can block them. {when}",
+                "enabled": config.LIST_DOWNLOADS,
+                "last_used_at": blocklist_stamps.get(source.url),
+                "data_sent": download,
+                "how_to_disable": no_downloads,
+            })
 
     items.append({
         "id": "cisa-kev",
@@ -101,10 +137,10 @@ def build_connections(conn) -> dict:
         "kind": "vulnerability_catalog",
         "destination": safe_url(config.CISA_KEV_URL),
         "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
-        "enabled": bool(config.CISA_KEV_URL),
+        "enabled": bool(config.LIST_DOWNLOADS and config.CISA_KEV_URL),
         "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
-        "data_sent": "Nothing about you or your devices. It is a plain download, and only when you ask for an update.",
-        "how_to_disable": "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.",
+        "data_sent": "Nothing about you or your devices. It is a plain download, checked by itself about once a week.",
+        "how_to_disable": "Set HOMERADAR_LIST_DOWNLOADS=false, or set HOMERADAR_CISA_KEV_URL to an empty value.",
     })
 
     items.append({
@@ -121,17 +157,24 @@ def build_connections(conn) -> dict:
         "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
     })
 
-    smtp_on = bool(config.SMTP_HOST)
+    mail = smtp_settings.load(conn)
+    used = [
+        value for key in ("email_last_used_at", "digest_last_sent_at")
+        if (value := models.get_setting(conn, key))
+    ]
     items.append({
         "id": "smtp-digest",
         "name": "Weekly email digest",
         "kind": "email",
-        "destination": f"{config.SMTP_HOST}:{config.SMTP_PORT}" if smtp_on else "not configured",
+        "destination": f"{mail.host}:{mail.port}" if mail.host else "not configured",
         "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
-        "enabled": smtp_on,
-        "last_used_at": None,
-        "data_sent": "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.",
-        "how_to_disable": "Clear HOMERADAR_SMTP_HOST. No digest email is sent without it.",
+        "enabled": mail.missing() is None,
+        "last_used_at": max(used) if used else None,
+        "data_sent": (
+            "The summary email: your security score, how many lookups were blocked, the names of new "
+            "devices and the titles of recent alerts. It goes to your mail provider and the recipient only."
+        ),
+        "how_to_disable": "In Settings, switch off the weekly email or clear the mail server.",
     })
 
     probe_on = bool(config.HEALTH_CHECK_ENABLED and config.HEALTH_HTTPS_PROBE_ENABLED
@@ -186,9 +229,9 @@ def build_connections(conn) -> dict:
             ),
         },
         "never_sent": [
-            "Your list of devices (names, addresses, makers)",
+            "Your list of devices (the weekly email, if you turn it on, names the new ones)",
             "Your traffic history or which websites each device visited",
-            "Your alerts, events or health history",
+            "Your alerts, events or health history (the weekly email, if you turn it on, has the titles of recent alerts)",
             "Your pairing code or access token",
         ],
     }
@@ -200,14 +243,11 @@ def _hash(token: str) -> str:
 
 
 def count_scope(conn, scope: Sequence[str]) -> dict:
-    counts = {}
-    for name in scope:
-        for table in DELETE_SCOPES[name]:
-            counts[table] = (
-                conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # nosec B608
-                if _table_exists(conn, table) else 0
-            )
-    return counts
+    return {
+        table: conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {rows}").fetchone()[0]  # nosec B608
+        if _table_exists(conn, table) else 0
+        for table, rows in _rows_in_scope(scope).items()
+    }
 
 
 def issue_delete_token(conn, scope: Sequence[str]) -> dict:
@@ -223,6 +263,7 @@ def issue_delete_token(conn, scope: Sequence[str]) -> dict:
         "expires_at": expires.isoformat(),
         "scope": sorted(scope),
         "will_delete": count_scope(conn, scope),
+        "older_backups": len(copies_with_history(config.DB_PATH, config.BACKUP_DIR)),
     }
 
 
@@ -254,13 +295,11 @@ def consume_delete_token(conn, token: str, scope: Sequence[str]) -> None:
 
 
 def delete_history(conn, scope: Sequence[str]) -> dict:
-    counts = {}
-    for name in scope:
-        for table in DELETE_SCOPES[name]:
-            counts[table] = (
-                conn.execute(f"DELETE FROM {table}").rowcount  # nosec B608
-                if _table_exists(conn, table) else 0
-            )
+    counts = {
+        table: conn.execute(f"DELETE FROM {table} WHERE {rows}").rowcount  # nosec B608
+        if _table_exists(conn, table) else 0
+        for table, rows in _rows_in_scope(scope).items()
+    }
     models.set_settings(conn, {AUDIT_SETTING: json.dumps({
         "at": _now().isoformat(),
         "scope": sorted(scope),
@@ -271,9 +310,13 @@ def delete_history(conn, scope: Sequence[str]) -> dict:
 
 # ---------------------------------------------------------------------- export
 _EXPORT_TABLES = (
-    "devices", "alerts", "events", "traffic_logs", "exposure_findings",
-    "health_samples", "health_outages",
+    "devices", "people", "alerts", "events", "traffic_logs", "seen_domains", "exposure_findings",
+    "health_samples", "health_outages", "trust_scores", "behavior_baselines", "device_habits",
+    "habit_flagged_hours", "device_policies", "device_quarantine", "device_category_overrides",
+    "device_safesearch_overrides", "dns_allowlist",
 )
+# Tables that say nothing about the household: public lists and the database's own notes.
+EXPORT_SKIPPED = ("blocklist_metadata", "cisa_kev", "threat_cache", "schema_version")
 
 
 def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
@@ -286,7 +329,7 @@ def _table_cursor(conn, table: str):
     if table not in _EXPORT_TABLES or not _table_exists(conn, table):
         return [], iter(())
     cur = conn.execute(
-        f"SELECT * FROM {table} ORDER BY id DESC LIMIT ?",  # nosec B608
+        f"SELECT * FROM {table} ORDER BY rowid DESC LIMIT ?",  # nosec B608
         (EXPORT_ROW_CAP,),
     )
     return [c[0] for c in cur.description], cur

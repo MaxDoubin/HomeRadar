@@ -169,8 +169,8 @@ def test_password_never_returned_and_keep_clear_semantics(client, auth_headers, 
     assert body["from"] == "radar@example.com" and body["tls_mode"] == "none"
     record(client.get("/settings/email"))
     # Omitted / null password keeps the old one.
-    body = record(client.put("/settings/email", json={"host": "mail.example.com"}, headers=auth_headers))
-    assert body["password_set"] is True and body["host"] == "mail.example.com"
+    body = record(client.put("/settings/email", json={"to": "other@example.com"}, headers=auth_headers))
+    assert body["password_set"] is True and body["to"] == "other@example.com"
     body = record(client.put("/settings/email", json={"password": None}, headers=auth_headers))
     assert body["password_set"] is True
     with models.get_conn(db_path) as conn:

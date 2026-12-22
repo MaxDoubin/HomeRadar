@@ -59,7 +59,7 @@ def test_auth_required(client, method, path, body):
 
 # ---------------------------------------------------------------- connections
 def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
-    monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", False)
+    monkeypatch.setattr(config, "LIST_DOWNLOADS", False)
     monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://user:pw@lists.example/a.txt?token=abc"])
     monkeypatch.setattr(config, "ABUSEIPDB_API_KEY", "")
     monkeypatch.setattr(config, "SMTP_HOST", "")
@@ -155,13 +155,13 @@ def test_delete_default_traffic_only(client, auth_headers, db_path):
     assert req["will_delete"]["traffic_logs"] == 2 and req["expires_at"]
     r = client.post("/privacy/delete-history", json={"confirmation_token": req["confirmation_token"]},
                     headers=auth_headers)
-    assert r.status_code == 200 and r.json()["deleted"] == {"traffic_logs": 2}
+    assert r.status_code == 200 and r.json()["deleted"] == {"traffic_logs": 2, "seen_domains": 0}
     assert _count(db_path, "traffic_logs") == 0
     assert _count(db_path, "alerts") == 2 and _count(db_path, "events") == 2
     assert _count(db_path, "devices") == 1
     with _conn(db_path) as conn:
         audit = json.loads(models.get_setting(conn, "last_history_delete"))
-        assert audit["deleted"] == {"traffic_logs": 2}
+        assert audit["deleted"] == {"traffic_logs": 2, "seen_domains": 0}
         assert models.get_setting(conn, "household_name") == "Home"
 
 

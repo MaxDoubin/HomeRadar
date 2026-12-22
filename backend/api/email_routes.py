@@ -100,10 +100,11 @@ def get_email_settings():
 )
 def put_email_settings(update: EmailSettingsUpdate):
     """Partial update: omitted/null fields keep their value.  ``password``
-    omitted/null keeps the stored one, "" clears it."""
+    omitted/null keeps the stored one, "" clears it. A stored password is also cleared
+    when the server changes (``password_dropped``): it has to be typed again."""
     with get_conn() as conn:
-        smtp_settings.save(conn, update.updates(), password=update.password)
-        return smtp_settings.public_view(conn)
+        dropped = smtp_settings.save(conn, update.updates(), password=update.password)
+        return {**smtp_settings.public_view(conn), "password_dropped": dropped}
 
 
 @router.post("/settings/email/test", summary="Send a test email", dependencies=[Depends(require_token)])
@@ -113,6 +114,8 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
         cfg = smtp_settings.load(conn)
     if override is not None:
         changes = {k: v for k, v in override.updates().items() if v is not None}
+        if override.password is None and smtp_settings.needs_password_again(cfg, changes):
+            return {"ok": False, "message": "Type the email password again to use a different server."}
         if override.password is not None:
             changes["password"] = override.password
         cfg = replace(cfg, **changes)
@@ -133,6 +136,8 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
         deliver(cfg, message)
     except EmailSendError as exc:
         return {"ok": False, "message": exc.user_message}
+    with get_conn() as conn:
+        smtp_settings.record_use(conn)
     return {"ok": True, "message": f"Test email sent to {cfg.to}"}
 
 

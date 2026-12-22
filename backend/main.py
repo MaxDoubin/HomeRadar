@@ -118,6 +118,8 @@ async def _health_loop():
 def _blocklist_refresh_sync() -> bool | None:
     """Download whatever lists are due. True = all fine, False = something failed,
     None = nothing was due. Runs in a worker thread."""
+    if not config.LIST_DOWNLOADS:
+        return None
     with get_conn() as conn:
         wanted = services.categories.wanted(conn)
     community, due_categories = blocklist_schedule.wanted_downloads(
@@ -181,6 +183,8 @@ async def _blocklist_loop():
 
 
 def _refresh_kev() -> None:
+    if not config.LIST_DOWNLOADS:
+        return
     with get_conn() as conn:
         refresh_catalog_if_stale(conn)
 

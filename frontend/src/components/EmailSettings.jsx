@@ -134,8 +134,11 @@ export function EmailSettings({ recipient }) {
     setNotice(null);
     setFieldErrors({});
     try {
-      applyView(await api("/settings/email", { method: "PUT", body: JSON.stringify(payload()) }));
-      setNotice({ tone: "good", text: t("Email settings saved.") });
+      const view = await api("/settings/email", { method: "PUT", body: JSON.stringify(payload()) });
+      applyView(view);
+      setNotice(view?.password_dropped
+        ? { tone: "warn", text: t("Saved. The mail server changed, so type the email password again and save.") }
+        : { tone: "good", text: t("Email settings saved.") });
     } catch (err) {
       fail(err, setNotice);
     } finally {

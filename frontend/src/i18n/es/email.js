@@ -63,7 +63,9 @@ export default {
   "Use a port between 1 and 65535.": "Usa un puerto entre 1 y 65535.",
   "This can't contain line breaks.": "Esto no puede contener saltos de línea.",
   "Choose one of the listed options.": "Elige una de las opciones de la lista.",
+  "Saved. The mail server changed, so type the email password again and save.": "Guardado. El servidor de correo cambió, así que escribe otra vez la contraseña del correo y guarda.",
   // Server sentences shown as they are (backend/api/email_routes.py, alerts/email_digest.py)
+  "Type the email password again to use a different server.": "Escribe otra vez la contraseña del correo para usar un servidor distinto.",
   "Test email sent to {to}": "Correo de prueba enviado a {to}",
   "Email addresses can't contain line breaks or control characters.": "Las direcciones de correo no pueden contener saltos de línea ni caracteres de control.",
   "Couldn't find mail server {host}": "No se encontró el servidor de correo {host}",

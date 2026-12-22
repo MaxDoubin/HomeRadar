@@ -788,6 +788,25 @@ def get_device_policy(conn, device_id: int) -> dict:
     return _policy_dict(row)
 
 
+_DEVICE_ROWS = (
+    "events", "traffic_logs", "trust_scores", "behavior_baselines", "device_policies",
+    "exposure_findings", "device_habits", "seen_domains", "habit_flagged_hours",
+    "device_quarantine", "device_safesearch_overrides", "dns_allowlist",
+    "device_category_overrides",
+)
+
+
+def forget_device(conn, device_id: int) -> bool:
+    """Delete one device with its rules and history. Its alerts stay, as handled: their
+    text says what happened, and they follow the alert retention."""
+    conn.execute(
+        "UPDATE alerts SET device_id = NULL, is_resolved = 1 WHERE device_id = ?", (device_id,)
+    )
+    for table in _DEVICE_ROWS:
+        conn.execute(f"DELETE FROM {table} WHERE device_id = ?", (device_id,))  # nosec B608
+    return conn.execute("DELETE FROM devices WHERE id = ?", (device_id,)).rowcount == 1
+
+
 def get_device_policies(conn) -> dict[int, dict]:
     """The stored policy of every device that has one, in one query."""
     return {

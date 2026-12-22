@@ -56,3 +56,5 @@
 .rename-form .field { margin-bottom: 6px; }
 .rename-form .small-note { margin: 0 0 10px; }
 .rename-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.forget-device { margin-top: 20px; }
+.forget-device .link-button { padding: 0; color: var(--danger); }

@@ -15,6 +15,7 @@ export const TEMPLATES = [
   "{who} was approved",
   "{who} was blocked",
   "{who} is waiting for approval",
+  "Forgot {name}",
   "\"{title}\" was resolved.",
   "New alert: {title}",
   "{who}'s safety score improved to {score}",
