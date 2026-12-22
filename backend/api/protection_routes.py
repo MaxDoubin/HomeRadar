@@ -1,14 +1,16 @@
 """Protection controls: "why was this blocked?" and the household/device allowlists."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from backend import quarantine, services
+from backend import category_choices, quarantine, services
 from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
-from backend.dns import allowlist, categories
+from backend.dns import allowlist, categories, category_lists
 from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import (
     REASON_PAUSED,
@@ -17,6 +19,7 @@ from backend.dns.decision import (
     decide,
 )
 from backend.dns.policy import household_now
+from backend.protection import is_blocking
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -25,7 +28,18 @@ _BAD_DOMAIN = "That doesn't look like a website address. Try something like exam
 
 def _block_sources() -> list:
     proxy = services.dns_proxy
-    return proxy.block_sources() if proxy is not None else [services.blocklists]
+    if proxy is not None:
+        return proxy.block_sources()
+    # Protection is off: answer with the lists and choices it would use when switched on.
+    return [*services.categories.sources(), services.categories.gate(services.blocklists)]
+
+
+def _category_modes(device: dict | None) -> dict[str, str]:
+    """The same per-device on/off choices the DNS proxy keeps in its policy snapshot."""
+    if device is None:
+        return {}
+    with get_conn() as conn:
+        return category_lists.device_modes(conn, device["id"])
 
 
 def _load_device_context(device_id: int | None):
@@ -37,6 +51,26 @@ def _load_device_context(device_id: int | None):
             raise HTTPException(status_code=404, detail="That device wasn't found.")
         policy = models.get_device_policy(conn, device["id"]) if device else None
     return device, policy, settings
+
+
+def _whose_choice(category: str | None, device: dict | None) -> dict | None:
+    """Who decided that this kind of website is blocked: the home, a person or the device."""
+    if category not in category_lists.INFO:
+        return None  # a bedtime, a pause, a custom rule: not a kind of website
+    with get_conn() as conn:
+        return category_choices.decided_by(conn, category, device)
+
+
+def _exempt_from(ctx: QueryContext) -> dict | None:
+    """The home blocks this kind of website, but this device or its owner may visit it."""
+    if "off" not in ctx.category_modes.values():
+        return None
+    at_home = decide(replace(ctx, category_modes={}))
+    if not at_home.blocked or ctx.category_modes.get(at_home.category or "") != "off":
+        return None
+    return {
+        "category": at_home.category, "decided_by": _whose_choice(at_home.category, ctx.device)
+    }
 
 
 def _quarantine_decision(device: dict | None, domain: str):
@@ -81,6 +115,7 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         now=household_now(settings.get("household_timezone")),
         settings=settings,
         block_sources=_block_sources(),
+        category_modes=_category_modes(device),
         quarantine=_quarantine_decision(device, clean),
     )
     decision = decide(ctx)
@@ -99,10 +134,18 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "overridable": decision.blocked and not locked,
         "needs_confirm": decision.is_threat,
         "allowed_by": None,
+        # For a kind of website (gambling, social media...): whose choice blocks it, or
+        # whose choice lets this device visit it although the home blocks it.
+        "decided_by": _whose_choice(decision.category, device) if decision.blocked else None,
+        "exempt": None,
+        # False while protection is switched off: the answer is what *would* happen.
+        "protection_on": is_blocking(services.dns_proxy),
     }
     if not decision.blocked and (decision.reason or "").startswith("allowed by"):
         result["allowed_by"] = decision.source
         result["matched_rule"] = decision.matched_rule
+    elif not decision.blocked:
+        result["exempt"] = _exempt_from(ctx)
     if locked:
         result["explanation"] = (
             "This device is "

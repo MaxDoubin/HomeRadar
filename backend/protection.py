@@ -96,10 +96,15 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
     return result
 
 
+def is_blocking(proxy) -> bool:
+    """True when the filter is switched on and serving, so block choices take effect."""
+    failure = getattr(proxy, "failure", None) if proxy is not None else None
+    return bool(config.DNS_ENABLED and proxy is not None and not failure)
+
+
 def dns_state(conn, proxy, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    failure = getattr(proxy, "failure", None) if proxy is not None else None
-    listening = bool(config.DNS_ENABLED and proxy is not None and not failure)
+    listening = is_blocking(proxy)
     answering = None
     if listening:
         cutoff = (now - timedelta(minutes=ANSWERING_WINDOW_MINUTES)).isoformat()
