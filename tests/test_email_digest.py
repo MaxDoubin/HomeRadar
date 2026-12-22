@@ -173,3 +173,43 @@ def test_send_digest_explicit_recipient_overrides_config(monkeypatch, db_path, s
         result = send_digest(conn, recipient="explicit@example.com")
 
     assert result["recipient"] == "explicit@example.com"
+
+
+def test_digest_counts_agree_with_the_weekly_summary_and_the_words_used(db_path):
+    """One email said "New devices: 1" on top and another number below, and called bedtime
+    blocks "threats and trackers"."""
+    from backend import timeline
+    from backend.dns import categories
+
+    with models.get_conn(db_path) as conn:
+        tv = models.upsert_device(conn, "AA:BB:CC:DD:EE:01", "192.168.1.20", "tv", "Acme", device_type="smart_tv")
+        gone = models.upsert_device(conn, "AA:BB:CC:DD:EE:02", "192.168.1.21", "gone", "Acme")
+        models.record_event(conn, "new_device", "seen again", device_id=tv)  # same device, twice
+        conn.execute("UPDATE events SET device_id = NULL WHERE device_id = ?", (gone,))
+        conn.execute("DELETE FROM trust_scores WHERE device_id = ?", (gone,))
+        conn.execute("DELETE FROM devices WHERE id = ?", (gone,))
+        for category, times in ((categories.THREAT, 1), (categories.ADS_TRACKERS, 2), (categories.POLICY, 4)):
+            for _ in range(times):
+                models.log_traffic(conn, device_id=tv, domain="x.example", was_blocked=True,
+                                   threat_level="warning", block_category=category)
+        week = timeline.weekly_summary(conn)["counts"]
+        _, body = build_digest(conn)
+
+    assert week["new_devices"] == 2
+    assert "New devices: 2" in body and "- Others were removed from your list since" in body
+    assert body.count("(TV, 192.168.1.20)") == 1 and "smart_tv" not in body
+    assert "Dangerous connections stopped: 1\n" in body and "Ads and trackers blocked: 2\n" in body
+    assert "Website lookups checked: 7\n" in body
+    assert (week["threats_stopped"], week["trackers_blocked"]) == (1, 2)
+
+
+def test_blocking_one_device_twice_is_one_blocked_device(db_path):
+    from backend import timeline
+
+    with models.get_conn(db_path) as conn:
+        tv = models.upsert_device(conn, "AA:BB:CC:DD:EE:01", "192.168.1.20", "tv", "Acme")
+        for state in (1, 2, 1, 2):
+            models.set_device_authorization(conn, tv, state)
+        summary = timeline.weekly_summary(conn)
+    assert (summary["counts"]["approvals"], summary["counts"]["blocks"]) == (1, 1)
+    assert "1 device blocked from your network." in summary["highlights"]
