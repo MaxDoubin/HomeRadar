@@ -25,6 +25,7 @@
 .trust { font-weight: 600; font-variant-numeric: tabular-nums; }
 .trust-band { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .trust-chip { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--text-2); }
+.trust-chip.neutral { color: var(--muted); }
 .trust-chip.good { color: var(--accent); border-color: currentColor; }
 .trust-chip.warn { color: var(--warn); border-color: currentColor; }
 .trust-chip.danger { color: var(--danger); border-color: currentColor; }
