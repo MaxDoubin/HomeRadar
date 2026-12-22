@@ -30,11 +30,12 @@ from datetime import datetime, timedelta, timezone
 from backend import family
 from backend.activity import record_event
 from backend.db import models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.dns import categories
 from backend.insights.kev_sample import KEV_SAMPLE
 from backend.insights.trackers import match_tracker
 
-DEMO_MARKER = "Simulated household activity"
+DEMO_MARKER = SIMULATED_REASONS[0]
 
 # (domain, relative weight, blocked by Home Radar's blocklists)
 _TV_DOMAINS = (

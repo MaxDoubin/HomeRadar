@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
 
 from backend.db import models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.db.timeutil import cutoff_iso
 from backend.dns.policy import timezone_for
 
@@ -39,7 +40,7 @@ N_TREES = 100
 SUBSAMPLE_SIZE = 64
 ANOMALY_THRESHOLD = 0.70
 ALERT_TITLE_PREFIX = "Unusual activity from "
-SIMULATED_REASON = "Simulated for demonstration"
+SIMULATED_REASON = SIMULATED_REASONS[1]
 
 _EULER_GAMMA = 0.5772156649015329
 _HOUR = timedelta(hours=1)

@@ -24,6 +24,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from backend.db import lifetime
 from backend.dns import categories
 from backend.insights.naming import display_names
 
@@ -653,18 +654,9 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-
-
 def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
-    """Lifetime numbers. Counts use the (block_category, created_at) index.
+    """What Home Radar has done since the start, past the point where old lookups are
+    cleared out (see ``backend.db.lifetime``).
 
     ``days_protected``: whole days from the earliest sign Home Radar was running
     (oldest of: first device seen, first activity event, first DNS lookup, setup
@@ -674,23 +666,9 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     if now_dt.tzinfo is None:
         now_dt = now_dt.replace(tzinfo=timezone.utc)
 
-    def count(category: str) -> int:
-        return conn.execute(
-            "SELECT COUNT(*) FROM traffic_logs WHERE block_category = ?", (category,)
-        ).fetchone()[0]
-
-    threats, trackers = count(categories.THREAT), count(categories.ADS_TRACKERS)
+    total = lifetime.totals(conn)
+    threats, trackers, first = total["threats"], total["trackers"], total["first_at"]
     devices = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-
-    setup = conn.execute("SELECT updated_at FROM settings WHERE key = 'setup_complete'").fetchone()
-    raw = [
-        conn.execute("SELECT MIN(first_seen) FROM devices").fetchone()[0],
-        conn.execute("SELECT MIN(created_at) FROM events").fetchone()[0],
-        conn.execute("SELECT MIN(created_at) FROM traffic_logs").fetchone()[0],
-        setup[0] if setup else None,
-    ]
-    parsed = [p for p in (_parse(v) for v in raw) if p is not None]
-    first = min(parsed) if parsed else None
     days = 0 if first is None else max(1, (now_dt - first).days)
 
     return {
@@ -701,6 +679,14 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
         "trackers_blocked": {
             "value": trackers,
             "label": f"{_plural(trackers, 'ad and tracking request')} blocked to protect your privacy",
+        },
+        "other_blocked": {
+            "value": total["other_blocked"],
+            "label": f"{_plural(total['other_blocked'], 'request')} blocked by your own family rules",
+        },
+        "lookups_checked": {
+            "value": total["lookups"],
+            "label": f"{_plural(total['lookups'], 'website lookup')} checked",
         },
         "devices_protected": {
             "value": devices,

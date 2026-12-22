@@ -1,6 +1,7 @@
 """Thin SQLite data-access layer. No ORM by design -- Home Radar's DB is meant
 to stay a single portable file a family never has to think about."""
 import json
+import logging
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -12,6 +13,8 @@ from backend.db import migrations
 from backend.db.blockstats import classify_block
 from backend.db.timeutil import cutoff_iso
 from backend.activity import record_event
+
+logger = logging.getLogger("homeradar.db")
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -60,6 +63,9 @@ _ALERT_COLUMNS = {
 _HABIT_COLUMNS = {
     "timezone": "TEXT",
 }
+
+# How long a start may spend labelling old rows; the maintenance loop does the rest.
+START_BACKFILL_SECONDS = 1.0
 
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
 
@@ -149,6 +155,10 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         bypass.seed_defaults(conn)
         conn.commit()
         migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
+        try:
+            migrations.continue_backfills(conn, budget_seconds=START_BACKFILL_SECONDS)
+        except sqlite3.Error:  # labels are not worth a home without its DNS filter
+            logger.warning("Could not label old lookups yet; the maintenance pass tries again", exc_info=True)
 
 
 _FAMILY_SCHEMA = """

@@ -415,7 +415,7 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
     assert "Threats stopped:      2" in text["text"]
     assert client.get("/timeline/weekly-summary?format=xml").status_code == 422
     impact = client.get("/impact").json()
-    assert set(impact) == {"threats_stopped", "trackers_blocked", "devices_protected",
+    assert set(impact) == {"threats_stopped", "trackers_blocked", "other_blocked", "lookups_checked", "devices_protected",
                            "days_protected", "since"}
     assert impact["threats_stopped"]["value"] == 2
     assert impact["devices_protected"]["value"] == 1

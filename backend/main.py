@@ -19,7 +19,7 @@ from backend.api.hardening import install_hardening
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
-from backend.db import get_conn, init_db, models
+from backend.db import get_conn, init_db, migrations, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
@@ -82,6 +82,7 @@ def _backfill_trust() -> None:
 def _maintenance_pass() -> None:
     with get_conn() as conn:
         cleanup_database(conn)
+        migrations.continue_backfills(conn)
         quarantine.expire_guest_passes(conn)  # Group C: family
     backup_if_due()
 

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend import config
 from backend.api.deps import require_token
 from backend.db import get_conn, models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.discovery.scan_runner import create_new_device_alert
 from backend.dns import categories
 from backend.insights.naming import display_names
@@ -72,7 +73,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
                     dest_ip=fake_ip,
                     was_blocked=True,
                     threat_level="critical",
-                    threat_reason="Simulated for demonstration",
+                    threat_reason=SIMULATED_REASONS[1],
                     query_type="A",
                     block_category=categories.THREAT,
                 )

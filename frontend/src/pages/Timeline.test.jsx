@@ -120,6 +120,23 @@ describe("ImpactCard", () => {
     expect(screen.getByText("rastreadores bloqueados")).toBeInTheDocument();
   });
 
+  it("adds what it checked and what the family's own rules stopped", async () => {
+    api.mockResolvedValue({ threats_stopped: { value: 1 }, lookups_checked: { value: 20500 }, other_blocked: { value: 1 } });
+    const { container, unmount } = render(<ImpactCard />);
+    const line = async (root) => { await waitFor(() => expect(root.querySelector(".impact-lookups")).not.toBeNull()); return root.querySelector(".impact-lookups"); };
+    expect(await line(container)).toHaveTextContent("Home Radar checked 20,500 website lookups in that time. Your own rules, such as bedtime, blocked 1 more.", { normalizeWhitespace: true });
+    unmount();
+    setLanguage("es");
+    api.mockResolvedValue({ lookups_checked: { value: 1 }, other_blocked: { value: 0 } });
+    const { container: spanish, unmount: done } = render(<ImpactCard />);
+    expect((await line(spanish)).textContent).toBe("Home Radar revisó 1\u00a0consulta de sitio web en ese tiempo.");
+    done();
+    api.mockResolvedValue({ threats_stopped: { value: 1 } }); // an older Home Radar
+    const { container: old } = render(<ImpactCard />);
+    await waitFor(() => expect(old.querySelector(".impact-grid")).not.toBeNull());
+    expect(old.querySelector(".impact-lookups")).toBeNull();
+  });
+
   it("renders nothing if the numbers cannot load", async () => {
     api.mockRejectedValue(new Error("x"));
     const { container } = render(<ImpactCard />);

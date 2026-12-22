@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from backend import config
-from backend.db import models
+from backend.db import lifetime, models
 from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
 
 TOKEN_SETTING = "history_delete_token"
@@ -254,6 +254,8 @@ def consume_delete_token(conn, token: str, scope: Sequence[str]) -> None:
 
 
 def delete_history(conn, scope: Sequence[str]) -> dict:
+    # The lifetime numbers hold no website, device or person, so they stay.
+    lifetime.count_now(conn)
     counts = {}
     for name in scope:
         for table in DELETE_SCOPES[name]:

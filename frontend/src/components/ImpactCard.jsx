@@ -17,6 +17,17 @@ const asNumber = (entry) => {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 };
 
+// Everything /impact counted since the start, even after old lookups are cleared out.
+// Older appliances don't send these two, and then nothing is said.
+function lookupLine(impact, format) {
+  const lookups = asNumber(impact.lookups_checked);
+  const other = asNumber(impact.other_blocked);
+  if (!lookups) return null;
+  const checked = t(lookups === 1 ? "Home Radar checked {count}\u00a0website lookup in that time." : "Home Radar checked {count}\u00a0website lookups in that time.", { count: format.format(lookups) });
+  if (!other) return checked;
+  return `${checked} ${t(other === 1 ? "Your own rules, such as bedtime, blocked {count}\u00a0more." : "Your own rules, such as bedtime, blocked another {count}.", { count: format.format(other) })}`;
+}
+
 export function ImpactCard() {
   const [impact, setImpact] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -43,5 +54,6 @@ export function ImpactCard() {
         </div>;
       })}
     </dl>}
+    {impact && lookupLine(impact, format) && <p className="subtle impact-lookups">{lookupLine(impact, format)}</p>}
   </section>;
 }

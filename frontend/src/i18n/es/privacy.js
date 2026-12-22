@@ -66,6 +66,7 @@ export default {
 
   // Your data: delete history
   "Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.": "Elimina el historial guardado en esta computadora. Esto no se puede deshacer. Tus dispositivos, reglas familiares y ajustes se conservan.",
+  "So are the totals on Home, which are only numbers and name no website or device.": "También se conservan los totales de Inicio, que son solo números y no mencionan ningún sitio ni dispositivo.",
   "What should be deleted?": "¿Qué quieres eliminar?",
   "Which sites your devices looked up": "Qué sitios consultaron tus dispositivos",
   "Past alerts, including resolved ones": "Alertas pasadas, incluidas las resueltas",

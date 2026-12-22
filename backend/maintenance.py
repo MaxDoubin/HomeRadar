@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from backend import config
+from backend.db import lifetime
 from backend.db.timeutil import cutoff_iso
 
 logger = logging.getLogger("homeradar.maintenance")
@@ -274,8 +275,13 @@ def _reclaim_space(conn) -> None:
 
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
+    # Count rows into the lifetime totals first; only counted rows may go.
+    counted = lifetime.roll_up(conn)
     traffic = _delete_in_batches(
-        conn, "traffic_logs", "created_at < ?", (cutoff_iso(days=retention["traffic_days"]),)
+        conn,
+        "traffic_logs",
+        "created_at < ? AND id <= ?",
+        (cutoff_iso(days=retention["traffic_days"]), counted),
     )
     alerts = _delete_in_batches(
         conn,
