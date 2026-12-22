@@ -247,20 +247,20 @@ def _seed_people(conn, device_ids: dict[str, int]) -> list[dict]:
             person_id = int(cur.lastrowid or 0)
         else:
             person_id = int(row["id"])
-        school = school or (None, None)
-        weekend = weekend or (None, None)
+        school_start, school_end = school or (None, None)
+        weekend_start, weekend_end = weekend or (None, None)
         conn.execute(
             """UPDATE people SET school_start = ?, school_end = ?, weekend_start = ?,
                    weekend_end = ?, updated_at = ? WHERE id = ?""",
-            (*school, *weekend, now, person_id),
+            (school_start, school_end, weekend_start, weekend_end, now, person_id),
         )
         # assign_devices also fans the schedule out to each device's policy.
         family.assign_devices(conn, person_id, [device_ids[key] for key in keys])
         out.append({
             "person_id": person_id, "name": name, "emoji": emoji, "role": role,
             "device_ids": [device_ids[key] for key in keys],
-            "school_night": {"start": school[0], "end": school[1]} if school[0] else None,
-            "weekend": {"start": weekend[0], "end": weekend[1]} if weekend[0] else None,
+            "school_night": {"start": school_start, "end": school_end} if school_start else None,
+            "weekend": {"start": weekend_start, "end": weekend_end} if weekend_start else None,
         })
     return out
 
