@@ -103,7 +103,7 @@
 /* New-device approval: the waiting list in Settings > Protection. */
 .quarantine-controls h4 { margin: 18px 0 4px; font-size: 15px; }
 .quarantine-about { margin-top: 8px; font-size: 14px; color: var(--text-2); }
-.quarantine-about summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; }
+.quarantine-about summary { cursor: pointer; padding: 8px 0; }
 .quarantine-list { list-style: none; margin: 0; padding: 0; }
 .quarantine-list li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
 .quarantine-list li:first-child { border-top: 0; }
@@ -118,6 +118,7 @@
 .email-settings .check-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .email-settings .check-row input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--accent); }
 .email-settings .field small { font-size: 13px; }
+.email-settings .settings-form > div:first-child { margin-bottom: 14px; }
 .email-schedule-status { margin: 4px 0 14px; display: grid; gap: 6px; font-size: 14px; }
 .email-schedule-status > div { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 12px; }
 .email-schedule-status dt { color: var(--muted); }
@@ -131,3 +132,4 @@
   .email-schedule-status > div { grid-template-columns: 1fr; gap: 0; }
   .quarantine-actions button { flex: 1 1 auto; }
 }
+.household-clock > div:first-child { margin-bottom: 14px; }

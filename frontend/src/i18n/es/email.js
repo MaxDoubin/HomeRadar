@@ -52,6 +52,7 @@ export default {
   "Not sent: {reason}": "No se envió: {reason}",
   "email is not set up": "el correo no está configurado",
   "Schedule saved.": "Programación guardada.",
+  "Save schedule": "Guardar programación",
 
   // What the server says about a send, in plain words (see PLAIN in EmailSettings.jsx)
   "Add your mail server's address first.": "Agrega primero la dirección de tu servidor de correo.",

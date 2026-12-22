@@ -213,6 +213,9 @@ describe("EmailSettings", () => {
     expect(screen.getByRole("button", { name: "Enviar correo de prueba" })).toBeInTheDocument();
     expect(screen.getByText("Hay una contraseña guardada. Nunca se muestra aquí.")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Viernes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar programación" })).toBeInTheDocument();
+    // Nothing a parent reads stays in English (STARTTLS and SSL/TLS are the options' own names).
+    expect(document.body.textContent).not.toMatch(/\b(Save|Send|Password|Schedule|Status|Never)\b/);
     expect(screen.getByTestId("email-recipient")).toHaveTextContent("Los correos se envían a me@example.com.");
     const user = userEvent.setup();
     testReply = { ok: false, message: "Couldn't connect to smtp.example.com:587" };
