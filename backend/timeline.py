@@ -530,19 +530,21 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     counts = dict.fromkeys(_COUNT_KEYS, 0)
 
     for r in conn.execute(
-        f"""SELECT {_EVENT_KIND_SQL} AS kind, e.event_type AS event_type, COUNT(*) AS n
+        f"""SELECT {_EVENT_KIND_SQL} AS kind, e.event_type AS event_type, COUNT(*) AS n,
+                   COUNT(DISTINCT COALESCE(e.device_id, -e.id)) AS devices
             FROM events e WHERE e.created_at >= ? AND e.created_at < ?
             AND e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})
             GROUP BY kind, e.event_type""",  # nosec B608
         [start, end, *_NOISE_EVENTS],
     ).fetchall():
         kind, n = r["kind"], r["n"]
+        # "2 new devices" means two devices, not one that was removed and came back.
         if kind == "new_device":
-            counts["new_devices"] += n
+            counts["new_devices"] += r["devices"]
         elif kind == "approval":
-            counts["approvals"] += n
+            counts["approvals"] += r["devices"]
         elif kind == "block":
-            counts["blocks"] += n
+            counts["blocks"] += r["devices"]
         elif kind == "alert_resolved":
             counts["alerts_resolved"] += n
         elif kind == "protection_change":

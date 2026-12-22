@@ -14,6 +14,7 @@ from backend.alerts.smtp_settings import SmtpSettings
 from backend.db import models
 from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
+from backend.insights.naming import TYPE_NOUNS
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
 
@@ -107,10 +108,18 @@ def _clean_header(value: str, limit: int = 200) -> str:
 def build_digest(conn) -> tuple[str, str]:
     household_name = models.get_setting(conn, "household_name", config.HOUSEHOLD_NAME)
     score = household_score(conn)
+    # The same events the weekly summary below (and the dashboard) counts, so one email
+    # never gives two different answers to "how many new devices".
+    joined = conn.execute(
+        """SELECT COUNT(DISTINCT COALESCE(device_id, -id)) FROM events
+           WHERE event_type = 'new_device' AND created_at >= ?""",
+        (cutoff_iso(days=7),),
+    ).fetchone()[0]
     new_devices = conn.execute(
-        """SELECT * FROM devices
-           WHERE julianday(first_seen) >= julianday('now', '-7 days')
-           ORDER BY first_seen DESC"""
+        """SELECT * FROM devices WHERE id IN (
+               SELECT device_id FROM events WHERE event_type = 'new_device' AND created_at >= ?)
+           ORDER BY first_seen DESC""",
+        (cutoff_iso(days=7),),
     ).fetchall()
     traffic = models.traffic_summary(conn, hours=24 * 7)
     alerts = conn.execute(
@@ -124,20 +133,23 @@ def build_digest(conn) -> tuple[str, str]:
         f"{household_name} weekly security digest",
         "=" * 42,
         f"Household security score: {score['score']}/100",
-        f"DNS queries observed: {traffic['queries']}",
-        f"Threats and trackers blocked: {traffic['blocked']}",
-        f"New devices: {len(new_devices)}",
+        f"Website lookups checked: {traffic['queries']}",
+        f"Dangerous connections stopped: {traffic['threats_blocked']}",
+        f"Ads and trackers blocked: {traffic['trackers_blocked']}",
+        f"New devices: {joined}",
         "",
         "New devices",
         "-----------",
     ]
     lines.extend(
         f"- {device_display_name(dict(row))} "
-        f"({row['device_type']}, {row['ip']})"
+        f"({TYPE_NOUNS.get(row['device_type'] or '') or 'device'}, {row['ip']})"
         for row in new_devices
     )
-    if not new_devices:
+    if not joined:
         lines.append("- None")
+    elif joined > len(new_devices):
+        lines.append("- Others were removed from your list since")
     lines.extend(["", "Recent alerts", "-------------"])
     lines.extend(
         f"- [{row['severity'].upper()}] {row['title']}: {row['description'] or ''}"
