@@ -4,6 +4,7 @@
 export default {
   // ---- Not found
   "Device not found": "No se encontró el dispositivo",
+  "device not found": "No se encontró el dispositivo",
   "That device wasn't found.": "No se encontró ese dispositivo.",
   "Device {id} not found": "No se encontró el dispositivo {id}",
   "Person not found": "No se encontró a esa persona",
@@ -110,8 +111,6 @@ export default {
   "Unrecognized Host header.": "Home Radar no reconoce la dirección que usaste para abrirlo.",
   "Request body too large.": "Lo que enviaste es demasiado grande.",
   "Internal server error": "Home Radar tuvo un problema interno.",
-  "Request failed ({status})": "La solicitud falló ({status})",
-  "Download failed ({status})": "La descarga falló ({status})",
 
   // ---- Form checks worded by the web framework
   "Field required": "Este dato es obligatorio",

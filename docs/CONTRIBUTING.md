@@ -60,6 +60,12 @@ the backend serve the built dashboard from the same origin (its default behavior
   `HOMERADAR_*` variable, add its meaning to `MEANINGS` in `scripts/gen_config_docs.py`, run
   `python3 scripts/gen_config_docs.py`, and commit both. `--check` exits non-zero if the
   file is stale.
+- The dashboard translates text the backend writes (alerts, timeline entries, check results,
+  refusals) by recognising it. After adding or rewording such a sentence, run
+  `python3 scripts/gen_backend_sentences.py`, add its Spanish to
+  `frontend/src/i18n/es/backend-*.js`, and commit both. `tests/test_backend_copy.py` fails
+  when the list is stale or a sentence is missing from it, and
+  `frontend/src/lib/backendSentences.test.js` when one has no Spanish.
 
 ## Reporting issues
 

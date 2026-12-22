@@ -367,6 +367,13 @@ context. English has no dictionary. Spanish lives in one file per area under
 The language comes from `localStorage` (`homeradar-language`), then the browser language;
 `useLanguage()` in the shell re-renders the app when it changes.
 
+Text written by the backend goes through one more function, `translateBackend(text)` in
+`lib/backendText.js` (or `tServer(text, vars)` when the caller knows the values inside it).
+It recognises the backend's sentences from the `backend-*.js` dictionaries, where a
+`{placeholder}` stands for a number, an address or a device name. Text it does not know
+comes back unchanged, and names the family chose are never translated.
+`i18n/backend-sentences.json` lists a sample of every sentence, for the tests.
+
 **Content Security Policy.** The backend sends `script-src 'self'`, so the dashboard and
 the kiosk page use no inline scripts.
 

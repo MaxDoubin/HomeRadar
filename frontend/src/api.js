@@ -209,7 +209,7 @@ function refusal(status, detail) {
   const fallback = `Request failed (${status})`;
   const server = describeDetail(detail);
   const shown = describeDetail(detail, translateBackend);
-  const error = new Error(shown.message || translateBackend(fallback));
+  const error = new Error(shown.message || t("Request failed ({status})", { status }));
   return Object.assign(error, { status, fields: shown.fields, raw: server.message || fallback, rawFields: server.fields });
 }
 

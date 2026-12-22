@@ -50,7 +50,8 @@ const SLOTS = {
   list: { show: (value, h) => value.split(", ").map(h.name).join(", ") },
   title: { show: (value, h) => h.tr(value) },
   message: { show: (value, h) => h.tr(value) },
-  a_type: { match: `an? ${ANYTHING}`, show: (value, h) => lowerFirst(h.type(value.replace(/^an? /, ""))) },
+  // One kind of device, never the "(80% sure)" or the sentences that may follow it.
+  a_type: { match: "an? [^.()]+?", show: (value, h) => lowerFirst(h.type(value.replace(/^an? /, ""))) },
 };
 
 function compile(template) {

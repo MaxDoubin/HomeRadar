@@ -27,6 +27,7 @@ export default {
   "That listed website doesn't seem to exist any more, so it proves nothing.": "Ese sitio de la lista parece que ya no existe, así que no demuestra nada.",
   "A known bad website was NOT blocked. It resolved normally.": "Un sitio web peligroso conocido NO se bloqueó. Se consultó con normalidad.",
   "No answer came back in time.": "No llegó ninguna respuesta a tiempo.",
+  "The test lookup failed ({cause}).": "La consulta de prueba falló ({cause}).",
 
   // Setup guide
   "Home Radar is listening for DNS on port {port}, not the standard port 53. Routers and phones can only send DNS to port 53, so they can't use it yet. Ask whoever set up the appliance to run it on port 53, or forward port 53 to port {port} on this machine.": "Home Radar está atendiendo las consultas DNS en el puerto {port}, no en el puerto estándar 53. Los routers y los teléfonos solo pueden enviar DNS al puerto 53, así que todavía no pueden usarlo. Pídele a quien instaló el equipo que lo ponga en el puerto 53, o que redirija el puerto 53 al puerto {port} de esta máquina.",

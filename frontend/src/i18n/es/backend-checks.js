@@ -107,6 +107,7 @@ export default {
   "That address redirected nowhere.": "Esa dirección redirigía a ninguna parte.",
   "That address tried to send us to an insecure link, so it was ignored.": "Esa dirección intentó enviarnos a un enlace inseguro, así que se ignoró.",
   "That address redirected too many times.": "Esa dirección redirigió demasiadas veces.",
+  "That list had no usable entries, so it was ignored.": "Esa lista no tenía entradas útiles, así que se ignoró.",
   "That blocklist had no usable entries, so it was ignored.": "Esa lista de bloqueo no tenía entradas útiles, así que se ignoró.",
   "The new list looked far smaller than the current one, so we kept the current one.": "La lista nueva era mucho más pequeña que la actual, así que conservamos la actual.",
   "The blocklist update failed unexpectedly. We'll try again later.": "La actualización de la lista de bloqueo falló de forma inesperada. Lo intentaremos de nuevo más tarde.",

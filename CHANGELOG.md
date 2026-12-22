@@ -125,7 +125,9 @@ the finding in that record that the change addresses.
 - English/Spanish interface switching (`lib/i18n.js`), with every screen translated:
   Home, report card, setup wizard, Devices, device drawer, Alerts, Live view, Settings,
   glossary and app shell. The language follows the browser, is remembered, and sets
-  `<html lang>` and the page title.
+  `<html lang>` and the page title. Text written by the appliance itself (alerts and
+  their notifications, the timeline, the weekly summary, score reasons, check results and
+  error messages) is translated too, and a test fails when a new sentence has no Spanish.
 - Auto/Light/Dark theme, applied before first paint and available in Settings.
 - Shared accessible Modal: moves focus in, traps Tab, closes on Escape, restores focus and
   makes the rest of the page inert.

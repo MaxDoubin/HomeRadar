@@ -58,6 +58,9 @@ const habitReason = (text, clock) => {
 };
 
 export const patterns = [
+  // A form check whose rule is a technical expression nobody needs to read.
+  [/^String should match pattern '.+'$/, () => "El formato no es válido"],
+
   // Habit alerts: "Living room camera sent 48 MB around 3 AM, …, and contacted 4 websites …."
   [/^(.+?) ((?:sent|contacted|had|made) .+)\.$/, (m, { name, clock }) => {
     const reasons = m[2].split(/,? and (?=(?:contacted|had|made) \d)/).map((reason) => habitReason(reason, clock));
