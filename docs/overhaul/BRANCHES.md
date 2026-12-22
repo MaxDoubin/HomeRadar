@@ -29,25 +29,44 @@ burst-01 Spanish Protection pages · 02 Spanish Internet health · 03 Spanish Pr
 35 lazy-loaded pages · 36 rich demo household · 37 SECURITY.md for 2.0 · 38 Spanish for backend text ·
 39 mobile protection card · 40 dark-mode polish for new pages
 
-Branch names are `claude/overhaul-burst-NN`. Some may be missing if an agent did not
-finish. Several touch the same files (Overview, App.jsx, ReportCard, styles/index.css,
-i18n dictionaries), so merge them one at a time and re-run the tests after each.
+Branch names are `claude/overhaul-burst-NN`. They were written from an older base, before
+the core groups were merged, so they are not merged one by one. They are brought onto the
+current code as themed sets, each on a local branch `overhaul/set-<name>` that starts at
+the integration head, is finished and tested there, and is then merged in turn:
 
-## Known gaps found during the overhaul (fix before release)
-- **Threat category has no feed** (fixed on claude/overhaul-group-b: B2 adds category lists, including Malware & phishing). The DNS proxy passes only the community blocklist, and its
-  hits are labelled `ads_trackers`. No malware or phishing list feeds the `threat` category,
-  so "threats stopped" stays at 0. Add a malware/phishing source labelled `threat` (group B's
-  category work was not finished) or split the community lists by category.
-- `backend/discovery/oui_data/mac-vendors.txt` is unused; the lookup reads
-  `backend/discovery/data/oui_vendors.json`. Delete it.
-- The Settings SafeSearch text says "and other search engines", but only Google, Bing and
-  DuckDuckGo are rewritten.
-- Group A changed alert dedupe so that all "Blocked DNS request" alerts for one device share
-  one key. The proxy should pass `alert_key=f"blocked-dns:{category}"`, or stop alerting on
-  non-threat categories.
-- Group F is merged and the API fuzz xfail markers are gone. When burst-37 lands, update
-  its SECURITY.md status table to match.
-- Several read routes added by other groups are outside the pairing-token prefixes in
-  `backend/security.py` (`/protection`, `/internet-health`, `/scores`, `/timeline`, `/impact`,
-  `/people`), so an unpaired LAN client can read their GET endpoints. Decide which of
-  them should require the token.
+| Set | Holds |
+|---|---|
+| `home` | Home and report card: threats vs trackers tiles, grade actions, report card impact |
+| `devices` | Devices page and drawer: calm trust display, friendly names, filters, Spanish for backend text |
+| `shell` | App shell: honest sidebar list status, Family page, language choice in setup, keyboard shortcuts, What's new dialog |
+| `protection` | Protection and Settings: Spanish Protection and Traffic pages, new-device approval controls, email settings, printable setup sheet, alert Approve/Block, household time zone |
+| `spanish` | Remaining Spanish pages (Internet health, Privacy) and the dictionary consistency test |
+| `backend` | Demo household and demo responses, integration tests, DNS decision matrix tests |
+| `docs` | README (English and Spanish), family guide, changelog, architecture, security policy, [RESULTS.md](RESULTS.md) |
+| `mobile` | Mobile protection card, bilingual kiosk, end-to-end specs |
+| `dnsfix` | Fixes for the four DNS fuzz findings still marked xfail (DNS-FZ-03, -13, -15, -20) |
+
+Several sets touch the same files (`App.jsx`, Overview, the device drawer, settings
+sections, the Spanish dictionaries, the README), so they are merged one at a time with the
+full backend and frontend suites run after each.
+
+## Known gaps found during the overhaul
+
+Status of the gaps recorded while the groups were being built:
+
+- **Threat category had no feed.** Fixed: group B added the category lists, including
+  malware & phishing.
+- **Unpaired LAN clients could read `/protection`, `/internet-health`, `/scores`,
+  `/timeline`, `/impact` and `/people`.** Fixed in the security review (`84f9cfb`); every
+  route is now enumerated by `tests/test_trust_boundary_review.py`.
+- **SECURITY.md status table.** Updated by the `docs` set to match the merged code.
+- **Blocked-DNS alert dedupe.** Fixed: the proxy passes an explicit
+  `blocked-dns:<category>:<domain>` key and only threat blocks raise alerts.
+- **`backend/discovery/oui_data/mac-vendors.txt` is unused.** Removed by the `backend` set.
+- **Settings SafeSearch text said "and other search engines".** Reworded by the
+  `protection` set; only Google, Bing and DuckDuckGo are rewritten.
+- **Runtime download of the GPL-3.0 HaGeZi lists.** The position is stated in
+  [NOTICE.md](../../NOTICE.md): the lists are fetched by each appliance and are not
+  shipped. Still worth the owner's confirmation before a release.
+- **Still open:** the four DNS fuzz findings (set `dnsfix`), a dashboard screen for the
+  category switches, and the load drills that never ran ([RESULTS.md](RESULTS.md)).

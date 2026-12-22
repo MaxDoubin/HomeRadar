@@ -185,7 +185,7 @@ Ten en cuenta:
 
 El panel de Home Radar ya viene en español. Si tu navegador está en español, lo más probable es que se muestre así desde el principio. Si lo ves en inglés:
 
-1. Busca el selector de idioma (**Language**) al final de la barra lateral del panel.
+1. Busca el selector **Language · Idioma** al final de la barra lateral del panel.
 2. Elige **Español**.
 
 También lo encuentras en **Settings → Household** (**Configuración → Hogar**). El cambio se aplica al instante y se guarda en ese dispositivo, así que cada persona de la familia puede usar el idioma que prefiera en su propio teléfono o computadora.
