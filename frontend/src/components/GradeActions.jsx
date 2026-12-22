@@ -23,8 +23,7 @@ function wording(action, device) {
   const count = countIn(action.title);
   // The appliance's own name for the device is the fallback when we don't have its row.
   const sentName = String(action.title || "").replace(/^(Review|Update)\s+/, "");
-  // "Unknown device" is the appliance's English placeholder; deviceName() translates it.
-  const name = !device ? sentName : device.display_name && device.display_name !== "Unknown device" ? device.display_name : deviceName(device);
+  const name = device ? deviceName(device) : sentName;
   if (id.startsWith("review-device-")) return [t("Review {name}", { name }), t("Approve it if it's yours, or block it if you don't recognize it.")];
   if (id.startsWith("update-device-")) return [t("Update {name}", { name }), t("Its maker has security holes that attackers are using. Install its latest software update.")];
   switch (id) {

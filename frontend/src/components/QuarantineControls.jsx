@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { deviceMaker, deviceName } from "../insights";
 import { Notice } from "./Notice";
 import { t } from "../lib/i18n";
 
@@ -37,8 +38,6 @@ export function formatRemaining(seconds) {
   if (minutes) return t("{minutes} min left", { minutes });
   return t("Less than a minute left");
 }
-
-const deviceName = (device) => device.hostname || device.vendor || device.ip || device.mac || t("Unknown device");
 
 // Approve-before-access: the household mode plus the devices waiting for a decision.
 export function QuarantineControls() {
@@ -129,12 +128,13 @@ export function QuarantineControls() {
       ? <p className="subtle">{mode === "off" ? t("Nothing is waiting. New devices get online right away.") : t("No devices are waiting for approval.")}</p>
       : <ul className="quarantine-list" aria-labelledby="quarantine-waiting-title">{devices.map((device) => {
         const name = deviceName(device);
+        const maker = deviceMaker(device);
         const rowBusy = busy === `row-${device.id}`;
         const onPass = device.status === "guest_pass";
         return <li key={device.id}>
           <div className="quarantine-device">
             <b>{name}</b>
-            <small className="subtle">{[device.vendor && device.vendor !== name ? device.vendor : null, device.ip, device.mac].filter(Boolean).join(" · ")}</small>
+            <small className="subtle">{[maker !== name ? maker : null, device.ip, device.mac].filter(Boolean).join(" · ")}</small>
             <small className={onPass ? "good-text" : "warn-text"}>{onPass ? t("Online with a guest pass: {remaining}", { remaining: formatRemaining(device.guest_pass_remaining_seconds) }) : t("Waiting for approval")}</small>
           </div>
           <div className="quarantine-actions" role="group" aria-label={t("Actions for {name}", { name })}>

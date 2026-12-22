@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.dns import categories
+from backend.insights.naming import PRIVATE_VENDOR
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -58,9 +59,11 @@ _EVENT_KIND_SQL = """CASE
          OR e.event_type LIKE 'bedtime%' OR e.event_type LIKE 'pause%' THEN 'pause'
     ELSE 'activity' END"""
 
+# The vendor of a phone that hides its hardware address is a placeholder, not a maker.
 _DEVICE_NAME_SQL = (
-    "COALESCE(NULLIF(d.hostname, ''), CASE WHEN d.vendor IS NOT NULL AND d.vendor != '' "
-    "THEN d.vendor || ' device' END, d.ip, d.mac)"
+    "COALESCE(NULLIF(d.hostname, ''), "
+    f"CASE WHEN d.vendor = '{PRIVATE_VENDOR}' THEN 'Device (private address)' "
+    "WHEN d.vendor IS NOT NULL AND d.vendor != '' THEN d.vendor || ' device' END, d.ip, d.mac)"
 )
 
 

@@ -52,6 +52,14 @@ describe("QuarantineControls", () => {
     expect(screen.queryByText("future_mode")).toBeNull();
   });
 
+  it("names a phone that hides its address by its type, in the reader's language", async () => {
+    setLanguage("es");
+    routes["GET /quarantine/devices"] = [{ ...waiting, hostname: null, vendor: "Private / randomized MAC", device_type: "phone" }];
+    render(<QuarantineControls />);
+    expect(await screen.findByText("Teléfono (dirección privada)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/randomized/);
+  });
+
   it("changes the mode with PUT", async () => {
     routes["PUT /settings/quarantine"] = settings("guest_limited");
     render(<QuarantineControls />);

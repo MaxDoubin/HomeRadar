@@ -437,3 +437,12 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
     assert impact["threats_stopped"]["value"] == 2
     assert impact["devices_protected"]["value"] == 1
     assert impact["days_protected"]["value"] >= 1
+
+
+def test_a_phone_with_a_private_address_is_not_named_after_a_placeholder(conn):
+    dev = models.upsert_device(conn, mac="02:11:22:33:44:55", ip="192.168.1.9", hostname=None,
+                               vendor="Private / randomized MAC")
+    models.set_device_authorization(conn, dev, 1)
+    titles = [item["title"] for item in timeline.get_timeline(conn, limit=10)["items"]]
+    assert "Device (private address) was approved" in titles
+    assert not any("randomized" in title for title in titles)
