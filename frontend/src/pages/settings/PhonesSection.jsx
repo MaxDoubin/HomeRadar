@@ -27,6 +27,15 @@ export function PhonesSection() {
     else if (wasConfirming.current) signOutButton.current?.focus();
     wasConfirming.current = confirming;
   }, [confirming]);
+  // The button gives way to the code, and back again when it expires: focus goes along.
+  const pairSlot = useRef(null);
+  const hadPairing = useRef(false);
+  useEffect(() => {
+    if (Boolean(pairing) === hadPairing.current) return;
+    hadPairing.current = Boolean(pairing);
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) pairSlot.current?.focus();
+  }, [pairing]);
   const pairRemaining = pairing ? Math.max(0, Math.round((pairing.expiresAt - now) / 1000)) : 0;
   useEffect(() => { if (pairing && pairRemaining <= 0) setPairing(null); }, [pairRemaining, pairing]);
   const startPairing = async () => {
@@ -60,8 +69,8 @@ export function PhonesSection() {
       <div className="setting-row">
         <div><b>{t("Pair the mobile app")} <InfoTip term="pairing_code" /></b><p className="subtle">{t("Get a one-time code, then type it into the Home Radar app on your phone.")}</p></div>
         {pairing
-          ? <div className="pairing-code-block"><strong className="pairing-code mono">{pairing.code}</strong><small>{t("Expires in {seconds}s", { seconds: pairRemaining })}</small></div>
-          : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
+          ? <div className="pairing-code-block" ref={pairSlot} tabIndex={-1}><strong className="pairing-code mono">{pairing.code}</strong><small>{t("Expires in {seconds}s", { seconds: pairRemaining })}</small></div>
+          : <button ref={pairSlot} onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
       </div>
       {pairError && <Notice tone="warn" text={pairError} />}
       <div className="setting-row">

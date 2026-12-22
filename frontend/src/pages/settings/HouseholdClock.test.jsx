@@ -109,7 +109,7 @@ describe("HouseholdClock", () => {
     expect(screen.getByRole("option", { name: "Hora del Pacífico (Los Ángeles)" })).toBeInTheDocument();
     for (const [, label] of COMMON_US_ZONES) expect(es[label], label).toBeTruthy();
     expect(t("Save clock")).toBe("Guardar reloj");
-    expect(screen.getByText(/Allí ahora es .+\./)).toBeInTheDocument();
+    expect(screen.getByText(/Hora actual de esa zona: .+m\.$/)).toBeInTheDocument();
   });
 
   it("names each field by its label alone and ties the help text to it", () => {
