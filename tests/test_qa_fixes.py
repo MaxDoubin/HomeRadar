@@ -70,9 +70,15 @@ def test_oversized_reply_to_classic_client_is_truncated():
 def test_edns_client_buffer_size_is_respected():
     request = DNSRecord.question("many.example", "A")
     request.add_ar(EDNS0(udp_len=4096))
-    assert udp_size_limit(request.pack()) == 4096
+    # The client's size is honoured up to 1232 bytes (DNS-FZ-20: a 4096-byte UDP reply to
+    # a tiny query made the appliance a reflection amplifier); beyond that it is TC=1.
+    assert udp_size_limit(request.pack()) == 1232
     response = _big_response(request)
+    assert 512 < len(response) <= 1232
     assert truncate_for_udp(request.pack(), response) == response
+    huge = _big_response(request, answers=200)
+    assert len(huge) > 1232
+    assert DNSRecord.parse(truncate_for_udp(request.pack(), huge)).header.tc == 1
 
 
 def test_small_reply_is_untouched():
