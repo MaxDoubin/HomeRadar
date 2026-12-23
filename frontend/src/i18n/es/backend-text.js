@@ -181,10 +181,10 @@ export default {
     "Catálogo de CISA de vulnerabilidades explotadas",
   "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.":
     "Descarga la lista del gobierno de EE. UU. con las fallas de seguridad que los delincuentes están usando, para señalar los dispositivos en riesgo.",
-  "Nothing about you or your devices. It is a plain download, and only when you ask for an update.":
-    "Nada sobre ti ni tus dispositivos. Es solo una descarga, y únicamente cuando pides una actualización.",
-  "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.":
-    "No presiones “actualizar” en el catálogo de vulnerabilidades, o deja HOMERADAR_CISA_KEV_URL vacío.",
+  "Nothing about you or your devices. It is a plain download, checked by itself about once a week.":
+    "Nada sobre ti ni tus dispositivos. Es solo una descarga, que se revisa sola más o menos una vez por semana.",
+  "Set HOMERADAR_CISA_KEV_URL to an empty value.":
+    "Deja HOMERADAR_CISA_KEV_URL vacío.",
   "AbuseIPDB reputation check":
     "Consulta de reputación en AbuseIPDB",
   "Asks a reputation service whether an internet address your devices talked to is known to be malicious.":

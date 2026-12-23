@@ -102,9 +102,11 @@ def build_connections(conn) -> dict:
         "destination": safe_url(config.CISA_KEV_URL),
         "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
         "enabled": bool(config.CISA_KEV_URL),
-        "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
-        "data_sent": "Nothing about you or your devices. It is a plain download, and only when you ask for an update.",
-        "how_to_disable": "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.",
+        # The demo's excerpt came with the program; nobody was asked for it.
+        "last_used_at": None if models.get_setting(conn, "cisa_kev_catalog_is_sample") == "true"
+        else _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
+        "data_sent": "Nothing about you or your devices. It is a plain download, checked by itself about once a week.",
+        "how_to_disable": "Set HOMERADAR_CISA_KEV_URL to an empty value.",
     })
 
     items.append({

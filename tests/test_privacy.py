@@ -7,6 +7,7 @@ import pytest
 
 from backend import config, maintenance, privacy
 from backend.db import models
+from backend.insights import demo_household
 
 SECRET = "planted-secret-planted-secret"
 SMTP_PASS = "smtp-pass-xyz-123"
@@ -58,6 +59,20 @@ def test_auth_required(client, method, path, body):
 
 
 # ---------------------------------------------------------------- connections
+def test_a_sample_that_came_with_the_program_is_not_a_download(client, auth_headers, db_path):
+    def cisa():
+        items = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+        return next(item for item in items if item["id"] == "cisa-kev")
+
+    with _conn(db_path) as conn:
+        demo_household._seed_kev_sample(conn)
+    assert cisa()["last_used_at"] is None
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"cisa_kev_catalog_is_sample": "false"})  # as a real download does
+    assert cisa()["last_used_at"] is not None
+    assert "once a week" in cisa()["data_sent"]  # it runs by itself, not only when asked
+
+
 def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", False)
     monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://user:pw@lists.example/a.txt?token=abc"])

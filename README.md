@@ -48,7 +48,7 @@ New to this? Start with the **[family guide for parents](docs/FAMILY_GUIDE.md)**
 
 ## Try it with a pretend household
 
-One command starts the real Home Radar with five simulated devices, on your own computer only. It leaves your network alone (from the internet it fetches the public block lists), needs no pairing, and deletes everything it made when you stop it with Ctrl+C. It needs Python 3.11 or newer and, the first time, Node.js 20 or newer to build the dashboard:
+One command starts the real Home Radar with five simulated devices, on your own computer only. It leaves your network alone (from the internet it only fetches public lists and checks that the connection works), needs no pairing, and deletes everything it made when you stop it with Ctrl+C. It needs Python 3.11 or newer and, the first time, Node.js 20 or newer to build the dashboard:
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git

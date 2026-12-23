@@ -147,7 +147,7 @@ Home Radar may store device names, MAC addresses, local IP addresses, the names 
 Home Radar does not upload this database to a Home Radar cloud service. The appliance contacts these outside services, all listed with their purpose and on/off state on the dashboard's Privacy page (`GET /privacy/connections`):
 
 - Blocklist publishers (StevenBlack/hosts, OISD, HaGeZi) when lists are downloaded. Only the download request is sent.
-- CISA, for the Known Exploited Vulnerabilities catalog.
+- CISA, for the Known Exploited Vulnerabilities catalog, checked about once a week.
 - AbuseIPDB, only when an API key is configured: public destination IP addresses.
 - The configured SMTP provider, only when the weekly email is set up: the digest content.
 - The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).

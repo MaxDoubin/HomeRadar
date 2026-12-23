@@ -22,8 +22,8 @@ Después tarda segundos. El navegador se abre en una casa de mentira con cinco d
 Este es el programa de verdad, no una maqueta. La casa que muestra es simulada, y una línea
 arriba de cada página lo dice. Solo esta computadora puede abrir la página. Tu propia red no se
 toca: no hay escaneo ni preguntas a tu router. De internet, la demostración baja las listas
-públicas de bloqueo y comprueba que la conexión funciona. **Ctrl+C** en la terminal borra todo
-lo que guardó.
+públicas de bloqueo y la lista del gobierno de Estados Unidos con fallas de seguridad conocidas,
+y comprueba que la conexión funciona. **Ctrl+C** en la terminal borra todo lo que guardó.
 
 Puedes abrirlo mucho antes de presentar. La familia de mentira sigue usando el internet
 mientras tanto, así que una hora después los números siguen siendo de hoy.

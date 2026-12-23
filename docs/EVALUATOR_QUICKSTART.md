@@ -22,7 +22,8 @@ it takes seconds. Your browser opens on a pretend household of five devices.
 This is the real program, not a mock-up. The household in it is simulated, and a line above
 every page says so. Only this computer can open the page. Your own network is left alone: no
 scan, no question to your router. From the internet the demo fetches the public block lists and
-checks that the connection works. **Ctrl+C** in the terminal deletes everything it stored.
+the US government's list of known security flaws, and checks that the connection works.
+**Ctrl+C** in the terminal deletes everything it stored.
 
 You can start it long before you present. The pretend family keeps using the internet while it
 runs, so an hour later the numbers are still from today.

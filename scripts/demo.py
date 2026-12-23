@@ -10,7 +10,8 @@ temporary folder that is deleted when you press Ctrl+C.
 * Only this computer can open it (it listens on 127.0.0.1).
 * It leaves your network alone: with the sample household on, the appliance does not
   search for devices, contact your router or announce itself. It does use the internet,
-  to download the public block lists and to check that its own connection works.
+  to download the public block lists and the US list of known security flaws (CISA), and
+  to check that its own connection works.
 * The DNS filter really runs, on a spare port of this computer that nothing else uses,
   so "Test my protection" and "Check a website" are real tests.
 

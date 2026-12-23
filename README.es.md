@@ -45,7 +45,7 @@ Home Radar no intenta adivinar contraseñas, no ataca tus dispositivos y no hace
 
 ## Pruébalo con una casa de mentira
 
-Un solo comando abre el Home Radar de verdad con cinco dispositivos simulados, solo en tu computadora. No toca tu red (de internet baja las listas públicas de bloqueo), no hay que vincular nada y borra todo lo que creó cuando lo detienes con Ctrl+C. Necesita Python 3.11 o más nuevo y, la primera vez, Node.js 20 o más nuevo para armar el panel:
+Un solo comando abre el Home Radar de verdad con cinco dispositivos simulados, solo en tu computadora. No toca tu red (de internet solo baja listas públicas y comprueba que la conexión funciona), no hay que vincular nada y borra todo lo que creó cuando lo detienes con Ctrl+C. Necesita Python 3.11 o más nuevo y, la primera vez, Node.js 20 o más nuevo para armar el panel:
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
