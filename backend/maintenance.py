@@ -497,8 +497,10 @@ def restore_backup(
     the operation can be undone, even when it is too damaged for SQLite to read.
     The replacement is atomic (``os.replace``) and keeps the owner and mode the
     live file had, because the service runs as its own user while a restore is
-    usually typed with sudo. Pairing secrets are dropped: a 1.x backup can still
-    hold a token the household has since revoked.
+    usually typed with sudo. (scripts/restore_backup.py stops being root first when the
+    folder is not root's own: in someone else's folder, links must not be followed as root.)
+    Pairing secrets are dropped: a 1.x backup can still hold a token the household has
+    since revoked.
     """
     info = validate_backup_for_restore(backup_file)
     live = Path(db_path)

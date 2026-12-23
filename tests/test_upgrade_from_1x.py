@@ -456,6 +456,91 @@ def test_restored_files_are_private_and_belong_to_the_service_user(tmp_path):
             assert (info.st_uid, info.st_gid) == (4321, 4322), path
 
 
+def _restore_as_a_command(*words: object) -> subprocess.CompletedProcess[str]:
+    """In its own process, because it may stop being root for good."""
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts/restore_backup.py"), *map(str, words), "--yes"],
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+
+
+@pytest.fixture
+def service_folder(tmp_path):
+    """A data folder as on a native install: owned by a service user, reachable by it."""
+    if sys.platform == "win32" or os.geteuid() != 0:
+        pytest.skip("only root can hand a folder to another user")
+    for folder in (tmp_path, *tmp_path.parents):
+        if folder.stat().st_mode & 0o001 == 0:
+            folder.chmod(folder.stat().st_mode | 0o011)
+    data = tmp_path / "data"
+    data.mkdir(mode=0o750)
+    init_db(str(data / "homeradar.db"))
+    for path in (data, *data.iterdir()):
+        os.chown(path, 4321, 4322)
+    return data
+
+
+def test_a_restore_with_sudo_follows_no_link_in_the_services_folder(tmp_path, service_folder):
+    """A service that was broken into must not become root through the next restore."""
+    backup = make_1x_backup(tmp_path)
+    etc = tmp_path / "etc"
+    etc.mkdir(mode=0o755)
+    root_only = tmp_path / "root-only.conf"
+    root_only.write_text("secret")
+    root_only.chmod(0o600)
+    (service_folder / "pre-restore").symlink_to(etc)
+    (service_folder / "homeradar.db.restoring").symlink_to(root_only)
+    result = _restore_as_a_command(backup, "--db", service_folder / "homeradar.db")
+    assert result.returncode == 3 and "Restore failed" in result.stderr, result
+    assert (etc.stat().st_uid, stat.S_IMODE(etc.stat().st_mode), list(etc.iterdir())) == (0, 0o755, [])
+    assert (root_only.stat().st_uid, root_only.read_text()) == (0, "secret")
+
+    # Nor does a "backup" in that folder lend out root's eyes.
+    (service_folder / "pre-restore").unlink()
+    (service_folder / "homeradar.db.restoring").unlink()
+    planted = service_folder / "homeradar-20260301T080000000000Z.db"
+    planted.symlink_to(backup)
+    backup.chmod(0o600)
+    assert _restore_as_a_command(planted, "--db", service_folder / "homeradar.db").returncode == 3
+    assert not list(service_folder.glob(".restore-*"))
+
+
+def test_a_restore_with_sudo_reads_a_backup_from_a_private_home_folder(tmp_path, service_folder):
+    home = tmp_path / "home"
+    home.mkdir(mode=0o700)
+    backup = make_1x_backup(home)
+    result = _restore_as_a_command(backup, "--db", service_folder / "homeradar.db")
+    assert result.returncode == 0, result
+    assert len(_dump(service_folder / "homeradar.db")["devices"]) == len(DEVICES)
+    for path in (service_folder, *service_folder.rglob("*")):
+        assert (path.stat().st_uid, path.stat().st_gid) == (4321, 4322), path
+    assert sorted(p.name for p in service_folder.iterdir()) == ["homeradar.db", "pre-restore"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no root")
+def test_root_is_given_up_before_the_folder_is_touched(tmp_path, monkeypatch):
+    """The same promise as above, where the tests themselves do not run as root."""
+    cli = _restore_cli()
+    data = tmp_path / "data"
+    data.mkdir()
+    backup = tmp_path / "backup.db"
+    backup.write_text("x")
+    calls = []
+    real = Path.stat
+    owned = os.stat_result((0o40750, 0, 0, 2, 4321, 4322, 0, 0, 0, 0))
+    monkeypatch.setattr(Path, "stat", lambda self, **kw: owned if self == data else real(self, **kw))
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    for name in ("setgroups", "setgid", "setuid"):
+        monkeypatch.setattr(os, name, lambda value, name=name: calls.append((name, value, list(data.iterdir()))))
+    before = os.umask(0o022)
+    try:
+        with cli.as_owner_of(data / "not" / "yet", backup) as readable:
+            assert readable == backup
+            assert calls == [("setgroups", [], []), ("setgid", 4322, []), ("setuid", 4321, [])]
+    finally:
+        os.umask(before)
+
+
 def test_restore_finds_the_database_of_a_native_install(tmp_path, monkeypatch):
     cli = _restore_cli()
     monkeypatch.delenv("HOMERADAR_DB_PATH", raising=False)
@@ -478,6 +563,12 @@ def test_restore_refuses_while_home_radar_is_running(tmp_path, monkeypatch, caps
         monkeypatch.setattr(cli, "live_database", lambda: str(data / "homeradar.db"))
         assert cli.main([str(backup), "--yes"]) == 4
         assert "still running" in capsys.readouterr().err
+        # Naming the file does not make it safe either.
+        assert cli.main([str(backup), "--db", str(data / "homeradar.db"), "--yes"]) == 4
+        assert "still running" in capsys.readouterr().err
+        # A copy somewhere else is nobody's business.
+        assert cli.main([str(backup), "--db", str(tmp_path / "other.db"), "--yes", "--ignore-running"]) == 0
+        assert len(_dump(tmp_path / "other.db")["devices"]) == len(DEVICES)
         assert "Muñoz" not in running.http.get("/settings").json()["household_name"]
     finally:
         running.stop()

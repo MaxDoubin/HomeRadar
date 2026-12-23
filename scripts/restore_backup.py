@@ -5,20 +5,27 @@
     sudo python3 scripts/restore_backup.py BACKUP --dry-run     # validate only
     sudo python3 scripts/restore_backup.py BACKUP --db /data/homeradar.db --yes
 
+docs/INSTALL.md, "Restoring a backup", has the full steps for each kind of install.
+
 The backup is validated (integrity_check, expected tables, schema version) and
 the current database is copied to ``pre-restore/`` before it is replaced. Backups
 made by Home Radar 1.x work too: 2.0 upgrades them on its next start.
 
 The live database is ``--db``, else ``HOMERADAR_DB_PATH``, else the path in
 ``/etc/homeradar/homeradar.env`` (a native install), else this checkout's ``data/``.
+Started with sudo, the script works as the owner of that folder, not as root.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
+import shutil
 import sys
+import tempfile
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -57,14 +64,52 @@ def is_running(port: str | int) -> bool:
         return False
 
 
+@contextlib.contextmanager
+def as_owner_of(folder: Path, backup: Path) -> Iterator[Path]:
+    """Stop being root before touching ``folder``; yields a backup its owner can read.
+
+    The service owns its data folder. As root, a link that something planted in there
+    could make this script overwrite, or give away, any file on the computer. As the
+    owner it can only reach what the service can reach anyway.
+    """
+    while not folder.exists():
+        folder = folder.parent
+    owner = folder.stat()
+    if sys.platform == "win32" or os.geteuid() != 0 or owner.st_uid == 0:
+        yield backup
+        return
+    # Open the backup first: it may lie in a home folder that the service cannot look into.
+    # One inside the data folder must do without: it could be a link to a secret of root's.
+    names = [] if folder in backup.absolute().parents else [backup, Path(f"{backup}-wal")]
+    with contextlib.ExitStack() as stack:
+        files = [stack.enter_context(open(name, "rb")) for name in names if name.exists()]
+        os.umask(0o077)
+        os.setgroups([])
+        os.setgid(owner.st_gid)
+        os.setuid(owner.st_uid)
+        if not files or os.access(backup, os.R_OK):
+            yield backup
+            return
+        with tempfile.TemporaryDirectory(prefix=".restore-", dir=folder) as private:
+            for source, name in zip(files, names, strict=False):
+                with open(Path(private, name.name), "xb") as target:
+                    shutil.copyfileobj(source, target)
+            yield Path(private, backup.name)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("backup", type=Path, help="backup .db file to restore")
     parser.add_argument("--db", default=None, help="live database path (default: found as described above)")
     parser.add_argument("--dry-run", action="store_true", help="validate the backup and exit")
     parser.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    parser.add_argument(
+        "--ignore-running", action="store_true",
+        help="restore although a Home Radar answers on this computer (only if it uses another database)",
+    )
     args = parser.parse_args(argv)
 
+    with_sudo = sys.platform != "win32" and os.geteuid() == 0
     try:
         info = validate_backup_for_restore(args.backup)
     except RestoreError as exc:
@@ -79,10 +124,11 @@ def main(argv: list[str] | None = None) -> int:
     except PermissionError:
         print(f"Cannot read {NATIVE_ENV_FILE}. Run this command again with sudo.", file=sys.stderr)
         return 3
-    if args.db is None and is_running(port):
+    if not args.ignore_running and is_running(port):
         print(
             "Home Radar is still running. Stop it first (sudo systemctl stop homeradar, "
-            "docker stop homeradar, or quit the desktop app), then run this again.",
+            "docker stop homeradar, or quit the desktop app), then run this again. If it uses "
+            "another database than this one, add --ignore-running.",
             file=sys.stderr,
         )
         return 4
@@ -95,7 +141,17 @@ def main(argv: list[str] | None = None) -> int:
             print("Cancelled.")
             return 1
     try:
-        result = restore_backup(args.backup, target)
+        with as_owner_of(Path(target).absolute().parent, args.backup) as backup:
+            result = restore_backup(backup, target)
+    except PermissionError as exc:
+        print(f"Restore failed: {exc}", file=sys.stderr)
+        print(
+            "Some files in the data folder do not belong to Home Radar. On a native install, hand them "
+            "back with: sudo chown -R homeradar: /var/lib/homeradar" if with_sudo
+            else "Run this command again with sudo.",
+            file=sys.stderr,
+        )
+        return 3
     except (RestoreError, OSError) as exc:
         print(f"Restore failed: {exc}", file=sys.stderr)
         return 3
