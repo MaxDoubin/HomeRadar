@@ -203,6 +203,9 @@ test("with wider text spacing the sidebar still shows every word", async ({ page
   for (const language of ["en", "es"]) {
     await open(page, { language });
     await expect(menu(page)).toBeVisible();
+    // At normal spacing the three themes sit in one row.
+    const rows = await page.locator(".sidebar .theme-toggle [role='radio']").evaluateAll((all) => new Set(all.map((el) => Math.round(el.getBoundingClientRect().top))).size);
+    expect(rows, `${language}: theme picker rows`).toBe(1);
     // The spacing WCAG 1.4.12 asks a page to survive.
     await page.addStyleTag({ content: "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }" });
     const cut = await page.evaluate(() => {
