@@ -18,18 +18,16 @@ import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
-import { Devices } from "./pages/Devices";
+import { DevicesPage } from "./pages/DevicesPage";
 import { Family } from "./pages/Family";
-import LiveView, { SCENARIOS } from "./pages/LiveView";
+import { SCENARIOS } from "./pages/LiveView";
 import { Overview } from "./pages/Overview";
-import { Privacy } from "./pages/Privacy";
-import { Protection } from "./pages/Protection";
+import { ProtectionPage } from "./pages/ProtectionPage";
 import { InternetHealth } from "./pages/InternetHealth";
-import { Timeline } from "./pages/Timeline";
 import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
 import { Settings } from "./pages/settings/Settings";
-import { Traffic } from "./pages/Traffic";
+import { WhatHappened } from "./pages/WhatHappened";
 
 // The app shell: dashboard data + live websocket, page routing, the demo story,
 // new-alert notifications, and the chrome (sidebar, top bar, drawer, report, setup).
@@ -240,6 +238,7 @@ function AppShell() {
     setPage(next);
     if (next !== "Live") setLiveEvent(null);
   };
+  const openDevice = (id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); };
   useShortcuts({ page, onNavigate: navigate, onScan: () => { if (!busy) scan(); }, onHelp: () => setShowShortcuts(true) });
   return <>
   <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>{t("Skip to content")}</a>
@@ -262,14 +261,17 @@ function AppShell() {
       <div className="offline-note" role="status">{offline && loadState === "ready" && <p><Icon name="alerts" />{t("Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.")}</p>}</div>
       <div className="content">
         {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} />}
-        {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
-        {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
+        {["Devices", "Live"].includes(page) && <DevicesPage tab={page === "Live" ? "map" : "list"}
+          list={{ devices: data.devices || [], onSelect: setSelected, onScan: scan, busy }}
+          map={{ data, event: liveEvent, story: demoStory, demoAvailable, onRunScenario: (kind) => runScenario(kind).catch(() => {}), onPlayStory: playDemoStory, onAct: actOnAlertDevice, onSelect: setSelected }} />}
         {page === "Family" && <Family onNavigate={navigate} />}
-        {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
-        {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} />}
-        {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} />}
+        {["Protection", "Privacy"].includes(page) && <ProtectionPage tab={page === "Privacy" ? "privacy" : "protection"}
+          protection={{ openAlerts: data.status?.open_alert_count ?? alertCount }}
+          privacy={{ onNavigate: navigate, onOpenDevice: openDevice }} />}
         {page === "Health" && <InternetHealth />}
-        {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
+        {["Timeline", "Traffic"].includes(page) && <WhatHappened tab={page === "Traffic" ? "lookups" : "events"}
+          events={{ onOpenDevice: openDevice }}
+          lookups={{ traffic: data.traffic || {}, devices: data.devices || [], onNavigate: navigate }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings section={openSection} onNavigate={navigate} onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
