@@ -483,6 +483,8 @@ def test_a_restore_that_sqlite_cannot_finish_says_so_and_changes_nothing(tmp_pat
     result = _restore_as_a_command(
         backup, "--db", live, "--ignore-running",
         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit)),
+        # A coverage tool would write its own file under the same limit, and complain.
+        env={name: value for name, value in os.environ.items() if not name.startswith("COV_")},
     )
     assert result.returncode == 3, result
     assert "Restore failed: " in result.stderr and "Traceback" not in result.stderr
