@@ -4,7 +4,7 @@ import { explainAlert } from "../insights";
 import { severityInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
 import { dateTimeLabel } from "../lib/clock";
-import { t } from "../lib/i18n";
+import { t, tc } from "../lib/i18n";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
@@ -77,7 +77,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
     <div className="page-heading"><div><h1>{t("Alerts")}</h1><p className="subtle">{t("Every alert explained in plain English, with a one-tap fix.")}</p></div></div>
     {alerts.length > 0 && <div className="alert-toolbar">
       <div className="chips" role="group" aria-label={t("Filter alerts")}>
-        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{t(entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
+        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{tc("alerts", entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
       </div>
       {shown.length > 0 && !confirming && <button onClick={() => setConfirming(true)} disabled={busy}>{t("Resolve all shown ({count})", { count: shown.length })}</button>}
     </div>}
@@ -121,7 +121,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
         </article>;
       })}
       {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>{t("All clear")}</h2><p className="subtle">{t("No open alerts. Home Radar will let you know if anything changes.")}</p></div>}
-      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: t(active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
+      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: tc("alerts", active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
     </div>
   </section>;
 }

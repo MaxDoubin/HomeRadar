@@ -65,6 +65,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 
 /* InfoTip: the small "?" definition button */
 .infotip { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
+/* After a sentence it takes its room from the padding, so it never drops to a line of its own. */
+p:has(> .infotip) { padding-right: 34px; }
+p > .infotip:has([aria-expanded="false"]) { margin-right: -32px; }
 .infotip-button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; font-size: 13px; font-weight: 700; line-height: 1; color: var(--text-2); background: var(--surface-2); }
 .infotip-body:not([hidden]) { display: block; margin-top: 6px; padding: 10px 12px; max-width: 360px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.45; }
 

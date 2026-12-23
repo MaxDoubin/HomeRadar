@@ -32,6 +32,7 @@ describe("Devices in Spanish", () => {
     expect(screen.getByRole("button", { name: /Escanear la red/ })).toBeTruthy();
     expect(screen.getByLabelText("Buscar dispositivos")).toBeTruthy();
     expect(screen.getAllByText("Por revisar").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Bloqueados 0" })).toBeTruthy();
   });
 
   it("translates the drawer", async () => {

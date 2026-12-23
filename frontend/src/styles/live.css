@@ -93,6 +93,7 @@ button.map-node:hover .node-dot { border-color: var(--accent); }
 @media (max-width: 900px) {
   .live-layout { grid-template-columns: minmax(0, 1fr); }
   .scenario-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .scenario-bar button { max-width: none; } /* the bar scrolls, so a long name keeps its width */
   .scenario-bar .primary { margin-left: 0; }
   .scenario-title { display: none; }
   .live-panel { min-height: 0; }

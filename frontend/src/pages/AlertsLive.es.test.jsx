@@ -26,6 +26,8 @@ describe("Alerts in Spanish", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Alertas" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Filtrar alertas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Amenazas/ })).toBeInTheDocument();
+    // The filter counts alerts, so it is plural; the tag on one alert stays singular.
+    expect(screen.getByRole("button", { name: "Simuladas 0" })).toBeInTheDocument();
     expect(screen.getByText("2 veces")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mostrar las 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Resolver las 2" })).toBeInTheDocument();

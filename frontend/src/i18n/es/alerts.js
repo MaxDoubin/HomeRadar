@@ -8,6 +8,7 @@ export default {
   "Threats": "Amenazas",
   "For your information": "Para tu información",
   "Simulated": "Simulada",
+  "alerts|Simulated": "Simuladas",
   "Threat": "Amenaza",
   "Needs review": "Por revisar",
   "Resolve all shown ({count})": "Resolver todas las mostradas ({count})",
