@@ -68,6 +68,8 @@ fi
   --onefile \
   --add-data "backend/db/schema.sql${sep}backend/db" \
   --add-data "backend/discovery/data/oui_vendors.json${sep}backend/discovery/data" \
+  --collect-submodules backend.features \
+  --collect-submodules backend.api \
   backend/main.py
 
 if [[ -f dist/homeradar-backend.exe ]]; then

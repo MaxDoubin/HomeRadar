@@ -18,12 +18,17 @@ from pathlib import Path
 
 import pytest
 
+from backend.features import SentenceNotes
+from tests.helpers_features import plant
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "frontend/src/i18n/backend-sentences.json"
 GRADE_ACTIONS = ROOT / "frontend/src/components/GradeActions.jsx"
 
 # Files whose sentences never reach the dashboard as they are, and why.
 NOT_ON_SCREEN = {
+    "backend/dns/hooks.py": "for the log",
+    "backend/features/__init__.py": "for whoever writes a feature file, and for the log",
     "backend/alerts/digest_spanish.py": "the weekly email's Spanish itself",
     "backend/discovery/classifier_data.py": "tables of makers, models and ports",
     "backend/discovery/device_fingerprint.py": "technical evidence for a guess; the dashboard shows only the guess",
@@ -51,6 +56,10 @@ _CHECKED_AT = "the pages where an entry of the help list was confirmed; only pro
 _QUERY = "part of a database query"
 NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "the device took too long to answer": "the router checkup then reports the page as not answering",
+    "no role can be given to a {}": _LOG,
+    "Input should be {expected}": _API,
+    "1: also list every step of the decision, in order": _API,
+    "Another time of today": _API,
     "backing off after a failed send": _LOG,
     "another worker holds this send": _LOG,
     "This week at a glance": _EMAIL,
@@ -190,7 +199,6 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "watched over on your network": _IMPACT,
     "blocked for other reasons, such as bedtime or a way around protection": _IMPACT,
     "help that is always reachable": _REASON,
-    "a name that is never logged": _LOG,
     "National Domestic Violence Hotline": _SERVICE,
     "love is respect (dating abuse, for teens)": _SERVICE,
     "The Trevor Project": _SERVICE,
@@ -205,7 +213,7 @@ LOG_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "prin
 API_DOCS = {"summary", "description", "response_description"}
 SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE FROM|CREATE|PRAGMA|WHERE|ORDER BY|LEFT JOIN|ALTER|VALUES)\b|^AND |GROUP BY|CASE WHEN|\bWHEN\b|[<>=] \?|IS NULL|FROM \(|\w IN \(")
 # Regular expressions, lists of websites, web headers and column types are not prose either.
-NOT_PROSE = re.compile(r"\|\S*\||\\\w|^(\S+\.\w{2,}\s+)+|^\w+/\w+;|'self'|=\(\)|^attachment;|^(TEXT|INTEGER) |_resolved = |^<\?xml|^%.*%$|^AS \w+")
+NOT_PROSE = re.compile(r"\|\S*\||\\\w|^(\S+\.\w{2,}\s+)+|^\w+/\w+;|'self'|=\(\)|^attachment;|^(TEXT|INTEGER) |_resolved = |^<\?xml|^%.*%$|^AS \w+|^(GET|POST|PUT|PATCH|DELETE) /\S*$")
 
 
 SLOT = "{}"  # stands for the value an f-string fills in
@@ -271,7 +279,7 @@ def test_the_sentence_list_is_current(generator):
 
 
 def test_no_sentence_in_the_backend_is_missing_from_the_list(generator):
-    known = "\n".join([*json.loads(FIXTURE.read_text(encoding="utf-8"))["sentences"], *generator.INTERNAL])
+    known = "\n".join([*json.loads(FIXTURE.read_text(encoding="utf-8"))["sentences"], *generator.internal()])
     missing = []
     for path in sorted((ROOT / "backend").rglob("*.py")):
         name = path.relative_to(ROOT).as_posix()
@@ -282,6 +290,18 @@ def test_no_sentence_in_the_backend_is_missing_from_the_list(generator):
         "Make scripts/gen_backend_sentences.py collect these, or list them here with the reason "
         "no family will ever read them"
     )
+
+
+def test_a_feature_brings_its_own_sentences(generator, monkeypatch):
+    def told(_conn):
+        yield "Dinner time starts now."
+
+    plant(monkeypatch, None, "dinner_test", SENTENCES=SentenceNotes(
+        samples={"dinner_minutes": ("30",)}, internal={"a note of the dinner test": "only a test"}, collect=told))
+    assert "Dinner time starts now." in generator.from_real_functions()[0]
+    assert generator.internal()["a note of the dinner test"] == "only a test"
+    text = ast.parse('f"Dinner lasts {dinner_minutes} minutes."').body[0].value
+    assert generator._wordings(text) == ["Dinner lasts 30 minutes."]
 
 
 def test_the_exceptions_are_still_needed(generator):

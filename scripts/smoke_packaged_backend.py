@@ -6,6 +6,8 @@ installer platform immediately after PyInstaller finishes.
 from __future__ import annotations
 
 import argparse
+import ast
+import json
 import os
 import shutil
 import socket
@@ -45,8 +47,10 @@ def wait_for_health(port: int, process: subprocess.Popen[str], timeout: float) -
     raise TimeoutError(f"Backend did not become healthy within {timeout}s: {last_error}")
 
 
-def fetch(port: int, path: str, timeout: float = 10.0) -> tuple[int, str]:
-    url = f"http://127.0.0.1:{port}{path}"
+def fetch(port: int, path: str, timeout: float = 10.0, token: str = "") -> tuple[int, str]:
+    url = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", headers={"X-HomeRadar-Token": token} if token else {},
+    )
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
             return response.status, response.read().decode("utf-8", "replace")
@@ -82,6 +86,38 @@ def check_endpoints(port: int, executable: Path, env: dict[str, str]) -> None:
     if "apple" not in result.stdout.lower():
         raise RuntimeError(f"OUI lookup failed: stdout={result.stdout!r} stderr={result.stderr[-300:]!r}")
     print("OUI lookup OK")
+
+
+def feature_routes(root: Path = Path(__file__).resolve().parent.parent) -> list[str]:
+    """The addresses of the feature files that can be asked for as they are: GET, nothing to
+    fill in. Read from the source, because this script knows nothing but the standard library."""
+    found = []
+    for path in sorted((root / "backend" / "features").glob("*.py")):
+        if path.stem in ("__init__", "core"):
+            continue
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            targets = node.targets if isinstance(node, ast.Assign) else ()
+            if any(getattr(target, "id", "") == "ROLES" for target in targets) and isinstance(node.value, ast.Dict):
+                routes = [key.value for key in node.value.keys if isinstance(key, ast.Constant)]
+                found += [route[4:] for route in routes if route.startswith("GET /") and "{" not in route]
+    return found
+
+
+def check_feature_files(port: int) -> None:
+    """Feature files are found by looking into their folder, which a packaged program does not
+    have: without --collect-submodules it would start, and miss every one of them."""
+    local = urllib.request.Request(f"http://127.0.0.1:{port}/pair/local-token", headers={"X-HomeRadar-Local": "1"})
+    with urllib.request.urlopen(local, timeout=10) as response:
+        token = json.load(response)["token"]
+    # What it exports are the tables that backend/features/core.py names.
+    status, body = fetch(port, "/privacy/export", token=token)
+    if status != 200 or not {"devices", "people", "traffic_logs"} <= json.loads(body).keys():
+        raise RuntimeError(f"The feature files are not packaged: GET /privacy/export returned {status}: {body[:200]}")
+    for path in feature_routes():
+        status, body = fetch(port, path, token=token)
+        if status in (404, 405) or status >= 500:
+            raise RuntimeError(f"GET {path} of a feature file returned {status}: {body[:200]}")
+    print("Feature files OK")
 
 
 def terminate(process: subprocess.Popen[str]) -> None:
@@ -169,6 +205,7 @@ def main() -> int:
             wait_for_health(port, process, args.timeout)
             print(f"Packaged backend is healthy on 127.0.0.1:{port}")
             check_endpoints(port, executable, environment)
+            check_feature_files(port)
         finally:
             terminate(process)
     finally:

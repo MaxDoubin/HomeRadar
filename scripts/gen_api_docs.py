@@ -26,18 +26,22 @@ LOCAL_OR_TOKEN = "On-appliance browser, or pairing token"
 LOCAL_ONLY = "On-appliance browser only"
 BOOTSTRAP = "On-appliance browser, or pairing token (403 otherwise)"
 PUBLIC = "None"
+HOME = "None, but only from a device in the home, and not too often"
 
 
 def auth_for(path: str, operation: dict) -> str:
     """Describe who may call one operation."""
-    from backend import security
+    from backend import features, security
 
     if path == "/setup" and "post" == operation.get("x-method"):
         return "On-appliance browser or pairing token; always the pairing token once setup is complete"
     params = {p.get("name", "").lower() for p in operation.get("parameters", [])}
     if "x-homeradar-token" in params:
         return TOKEN
-    if not security.path_requires_auth(path):
+    role = features.roles().get(f"{operation.get('x-method', 'get').upper()} {path}")
+    if role == features.HOME:
+        return HOME
+    if role == features.PUBLIC:
         return PUBLIC
     if path in security._LOCAL_ONLY_PATHS:
         return LOCAL_ONLY
@@ -89,6 +93,12 @@ def render() -> str:
         "everyone else needs the token (401 without it).",
         f"- **{LOCAL_ONLY}**: loopback clients only (403 otherwise).",
         f"- **{PUBLIC}**: no token is checked.",
+        *([f"- **{HOME}**: private addresses only, never through a proxy or from a page of another "
+           "website (401, 403), JSON only (415), and at most 60 reads a minute and 20 writes in ten "
+           "minutes per device (429 with Retry-After)."] if any(row[3] == HOME for rows in groups.values() for row in rows) else []),
+        "",
+        "Who may use an address is declared beside it, in `ROLES` of a file in `backend/features/`. One that "
+        "nobody declared needs the token.",
         "",
         "In public-demo mode (`HOMERADAR_DEMO_MODE=true`) remote visitors need no token. They may "
         "read everything except the backups and the pairing token, and call the two `/demo` endpoints; every "
