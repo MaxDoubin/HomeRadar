@@ -12,24 +12,31 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import random
 import socket
 import struct
 import subprocess  # nosec B404 - fixed argv, no shell
+import threading
 import time
 import urllib.request
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
+from functools import partial
+from typing import TypeVar
 
 from backend import config
 from backend.db import models
 
 logger = logging.getLogger("homeradar.health")
+T = TypeVar("T")
 
 OUTAGE_CONFIRM_SAMPLES = 2
 SLOWDOWN_CONFIRM_SAMPLES = 3
 SLOWDOWN_ALERT_MINUTES = 10
 GATEWAY_PORTS = (53, 80, 443)
 PROBE_TIMEOUT = 2.0
+WEB_PROBE_LIMIT = 2 * PROBE_TIMEOUT
 DNS_PROBE_NAME = "example.com"
 MAX_BUCKETS = 144
 RANGES = {"24h": timedelta(hours=24), "7d": timedelta(days=7)}
@@ -44,6 +51,33 @@ CAUSE_TEXT = {
 
 
 # ---------------------------------------------------------------- probes
+
+def _at_once(jobs: list[Callable[[], T]], limit: float) -> Iterator[tuple[int, T | None]]:
+    """Run small network checks side by side; yields (position, result) as each one ends.
+
+    With the internet down every check runs into its timeout. One after another that took 18
+    seconds, just when somebody presses "Check now". After ``limit`` seconds nobody waits for
+    a stuck one any longer: looking up a name has no timeout of its own.
+    """
+    finished: queue.SimpleQueue[tuple[int, T | None]] = queue.SimpleQueue()
+
+    def work(position: int, job: Callable[[], T]) -> None:
+        result: T | None = None
+        try:
+            result = job()
+        except Exception:
+            logger.exception("A network check failed")
+        finished.put((position, result))
+
+    for position, job in enumerate(jobs):
+        threading.Thread(target=work, args=(position, job), daemon=True, name="homeradar-health-probe").start()
+    deadline = time.monotonic() + limit
+    for _ in jobs:
+        try:
+            yield finished.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            return
+
 
 def find_default_gateway() -> str | None:
     """Default gateway from /proc/net/route, falling back to `ip route`."""
@@ -69,7 +103,7 @@ def find_default_gateway() -> str | None:
 
 def probe_gateway(ip: str) -> tuple[bool, float | None]:
     """TCP connect to the router; a refused connection still proves it is alive."""
-    for port in GATEWAY_PORTS:
+    def answer_time(port: int) -> float | None:
         started = time.monotonic()
         try:
             with socket.create_connection((ip, port), timeout=PROBE_TIMEOUT):
@@ -77,8 +111,13 @@ def probe_gateway(ip: str) -> tuple[bool, float | None]:
         except ConnectionRefusedError:
             pass
         except OSError:
-            continue
-        return True, round((time.monotonic() - started) * 1000, 1)
+            return None
+        return round((time.monotonic() - started) * 1000, 1)
+
+    jobs = [partial(answer_time, port) for port in GATEWAY_PORTS]
+    for _position, ms in _at_once(jobs, PROBE_TIMEOUT + 1):
+        if ms is not None:
+            return True, ms
     return False, None
 
 
@@ -140,13 +179,19 @@ def default_probes() -> dict:
         return {"ip": ip, "ok": ok, "ms": ms}
 
     def dns(upstreams):
+        answers = dict(_at_once([partial(probe_dns_upstream, upstream) for upstream in upstreams], PROBE_TIMEOUT + 1))
         results = []
-        for upstream in upstreams:
-            ok, ms = probe_dns_upstream(upstream)
+        for position, upstream in enumerate(upstreams):
+            ok, ms = answers.get(position) or (False, None)
             results.append({"upstream": upstream, "ok": ok, "ms": ms})
         return results
 
-    return {"gateway": gateway, "dns": dns, "https": lambda: probe_https(config.HEALTH_HTTPS_PROBE_URL)}
+    def https():
+        for _position, answer in _at_once([partial(probe_https, config.HEALTH_HTTPS_PROBE_URL)], WEB_PROBE_LIMIT):
+            return answer or (False, None)
+        return False, None
+
+    return {"gateway": gateway, "dns": dns, "https": https}
 
 
 # ---------------------------------------------------------------- classification

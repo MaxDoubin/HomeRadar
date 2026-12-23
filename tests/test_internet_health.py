@@ -1,6 +1,8 @@
 """Internet health: outage detection, history, endpoints. All probes mocked."""
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -170,6 +172,69 @@ def test_probe_dns_and_gateway_helpers(monkeypatch):
         raise TimeoutError
     monkeypatch.setattr(ih.socket, "create_connection", timeout)
     assert ih.probe_gateway("192.168.1.1") == (False, None)
+
+
+def test_a_dead_connection_is_reported_without_adding_up_every_timeout(monkeypatch):
+    """Offline, three router ports, four DNS servers and the web test took 18 seconds in a row."""
+    monkeypatch.setattr(ih, "PROBE_TIMEOUT", 0.3)
+    monkeypatch.setattr(ih, "WEB_PROBE_LIMIT", 0.5)
+    stuck = threading.Event()
+
+    def no_answer(*_args, **_kwargs):
+        time.sleep(0.3)
+        raise TimeoutError
+
+    def name_lookup_that_hangs(*_args, **_kwargs):
+        stuck.wait(20)
+        raise OSError
+
+    monkeypatch.setattr(ih.socket, "create_connection", no_answer)
+    monkeypatch.setattr(ih, "find_default_gateway", lambda: "192.168.1.1")
+    monkeypatch.setattr(ih, "probe_dns_upstream", lambda _upstream: (time.sleep(0.3), (False, None))[1])
+    monkeypatch.setattr(ih.urllib.request, "urlopen", name_lookup_that_hangs)
+    try:
+        started = time.monotonic()
+        found = ih.default_probes()
+        assert found["gateway"]() == {"ip": "192.168.1.1", "ok": False, "ms": None}
+        servers = ["1.1.1.1", "9.9.9.9", "8.8.8.8", "8.8.4.4"]
+        assert found["dns"](servers) == [{"upstream": u, "ok": False, "ms": None} for u in servers]
+        assert found["https"]() == (False, None)
+        assert time.monotonic() - started < 5  # one after another: 0.9 + 1.2 + 20 seconds
+    finally:
+        stuck.set()
+
+
+def test_each_dns_server_keeps_its_own_answer(monkeypatch):
+    """Asked at the same time, the slow one answers last but must not swap places."""
+    answers = {"1.1.1.1": (0.2, True, 200.0), "9.9.9.9": (0.0, True, 5.0), "8.8.8.8": (0.1, False, None)}
+
+    def probe(upstream):
+        delay, ok, ms = answers[upstream]
+        time.sleep(delay)
+        return ok, ms
+
+    monkeypatch.setattr(ih, "probe_dns_upstream", probe)
+    assert ih.default_probes()["dns"](list(answers)) == [
+        {"upstream": u, "ok": ok, "ms": ms} for u, (_delay, ok, ms) in answers.items()
+    ]
+
+
+def test_a_router_is_reported_alive_as_soon_as_one_port_answers(monkeypatch):
+    slow = threading.Event()
+
+    def connect(address, timeout):
+        if address[1] == 443:
+            raise ConnectionRefusedError
+        slow.wait(20)
+        raise TimeoutError
+
+    monkeypatch.setattr(ih.socket, "create_connection", connect)
+    try:
+        started = time.monotonic()
+        assert ih.probe_gateway("192.168.1.1")[0] is True
+        assert time.monotonic() - started < ih.PROBE_TIMEOUT
+    finally:
+        slow.set()
 
 
 def test_endpoints(client, auth_headers, db_path, monkeypatch):
