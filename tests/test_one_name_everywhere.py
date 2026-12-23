@@ -83,6 +83,14 @@ def test_weekly_highlights_name_the_new_devices(client, home):
     assert all(name in joined for name in EXPECTED)
 
 
+def test_the_weekly_summary_and_email_use_the_family_name(client, home, auth_headers):
+    client.patch(f"/devices/{home[PLUG['mac']]}/name", json={"name": "Lamp"}, headers=auth_headers)
+    week = client.get("/timeline/weekly-summary").json()
+    joined = next(line for line in week["highlights"] if "joined your network" in line)
+    assert "Lamp" in joined and "Lamp" in {device["display_name"] for device in week["devices"]}
+    assert "- Lamp" in client.get("/digest/preview?language=es").json()["body"]
+
+
 def test_suspicious_connection_alert_names_the_device(client, home, db_path):
     found = Reputation("203.0.113.9", "ip", True, 95, "AbuseIPDB", "reported")
     with models.get_conn(db_path) as conn:

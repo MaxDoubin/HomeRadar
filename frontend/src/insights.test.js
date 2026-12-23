@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./lib/i18n";
-import { deviceMaker, entryName, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, usesPrivateAddress, vendorHint, vulnerabilitySummary } from "./insights";
+import { distinctNames, deviceMaker, entryName, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, usesPrivateAddress, vendorHint, vulnerabilitySummary } from "./insights";
 
 describe("deviceTypeLabel", () => {
   it("formats device types for people, keeping acronyms intact", () => {
@@ -262,5 +262,18 @@ describe("deviceName", () => {
     expect(deviceName({ device_type: "unknown", mac_randomized: 1 })).toBe("Dispositivo (dirección privada)");
     expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Teléfono Apple");
     expect(deviceSubtitle({ device_type: "phone", mac_randomized: 1 })).toBe("Teléfono · Usa una dirección Wi-Fi privada");
+  });
+});
+
+describe("names and makers", () => {
+  const twin = { vendor: "Espressif", brand: "Espressif", device_type: "iot_device", custom_name: null, display_name: "Espressif smart device" };
+  it("tells two devices with one name apart by their address, and only those", () => {
+    expect(distinctNames([{ ...twin, ip: "192.168.1.5" }, { ...twin, ip: "192.168.1.6" }, { display_name: "Lamp", custom_name: "Lamp", ip: "192.168.1.7" }]))
+      .toEqual(["Espressif smart device · 192.168.1.5", "Espressif smart device · 192.168.1.6", "Lamp"]);
+    expect(distinctNames(undefined)).toEqual([]);
+  });
+  it("keeps a maker's own name when there is no nicer one", () => {
+    expect(deviceMaker({ vendor: "Nintendo Co.,Ltd" })).toMatch(/^Nintendo/);
+    expect(deviceName({ vendor: "Nintendo Co.,Ltd", device_type: "game_console" })).toMatch(/^Nintendo.* game console$/i);
   });
 });

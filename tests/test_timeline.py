@@ -464,3 +464,33 @@ def test_most_came_from_needs_a_real_majority(db_path):
         assert "Most came from" not in timeline.weekly_summary(conn)["highlights"][0]
         hit(ids[1])
         assert "Most came from Dev2" in timeline.weekly_summary(conn)["highlights"][0].replace("dev2", "Dev2")
+
+
+# --- plain words ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stored, shown", [
+    ("Paused internet for Mia (until_resumed)", "Paused internet for Mia until someone turns it back on"),
+    ("Paused internet for Mia (1h)", "Paused internet for Mia for 1 hour"),
+    ("Paused internet for Mia (soon)", "Paused internet for Mia (soon)"),
+    ("a.example is now for a while allowed for Den TV", "a.example is now allowed for a while on Den TV"),
+    ("a.example is now always allowed for the whole household", "a.example is now always allowed for the whole household"),
+])
+def test_notes_from_earlier_versions_lose_their_codes(conn, stored, shown):
+    record_event(conn, "protection_changed", stored)
+    item = timeline.get_timeline(conn, limit=1)["items"][0]
+    assert item["detail"] == shown
+
+
+def test_a_pause_says_how_long_it_lasts(conn):
+    dev = add_device(conn)
+    for code in timeline.PAUSE_WORDS:
+        record_event(conn, "device_paused", "Paused", device_id=dev, meta={"duration": code})
+    titles = [item["title"] for item in timeline.get_timeline(conn, limit=10)["items"]]
+    assert "Paused the internet on host1 until someone turns it back on" in titles
+    assert not any("_" in title or "(" in title for title in titles)
+
+
+def test_score_reasons_keep_their_capitals_and_count_points():
+    reasons = timeline._score_reasons("Network exposure: RTSP exposed: -5; Network exposure: rTSP exposed: -1; Open security alert: -10")
+    assert reasons == ["RTSP exposed (5 points off)", "RTSP exposed (1 point off)", "Open security alert (10 points off)"]

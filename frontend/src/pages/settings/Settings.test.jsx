@@ -159,6 +159,34 @@ describe("Weekly email", () => {
     await user.click(screen.getByRole("button", { name: /^preview$/i }));
     expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
   });
+
+  it("says why the email was not sent and what to try next", async () => {
+    let reason = "Couldn't connect to 127.0.0.1:9";
+    overrides.push(["/digest/send", () => failure(reason)]);
+    const user = await openSettings();
+    await user.click(screen.getByRole("button", { name: /send now/i }));
+    expect(await screen.findByText("Couldn't connect to 127.0.0.1:9. Check the server address and port below.")).toBeInTheDocument();
+    reason = "Login was rejected";
+    await user.click(screen.getByRole("button", { name: /send now/i }));
+    expect(await screen.findByText("The mail server didn't accept that username and password. Check them below.")).toBeInTheDocument();
+  });
+
+  it("previews and sends in the chosen language, and saves it with the address", async () => {
+    overrides.push(["/digest/preview", { subject: "Home digest", body: "Hello", language: "en" }],
+      ["/digest/preview?language=es", { subject: "Resumen", body: "Hola", language: "es" }]);
+    const user = await openSettings();
+    const language = screen.getByLabelText("Language of the email");
+    expect(language).toHaveValue("en");
+    await user.click(screen.getByRole("button", { name: /^preview$/i }));
+    expect((await screen.findByText("Hello")).closest("[lang]")).toHaveAttribute("lang", "en");
+    await user.selectOptions(language, "es");
+    expect((await screen.findByText("Hola")).closest("[lang]")).toHaveAttribute("lang", "es");
+    await user.click(screen.getByRole("button", { name: /send now/i }));
+    expect(mocks.api.mock.calls.map(([path]) => path)).toContain("/digest/send?language=es");
+    await user.type(screen.getByLabelText(/send the summary to/i), "mom@example.com");
+    await user.click(screen.getByRole("button", { name: /save address and language/i }));
+    await waitFor(() => expect(patchCalls()).toEqual([{ digest_email: "mom@example.com", digest_language: "es" }]));
+  });
 });
 
 describe("Custom DNS names editor", () => {
