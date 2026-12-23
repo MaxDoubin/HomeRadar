@@ -1,0 +1,10 @@
+{
+ "about": "Inside a container that has its own place on the home network (macvlan)",
+ "addr": [
+  {"ifindex": 1, "ifname": "lo", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]},
+  {"ifindex": 5, "link_index": 4, "ifname": "eth0", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "operstate": "UP", "link_type": "ether", "address": "12:bf:da:43:cc:32", "link_netnsid": 0, "linkinfo": {"info_kind": "macvlan", "info_data": {"mode": "bridge", "bcqueuelen": 1000, "usedbcqueuelen": 1000}}, "addr_info": [{"family": "inet", "local": "192.168.1.60", "prefixlen": 24, "broadcast": "192.168.1.255", "scope": "global", "label": "eth0", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]}
+ ],
+ "route": [
+  {"dst": "default", "gateway": "192.168.1.1", "dev": "eth0", "flags": []}
+ ]
+}

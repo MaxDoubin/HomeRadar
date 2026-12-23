@@ -90,6 +90,18 @@ describe("WeeklySummaryCard", () => {
     expect(onNavigate).toHaveBeenCalledWith("Timeline");
   });
 
+  it("puts the sentences the appliance writes into Spanish", async () => {
+    setLanguage("es");
+    api.mockResolvedValueOnce({ headline: "6 dangerous connections stopped this week, and 7 new devices joined.", counts: { threats_stopped: 6 }, highlights: [] });
+    const { unmount } = render(<WeeklySummaryCard />);
+    expect(await screen.findByText(/^Esta semana se detuvieron 6 conexiones peligrosas/)).toBeInTheDocument();
+    unmount();
+    api.mockResolvedValueOnce({ headline: "", counts: { threats_stopped: 6 }, highlights: ["Home Radar stopped 6 dangerous connections. Most came from Espressif device.", "7 new devices joined your network: Kids' tablet and 6 more."] });
+    render(<WeeklySummaryCard />);
+    expect(await screen.findByText(/^Home Radar detuvo 6 conexiones peligrosas\. .*Espressif device/)).toBeInTheDocument();
+    expect(screen.queryByText(/dangerous|joined|Most came/)).toBeNull();
+  });
+
   it("handles a quiet week and failures", async () => {
     api.mockResolvedValueOnce({ counts: {} });
     const { unmount } = render(<WeeklySummaryCard />);

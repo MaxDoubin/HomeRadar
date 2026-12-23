@@ -14,6 +14,8 @@ export default {
   "Check now": "Revisar ahora",
   "Last checked {when}.": "Última revisión: {when}.",
   "Not checked yet.": "Aún no se ha revisado.",
+  "Not checked in this demo. Your real router is left alone.": "En esta demostración no se revisa. Tu router real no se toca.",
+  "Not checked. Home Radar couldn't tell which device is your router.": "Sin revisar. Home Radar no pudo saber cuál de los dispositivos es tu router.",
   "Checked just now.": "Revisado justo ahora.",
   "The check couldn't run. Try again in a moment.": "No se pudo hacer la revisión. Inténtalo de nuevo en un momento.",
   "What we checked": "Lo que revisamos",

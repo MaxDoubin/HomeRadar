@@ -34,6 +34,8 @@ export default {
   "Scan finished: {count} device found.": "Escaneo terminado: se encontró {count} dispositivo.",
   "Scan finished: {count} devices found.": "Escaneo terminado: se encontraron {count} dispositivos.",
   "Scan finished, but no devices answered. Check that this computer is on your home network.": "El escaneo terminó, pero ningún dispositivo respondió. Revisa que esta computadora esté en tu red doméstica.",
+  "This demo doesn't scan. The network around it is left alone.": "Esta demostración no escanea. La red que la rodea no se toca.",
+  "Demo household · simulated data": "Hogar de demostración · datos simulados",
   "Scan failed: {error}": "El escaneo falló: {error}",
   "Couldn't finish the scan. {error}": "No pudimos terminar el escaneo. {error}",
   "Alert marked as resolved.": "Alerta marcada como resuelta.",

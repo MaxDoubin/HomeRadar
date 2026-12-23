@@ -5,7 +5,26 @@ from `frontend/dist`, then drive it in Chromium. Covers first-run setup, the Hom
 a simulated alert on the Alerts page (via `POST /demo/simulate-attack`), console errors, and horizontal
 overflow at 390x844 (`smoke.spec.js`); the Protection, Internet health, What happened and Privacy "Your data"
 pages plus the language picker and theme toggle (`tour.spec.js`); and the wall display in English and Spanish,
-including the short `/status` an unpaired remote device gets (`kiosk.spec.js`).
+including the short `/status` an unpaired remote device gets (`kiosk.spec.js`). `quickstart.spec.js` starts
+`scripts/demo.py` itself and does the eight steps of [docs/EVALUATOR_QUICKSTART.md](../docs/EVALUATOR_QUICKSTART.md).
+
+## Screenshots for the documentation
+
+`scripts/screenshots.mjs` takes every picture in `docs/images` from the demo household, at
+twice the normal size, in English and Spanish, light and dark, desktop and phone. It starts
+`scripts/demo.py` itself, waits until the block lists are downloaded and refuses a picture
+without the app's line "Demo household · simulated data". Take the pictures last, after every
+change to how a page looks, and read their alt texts next to them. Build the dashboard first (step 2 below), then:
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium       # skip if Chromium is already available
+node scripts/screenshots.mjs          # all pictures, or only some: home family-phone
+```
+
+Run it again after a visible change, look at the pictures, and run
+`python3 scripts/check_docs.py`, which reports pictures that are too large or not used.
 
 `accessibility.spec.js` runs [axe-core](https://github.com/dequelabs/axe-core) on every page, the device panel, the
 report card, the setup wizard and the wall display, in light and dark, and in Spanish on a 320px phone. It also checks

@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { explainAlert } from "../insights";
-import { severityInfo } from "../lib/status";
+import { alertInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
+import { translateBackend } from "../lib/backendText";
 import { dateTimeLabel } from "../lib/clock";
 import { t, tc } from "../lib/i18n";
+import { serverText } from "../lib/serverText";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
-  { id: "attention", label: "Needs attention", test: (alert) => severityInfo(alert.severity).tone !== "info" },
-  { id: "threats", label: "Threats", test: (alert) => severityInfo(alert.severity).tone === "danger" },
-  { id: "info", label: "For your information", test: (alert) => severityInfo(alert.severity).tone === "info" },
+  { id: "attention", label: "Needs attention", test: (alert) => alertInfo(alert).tone !== "info" },
+  { id: "threats", label: "Threats", test: (alert) => alertInfo(alert).tone === "danger" },
+  { id: "info", label: "For your information", test: (alert) => alertInfo(alert).tone === "info" },
   { id: "simulated", label: "Simulated", test: (alert) => explainAlert(alert).simulated },
 ];
 
@@ -28,12 +30,12 @@ export function groupAlerts(alerts) {
   }
   return [...groups.entries()].map(([key, items]) => {
     const sorted = [...items].sort((a, b) => time(b) - time(a));
-    const severity = sorted.map((alert) => severityInfo(alert.severity)).sort((a, b) => RANK[b.tone] - RANK[a.tone])[0];
+    const severity = sorted.map((alert) => alertInfo(alert)).sort((a, b) => RANK[b.tone] - RANK[a.tone])[0];
     return { key, items: sorted, lead: sorted[0], severity };
   });
 }
 
-export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new Set() }) {
+export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAlertIds = new Set() }) {
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState(() => new Set());
   const [confirming, setConfirming] = useState(false);
@@ -107,9 +109,9 @@ export function Alerts({ alerts, onResolve, onAlertAction, freshAlertIds = new S
           <i className={`sev ${severity.tone}`} aria-hidden="true" />
           <div className="alert-body">
             <p className="alert-meta"><span className={`${severity.tone}-text`}>{t(severity.label)}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{t("{count} times", { count: items.length })}</span>}<time dateTime={lead.created_at}>{many ? t("Latest {time}", { time: when(lead) }) : when(lead)}</time></p>
-            <h3>{lead.title}</h3>
-            <AlertGuide alert={lead} onAct={onAlertAction} onResolve={onResolve} />
-            <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{lead.description}</p></details>
+            <h3>{serverText(lead.title)}</h3>
+            <AlertGuide alert={lead} onAct={onAlertAction} onResolve={onResolve} onNavigate={onNavigate} />
+            <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{translateBackend(lead.description)}</p></details>
             {many && <>
               <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? t("Hide the repeats") : t("Show all {count}", { count: items.length })}</button>
               {open && <ul className="alert-repeats">

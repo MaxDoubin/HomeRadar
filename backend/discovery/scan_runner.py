@@ -301,9 +301,12 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
 
     Scans are serialized. Known devices get a cheap presence refresh; port
     scanning runs only for new/moved devices or when the slow fingerprint
-    interval has elapsed (or ``force_full``).
+    interval has elapsed (or ``force_full``). In a demo with the sample household it
+    does nothing: the network around the demo belongs to someone else.
     """
     global _scan_counter
+    if config.simulated_home():
+        return []
     with _SCAN_LOCK:
         _scan_counter += 1
         known_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]

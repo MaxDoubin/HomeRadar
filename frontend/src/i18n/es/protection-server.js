@@ -10,6 +10,15 @@ export default {
   "All {total} of your devices are protected.": "Tus {total} dispositivos están protegidos.",
   "None of your {total} devices are using Home Radar's protection yet.": "Ninguno de tus {total} dispositivos usa todavía la protección de Home Radar.",
   "{covered} of your {total} devices are protected. The rest still need to be pointed at Home Radar.": "{covered} de tus {total} dispositivos están protegidos. Los demás todavía tienen que apuntar a Home Radar.",
+  "Home Radar's address changed from {old} to {new}, so devices that still use the old one can't look up websites.": "La dirección de Home Radar cambió de {old} a {new}, así que los dispositivos que todavía usan la anterior no pueden consultar sitios web.",
+  "This computer isn't connected to your home network right now, so it can't protect your devices. Check its cable or Wi-Fi.": "Esta computadora no está conectada a la red de tu casa en este momento, así que no puede proteger tus dispositivos. Revisa su cable o su Wi-Fi.",
+  "Waiting for your devices to find the new address. This can take a few minutes.": "Esperando a que tus dispositivos encuentren la dirección nueva. Puede tardar unos minutos.",
+  "None of your devices has asked Home Radar at its new address yet, so check your router's settings again.": "Ninguno de tus dispositivos ha consultado todavía a Home Radar en su dirección nueva, así que revisa otra vez la configuración de tu router.",
+
+  // When the address can't be confirmed (backend/monitor/address_guard.py)
+  "Home Radar runs inside a container here, so it can't see this computer's address.": "Aquí Home Radar funciona dentro de un contenedor, así que no puede ver la dirección de esta computadora.",
+  "This computer isn't connected to your network right now. Connect it, then try again.": "Esta computadora no está conectada a tu red en este momento. Conéctala e inténtalo de nuevo.",
+  "The address changed again. Reload this page and check it before you confirm.": "La dirección volvió a cambiar. Recarga esta página y revísala antes de confirmar.",
 
   // Self-test
   "Web filtering is turned off, so there is nothing to test. Turn it on first.": "El filtrado web está desactivado, así que no hay nada que probar. Actívalo primero.",
@@ -51,6 +60,20 @@ export default {
   "Open the console's network settings and choose to set up the connection manually.": "Abre la configuración de red de la consola y elige configurar la conexión manualmente.",
   "Keep IP settings on Automatic and choose Manual for DNS.": "Deja los ajustes de IP en Automático y elige Manual para el DNS.",
   "Enter {address} as the primary DNS, leave the secondary blank or repeat the same address, and test the connection.": "Escribe {address} como DNS primario, deja el secundario en blanco o repite la misma dirección, y prueba la conexión.",
+
+  // Undoing the setup (the rescue card)
+  "In a web browser, type {router} and sign in. The password is often on a sticker on the router. If the page doesn't open, unplug the router, plug it back in and wait five minutes.": "En un navegador, escribe {router} e inicia sesión. La contraseña suele estar en una etiqueta del router. Si la página no se abre, desenchufa el router, vuelve a enchufarlo y espera cinco minutos.",
+  "In a web browser, type your router's address and sign in. The address (often 192.168.0.1 or 192.168.1.1) and the password are usually on a sticker on the router. If the page doesn't open, unplug the router, plug it back in and wait five minutes.": "En un navegador, escribe la dirección de tu router e inicia sesión. La dirección (muchas veces 192.168.0.1 o 192.168.1.1) y la contraseña suelen estar en una etiqueta del router. Si la página no se abre, desenchufa el router, vuelve a enchufarlo y espera cinco minutos.",
+  "Find the DNS settings, usually under Internet, WAN, LAN or DHCP, where {address} was typed in.": "Busca la configuración de DNS, que suele estar en Internet, WAN, LAN o DHCP, donde se escribió {address}.",
+  "Put back the old DNS value written on this card. If there is none, choose Automatic or leave the boxes empty.": "Vuelve a poner el valor de DNS anterior anotado en esta tarjeta. Si no hay ninguno, elige Automático o deja las casillas vacías.",
+  "Save, then turn Wi-Fi off and back on, on every device.": "Guarda y luego apaga y enciende el Wi-Fi en cada dispositivo.",
+  "Next to DNS server assignment choose Edit, then Automatic (DHCP), and save.": "Junto a Asignación de servidor DNS elige Editar, luego Automático (DHCP), y guarda.",
+  "Choose DNS, select {address}, click the minus button, and click OK.": "Elige DNS, selecciona {address}, haz clic en el botón con el signo menos y luego en Aceptar.",
+  "Tap Configure DNS, choose Automatic and tap Save.": "Toca Configurar DNS, elige Automático y toca Guardar.",
+  "Tap Edit, then Advanced options, change IP settings back to DHCP, and save.": "Toca Editar, luego Opciones avanzadas, vuelve a poner Ajustes de IP en DHCP y guarda.",
+  "Open Network, then Name servers, and choose Automatic name servers.": "Abre Red, luego Servidores de nombres, y elige Servidores de nombres automáticos.",
+  "Set DNS back to Automatic and test the connection.": "Vuelve a poner el DNS en Automático y prueba la conexión.",
+
   "Cox Panoramic and other ISP gateways that lock DNS": "Cox Panoramic y otros módems de proveedores que bloquean el DNS",
   "Gateways such as the Cox Panoramic Wifi gateway (common in Las Vegas) often don't let you change the DNS servers they hand out. Home Radar can't override that from here. You still have honest options:": "Los módems como el Cox Panoramic Wifi (común en Las Vegas) muchas veces no te dejan cambiar los servidores DNS que reparten. Home Radar no puede cambiar eso desde aquí. Aun así tienes opciones reales:",
   "Set the DNS by hand on each device (see the steps for Windows, Mac, phones and consoles). This works with any gateway, but you have to do it per device.": "Pon el DNS a mano en cada dispositivo (mira los pasos para Windows, Mac, teléfonos y consolas). Funciona con cualquier módem, pero hay que hacerlo dispositivo por dispositivo.",

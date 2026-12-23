@@ -174,7 +174,7 @@ export function DeviceProtection({ deviceId }) {
         }}>
           {SS_VALUES.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
-        <small className="subtle">{t("Hides adult results in Google, Bing and DuckDuckGo. Other search engines aren't changed. The household setting is {state}.", { state: householdSs })}</small>
+        <small className="subtle">{state ? t("Hides adult results in Google, Bing and DuckDuckGo. Other search engines aren't changed. The household setting is {state}.", { state: householdSs }) : t("Hides adult results in Google, Bing and DuckDuckGo. Other search engines aren't changed.")}</small>
       </label>
       <label className="field"><span>{t("YouTube Restricted Mode")}</span>
         <select value={toYt(mine.youtube_restricted)} disabled={!state || busy} onChange={(e) => {
@@ -183,7 +183,7 @@ export function DeviceProtection({ deviceId }) {
         }}>
           {YT_VALUES.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select>
-        <small className="subtle">{t("Filters out videos meant for adults. The household setting is {state}.", { state: householdYt })}</small>
+        <small className="subtle">{state ? t("Filters out videos meant for adults. The household setting is {state}.", { state: householdYt }) : t("Filters out videos meant for adults.")}</small>
       </label>
       {hasOverride && <button type="button" onClick={reset} disabled={busy}>{t("Use household settings")}</button>}
       {error && <Notice tone="warn" text={error} />}

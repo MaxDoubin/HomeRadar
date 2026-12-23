@@ -58,6 +58,7 @@ from backend import config, protection, services
 from backend.db import models
 from backend.insights import device_display_name
 from backend.db.blockstats import THREAT, classify_block
+from backend.monitor import address_guard
 from backend.insights.vulnerabilities import check_household
 
 MAX_POINTS = {
@@ -102,7 +103,9 @@ def is_threat_alert(alert: dict, threat_domains: set[str] | None = None) -> bool
     text = f"{title} {alert.get('description') or ''}"
     if "simulated" in text.lower():
         return False
-    if title.startswith("New device connected"):
+    # A new device is a question, and a changed address a setup problem that the DNS part
+    # of the grade already counts. Neither is an attack.
+    if title.startswith("New device connected") or title == address_guard.ALERT_TITLE:
         return False
     if title.startswith(BLOCKED_DNS_PREFIX):
         domain = _blocked_domain(title)

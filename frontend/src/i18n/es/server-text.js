@@ -74,6 +74,7 @@ export default {
   "Your connection was responding much more slowly than usual.": "Tu conexión respondía mucho más lento de lo normal.",
 
   // ---- Router checkup (backend/monitor/router_checkup.py)
+  "This is a demo with a simulated home, so your real router was not checked.": "Esta es una demostración con un hogar simulado, así que tu router real no se revisó.",
   "Home Radar could not work out which device is your router, so nothing was checked.": "Home Radar no pudo saber cuál de los dispositivos es tu router, así que no se revisó nada.",
   "Your router looks fine: its admin page is protected and no apps have opened ports to the internet.": "Tu router se ve bien: su página de administración está protegida y ninguna app ha abierto puertos hacia internet.",
   "Found {count} thing(s) to look at on your router.": "Cosas por revisar en tu router: {count}.",
@@ -101,11 +102,11 @@ export default {
   "Ad and tracker blocklist ({host})": "Lista de bloqueo de anuncios y rastreadores ({host})",
   "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.": "Descarga una lista pública de sitios conocidos de anuncios, rastreo y virus para que Home Radar pueda bloquearlos.",
   "Nothing about you or your devices. It is a plain download of a public file.": "Nada sobre ti ni tus dispositivos. Es solo la descarga de un archivo público.",
-  "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). You can still update the lists by hand from the DNS settings.": "Deja desactivadas las actualizaciones automáticas de las listas de bloqueo (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). Podrás seguir actualizando las listas a mano desde los ajustes de DNS.",
+  "With HOMERADAR_BLOCKLIST_AUTO_UPDATE=false a list is only downloaded when it is missing or when you ask. To never download it, take its address out of HOMERADAR_BLOCKLIST_URLS.": "Con HOMERADAR_BLOCKLIST_AUTO_UPDATE=false, una lista solo se descarga cuando falta o cuando tú lo pides. Para no descargarla nunca, quita su dirección de HOMERADAR_BLOCKLIST_URLS.",
   "CISA known-exploited vulnerabilities catalog": "Catálogo de CISA de vulnerabilidades explotadas",
   "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.": "Descarga la lista del gobierno de EE. UU. con las fallas de seguridad que los delincuentes están usando, para señalar los dispositivos en riesgo.",
-  "Nothing about you or your devices. It is a plain download, and only when you ask for an update.": "Nada sobre ti ni tus dispositivos. Es solo una descarga, y únicamente cuando pides una actualización.",
-  "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.": "No presiones “actualizar” en el catálogo de vulnerabilidades, o deja HOMERADAR_CISA_KEV_URL vacío.",
+  "Nothing about you or your devices. It is a plain download, checked by itself about once a week.": "Nada sobre ti ni tus dispositivos. Es solo una descarga, que se revisa sola más o menos una vez por semana.",
+  "Set HOMERADAR_CISA_KEV_URL to an empty value.": "Deja HOMERADAR_CISA_KEV_URL vacío.",
   "AbuseIPDB reputation check": "Consulta de reputación en AbuseIPDB",
   "Asks a reputation service whether an internet address your devices talked to is known to be malicious.": "Le pregunta a un servicio de reputación si una dirección de internet con la que hablaron tus dispositivos es conocida por ser maliciosa.",
   "Only the outside internet address being checked. Never your devices, names or traffic history.": "Solo la dirección de internet externa que se revisa. Nunca tus dispositivos, sus nombres ni tu historial de tráfico.",
@@ -127,6 +128,8 @@ export default {
   "Your traffic history or which websites each device visited": "Tu historial de tráfico ni los sitios web que visitó cada dispositivo",
   "Your alerts, events or health history": "Tus alertas, eventos ni el historial de salud",
   "Your pairing code or access token": "Tu código de vinculación ni tu token de acceso",
+
+  "Home Radar's address was confirmed as {address}": "Se confirmó que la dirección de Home Radar es {address}",
 
   // ---- Tracker categories (backend/insights/trackers.py)
   "Advertising": "Publicidad",

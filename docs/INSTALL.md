@@ -49,6 +49,17 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d
 `--env-file .env` matters: Compose otherwise looks for `.env` next to the compose
 file (in `docker/`) and silently ignores the one you just edited.
 
+Set your time zone: either the `TZ` line in `.env`, or later in the dashboard under
+**Settings → Household clock**. Bedtimes follow it.
+
+Only the variables listed in `docker/docker-compose.yml` reach the container. To use another
+one from the [configuration reference](CONFIGURATION.md), add it to that file's
+`environment:` section.
+
+To update later: `git pull`, then run
+`docker compose --env-file .env -f docker/docker-compose.yml pull` and the `up -d` command
+again. Your data is in the volume and stays.
+
 Open `http://127.0.0.1:8000` in a browser running directly on the appliance, or open `http://<appliance-ip>:8000` from another device and enter the first-run code printed in the service logs.
 
 ```bash
@@ -59,7 +70,7 @@ docker logs homeradar 2>&1 | grep "PAIRING CODE"
 sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"
 ```
 
-The headless first-run code is regenerated on each restart until setup is completed and expires after 30 minutes. After setup, new browsers and mobile applications use a ten-minute code generated from **Settings → Device pairing** on an already paired session.
+The headless first-run code is regenerated on each restart until setup is completed and expires after 30 minutes. After setup, new browsers and mobile applications use a ten-minute code: on an already paired browser open **Settings → Phones & tablets → Pair the mobile app** and click **Generate pairing code**.
 
 The container:
 
@@ -98,7 +109,7 @@ docker run -d \
   ghcr.io/maxdoubin/homeradar:latest
 ```
 
-**Set your timezone:** change `TZ` in both commands to your own zone, or quiet hours and bedtimes will follow UTC.
+**Set your timezone:** change `TZ` in this command and the next one to your own zone, or quiet hours and bedtimes will follow UTC until you choose a zone in the dashboard (**Settings → Household clock**).
 
 Host networking only works on Linux. On Docker Desktop (Mac or Windows), or to try
 Home Radar quickly anywhere, publish the ports instead:
@@ -129,7 +140,9 @@ host networking on Linux for a full appliance.
 
 ## Native Debian service
 
-On Debian 12 or newer:
+Debian 13 (trixie) works as it comes. The dashboard is built with Node.js 20 or newer; Debian
+12 (bookworm) ships Node.js 18, so there the script stops and asks you to install a current
+[Node.js](https://nodejs.org/en/download) first. Ubuntu works too if its Node.js is 20 or newer.
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
@@ -137,9 +150,9 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`.
+The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`. To upgrade, `git pull` and run it again: it backs up the database first and keeps your settings.
 
-Edit the environment file for optional email or AbuseIPDB credentials, then restart:
+Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Weekly email**.
 
 ```bash
 sudo systemctl restart homeradar
@@ -152,9 +165,9 @@ sudo systemctl status homeradar
 2. Pair the first browser when required.
 3. Complete household name, DNS resolver, optional digest address, and notification settings.
 4. Run discovery and review detected devices.
-5. From Settings, generate a six-digit code for each additional browser or mobile device.
+5. Under **Settings → Phones & tablets**, click **Generate pairing code** for each additional browser or mobile device.
 6. Enter the code on that device. Normal pairing codes expire after ten minutes and are single-use.
-7. Rotate the access token from Settings if a paired device is lost or compromised.
+7. If a paired device is lost, use **Sign out every phone** on the same card. It replaces the secret key, so every other device has to pair again.
 
 Do not expose port 8000 directly to the public internet. Home Radar is intended for a trusted home LAN or a properly secured private VPN.
 
@@ -162,12 +175,16 @@ Do not expose port 8000 directly to the public internet. Home Radar is intended 
 
 Do not change router DNS until the service and one test client work correctly.
 
+Before you start, open **Protection** in the dashboard, print the **rescue card** (one page, how to undo all of this) and follow **Keep this address** so the appliance's address never changes.
+
 1. Confirm `http://<appliance-ip>:8000/health` reports a healthy database and service.
 2. Configure one test client to use `<appliance-ip>` as its DNS server.
-3. Confirm ordinary domains resolve.
-4. Confirm a known test entry in the local blocklist is denied.
-5. Configure the router's DHCP DNS server as `<appliance-ip>`.
-6. Keep the router or provider resolver documented as the rollback setting.
+3. Confirm ordinary websites open on it.
+4. On the **Protection** page click **Test my protection**: a normal website must resolve and a listed one must be blocked. Home Radar then remembers this address and warns you if it ever changes ([how that works](TROUBLESHOOTING.md#home-radars-address-changed-websites-stopped-opening-at-home)).
+5. Write down the router's current DNS setting. It is your way back, and the rescue card has a box for it.
+6. Set the router's DNS server (often under DHCP or LAN) to `<appliance-ip>`. Leave the second DNS box empty, because a second server lets devices skip Home Radar.
+
+While the appliance is switched off, devices that use only Home Radar cannot look up website names. [Troubleshooting](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback) has the quick way back.
 
 Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filtering still works when optional passive traffic capture is disabled.
 
@@ -181,12 +198,30 @@ Further retention (override with `HOMERADAR_*` environment variables): events 90
 
 ### Restoring a backup
 
-Restore is an offline, command-line operation. Stop the appliance first, then run:
+Restore is an offline, command-line operation. The backups are in the `backups` folder of the data directory, named after the moment they were made. Stop Home Radar, restore one, start it again.
+
+Native Debian service:
 
 ```bash
-python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db --dry-run   # validate only
-python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db             # asks for confirmation
+sudo ls /var/lib/homeradar/backups
+sudo systemctl stop homeradar
+sudo -u homeradar /opt/homeradar/.venv/bin/python /opt/homeradar/scripts/restore_backup.py \
+  /var/lib/homeradar/backups/homeradar-YYYYMMDDTHHMMSS...Z.db --db /var/lib/homeradar/homeradar.db
+sudo systemctl start homeradar
 ```
+
+Docker, however the container was started:
+
+```bash
+docker exec homeradar ls /data/backups
+docker stop homeradar
+docker run --rm -it --user homeradar --volumes-from homeradar --entrypoint python3 \
+  ghcr.io/maxdoubin/homeradar:latest \
+  scripts/restore_backup.py /data/backups/homeradar-YYYYMMDDTHHMMSS...Z.db
+docker start homeradar
+```
+
+Add `--dry-run` to check a backup without restoring it. A backup you downloaded has to be copied to the appliance first, for example with `docker cp`.
 
 The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens are not stored in backups, so devices must pair again after a restore. Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that changes the schema first saves `homeradar.db.pre-v<N>.bak`.
 
@@ -196,14 +231,15 @@ Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413). Err
 
 ## Live ISO
 
-The live-build configuration is in `iso/`. Build on Debian with `live-build` and `rsync` installed:
+The live-build configuration is in `iso/`. Build on Debian 12 or 13, from a git checkout:
 
 ```bash
+sudo apt-get install -y live-build rsync git
 cd iso
 sudo ./build-iso.sh
 ```
 
-The script creates Debian Bookworm hybrid images for amd64 and i386. These images still require physical boot, networking, graphics, and DNS testing on target hardware before they should be published as supported downloads.
+The script creates one Debian 12 (bookworm) hybrid image for 64-bit PCs (amd64). It still needs physical boot, networking, graphics, and DNS testing on target hardware before it should be published as a supported download.
 
 ## Reverse proxies and host names
 

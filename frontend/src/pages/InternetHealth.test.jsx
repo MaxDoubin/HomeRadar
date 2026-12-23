@@ -51,6 +51,17 @@ describe("InternetHealth", () => {
     expect(screen.getByText("Happening now")).toBeInTheDocument();
   });
 
+  it("does not call a router it never asked broken", async () => {
+    const skipped = { ...online, gateway: { ip: null, ok: null, ms: null } };
+    route({ ...base(), "GET /internet-health/status": { ...skipped, simulated_home: true } });
+    const { unmount } = render(<InternetHealth />);
+    expect(await screen.findByText("Not checked in this demo. Your real router is left alone.")).toBeInTheDocument();
+    unmount();
+    route({ ...base(), "GET /internet-health/status": skipped });
+    render(<InternetHealth />);
+    expect(await screen.findByText(/couldn't tell which device is your router/)).toBeInTheDocument();
+    expect(screen.queryByText(/isn't answering/)).toBeNull();
+  });
   it("flags a failed gateway and a disabled web check", async () => {
     route({ ...base(), "GET /internet-health/status": { ...online, status: "offline", gateway: { ip: "192.168.1.1", ok: false, ms: null }, https: { ok: null, ms: null } } });
     render(<InternetHealth />);

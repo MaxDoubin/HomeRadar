@@ -80,7 +80,13 @@ A token is accepted from the `X-HomeRadar-Token` header, an `Authorization: Bear
 
 **Demo mode** (`HOMERADAR_DEMO_MODE=true`, used by the public Render demo). Visitors who are not on the appliance may read the dashboard without pairing and may call exactly two write endpoints, `POST /demo/simulate-attack` and `POST /demo/household-activity`, which only create events labelled *Simulated*. Every other change and everything under `/backups` is refused with 403, with or without a token. The Host allow-list is off in this mode.
 
-**DNS port.** The DNS proxy answers only clients on private, loopback, link-local or carrier-grade NAT addresses (plus networks listed in `HOMERADAR_DNS_ALLOWED_NETWORKS`) unless `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` is set; others get `REFUSED`. Each client address has a query rate limit, TCP connections are capped per address and have idle and total time limits, the work queues are bounded, and upstream replies are checked for source, transaction ID and question before they are relayed or cached.
+**DNS port.** The DNS proxy answers only clients on private, loopback, link-local or carrier-grade NAT addresses (plus networks listed in `HOMERADAR_DNS_ALLOWED_NETWORKS`) unless `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` is set; packets from anyone else are dropped without an answer. Each client address has a query rate limit, TCP connections are capped per address and have idle and total time limits, the work queues are bounded, and upstream replies are checked for source, transaction ID and question before they are relayed or cached.
+
+**Names hidden behind other names (CNAME cloaking).** A website can point one of its own names at an advertising, tracking or dangerous server, so that the name a device asks for looks harmless. Home Radar therefore also checks where an answer points: every CNAME target, and every alias-mode `SVCB`/`HTTPS` target, up to 16 per answer, goes through the same ordered decision as the name itself, for the device that is asking. It does this for fresh and for cached answers, so a newly downloaded list or a changed rule also applies to answers already in memory. If one of those names is blocked for that device, the device gets the normal "blocked" answer and the log says which name it was (`... (alias of ads.example)`), under that name's own category. A name behind a `DNAME` record is checked only if the answer also carries the matching CNAME, which resolvers normally add.
+
+What a family's own "allow" means here: a site on the household's always-allowed list, or on a device's allowed list, keeps working even when it is delivered through an advertising, tracking or otherwise blocked host. That is what the family asked for by allowing it. The one exception is danger: if the site points at a name on the malware and phishing list, it stays blocked until that name itself is allowed and the warning about it is confirmed.
+
+**Size of DNS answers.** A UDP answer is never larger than 1232 bytes, whatever size the client says it can take, and never larger than 512 bytes for a client that does not use EDNS. A longer answer is replaced by an empty one with the "truncated" flag, and the device asks again over TCP, where the sender's address cannot simply be forged. An `ANY` question over UDP gets one tiny local record (RFC 8482) and is never forwarded. Together these stop a small forged question from turning into a large answer aimed at somebody else.
 
 **Data at rest.**
 
@@ -115,22 +121,20 @@ The 2.0 overhaul started with a written audit of every area ([docs/overhaul/READ
 | Upstream DNS replies accepted without checking source, transaction ID or question, allowing cache poisoning (DNS-03, DNS-FZ-10, DNS-FZ-11) | Home Wi-Fi / off-path | Replies validated before relay and caching | `tests/fuzz/test_dns_fuzz_regressions.py` |
 | Slow or numerous DNS-over-TCP clients, floods, or a dead upstream stopped all DNS answers (DNS-01, DNS-FZ-16, -17, -18; REL-03, REL-04) | Home Wi-Fi | Separate bounded pools for fast answers, upstream work and TCP; per-address TCP cap and time limits; stale queries dropped | same |
 | Odd characters in a query name bypassed a block; responses, non-query opcodes and multi-question packets were processed; unparseable upstream replies prevented failover; EDNS replies replayed to plain clients; blocklist parser blocked whole sites from cosmetic rules and comments; one alert per unique blocked subdomain (DNS-FZ-01, -02, -04 to -09, -12, -14, -19, -21) | Home Wi-Fi / list publisher | Fixed individually | same |
+| A per-device rule stored as `*.example.com` or `.example.com` by an older version, or brought back by a restored backup, never matched, so a block a parent believed was set did nothing (DNS-FZ-03) | Households with older per-device rules | Such rules are read as "this site and everything under it", as blocks and as allows. The API still asks for the plain name when a new rule is added | same |
+| CNAME cloaking: an allowed name whose answer pointed at a blocked name was passed on (DNS-FZ-13) | Trackers and sites that dodge lists | Every name an answer points at is checked for the asking device, as described above | same |
+| A cached answer repeated the question in the letter case of whoever asked first, so clients that randomise case to resist spoofing could reject it (DNS-FZ-15) | Off-path spoofing; a correctness issue, not a leak | Every reply, fresh, cached or blocked, over UDP or TCP, copies the question exactly as it was asked | same |
+| A small query could get a UDP reply of about 4 KB, roughly 88 times larger, usable to flood another host (DNS-FZ-20) | Other hosts on the home network; internet hosts only with `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` on | The UDP answer limits described above | same |
+| The packet handler would have answered `REFUSED` to a stray response packet from outside the home (DNS-FZ-22). Found by the in-process fuzzer; the listener already drops such packets, so it could not be reached over the network | None known | Response packets are never answered, wherever they come from | same |
+| Block-list lines that look like a broken IP address, such as `999.999.999.999`, were stored as domains that can never match (DNS-FZ-23) | List publisher | Not stored | same |
+| A damaged rule list in the database (empty, or not a list) made the check fail on every lookup from that device, and a failed check lets the lookup through (DNS-FZ-24) | Damaged or hand-edited database | Unreadable entries are ignored and the rest still apply | same |
 | API froze while database work ran on the event loop; `/health` reported healthy with an unwritable database; backups written straight to their final name (REL-01, REL-02, REL-06, REL-10) | Availability | Work moved to threads and indexed; write probe; atomic backups | `tests/test_group_f_hygiene.py` and the other `tests/test_group_f_*.py` files |
 
 The API harness found no vulnerability in remote-peer authentication, path and encoding tricks against the protected-prefix list, `/backups/{name}` path traversal, token comparison, stored XSS through hostnames, vendors, alerts or the household name, or WebSocket bad-token, oversized-frame and token-revocation handling.
 
-### Tracked (still open)
+### Still open
 
-These are known and each has a `xfail(strict=True)` test in `tests/fuzz/test_dns_fuzz_regressions.py`, so the suite turns red the moment one is fixed and the marker has to be removed. Run one with `pytest tests/fuzz/test_dns_fuzz_regressions.py -k <ID> --runxfail`. When a fix lands, move its row to the table above.
-
-| ID | What is open | Who it matters to | Status |
-|---|---|---|---|
-| DNS-FZ-03 | A per-device rule already stored in wildcard (`*.example.com`) or leading-dot (`.example.com`) form never matches. New rules in that form are refused by the API; rows saved earlier or imported are silently ignored, so a block a parent believes is set does nothing | Households with older per-device rules | Tracked |
-| DNS-FZ-13 | CNAME cloaking: when an allowed name answers with a CNAME to a blocked name, the answer is passed on. Only the name asked for is checked, not the names in the reply | Anyone relying on tracker or category blocking | Tracked |
-| DNS-FZ-15 | A cached reply echoes the question name in the letter case of whichever client filled the cache, not the current query. Clients that randomise case (0x20) to resist spoofing may reject the answer | Such clients; a correctness and spoofing-resistance issue, not a data leak | Tracked |
-| DNS-FZ-20 | A small EDNS query can get a UDP reply of about 4 KB (roughly 88 times larger). The per-client rate limit bounds volume but not the ratio, so the proxy can be used to amplify traffic at another host on the LAN, or on the internet if `HOMERADAR_DNS_ALLOW_PUBLIC_CLIENTS` is turned on | Other LAN hosts; internet hosts only with that setting on | Tracked |
-
-Also open, by design or not yet built (no test because there is nothing to regress):
+Every finding of the two harnesses is fixed. These limits remain, by design or because they are not built yet:
 
 - **One shared token.** There is a single long-lived management token for the household, not one per device or per person. Rotating it signs every device out (rest of API-19).
 - **Plaintext upstream DNS.** Lookups are forwarded to the configured resolvers over UDP/TCP port 53. There is no DNS-over-TLS, DNS-over-HTTPS or DNSSEC validation (DNS-16), so the internet provider can see and an on-path attacker could alter lookups.
@@ -143,7 +147,7 @@ Home Radar may store device names, MAC addresses, local IP addresses, the names 
 Home Radar does not upload this database to a Home Radar cloud service. The appliance contacts these outside services, all listed with their purpose and on/off state on the dashboard's Privacy page (`GET /privacy/connections`):
 
 - Blocklist publishers (StevenBlack/hosts, OISD, HaGeZi) when lists are downloaded. Only the download request is sent.
-- CISA, for the Known Exploited Vulnerabilities catalog.
+- CISA, for the Known Exploited Vulnerabilities catalog, checked about once a week.
 - AbuseIPDB, only when an API key is configured: public destination IP addresses.
 - The configured SMTP provider, only when the weekly email is set up: the digest content.
 - The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).

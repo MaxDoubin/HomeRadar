@@ -8,6 +8,18 @@ const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON
 export const getProtectionStatus = () => api("/protection/status");
 export const getProtectionSetup = () => api("/protection/setup");
 export const runProtectionSelfTest = () => post("/protection/self-test");
+export const confirmAddress = (address) => post("/protection/address/confirm", { address });
+export const setAddressReserved = (address, reserved) => post("/protection/address/reserved", { address, reserved });
+
+// True while the filter runs. When it doesn't, no address would work, so that problem comes first.
+const running = (status) => Boolean(status?.dns?.listening) && status.level !== "off";
+
+// True when this computer's address changed and the router may still send devices to the old one.
+export const addressMoved = (status) => running(status) && status.address?.state === "moved";
+
+// After "Yes, I moved it", until the first device asks at the new address:
+// { old, since, overdue }. `overdue` means it is time to check the router again.
+export const addressWaiting = (status) => (running(status) && status.address?.waiting) || null;
 
 export const getHealthStatus = () => api("/internet-health/status");
 export const getHealthHistory = (range = "24h") => api(`/internet-health/history?range=${encodeURIComponent(range)}`);

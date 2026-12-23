@@ -99,10 +99,13 @@ function CheckRow({ label, state, text, children }) {
 
 export function HealthChecks({ status }) {
   const { gateway, dns, https } = status;
+  const routerSkipped = gateway && (gateway.ok === null || gateway.ok === undefined);
   const ms = (value) => (typeof value === "number" ? ` (${Math.round(value)} ms)` : "");
   return <ul className="health-rows" aria-label={t("Connection checks")}>
-    <CheckRow label={t("Your router")} state={!gateway ? "none" : gateway.ok ? "ok" : "bad"}
-      text={!gateway ? t("Not checked yet.") : gateway.ok ? t("Your router is answering{ms}.", { ms: ms(gateway.ms) }) : t("Your router isn't answering. Check that it's powered on and plugged in.")} />
+    <CheckRow label={t("Your router")} state={!gateway || routerSkipped ? "none" : gateway.ok ? "ok" : "bad"}
+      text={routerSkipped && status.simulated_home ? t("Not checked in this demo. Your real router is left alone.")
+        : routerSkipped ? t("Not checked. Home Radar couldn't tell which device is your router.")
+          : !gateway ? t("Not checked yet.") : gateway.ok ? t("Your router is answering{ms}.", { ms: ms(gateway.ms) }) : t("Your router isn't answering. Check that it's powered on and plugged in.")} />
     <CheckRow label={t("Website lookups")} state={!dns ? "none" : dns.ok ? "ok" : "bad"}
       text={!dns ? t("Not checked yet.") : dns.ok ? t("Website names are being looked up{ms}.", { ms: ms(dns.ms) }) : t("Website names aren't being looked up, so pages won't load even if the connection is up.")}>
       {dns?.upstreams?.length > 0 && <details className="health-upstreams"><summary>{t("Which servers answered")}</summary><ul>{dns.upstreams.map((u) => <li key={u.upstream}>{u.upstream}: {u.ok ? t("answering{ms}", { ms: ms(u.ms) }) : t("not answering")}</li>)}</ul></details>}

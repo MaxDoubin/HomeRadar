@@ -1,8 +1,8 @@
 # Repurposing an Old Laptop with Home Radar
 
 An old laptop makes a good always-on Home Radar appliance. This guide uses the
-two paths that are tested and supported: **Debian netinst + the Home Radar
-installer script**, or **Debian + Docker**. A live ISO exists, but it is
+two supported paths: **Debian netinst + the Home Radar installer script**, or
+**Debian + Docker**. A live ISO exists, but it is
 experimental and is not the recommended route (see the last section).
 
 ## What you need
@@ -16,13 +16,13 @@ Installing Debian **erases the laptop's existing system**. Back up anything you 
 
 ## Step 1: Install Debian
 
-1. Download the Debian "netinst" ISO (amd64) from <https://www.debian.org/distrib/netinst>.
+1. Download the Debian 13 "netinst" ISO (amd64) from <https://www.debian.org/distrib/netinst>.
 2. Write it to the USB drive with [balenaEtcher](https://etcher.balena.io/) or Rufus.
 3. Plug the USB drive into the laptop, connect Ethernet and power, and turn it on while pressing the boot-menu key (commonly F12, F9, F10, Esc or F2; the splash screen usually names it).
-4. Choose "Install" (text mode is fine). When asked for software, untick the desktop environment and tick **SSH server** and **standard system utilities**.
+4. Choose "Install" (text mode is fine). When asked for a root password, leave it empty: Debian then lets your own user run the `sudo` commands below. When asked for software, untick the desktop environment and tick **SSH server** and **standard system utilities**.
 5. When it finishes, remove the USB drive and reboot.
 
-Tip: in the laptop's settings, set "Lid close action" to do nothing (`HandleLidSwitch=ignore` in `/etc/systemd/logind.conf`) so it keeps running with the lid shut.
+Tip: so the laptop keeps running with the lid shut, put the line `HandleLidSwitch=ignore` in `/etc/systemd/logind.conf` and reboot.
 
 ## Step 2: Install Home Radar
 
@@ -35,13 +35,15 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-The script installs the dependencies (it needs Node.js 20 or newer to build the dashboard; Debian 12's default Node is older, so install a current Node.js first if the script says so), builds the dashboard, downloads the DNS blocklists, installs the systemd services and starts Home Radar. It is safe to re-run to upgrade: it backs up the database, restarts the service and keeps your settings in `/etc/homeradar/homeradar.env`.
+The script installs the dependencies, builds the dashboard, installs the systemd services, starts Home Radar and downloads the block lists. On an old laptop, expect the building part to take a while. If the lists cannot be downloaded at that moment, the script says so and Home Radar tries again later. Building needs Node.js 20 or newer: Debian 13 has it; on Debian 12 the script stops and asks for a current [Node.js](https://nodejs.org/en/download) first.
 
-**Set your timezone** in `/etc/homeradar/homeradar.env` (`HOMERADAR_TIMEZONE=America/New_York`, for example), then `sudo systemctl restart homeradar`. Bedtime schedules use this clock.
+To upgrade later, run `git pull` and the script again. It backs up the database first and keeps your settings.
+
+**Check the time zone.** Bedtimes follow it, and a fresh server often runs on UTC. Once the dashboard is open, choose yours under **Settings → Household clock**.
 
 ### Alternative: Docker
 
-If you prefer containers, install Docker (`sudo apt-get install -y docker.io docker-compose-v2`) and follow the Docker section of [INSTALL.md](INSTALL.md). Set `TZ` as described there.
+If you prefer containers, install Docker on Debian 13 with `sudo apt-get install -y docker.io docker-cli docker-compose` and follow the Docker section of [INSTALL.md](INSTALL.md), with `sudo` in front of each `docker` command. (Debian 12's own Docker Compose is an older generation; use [Docker's packages](https://docs.docker.com/engine/install/debian/) there.) Set `TZ` as described there.
 
 ## Step 3: Open the dashboard
 
@@ -52,16 +54,19 @@ If you prefer containers, install Docker (`sudo apt-get install -y docker.io doc
    sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"
    ```
    Enter the 6-digit code. (A browser on the laptop itself, at `http://127.0.0.1:8000`, skips pairing.)
-4. Follow the first-run wizard.
+4. Follow the first-run wizard. To add a phone or another browser later, get a new code under **Settings → Phones & tablets**.
 
-Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes.
+Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes. The Protection page shows the hardware address to type in, and warns you if the address changes anyway.
 
 ## Step 4: Turn on protection
 
 Do not change router DNS until one test device works.
 
-1. On a phone or PC, set the DNS server manually to the laptop's address and browse normally. Confirm queries appear in the dashboard.
-2. When you are happy, set the router's DHCP **DNS server** to the laptop's address. Keep the old value written down as a rollback.
+1. On a phone or PC, set the DNS server to the laptop's address and browse normally. The **Protection** page has the steps for each kind of device.
+2. On the same page, click **Test my protection**, and check that this device is counted as protected.
+3. When you are happy, set the router's **DNS server** (often under DHCP or LAN) to the laptop's address and leave the second DNS box empty. Write the old value on the rescue card (Protection page) and keep the card on the fridge: it is your way back.
+
+From then on your devices need the laptop to look up websites, so leave it plugged in and switched on. If it ever fails, [put the old value back](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 
 ## Optional: a status screen
 

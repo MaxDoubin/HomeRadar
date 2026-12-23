@@ -44,7 +44,8 @@
 @media print {
   @page { margin: 16mm 14mm; }
   .shell { display: none !important; }
-  body.modal-open > *:not(.report-backdrop) { display: none !important; }
+  /* The setup sheet and the rescue card can be printed from inside a dialog. */
+  body.modal-open > *:not(.report-backdrop, .dns-print-sheet, .rescue-print) { display: none !important; }
   html, body { background: #ffffff !important; }
   .report-backdrop { position: static; inset: auto; padding: 0; overflow: visible; background: none !important; animation: none; }
   .report { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; font-size: 11pt; line-height: 1.45; }

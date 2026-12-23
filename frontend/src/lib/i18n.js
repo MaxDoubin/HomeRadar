@@ -62,7 +62,13 @@ export function setLanguage(code) {
 }
 
 export function t(text, vars) {
-  const dictionary = current === "en" ? null : DICTIONARIES[current];
+  return translateTo(current, text, vars);
+}
+
+// t() for one given language, whatever the dashboard uses. The rescue card needs it: it can
+// be printed in the language of whoever will read it.
+export function translateTo(language, text, vars) {
+  const dictionary = language === "en" ? null : DICTIONARIES[language];
   let out = (dictionary && dictionary[text]) || text;
   if (vars) out = out.replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key]) : match));
   return out;
