@@ -33,8 +33,8 @@ describe("Live map accessibility", () => {
     const map = screen.getByRole("group", { name: /map of your home network/i });
     const nodes = within(map).getAllByRole("button", { name: /, (trusted|blocked|needs review)/ });
     expect(nodes.length).toBe(13);
-    expect(within(map).getByRole("button", { name: /device-3, Smart TV, blocked/i })).toBeInTheDocument();
-    expect(within(map).getByRole("button", { name: /device-2, Iot camera, needs review/i })).toBeInTheDocument();
+    expect(within(map).getByRole("button", { name: /device.3, blocked, Smart TV/i })).toBeInTheDocument();
+    expect(within(map).getByRole("button", { name: /device.2, needs review, Iot camera/i })).toBeInTheDocument();
     const long = nodes[0];
     expect(long).toHaveAttribute("title", expect.stringContaining("The-Very-Long-Name-Of-The-Upstairs-Hallway-Smart-Speaker"));
   });
@@ -64,7 +64,7 @@ describe("Live map accessibility", () => {
   });
 
   it("describes a node", () => {
-    expect(nodeDescription({ hostname: "Kids-Tablet", device_type: "tablet", is_authorized: 0, ip: "10.0.0.5" })).toBe("Kids-Tablet, Tablet, needs review, 10.0.0.5");
+    expect(nodeDescription({ hostname: "Kids-Tablet", device_type: "tablet", is_authorized: 0, ip: "10.0.0.5" })).toBe("Kids-Tablet, needs review, Tablet, 10.0.0.5");
   });
 });
 

@@ -82,6 +82,10 @@ describe("Check a website for one device", () => {
 });
 
 describe("Why it is blocked, in Spanish", () => {
+  it("does not end a bedtime with two full stops", () => {
+    setLanguage("es");
+    expect(blockReason({ category: "policy", bedtime_until: "07:00" })).toMatch(/^Hasta las 7:00.+ es hora de dormir en este dispositivo\.$/);
+  });
   it.each([
     ["threat", /^Está en una lista de sitios conocidos de malware/],
     ["ads_trackers", /^Está en una lista de anuncios y rastreadores, por eso/],

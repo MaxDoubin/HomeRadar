@@ -9,6 +9,7 @@ import json
 import socket
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -573,7 +574,8 @@ def test_the_self_test_leaves_no_trace(home, client, auth_headers):
             ).fetchone()[0]
             == 0
         )
-        assert refresh_device_trust(conn, computer) == before
+        after = refresh_device_trust(conn, computer)
+        assert replace(after, computed_at=before.computed_at) == before
     # The very same lookup by a person still counts, also from this computer.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(5)

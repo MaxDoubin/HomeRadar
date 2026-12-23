@@ -108,7 +108,7 @@ export default {
   "It's on the blocked websites list of this device.": "Está en la lista de sitios bloqueados de este dispositivo.",
   "Apps can use it to skip Home Radar, and you chose to stop that.": "Las apps pueden usarlo para saltarse Home Radar, y elegiste evitarlo.",
   "It's on one of Home Radar's block lists.": "Está en una de las listas de bloqueo de Home Radar.",
-  "It's bedtime on this device until {time}.": "Es la hora de dormir en este dispositivo hasta las {time}.",
+  "It's bedtime on this device until {time}.": "Hasta las {time} es hora de dormir en este dispositivo.",
   "Marked as blocked. This takes effect once protection is on.": "Quedó marcado como bloqueado. Tendrá efecto cuando la protección esté activada.",
   "Check for": "Revisar para",
   "Any device": "Cualquier dispositivo",

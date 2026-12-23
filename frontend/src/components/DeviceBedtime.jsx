@@ -44,7 +44,7 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
   const current = bedtimeRange(policy?.block_start, policy?.block_end);
   return <section className="device-bedtime" data-testid="device-bedtime">
     <h3>{t("Bedtime")}</h3>
-    <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : t("Stop websites and most apps on this device every night.")}{status?.summary && current ? ` ${translateBackend(status.summary)}.` : ""} {t("Websites you always allow still open at bedtime.")}</p>
+    <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : t("Stop websites and most apps on this device every night.")}{status?.summary && current ? ` ${translateBackend(status.summary).replace(/\.$/, "")}.` : ""} {t("Websites you always allow still open at bedtime.")}</p>
     <div className="policy-times">
       <label><span>{t("Bedtime starts")}</span><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
       <label><span>{t("Bedtime ends")}</span><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
