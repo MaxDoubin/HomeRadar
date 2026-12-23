@@ -4,7 +4,8 @@ import { explainAlert } from "../insights";
 import { alertInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
 import { translateBackend } from "../lib/backendText";
-import { getLanguage, t } from "../lib/i18n";
+import { dateTimeLabel } from "../lib/clock";
+import { t, tc } from "../lib/i18n";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
@@ -15,7 +16,7 @@ const FILTERS = [
 ];
 
 const RANK = { danger: 2, warn: 1, info: 0 };
-const when = (alert) => new Date(alert.created_at).toLocaleString(getLanguage() === "es" ? "es-US" : undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (alert) => dateTimeLabel(new Date(alert.created_at));
 const time = (alert) => new Date(alert.created_at).getTime() || 0;
 
 // Identical repeats (same title on the same device) collapse into one card with a count.
@@ -77,7 +78,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
     <div className="page-heading"><div><h1>{t("Alerts")}</h1><p className="subtle">{t("Every alert explained in plain words, with what to do next.")}</p></div></div>
     {alerts.length > 0 && <div className="alert-toolbar">
       <div className="chips" role="group" aria-label={t("Filter alerts")}>
-        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{t(entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
+        {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{tc("alerts", entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
       </div>
       {shown.length > 0 && !confirming && <button onClick={() => setConfirming(true)} disabled={busy}>{t("Resolve all shown ({count})", { count: shown.length })}</button>}
     </div>}
@@ -97,6 +98,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
       {!busy && failed.length === 0 && resolvedCount > 0 && <p className="bulk-status good-text" role="status"><Icon name="check" /> {resolvedCount === 1 ? t("1\u00a0alert resolved.") : t("{count}\u00a0alerts resolved.", { count: resolvedCount })}</p>}
     </div>
     <div className="alert-list">
+      {groups.length > 0 && <h2 className="sr-only">{t("Open alerts")}</h2>}
       {groups.map((group) => {
         const { lead, severity, items } = group;
         const many = items.length > 1;
@@ -120,7 +122,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
         </article>;
       })}
       {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>{t("All clear")}</h2><p className="subtle">{t("No open alerts. New ones will show up here.")}</p></div>}
-      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: t(active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
+      {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: tc("alerts", active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
     </div>
   </section>;
 }

@@ -15,14 +15,14 @@ from collections.abc import Callable, Iterable
 from backend.insights.naming import TYPE_NOUNS, UNKNOWN_NAME, compute_display_name, has_own_name
 
 _NOUNS = {
-    "access point": "punto de acceso", "camera": "cámara", "computer": "computadora",
+    "access point": "punto de acceso Wi-Fi", "camera": "cámara", "computer": "computadora",
     "doorbell": "timbre con video", "game console": "consola de videojuegos", "laptop": "laptop",
     "media server": "servidor multimedia", "NAS": "NAS", "network switch": "conmutador de red",
     "phone": "teléfono", "printer": "impresora", "router": "router", "server": "servidor",
     "smart device": "dispositivo inteligente", "smart home hub": "centro de casa inteligente",
     "smart plug": "enchufe inteligente", "smart speaker": "bocina inteligente",
     "streaming device": "dispositivo de streaming", "tablet": "tableta", "thermostat": "termostato",
-    "TV": "smart TV", "virtual machine": "máquina virtual", "wearable": "dispositivo vestible",
+    "TV": "smart TV", "virtual machine": "computadora virtual", "wearable": "reloj o pulsera inteligente",
     "device": "dispositivo",
 }
 _SEVERITY = {"CRITICAL": "AMENAZA", "WARNING": "ADVERTENCIA", "INFO": "INFORMACIÓN"}
@@ -176,8 +176,8 @@ _HIGHLIGHTS = _rules({
     r"Protection settings were changed (\d+) times?\.":
         lambda m, _: f"Los ajustes de protección se cambiaron {_count(m[1], 'vez', 'veces')}.",
     r"Internet was paused (\d+) times?\.": lambda m, _: f"El internet se pausó {_count(m[1], 'vez', 'veces')}.",
-    r"(\d+) changes? in device safety scores worth a look\.": lambda m, _:
-        f"Hubo {_count(m[1], 'cambio', 'cambios')} en las puntuaciones de seguridad de los dispositivos que conviene mirar.",
+    r"(\d+) changes? in device trust scores worth a look\.": lambda m, _:
+        f"Hubo {_count(m[1], 'cambio', 'cambios')} en las puntuaciones de confianza de los dispositivos que conviene mirar.",
     r"1 ad or tracking request was blocked\.": "Se bloqueó 1 solicitud de anuncios o rastreo.",
     rf"{_NUMBER} ad and tracking requests were blocked\.": r"Se bloquearon \1 solicitudes de anuncios y rastreo.",
 })
@@ -187,7 +187,7 @@ _TABLE = {
     "Devices blocked": "Dispositivos bloqueados", "Alerts raised": "Alertas nuevas",
     "Alerts resolved": "Alertas atendidas", "Threats stopped": "Amenazas detenidas",
     "Trackers blocked": "Rastreadores bloqueados", "Protection changes": "Cambios de protección",
-    "Pauses": "Pausas de internet", "Safety score changes": "Cambios de puntuación",
+    "Pauses": "Pausas de internet", "Trust score changes": "Cambios de puntuación",
 }
 _TABLE_WIDTH = max(map(len, _TABLE.values())) + 2
 

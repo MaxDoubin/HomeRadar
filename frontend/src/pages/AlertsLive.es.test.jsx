@@ -26,6 +26,8 @@ describe("Alerts in Spanish", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Alertas" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Filtrar alertas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Amenazas/ })).toBeInTheDocument();
+    // The filter counts alerts, so it is plural; the tag on one alert stays singular.
+    expect(screen.getByRole("button", { name: "Simuladas 0" })).toBeInTheDocument();
     expect(screen.getByText("2 veces")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mostrar las 2" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Resolver las 2" })).toBeInTheDocument();
@@ -63,7 +65,7 @@ describe("Live view in Spanish", () => {
     renderLive();
     expect(screen.getByRole("heading", { level: 1, name: "Vista en vivo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Reproducir historia de demostración/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Ataque al wifi/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ataque al Wi-Fi/ })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Mapa de la red de tu casa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "camera, bloqueado, Cámara, 192.168.1.21" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "tablet, por revisar, Tableta, 192.168.1.20" })).toBeInTheDocument();

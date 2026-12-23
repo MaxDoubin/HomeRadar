@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
+import { clockTime, localeFor } from "../lib/clock";
 import { parseTimestamp } from "../lib/time";
 import { SimulatedTag } from "../components/AlertGuide";
 import { translateBackend } from "../lib/backendText";
@@ -32,7 +33,6 @@ const ICONS = {
   score_change: "traffic",
 };
 
-const locale = () => (getLanguage() === "es" ? "es-US" : undefined);
 const dayKey = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
 export function dayLabel(date, now = new Date()) {
@@ -40,10 +40,10 @@ export function dayLabel(date, now = new Date()) {
   if (dayKey(date) === dayKey(now)) return t("Today");
   if (dayKey(date) === dayKey(yesterday)) return t("Yesterday");
   const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return date.toLocaleDateString(localeFor(), { weekday: "long", month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-export const timeOfDay = (date) => date.toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
+export const timeOfDay = clockTime;
 
 // Items arrive newest first; keep that order and start a new group whenever the day changes.
 export function groupByDay(items, now = new Date()) {
@@ -123,7 +123,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
   const active = FILTERS.find((entry) => entry.id === filter) || FILTERS[0];
 
   return <section className="timeline-page">
-    <p className="subtle timeline-intro">{t("A simple log of the important things Home Radar noticed and did, newest first.")}</p>
+    <div className="page-heading"><div><h1>{t("What happened")}</h1><p className="subtle">{t("A simple log of the important things Home Radar noticed and did, newest first.")}</p></div></div>
     <div className="chips timeline-filters" role="group" aria-label={t("Show only")}>
       {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => setFilter(entry.id)}>{t(entry.label)}</button>)}
     </div>

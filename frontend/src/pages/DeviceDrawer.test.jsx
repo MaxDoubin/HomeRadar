@@ -192,6 +192,9 @@ describe("DeviceDrawer forget", () => {
     await userEvent.click(screen.getByRole("button", { name: "Forget this device" }));
     expect(api).not.toHaveBeenCalledWith("/devices/5", expect.anything());
     expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.getByRole("button", { name: "Forget this device" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Forget this device" }));
     await userEvent.click(screen.getByRole("button", { name: "Forget it" }));
     expect(api).toHaveBeenCalledWith("/devices/5", { method: "DELETE" });
     await waitFor(() => expect(onForget).toHaveBeenCalled());

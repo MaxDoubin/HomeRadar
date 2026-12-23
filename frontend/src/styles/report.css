@@ -52,7 +52,7 @@
   .report-actions { display: none; }
   .report-grade strong, .report * { color: #000000 !important; }
   .report .subtle, .report .kicker, .report-stats span, .report-tiles dt, .report-foot { color: #444444 !important; }
-  .report-tiles { grid-template-columns: repeat(4, 1fr); gap: 6pt; }
+  .report-tiles { grid-template-columns: repeat(auto-fit, minmax(80pt, 1fr)); gap: 6pt; }
   .report-tiles div { padding: 6pt 8pt; border-color: #999999; border-radius: 4pt; break-inside: avoid; }
   .report-tiles dd { font-size: 15pt; }
   .report .brand-mark { background: none; border: 1px solid #000000; }
@@ -60,15 +60,18 @@
   .report-count { border: 1px solid #777777; background: none; }
   .report-section { padding-top: 16pt; break-inside: avoid-page; }
   .report-section > h3 { break-after: avoid; }
-  .report-devices { break-before: page; break-inside: auto; }
+  .report-devices { break-inside: auto; }
   .report-table { font-size: 10pt; }
   .report-table thead { display: table-header-group; }
   .report-table tr, .report-alert, .report-stats, .report-grade { break-inside: avoid; }
 }
 
-@media (max-width: 900px) {
+/* Paper is narrower than 900px too, but it has room for every number in one row. */
+@media screen and (max-width: 900px) {
   .report { padding: 24px 20px; }
-  .report-stats { grid-template-columns: 1fr 1fr; }
+  .report-stats, .report-stats.split { grid-template-columns: 1fr 1fr; }
+  .report-stats.split div:nth-child(odd) { border-left: 0; }
+  .report-stats.split div:last-child { grid-column: 1 / -1; }
   .report-stats div:nth-child(3) { border-left: 0; }
   .report-stats div:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }

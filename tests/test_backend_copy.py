@@ -184,7 +184,7 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "reverted to automatic name": _NOTE,
     "pass either before or after, not both": _API,
     "The week in numbers": _EMAIL,
-    "Safety score changes:": _EMAIL,
+    "Trust score changes:": _EMAIL,
     "{} stopped before anything was loaded": _IMPACT,
     "blocked to protect your privacy": _IMPACT,
     "watched over on your network": _IMPACT,

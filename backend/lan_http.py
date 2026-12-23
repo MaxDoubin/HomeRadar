@@ -55,6 +55,7 @@ def lan_request(
             # A device's own web page has a self-signed certificate; nothing
             # secret is ever sent over these requests.
             context = ssl.create_default_context()
+            context.minimum_version = ssl.TLSVersion.TLSv1_2  # some Linux builds of Python allow older ones
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE  # nosec B501
             conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=context)

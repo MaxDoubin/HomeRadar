@@ -20,6 +20,7 @@ export default {
   // Sidebar and top bar
   "Connected": "Conectado",
   "Reconnecting…": "Reconectando…",
+  "Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.": "Home Radar no responde en este momento, así que esta página puede estar desactualizada. Se reconecta sola.",
   "Blocking {count} known bad domains": "Bloqueando {count} dominios peligrosos conocidos",
   "Demo story · {step}/{total} · simulated": "Historia de demostración · {step}/{total} · simulada",
   "Available once Home Radar has loaded your network": "Disponible cuando Home Radar termine de cargar tu red",
@@ -27,7 +28,7 @@ export default {
   "Run scan": "Escanear ahora",
 
   // Scan, alerts and demo messages
-  "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.": "Escaneo completo. Ningún dispositivo respondió. Revisa que esta computadora esté en tu wifi o conectada por cable a tu red.",
+  "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.": "Escaneo completo. Ningún dispositivo respondió. Revisa que esta computadora esté en tu Wi-Fi o conectada por cable a tu red.",
   "Scan complete. Found {count} device.": "Escaneo completo. Se encontró {count} dispositivo.",
   "Scan complete. Found {count} devices.": "Escaneo completo. Se encontraron {count} dispositivos.",
   "Scan finished: {count} device found.": "Escaneo terminado: se encontró {count} dispositivo.",
@@ -80,7 +81,7 @@ export default {
   "{span} ago": "hace {span}",
 
   // Pairing screen (built before the app loads)
-  "SECURE DEVICE PAIRING": "VINCULACIÓN SEGURA DE DISPOSITIVOS",
+  "Secure device pairing": "Vinculación segura de dispositivos",
   "Connect to Home Radar": "Conéctate a Home Radar",
   "Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device.": "Escribe el código de seis dígitos que aparece en la computadora de Home Radar o que se genera en Configuración desde un dispositivo ya vinculado.",
   "Six-digit pairing code": "Código de vinculación de seis dígitos",

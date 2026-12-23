@@ -16,7 +16,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .setting-row p { margin-top: 2px; font-size: 14px; }
 .setting-row.stacked { display: grid; gap: 12px; }
 .inline-form { display: flex; gap: 8px; }
-.inline-form input { flex: 1; }
+.inline-form input { flex: 1 1 200px; min-width: 0; }
 .button-pair, .demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .notice { margin: 10px 0 4px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: 14px; }
 .notice.warn { background: var(--warn-soft); color: var(--warn); }
@@ -50,9 +50,13 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .group-intro { margin: -4px 0 12px; font-size: 14px; }
 .settings-group > .panel + .panel { margin-top: 14px; }
 .dns-form .field { margin-bottom: 14px; }
+#upstream-label { font-weight: 600; color: var(--text); }
+.settings-form + .setting-row { margin-top: 16px; }
 .dns-form select { width: 100%; max-width: 420px; }
 .dns-records { margin: 0 0 14px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
-.dns-records legend { padding: 0; font-weight: 600; }
+/* Floated, so the browser does not draw it across the line above. */
+.dns-records legend { float: left; width: 100%; padding: 0; font-weight: 600; }
+.dns-records legend + * { clear: both; }
 .dns-records p { margin: 4px 0 10px; font-size: 14px; }
 .dns-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: start; margin-bottom: 10px; }
 .dns-row .field { margin: 0; }
@@ -63,6 +67,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 
 /* InfoTip: the small "?" definition button */
 .infotip { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; font-weight: 400; }
+/* After a sentence it takes its room from the padding, so it never drops to a line of its own. */
+p:has(> .infotip) { padding-right: 34px; }
+p > .infotip:has([aria-expanded="false"]) { margin-right: -32px; }
 .infotip-button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; font-size: 13px; font-weight: 700; line-height: 1; color: var(--text-2); background: var(--surface-2); }
 .infotip-body:not([hidden]) { display: block; margin-top: 6px; padding: 10px 12px; max-width: 360px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.45; }
 

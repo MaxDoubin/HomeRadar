@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { getLanguage, LANGUAGES, t } from "../../lib/i18n";
 import { rawMessage } from "../../lib/format";
@@ -15,6 +15,9 @@ const SERVER_DEFAULT = "en"; // what the email is written in until somebody choo
 export function WeeklyEmailSection({ settings, setSettings }) {
   const { draft, setField, save, busy: saving, message, fieldErrors, formError } = useSettingsForm(settings, setSettings, KEYS);
   const [digestPreview, setDigestPreview] = useState(null);
+  const preview = useRef(null);
+  // The button that opens the preview goes away, so focus moves on to the preview.
+  useEffect(() => { if (digestPreview) preview.current?.focus(); }, [digestPreview]);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [digestBusy, setDigestBusy] = useState(false);
   const [digestNotice, setDigestNotice] = useState(null);
@@ -65,7 +68,7 @@ export function WeeklyEmailSection({ settings, setSettings }) {
         <div className="button-pair">{!digestPreview && <button onClick={() => loadDigestPreview(language)} disabled={previewBusy}>{previewBusy ? t("Loading…") : t("Preview")}</button>}<button onClick={sendDigest} disabled={digestBusy}>{digestBusy ? t("Sending…") : t("Send now")}</button></div>
       </div>
       <Notice {...(digestNotice || {})} />
-      {digestPreview && <div className="email-preview" lang={digestPreview.language || SERVER_DEFAULT}><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
+      {digestPreview && <div className="email-preview" ref={preview} tabIndex={-1} lang={digestPreview.language || SERVER_DEFAULT}><b>{digestPreview.subject}</b><pre>{digestPreview.body}</pre></div>}
     </div>
     <div className="panel"><EmailSettings recipient={settings?.digest_email || ""} /></div>
   </SettingsGroup>;

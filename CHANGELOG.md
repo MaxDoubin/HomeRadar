@@ -163,6 +163,14 @@ the finding in that record that the change addresses.
   an update, a language choice in the setup wizard, and a printable one-page DNS setup
   sheet.
 - Bilingual kiosk status screen.
+- Every page has its own title, plain names for every kind of device, one way of writing the
+  time in each language, and a layout that still works at 320 pixels wide, at 200% zoom and in
+  high-contrast mode. Home puts what needs attention before the numbers.
+- A note when Home Radar stops answering, so an old page is never mistaken for a current one. It
+  stays in view while you scroll. Where only the live connection is blocked, the page keeps
+  itself up to date without it.
+- Internet health only speaks for the time it has really checked, and a router that ignores the
+  check is no longer reported as a problem while the internet works.
 
 **Companion apps**
 
@@ -193,6 +201,8 @@ the finding in that record that the change addresses.
 - Dependabot for all ecosystems; Python 3.13 added to the test matrix.
 - Root `VERSION` file and `scripts/check_version.py`, which fails when the desktop,
   frontend, backend, Android or iOS version identifiers disagree with it.
+- Browser tests run an accessibility checker on every page, the main dialogs and every setup step in both
+  themes, and on the wall display.
 
 ### Changed
 
@@ -348,6 +358,8 @@ the finding in that record that the change addresses.
   defensively; SSDP discovery is hardened against redirects and hostile XML.
 - Android allows unencrypted connections only to private home-network addresses and
   guards secure storage.
+- No secure connection Home Radar opens accepts encryption older than TLS 1.2, even where the
+  computer it runs on still allows it.
 - Host allow-list against DNS rebinding: requests for a name the appliance does not own get
   HTTP 421 (`HOMERADAR_ALLOWED_HOSTS`, `HOMERADAR_PUBLIC_URL`) (`API-01`, `FZ-01`).
 - Loopback trust requires `Origin` to match `Host` and no proxy headers;

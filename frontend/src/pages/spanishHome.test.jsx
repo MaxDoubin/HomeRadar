@@ -58,8 +58,7 @@ describe("Spanish: Home, report card and setup", () => {
       { device_id: 1, name: "Tablet", summary: "Bedtime until 7:00 AM", block_start: "21:00", block_end: "07:00", active_now: true, internet_enabled: true },
       { device_id: 2, name: "Console", summary: "Internet paused", block_start: "21:00", block_end: "07:00", active_now: true, internet_enabled: false }] }} />);
     expect(screen.getByText(/^Hora de dormir hasta las 7:00/)).toBeInTheDocument();
-    expect(screen.getByText("Hora de dormir ahora")).toBeInTheDocument();
-    expect(screen.getByText("En pausa ahora")).toBeInTheDocument();
+    expect(screen.getByText("Internet en pausa hasta que lo reanudes")).toBeInTheDocument();
   });
 
   it("translates the loading and unreachable states and the empty chart", () => {

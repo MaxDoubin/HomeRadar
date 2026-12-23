@@ -74,7 +74,7 @@ test("a person's age is a starting point, can be undone, and one choice can be c
     await expect(dialog.getByText("Saved.")).toBeVisible();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(open).toBeFocused();
-    await expect(page.getByText(/^Set to block: .*social media/)).toBeVisible();
+    await expect(page.getByRole("listitem", { name: "Robin" }).getByText(/^Set to block: .*social media/)).toBeVisible();
   } finally {
     await call(page, "DELETE", `/people/${person.id}`);
   }

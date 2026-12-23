@@ -29,6 +29,7 @@
 .outage-list .coverage-pill { min-width: 96px; text-align: center; }
 
 .router-checkup > header { align-items: center; flex-wrap: wrap; }
+.router-checkup > .subtle + .subtle { margin-top: 8px; }
 .checkup-summary { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 6px; font-weight: 600; }
 .checkup-summary small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 .finding { padding: 16px 0; border-top: 1px solid var(--line); }
