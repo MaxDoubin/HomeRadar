@@ -135,8 +135,11 @@ def score_device(conn, device: dict) -> TrustResult:
     if findings:
         penalty = sum(12 if f["severity"] == "critical" else 5 for f in findings)
         titles = [f["title"] for f in findings]
+        first = titles[0]
+        if first[1:2].islower():  # "Telnet ..." reads on in lower case; "SMB ..." stays
+            first = first[:1].lower() + first[1:]
         deduct(
-            f"Network exposure: {titles[0][:1].lower() + titles[0][1:]}"
+            f"Network exposure: {first}"
             if len(findings) == 1 else f"Network exposure: {len(findings)} open issues",
             min(25, penalty),
             "; ".join(titles) + ".",
