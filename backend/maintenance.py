@@ -20,6 +20,9 @@ from backend.db.timeutil import cutoff_iso
 logger = logging.getLogger("homeradar.maintenance")
 
 _BACKUP_NAME = re.compile(r"^homeradar-\d{8}T\d{6}(?:\d{6})?Z\.db$")
+# Written into the header of a copy made by _copy_without_secrets ("HRbk"), so that it is
+# recognised later and not rewritten at every start.
+_CLEAN_COPY_MARK = 0x4852626B
 _SECRET_SETTING_KEYS = (
     "pairing_token",
     "pairing_code",
@@ -41,14 +44,36 @@ def _strip_secrets(conn) -> None:
         return
     conn.execute("PRAGMA journal_mode = MEMORY").fetchone()  # no side file with the old page
     conn.execute("PRAGMA secure_delete = ON").fetchone()  # zero the bytes, don't just unlink them
-    conn.execute(
-        """INSERT INTO settings (key, value, updated_at)
-           SELECT ?, 'true', ? FROM settings WHERE key = 'smtp_password' AND value != ''
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
-        (smtp_settings.PASSWORD_LOST_KEY, datetime.now(timezone.utc).isoformat()),
-    )
+    had_mail_password = conn.execute(
+        "SELECT 1 FROM settings WHERE key = 'smtp_password' AND value != ''"
+    ).fetchone()
     conn.executemany("DELETE FROM settings WHERE key = ?", ((key,) for key in _SECRET_SETTING_KEYS))
+    if had_mail_password:
+        conn.execute(
+            """INSERT INTO settings (key, value, updated_at) VALUES (?, 'true', ?)
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+            (smtp_settings.PASSWORD_LOST_KEY, datetime.now(timezone.utc).isoformat()),
+        )
     conn.commit()
+
+
+def _copy_without_secrets(source: sqlite3.Connection, target: Path) -> None:
+    """Write a complete copy of ``source`` to ``target``, minus its passwords and tokens.
+
+    Deleting the rows from a page-by-page copy is not enough: whenever a table grows,
+    SQLite moves rows to new pages and leaves their bytes behind in the old ones, where
+    any tool can read them. VACUUM INTO writes only what is in the tables today, so the
+    leftovers of the live database never reach the copy.
+    """
+    _new_private_file(target)
+    source.execute("PRAGMA secure_delete = ON").fetchone()  # the new file inherits it
+    source.execute("VACUUM INTO ?", (str(target),))
+    with closing(sqlite3.connect(target, timeout=30)) as copy:
+        _strip_secrets(copy)
+        copy.execute(f"PRAGMA application_id = {_CLEAN_COPY_MARK}")
+        check = copy.execute("PRAGMA quick_check").fetchone()[0]
+    if check != "ok":
+        raise RuntimeError(f"backup integrity check failed: {check}")
 
 
 def _hand_over(path: Path, owner: os.stat_result | None = None) -> None:
@@ -75,15 +100,8 @@ def create_backup(
     # atomically only once it has passed the integrity check.
     temp = backup_dir / f".homeradar-{timestamp}.db.partial"
     try:
-        _new_private_file(temp)
-        with closing(sqlite3.connect(source_path, timeout=30)) as source, closing(
-            sqlite3.connect(temp, timeout=30)
-        ) as destination:
-            source.backup(destination)
-            _strip_secrets(destination)
-            check = destination.execute("PRAGMA quick_check").fetchone()[0]
-        if check != "ok":
-            raise RuntimeError(f"backup integrity check failed: {check}")
+        with closing(sqlite3.connect(source_path, timeout=30)) as source:
+            _copy_without_secrets(source, temp)
         os.replace(temp, target)
     except BaseException:
         temp.unlink(missing_ok=True)
@@ -361,30 +379,83 @@ def sweep_stale_backup_temp_files(backup_dir: Path = config.BACKUP_DIR, max_age_
     return removed
 
 
+_SIDE_FILES = ("-wal", "-shm")
 _scrubbed_backups: set[str] = set()
+# setup.sh copies the whole database here before an upgrade. For its first day that copy
+# stays complete, so that an upgrade that went wrong can be undone without pairing again.
+_UPGRADE_COPIES = "pre-upgrade-*.db"
+_UPGRADE_COPY_STAYS_COMPLETE = timedelta(days=1)
+
+
+def _may_still_undo_upgrade(path: Path) -> bool:
+    try:  # setup.sh names it in local time; the file date is that of the database it copied
+        made = datetime.strptime(path.name, "pre-upgrade-%Y%m%d-%H%M%S.db")  # noqa: DTZ007
+    except ValueError:
+        return False
+    return made.astimezone() > datetime.now(timezone.utc) - _UPGRADE_COPY_STAYS_COMPLETE
+
+
+def _is_clean_copy(conn) -> bool:
+    if not _table_exists(conn, "settings"):
+        return True
+    marks = ",".join("?" * len(_SECRET_SETTING_KEYS))
+    holds_secret = conn.execute(
+        f"SELECT 1 FROM settings WHERE key IN ({marks}) LIMIT 1", _SECRET_SETTING_KEYS  # nosec B608
+    ).fetchone()
+    return not holds_secret and conn.execute("PRAGMA application_id").fetchone()[0] == _CLEAN_COPY_MARK
+
+
+def _rewrite_without_secrets(path: Path) -> bool:
+    """Replace an older copy with one that holds no secret. False when it was clean."""
+    temp = path.with_name(f".homeradar-{path.name}.partial")  # a name the sweep knows
+    try:
+        with closing(sqlite3.connect(path, timeout=30)) as conn:
+            if _is_clean_copy(conn):
+                return False
+            _copy_without_secrets(conn, temp)
+        # Closing folds a write-ahead log into its database. One that is still there would
+        # be replayed into the new file and ruin it.
+        log = path.with_name(path.name + "-wal")
+        if log.exists() and log.stat().st_size:
+            raise OSError(f"{path.name} is in use")
+        for suffix in _SIDE_FILES:
+            path.with_name(path.name + suffix).unlink(missing_ok=True)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+    return True
 
 
 def scrub_older_backups(backup_dir: Path = config.BACKUP_DIR) -> int:
-    """Take the mail password out of backups made before 2.0 left it out, and make them
-    private to their owner. Each file is looked at once per run of the program."""
+    """Rewrite copies that may still hold a password or token (backups made before 2.0, and
+    setup.sh's copies after their first day) and make every copy private to its owner.
+    Each file is looked at once per run of the program."""
+    paths = [backup_dir / item["name"] for item in list_backups(backup_dir)]
+    if backup_dir.exists():
+        paths += sorted(backup_dir.glob(_UPGRADE_COPIES))
     changed = 0
-    for item in list_backups(backup_dir):
-        path = backup_dir / item["name"]
+    for path in paths:
         if str(path) in _scrubbed_backups:
             continue
         try:
+            if path.is_symlink() or not path.is_file():
+                continue
             before = path.stat()
-            _hand_over(path)
-            with closing(sqlite3.connect(path, timeout=30)) as conn:
-                marks = ",".join("?" * len(_SECRET_SETTING_KEYS))
-                if _table_exists(conn, "settings") and conn.execute(
-                    f"SELECT 1 FROM settings WHERE key IN ({marks}) LIMIT 1", _SECRET_SETTING_KEYS  # nosec B608
-                ).fetchone():
-                    _strip_secrets(conn)
-                    changed += 1
+            for part in (path, *(path.with_name(path.name + suffix) for suffix in _SIDE_FILES)):
+                if part.exists():
+                    _hand_over(part)
+            if _may_still_undo_upgrade(path):
+                continue  # look again later
+            if shutil.disk_usage(backup_dir).free < before.st_size:
+                logger.warning("Not enough free space to take the passwords out of %s yet", path.name)
+                continue
+            changed += _rewrite_without_secrets(path)
             os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # its age is its date
-        except (OSError, sqlite3.Error):
-            logger.warning("Could not check an older backup for passwords: %s", path.name)
+        except (OSError, sqlite3.OperationalError) as exc:  # in use, disk full: the next pass tries again
+            logger.warning("Could not check %s for passwords yet: %s", path.name, exc)
+            continue
+        except (sqlite3.Error, RuntimeError):
+            logger.warning("Could not check a damaged backup for passwords: %s", path.name)
         _scrubbed_backups.add(str(path))
     return changed
 
@@ -557,12 +628,10 @@ def restore_backup(
     staged = live.with_name(live.name + ".restoring")
     try:
         staged.unlink(missing_ok=True)
-        _new_private_file(staged)
-        with closing(sqlite3.connect(f"file:{Path(backup_file).resolve()}?mode=ro", uri=True)) as src, closing(
-            sqlite3.connect(staged)
-        ) as dst:
-            src.backup(dst)
-            _strip_secrets(dst)
+        with closing(sqlite3.connect(f"file:{Path(backup_file).resolve()}?mode=ro", uri=True)) as src:
+            _copy_without_secrets(src, staged)
+        with closing(sqlite3.connect(staged)) as dst:
+            dst.execute("PRAGMA application_id = 0")  # a home of its own again, not a copy
             lost = dst.execute(
                 "SELECT value FROM settings WHERE key = ?", (smtp_settings.PASSWORD_LOST_KEY,)
             ).fetchone()

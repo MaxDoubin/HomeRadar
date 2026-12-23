@@ -11,6 +11,7 @@ the current database is copied to ``pre-restore/`` before it is replaced.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     try:
         result = restore_backup(args.backup, args.db)
-    except (RestoreError, OSError) as exc:
+    except (RuntimeError, OSError, sqlite3.Error) as exc:
         print(f"Restore failed: {exc}", file=sys.stderr)
         return 3
     print(f"Restored to {result['restored_to']}.")

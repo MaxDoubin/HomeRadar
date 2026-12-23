@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import io
 import os
+import shlex
+import shutil
 import sqlite3
 import stat
+import subprocess
 import sys
 import zipfile
+from contextlib import closing
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -38,6 +44,32 @@ def mail_home(db_path):
     return db_path, token
 
 
+@pytest.fixture()
+def used_home(mail_home):
+    """The same home after months of use: the settings table outgrew its first page (router
+    checks, home DNS names), so SQLite moved rows and left copies of the secrets behind."""
+    db_path, token = mail_home
+    with sqlite3.connect(db_path) as conn:  # an ordinary connection, like most of the app's
+        for n in range(1, 41):
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '2026-01-04')",
+                (f"{chr(97 + n % 26)}_check_{n % 13}", "router port 40001 open " * (n % 9 * 12)),
+            )
+            conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    raw = open(db_path, "rb").read()
+    # The premise. Deleting the rows would leave the second copy where it is.
+    assert raw.count(PASSWORD.encode()) > 1 and raw.count(token.encode()) > 1
+    return db_path, token
+
+
+def _plain_copy(db_path, target):
+    """What a version before 2.0, or `cp`, makes: every byte."""
+    with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(target)) as copy:
+        source.backup(copy)
+    return target
+
+
 def _setting(path, key):
     with models.get_conn(str(path)) as conn:
         return models.get_setting(conn, key)
@@ -56,6 +88,42 @@ def test_backup_has_no_secret_not_even_in_its_unused_bytes(mail_home, tmp_path):
     assert left["smtp_host"] == "mail.example" and left["smtp_username"] == "ana"
     # The live home keeps working.
     assert _setting(db_path, "smtp_password") == PASSWORD and _setting(db_path, "smtp_password_lost") == "false"
+
+
+def test_backup_of_a_well_used_home_has_no_leftover_secret(used_home, tmp_path):
+    db_path, token = used_home
+    with sqlite3.connect(db_path) as conn:
+        wanted = [conn.execute(f"PRAGMA {p}").fetchone() for p in ("user_version", "auto_vacuum")]
+        devices = conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0]
+        schema = conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+    backup = maintenance.create_backup(db_path, tmp_path / "b")
+    raw = backup.read_bytes()
+    for secret in (PASSWORD, OLD_PASSWORD, token):
+        assert secret.encode() not in raw
+    assert [p.name for p in backup.parent.iterdir()] == [backup.name]  # no side file either
+    # Everything else is there.
+    with sqlite3.connect(backup) as conn:
+        assert [conn.execute(f"PRAGMA {p}").fetchone() for p in ("user_version", "auto_vacuum")] == wanted
+        assert conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall() == schema
+        assert conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] > devices - 7
+
+    # Nor does it come back with a restore, of this backup or of an older one.
+    older = _plain_copy(db_path, tmp_path / "homeradar-20260101T000000Z.db")
+    for source in (backup, older):
+        assert maintenance.restore_backup(source, db_path)["email_password_needed"] is True
+        raw = open(db_path, "rb").read()
+        assert PASSWORD.encode() not in raw and token.encode() not in raw
+
+
+def test_a_replaced_password_leaves_the_live_file(db_path):
+    with models.get_conn(db_path) as conn:
+        smtp_settings.save(conn, {"host": "mail.example"}, password=OLD_PASSWORD)
+        conn.commit()
+        smtp_settings.save(conn, {}, password=PASSWORD + "-and-a-longer-one")
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+    raw = open(db_path, "rb").read()
+    assert PASSWORD.encode() in raw and OLD_PASSWORD.encode() not in raw
 
 
 def test_exports_have_no_secret(mail_home):
@@ -125,38 +193,135 @@ def test_no_question_when_nothing_was_lost(db_path, tmp_path, monkeypatch):
 
 def test_restoring_an_older_backup_drops_the_secrets_it_still_has(mail_home, tmp_path):
     db_path, token = mail_home
-    older = tmp_path / "homeradar-20260101T000000Z.db"
-    with sqlite3.connect(db_path) as source, sqlite3.connect(older) as copy:
-        source.backup(copy)
+    older = _plain_copy(db_path, tmp_path / "homeradar-20260101T000000Z.db")
     assert maintenance.restore_backup(older, db_path)["email_password_needed"] is True
     raw = open(db_path, "rb").read()
     assert PASSWORD.encode() not in raw and token.encode() not in raw
 
 
-def test_older_backups_are_scrubbed_in_place(mail_home, tmp_path):
-    db_path, token = mail_home
+def test_older_backups_are_scrubbed_in_place(used_home, tmp_path, monkeypatch):
+    db_path, token = used_home
     folder = tmp_path / "b"
     folder.mkdir()
-    older = folder / "homeradar-20260101T000000Z.db"
-    with sqlite3.connect(db_path) as source, sqlite3.connect(older) as copy:
-        source.backup(copy)
+    older = _plain_copy(db_path, folder / "homeradar-20260101T000000Z.db")
     os.chmod(older, 0o644)
+    # Its rows were deleted before, but by a version that left the bytes in the file.
+    half_clean = _plain_copy(db_path, folder / "homeradar-20260103T000000Z.db")
+    with closing(sqlite3.connect(half_clean)) as conn, conn:
+        conn.executemany("DELETE FROM settings WHERE key = ?", ((k,) for k in maintenance._SECRET_SETTING_KEYS))
+    assert PASSWORD.encode() in half_clean.read_bytes()
     os.utime(older, (1_760_000_000, 1_760_000_000))
     (folder / "homeradar-20260102T000000Z.db").write_bytes(b"damaged")
-    assert maintenance.scrub_older_backups(folder) == 1
-    assert maintenance.scrub_older_backups(folder) == 0
-    raw = older.read_bytes()
-    assert PASSWORD.encode() not in raw and token.encode() not in raw
+    fresh = maintenance.create_backup(db_path, folder)
+
+    assert maintenance.scrub_older_backups(folder) == 2  # not the fresh one
+    for path in (older, half_clean, fresh):
+        raw = path.read_bytes()
+        assert PASSWORD.encode() not in raw and token.encode() not in raw
+        assert maintenance.validate_backup_for_restore(path)
     assert os.stat(older).st_mtime == 1_760_000_000  # still as old as it was
-    assert maintenance.validate_backup_for_restore(older)
     assert _setting(older, "smtp_password_lost") == "true"
     if sys.platform != "win32":
         assert _mode(older) == 0o600
+    # The next run of the program sees that the work is done.
+    assert maintenance.scrub_older_backups(folder) == 0
+    monkeypatch.setattr(maintenance, "_scrubbed_backups", set())
+    assert maintenance.scrub_older_backups(folder) == 0
+    assert (folder / "homeradar-20260102T000000Z.db").read_bytes() == b"damaged"
+    assert not list(folder.glob("*.partial")) and not list(folder.glob(".*"))
+
+
+def test_a_backup_in_use_is_left_alone_and_tried_again(used_home, tmp_path):
+    db_path, _ = used_home
+    folder = tmp_path / "b"
+    folder.mkdir()
+    older = _plain_copy(db_path, folder / "homeradar-20260101T000000Z.db")
+    with closing(sqlite3.connect(older)) as reader:
+        reader.execute("PRAGMA journal_mode = WAL").fetchone()
+        reader.execute("INSERT INTO settings (key, value, updated_at) VALUES ('note', 'being written', '')")
+        reader.commit()
+        before = older.read_bytes()
+        assert maintenance.scrub_older_backups(folder) == 0
+        assert older.read_bytes()[:16] == before[:16] and not list(folder.glob("*.partial"))
+    assert maintenance.scrub_older_backups(folder) == 1
+    assert _setting(older, "note") == "being written" and PASSWORD.encode() not in older.read_bytes()
+
+
+def test_full_disk_postpones_the_scrubbing(used_home, tmp_path, monkeypatch):
+    db_path, _ = used_home
+    folder = tmp_path / "b"
+    folder.mkdir()
+    older = _plain_copy(db_path, folder / "homeradar-20260101T000000Z.db")
+    roomy = maintenance.shutil.disk_usage(folder)
+    monkeypatch.setattr(maintenance.shutil, "disk_usage", lambda _: roomy._replace(free=10))
+    assert maintenance.scrub_older_backups(folder) == 0
+    assert PASSWORD.encode() in older.read_bytes()
+    monkeypatch.setattr(maintenance.shutil, "disk_usage", lambda _: roomy)
+    assert maintenance.scrub_older_backups(folder) == 1  # tried again, not forgotten
+
+
+def _setup_sh_copy(tmp_path, db_path, name):
+    """Run setup.sh's own lines that copy the database, on this home."""
+    script = Path(__file__).resolve().parent.parent.joinpath("scripts", "setup.sh").read_text(encoding="utf-8")
+    start = script.index('if [[ -f "${data_root}/homeradar.db" ]]; then')
+    part = script[start:script.index("\nfi\n", start) + 4]
+    data = tmp_path / "data"
+    data.mkdir()
+    shutil.copy(db_path, data / "homeradar.db")
+    os.chmod(data / "homeradar.db", 0o644)
+    (data / "homeradar.db-wal").touch(0o644)
+    quoted = {k: shlex.quote(v) for k, v in {"root": str(data), "name": name}.items()}
+    prelude = (
+        f"set -euo pipefail; data_root={quoted['root']}; service_user=$(id -un); service_group=$(id -gn); "
+        f"date() {{ echo {quoted['name']}; }}\n"
+    )
+    subprocess.run(["bash", "-c", prelude + part], check=True, capture_output=True, timeout=60)
+    return data / "backups"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="setup.sh is for Linux")
+def test_the_copy_before_an_upgrade_is_private_and_loses_its_secrets_after_a_day(used_home, tmp_path):
+    db_path, token = used_home
+    yesterday = datetime.now() - timedelta(hours=25)
+    folder = _setup_sh_copy(tmp_path, db_path, yesterday.strftime("%Y%m%d-%H%M%S"))
+    old, = folder.glob("pre-upgrade-*.db")
+    assert _mode(folder) == 0o700
+    assert [_mode(p) for p in folder.iterdir()] == [0o600, 0o600]  # the database and its log
+    young = folder / f"pre-upgrade-{datetime.now() - timedelta(hours=1):%Y%m%d-%H%M%S}.db"
+    shutil.copy(old, young)
+    os.chmod(young, 0o644)
+    os.utime(young, (1_760_000_000, 1_760_000_000))  # `cp` keeps the date of the database
+
+    assert maintenance.scrub_older_backups(folder) == 1
+    assert PASSWORD.encode() not in old.read_bytes() and token.encode() not in old.read_bytes()
+    assert maintenance.validate_backup_for_restore(old)
+    # A failed upgrade can still be undone completely, and only by the owner.
+    assert PASSWORD.encode() in young.read_bytes() and _mode(young) == 0o600
+    os.rename(young, young.with_name(f"pre-upgrade-{yesterday:%Y%m%d}-000000.db"))
+    assert maintenance.scrub_older_backups(folder) == 1
+
+
+def test_scrubbing_keeps_what_was_still_in_the_log_file(used_home, tmp_path):
+    """`cp` of a running database takes its write-ahead log along: newer rows live there."""
+    db_path, _ = used_home
+    folder = tmp_path / "b"
+    folder.mkdir()
+    copy = folder / "pre-upgrade-20260101-120000.db"
+    with models.get_conn(db_path) as conn:
+        conn.execute("PRAGMA journal_mode = WAL").fetchone()
+        conn.execute("PRAGMA wal_autocheckpoint = 0").fetchone()
+        models.set_settings(conn, {"household_name": "Written last"})
+        conn.commit()
+        for suffix in ("", "-wal", "-shm"):
+            shutil.copy(db_path + suffix, str(copy) + suffix)
+    assert maintenance.scrub_older_backups(folder) == 1
+    assert [p.name for p in folder.iterdir()] == [copy.name]
+    assert _setting(copy, "household_name") == "Written last"
+    assert PASSWORD.encode() not in copy.read_bytes()
 
 
 def test_restore_script_tells_the_owner(mail_home, tmp_path, capsys):
     import importlib.util
-    from pathlib import Path
 
     spec = importlib.util.spec_from_file_location(
         "restore_cli", Path(__file__).resolve().parent.parent / "scripts" / "restore_backup.py")
