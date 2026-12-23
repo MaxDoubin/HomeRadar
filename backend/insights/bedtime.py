@@ -1,4 +1,9 @@
-"""Which devices have a bedtime, and when their internet turns off or back on."""
+"""Which devices have a bedtime, and when it starts and ends.
+
+A device is not taken off the network at bedtime: it stays on the Wi-Fi and the websites the family
+always allows still open, so the summaries here only speak of the bedtime itself.
+"""
+
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
@@ -127,9 +132,9 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
     entry["active_now"] = active
     entry["next_change_at"] = change.isoformat() if change else None
     if active and change:
-        entry["summary"] = f"Offline until {_clock(change)}"
+        entry["summary"] = f"Bedtime until {_clock(change)}"
     else:
-        entry["summary"] = f"Goes offline at {_clock(window[0])}"
+        entry["summary"] = f"Bedtime starts at {_clock(window[0])}"
     return entry
 
 

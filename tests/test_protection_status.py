@@ -163,10 +163,21 @@ def _patch_dns(monkeypatch, behaviour):
     sent = []
 
     class Sock:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def settimeout(self, t): pass
-        def connect(self, addr): self.addr = addr
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def connect(self, addr):
+            self.addr = addr
+
+        def getsockname(self):
+            return ("127.0.0.1", 40000)
+
         def send(self, data):
             self.id = data[:2]
             self.name = str(DNSRecord.parse(data).questions[0].qname).rstrip(".")

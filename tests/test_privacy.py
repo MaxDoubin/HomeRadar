@@ -72,7 +72,10 @@ def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     monkeypatch.setattr(config, "DNS_UPSTREAMS", ["9.9.9.9", "8.8.8.8"])
     data = client.get("/privacy/connections", headers=auth_headers).json()
     by_id = {c["id"]: c for c in data["connections"]}
-    assert by_id["blocklist-1"]["enabled"] is False
+    # Not fetched any more, but in use: "off" would read as protection being off.
+    assert (
+        by_id["blocklist-1"]["enabled"] is False and by_id["blocklist-1"]["state"] == "downloaded"
+    )
     assert by_id["blocklist-1"]["destination"] == "https://lists.example/a.txt"
     assert by_id["abuseipdb"]["enabled"] is False
     assert by_id["smtp-digest"]["enabled"] is False
@@ -116,17 +119,38 @@ def test_connections_enabled_and_last_used(client, auth_headers, monkeypatch, db
 def test_every_download_home_radar_makes_is_listed(client, auth_headers, db_path):
     from backend.dns import category_lists
 
-    by_id = {c["id"]: c for c in client.get("/privacy/connections", headers=auth_headers).json()["connections"]}
-    listed = {c["destination"] for c in by_id.values()}
+    by_id = {
+        c["id"]: c
+        for c in client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+    }
+    listed = {url for c in by_id.values() for url in c.get("destinations", [c["destination"]])}
+    names = [c["name"] for c in by_id.values()]
+    assert len(names) == len(set(names))  # nobody has to tell two equal entries apart
     for sources in category_lists.SOURCES.values():
         assert {source.url for source in sources} <= listed
     # The dangerous-site list is always fetched; a category nobody blocks is not.
-    assert by_id["category-threat-1"]["enabled"] is True
-    assert by_id["category-gambling-1"]["enabled"] is False
+    assert by_id["category-threat"]["state"] == "in_use"
+    assert by_id["category-gambling"]["state"] == "off"
     with _conn(db_path) as conn:
         models.set_settings(conn, {"protection_categories": json.dumps({"gambling": True})})
     again = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
-    assert {c["id"]: c for c in again}["category-gambling-1"]["enabled"] is True
+    assert {c["id"]: c for c in again}["category-gambling"]["state"] == "in_use"
+
+
+def test_a_dangerous_list_that_is_here_is_never_called_off(client, auth_headers, monkeypatch):
+    """Automatic updates are off by default. The list keeps blocking all the same."""
+    monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", False)
+    monkeypatch.setattr(services.categories, "downloaded_count", lambda _category: 0)
+
+    def dangerous():
+        found = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+        return {c["id"]: c for c in found}["category-threat"]
+
+    assert dangerous()["state"] == "in_use"  # never fetched: it is about to be, once
+    monkeypatch.setattr(services.categories, "downloaded_count", lambda _category: 5)
+    assert dangerous()["state"] == "downloaded" and dangerous()["enabled"] is False
+    monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", True)
+    assert dangerous()["state"] == "in_use"
 
 
 def test_weekly_email_saved_in_settings_is_reported(client, auth_headers, monkeypatch, db_path):
@@ -134,14 +158,89 @@ def test_weekly_email_saved_in_settings_is_reported(client, auth_headers, monkey
     never = client.get("/privacy/connections", headers=auth_headers).json()["never_sent"]
     assert any("list of devices" in item for item in never) and any("alerts" in item for item in never)
     with _conn(db_path) as conn:
-        models.set_settings(conn, {"smtp_host": "mail.example", "smtp_from": "home@home.example",
-                                   "digest_email": "me@home.example",
-                                   "digest_last_sent_at": "2026-03-01T08:00:00+00:00"})
+        models.set_settings(
+            conn,
+            {
+                "smtp_host": "mail.example",
+                "smtp_from": "home@home.example",
+                "digest_email": "me@home.example",
+                "digest_enabled": "true",
+                "digest_last_sent_at": "2026-03-01T08:00:00+00:00",
+            },
+        )
     data = client.get("/privacy/connections", headers=auth_headers).json()
     mail = {c["id"]: c for c in data["connections"]}["smtp-digest"]
     assert mail["enabled"] is True and mail["last_used_at"].startswith("2026-03-01")
     # The email names new devices and alerts, so those can't be on the "never" list.
     assert not any("list of devices" in item or "alerts" in item for item in data["never_sent"])
+
+
+def test_the_never_sent_list_holds_for_the_email_itself(client, auth_headers, monkeypatch, db_path):
+    """The email quotes alerts, and those name a website and the device that asked for it."""
+    from backend.alerts.email_digest import build_digest
+
+    monkeypatch.setattr(config, "SMTP_HOST", "")
+    with _conn(db_path) as conn:
+        device = models.upsert_device(
+            conn, "02:00:00:00:00:97", "192.168.1.78", "kids-tablet", None
+        )
+        models.create_alert(
+            conn,
+            device_id=device,
+            severity="warning",
+            title="Blocked a dangerous website: malware.example",
+            description="kids-tablet tried to reach malware.example.",
+        )
+        models.set_settings(
+            conn,
+            {
+                "smtp_host": "mail.example",
+                "smtp_from": "a@mail.example",
+                "smtp_to": "b@mail.example",
+            },
+        )
+        email = " ".join(build_digest(conn))
+    assert "malware.example" in email and "kids-tablet" in email
+    data = client.get("/privacy/connections", headers=auth_headers).json()
+    assert not any("which websites each device" in line for line in data["never_sent"])
+    assert "The full list of websites each device looked up" in data["never_sent"]
+    mail = {c["id"]: c for c in data["connections"]}["smtp-digest"]
+    assert "name a blocked website and the device" in mail["data_sent"]
+    # Mail is set up but the weekly email was never switched on: say exactly that.
+    assert mail["enabled"] is False and "weekly summary is switched off" in mail["how_to_disable"]
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"digest_enabled": "true"})
+    on = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+    mail = {c["id"]: c for c in on}["smtp-digest"]
+    assert mail["enabled"] is True and "untick" in mail["how_to_disable"]
+
+
+def test_the_way_to_switch_the_email_off_works(client, auth_headers, monkeypatch, db_path):
+    """Also when the address came from HOMERADAR_SMTP_TO."""
+    monkeypatch.setattr(config, "SMTP_HOST", "mail.example")
+    monkeypatch.setattr(config, "SMTP_FROM", "a@mail.example")
+    monkeypatch.setattr(config, "SMTP_TO", "b@mail.example")
+
+    def email():
+        found = client.get("/privacy/connections", headers=auth_headers).json()["connections"]
+        return {c["id"]: c for c in found}["smtp-digest"]["enabled"]
+
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"digest_enabled": "true"})
+    assert email() is True
+    assert (
+        client.put(
+            "/settings/digest-schedule",
+            json={"enabled": False, "day": 0, "time": "08:00"},
+            headers=auth_headers,
+        ).status_code
+        == 200
+    )
+    assert email() is False
+    # Emptying the address in Settings counts as well; the environment does not bring it back.
+    with _conn(db_path) as conn:
+        models.set_settings(conn, {"digest_enabled": "true", "smtp_to": "", "digest_email": ""})
+    assert email() is False
 
 
 # ------------------------------------------------------------------ retention
@@ -155,6 +254,70 @@ def test_forgotten_websites_are_forgotten_everywhere(db_path):
         maintenance.cleanup_database(conn)
         left = {row[0] for row in conn.execute("SELECT domain FROM seen_domains")}
     assert left == {"a.com", "last-week.example"}  # a.com is still in the history
+
+
+def test_forgetting_websites_never_holds_up_the_lookup_log(db_path, monkeypatch):
+    """Reading a device's whole history takes seconds; writers must not wait for it."""
+    _seed(db_path)
+    monkeypatch.setattr(maintenance, "DELETE_BATCH_PAUSE_SECONDS", 0)
+    monkeypatch.setattr(maintenance, "DELETE_BATCH_ROWS", 2)
+    with _conn(db_path) as conn:
+        conn.executemany(
+            "INSERT INTO seen_domains VALUES (1,?,?)",
+            [(f"gone{n}.example", _ts(100)) for n in range(5)],
+        )
+        models.set_settings(conn, {"retention_traffic_days": 30})
+    reads = []
+    with _conn(db_path) as conn:
+
+        def watch(statement):
+            if "EXCEPT SELECT domain FROM traffic_logs" in statement or "id > " in statement:
+                reads.append(conn.in_transaction)
+
+        conn.set_trace_callback(watch)
+        removed = maintenance._forget_old_websites(conn, _ts(30))
+        conn.set_trace_callback(None)
+        assert conn.in_transaction is False
+    assert removed == 5 and reads and not any(reads)  # every read ran without the write lock
+
+
+def test_forgetting_websites_runs_once_a_day_or_when_the_time_is_shortened(db_path):
+    _seed(db_path)
+
+    def forget(days, name):
+        with _conn(db_path) as conn:
+            conn.execute("INSERT INTO seen_domains VALUES (1,?,?)", (name, _ts(100)))
+            conn.commit()
+            return maintenance._forget_old_websites(conn, _ts(days))
+
+    assert forget(30, "one.example") == 1
+    assert forget(30, "two.example") == 0  # an hour later: nothing new to compare
+    assert forget(29, "three.example") == 2  # a day later, or a shorter time chosen
+    assert forget(60, "four.example") == 0  # a longer time forgets nothing more
+
+
+def test_a_website_seen_again_during_the_clean_up_is_kept(db_path, monkeypatch):
+    _seed(db_path)
+    monkeypatch.setattr(maintenance, "DELETE_BATCH_ROWS", 1)
+    with _conn(db_path) as conn:
+        conn.executemany(
+            "INSERT INTO seen_domains VALUES (1,?,?)",
+            [("a-gone.example", _ts(100)), ("b-back.example", _ts(100))],
+        )
+
+    def visit(_seconds):  # between two batches the family opens the site again
+        with _conn(db_path) as other:
+            other.execute(
+                "INSERT INTO traffic_logs (device_id, domain, created_at) VALUES (1,'b-back.example',?)",
+                (_ts(),),
+            )
+
+    monkeypatch.setattr(maintenance.time, "sleep", visit)
+    with _conn(db_path) as conn:
+        assert maintenance._forget_old_websites(conn, _ts(30)) == 1
+        assert "b-back.example" in {
+            row[0] for row in conn.execute("SELECT domain FROM seen_domains")
+        }
 
 
 def test_retention_get_put_bounds(client, auth_headers):

@@ -38,6 +38,14 @@ UNTRUE = {
     "counts of devices and alerts": "the email names devices and quotes alerts",
     "only be alerted about new devices": "there are other alerts",
     "and one tip": "the weekly email has never carried a tip",
+    "offline until": "at bedtime a device stays on the Wi-Fi and allowed sites open",
+    "goes offline at": "at bedtime a device stays on the Wi-Fi and allowed sites open",
+    "back online at": "at bedtime a device stays on the Wi-Fi and allowed sites open",
+    "dangerous connection": "a lookup is stopped, before any connection exists",
+    "blocked from your network": "a blocked device stays on the Wi-Fi",
+    "a rule has changed since": "nobody checked that; a bedtime may simply have ended",
+    "so every device uses it": "own DNS settings and VPNs skip it",
+    "clear the address the summary": "the address can also come from the environment",
 }
 # The same promises in Spanish.
 UNTRUE_ES = [
@@ -48,6 +56,13 @@ UNTRUE_ES = [
     "quedan cubiertos todos los dispositivos",
     "sin poder abrir páginas por un rato",
     "amenazas bloqueadas y un consejo",
+    "sin conexión hasta",
+    "sin conexión desde",
+    "de nuevo en línea a las",
+    "conexiones peligrosas",
+    "una regla cambió desde entonces",
+    "para que todos los dispositivos lo usen",
+    "este equipo",
 ]
 
 

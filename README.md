@@ -187,7 +187,7 @@ The local DNS proxy answers over UDP and TCP, with upstream failover, caching an
 
 1. A device the household blocked, or a new device waiting for approval
 2. A paused device (nothing overrides this)
-3. The device's own allowed sites, then the household's always-allowed list. A site here opens even at bedtime
+3. The device's own allowed sites, then the household's always-allowed list. A site here opens even at bedtime, but one on the dangerous list only after you confirmed the warning
 4. The device's own blocked sites
 5. Bedtime
 6. Attempts to switch to outside encrypted DNS
@@ -315,7 +315,7 @@ Home Radar runs alongside other devices rather than inline between the router an
 
 - A device is only filtered if it uses Home Radar for DNS. The Protection page shows which devices do.
 - DNS blocking cannot stop traffic sent directly to a hard-coded IP address, or a device using a VPN or its own encrypted DNS that Home Radar does not recognise.
-- A pause or bedtime stops new lookups, and so does blocking a device: it stays on the Wi-Fi, but websites and most apps stop working on it. Sites on the always-allowed list still open at bedtime, never during a pause. An app that is already connected can carry on for a short while, and a phone on mobile data is not on your network at all.
+- A pause or bedtime stops new lookups, and so does blocking a device: it stays on the Wi-Fi, but websites and most apps stop working on it while it uses Home Radar. Sites on the always-allowed list still open at bedtime, never during a pause. An app that is already connected can carry on for a short while, and a phone on mobile data is not on your network at all.
 - A switched network may not expose every device's unicast packets without port mirroring.
 - ARP discovery is IPv4-specific; other discovery sources still provide additional evidence.
 - If the appliance is off or unreachable, devices that use only its DNS address cannot open websites until it is back or their DNS setting is changed. Write down the router's original DNS setting before you replace it, so you can put it back. See [troubleshooting](docs/TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).

@@ -146,7 +146,7 @@ their devices, and use the pause and bedtime controls described in the next sect
 
 - **Internet access**: turn it off to pause that device's website lookups until you turn it
   back on.
-- **Bedtime**: set "Bedtime starts" and "Back online at" to pause the device every night
+- **Bedtime**: set "Bedtime starts" and "Bedtime ends" to pause the device every night
   automatically, for example 9:00 PM to 7:00 AM. Windows can cross midnight.
   Websites on your [always-allowed list](#always-allowed-websites-and-check-a-website)
   still open at bedtime.
@@ -247,6 +247,8 @@ If it is blocked, **Allow this website** adds it to your always-allowed list:
   unless you are sure.
 - An allowed website opens even at bedtime, and even if it is on that device's own
   "Blocked websites" list. Remove it here if you want bedtime to stop it too.
+- If an allowed website turns up on the list of dangerous sites later, it is blocked again
+  until you confirm the warning. The list shows it as "Still blocked".
 - Some blocks cannot be overridden by an allow rule. Allowing a site also will not help a
   device you have blocked or whose internet is paused; lift that first.
 

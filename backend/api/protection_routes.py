@@ -11,7 +11,9 @@ from backend.db import get_conn, models
 from backend.dns import allowlist, categories
 from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import ALLOW, REASON_PAUSED, REASON_QUARANTINE, REWRITE
-from backend.dns.proxy import decide_or_allow, lookup_context, read_snapshot
+from backend.dns.policy import active_span
+from backend.dns.proxy import alias_decision, decide_or_allow, lookup_context, read_snapshot
+from backend.insights import device_display_name
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -58,6 +60,17 @@ _HELD_EXPLANATIONS = {
 _LEADS_TO_DANGER = "This website sends visitors on to an address on the dangerous list, so allowing it won't help."
 
 
+_BEDTIME = "device schedule"  # Decision.source of a bedtime
+
+
+def _is_held(decision) -> bool:
+    """Blocked because of the device itself (paused, blocked, waiting), not the website."""
+    return decision.blocked and (
+        decision.category == categories.QUARANTINE
+        or decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
+    )
+
+
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
 def check_domain(domain: str = Query(...), device_id: int | None = None):
     clean = normalize_domain(domain)
@@ -68,16 +81,40 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         household = read_snapshot(conn)
     # The same context, the same decision and the same look at redirects as a real lookup
     # from this device gets (backend/dns/proxy.py), so the answer here can be trusted.
-    ctx = lookup_context(household, device, clean, "A", _block_sources())
-    decision = decide_or_allow(ctx)
-    redirects_to = None
     proxy = services.dns_proxy
-    if proxy is not None and decision.action == ALLOW and clean not in household.custom:
-        decision, redirects_to = proxy.screen_redirects(ctx, decision)
+    sources = _block_sources()
+    targets: tuple[str, ...] | None = None  # looked up once, and only when a site is allowed
+
+    def judge(who: dict | None):
+        nonlocal targets
+        ctx = lookup_context(household, who, clean, "A", sources)
+        decision = decide_or_allow(ctx)
+        if proxy is None or decision.action != ALLOW or clean in household.custom:
+            return ctx, decision, None
+        if targets is None:
+            targets = proxy.redirect_targets(clean)
+        return (ctx, *(alias_decision(ctx, decision, targets) or (decision, None)))
+
+    def others() -> list[dict]:
+        """The devices it is blocked on although no rule for the whole home blocks it."""
+        found = []
+        for other in household.devices:
+            verdict = judge(other)[1]
+            if verdict.blocked:
+                found.append(
+                    {
+                        "device_id": other["id"],
+                        "name": device_display_name(other),
+                        # A pause, a block, a wait or a bedtime: not about this website at all.
+                        "all_websites": _is_held(verdict) or verdict.source == _BEDTIME,
+                    }
+                )
+        return found
+
+    ctx, decision, redirects_to = judge(device)
+    span = active_span(ctx.policy, ctx.now) if ctx.policy and decision.source == _BEDTIME else None
     waiting = decision.blocked and decision.category == categories.QUARANTINE
-    held = waiting or (  # nothing about a website changes this
-        decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
-    )
+    held = _is_held(decision)  # nothing about a website changes this
     # Allowing a site never lets it forward a device to a dangerous one.
     locked = held or (redirects_to is not None and decision.is_threat)
     result = {
@@ -94,6 +131,11 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "redirects_to": redirects_to,
         "safe_version": (decision.rewrite or {}).get("provider") if decision.action == REWRITE else None,
         "protection_on": protection.is_blocking(proxy),  # False: this is what would happen
+        # "HH:MM" when a bedtime is what blocks it right now, else null.
+        "bedtime_until": span[2][1].strftime("%H:%M") if span else None,
+        # Asked about the home and not blocked there: the devices whose own rule, bedtime
+        # or pause blocks it all the same, so "not blocked" never hides one of them.
+        "blocked_on": others() if device is None and not decision.blocked else [],
     }
     if not decision.blocked and (decision.reason or "").startswith("allowed by"):
         result["allowed_by"] = decision.source
@@ -105,6 +147,13 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
     elif locked:
         result["explanation"] = _LEADS_TO_DANGER
     return result
+
+
+def _is_listed_as_dangerous(domain: str, sources) -> bool:
+    return any(
+        (m := source.match(domain)) is not None and categories.is_threat(m.category)
+        for source in sources
+    )
 
 
 class AllowRequest(BaseModel):
@@ -153,10 +202,7 @@ def allow_domain(body: AllowRequest):
             detail="This device's internet is paused, so allowing a website won't help until you "
                    "turn its internet back on.",
         )
-    on_threat_list = any(
-        (m := source.match(clean)) is not None and categories.is_threat(m.category)
-        for source in _block_sources()
-    )
+    on_threat_list = _is_listed_as_dangerous(clean, _block_sources())
     if on_threat_list and not body.confirm_threat:
         raise HTTPException(
             status_code=409,
@@ -207,4 +253,13 @@ def remove_allowed_domain(
 
 @router.get("/dns/allow", summary="List allowed domains")
 def list_allowed_domains():
-    return allowlist.list_entries()
+    listed = allowlist.list_entries()
+    sources = _block_sources()
+    for entries in listed.values():
+        for entry in entries:
+            # Allowed first and listed as dangerous later: it stays blocked until somebody
+            # confirms the warning, so the list must not show it as simply open.
+            entry["blocked_as_dangerous"] = not entry[
+                "threat_confirmed"
+            ] and _is_listed_as_dangerous(entry["domain"], sources)
+    return listed

@@ -226,6 +226,17 @@ the finding in that record that the change addresses.
 
 - "Test my protection" recognises Home Radar's own block in every blocking style. A real
   block passes, and a site that is gone or blocked by another DNS service proves nothing.
+- "Check a website" can be asked for one device ("Check for"), and an answer about the whole
+  home names the devices with their own rule, a bedtime or a pause instead of saying that
+  nothing blocks the site.
+- When two devices claim the same address in one scan, the one that really answered keeps
+  it. The address change is part of the device's history.
+- The self-test no longer raises an alert about a dangerous website or adds to the
+  statistics, and clearing old history no longer keeps other changes waiting.
+- Blocking a device while protection is off says that the block waits for protection.
+- "Outside connections" lists each kind of list once with all its addresses, tells a
+  downloaded list that is not updated from one that is off, and only promises what the
+  weekly email keeps.
 - "Check a website" and the DNS filter build their decision from the same code, so they
   always agree. The check also says when protection is off, and names the address a site
   forwards to.

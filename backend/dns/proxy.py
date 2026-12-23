@@ -10,6 +10,7 @@ import socket
 import struct
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
 from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RD, RR, SOA
@@ -275,6 +276,27 @@ def is_own_block(reply: DNSRecord) -> bool:
     return False
 
 
+# Lookups "Test my protection" is asking right now: (address, transaction id, name).
+_own_lookups: set[tuple[str, int, str]] = set()
+
+
+@contextmanager
+def own_lookup(address: str, ident: int, domain: str):
+    """Mark one lookup as Home Radar's own while it is being asked.
+
+    The self-test asks for a really dangerous name on purpose. The filter answers it like
+    any other lookup, but nobody at home visited anything, so it must not be recorded:
+    no alert, no history, no lower trust score for the computer Home Radar runs on.
+    Only code in this process can mark a lookup, one name and one random id at a time.
+    """
+    mark = (address, ident, domain)
+    _own_lookups.add(mark)
+    try:
+        yield
+    finally:
+        _own_lookups.discard(mark)
+
+
 def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
     """NXDOMAIN with a short-lived SOA, EDNS preserved and an Extended DNS Error."""
     question = request.q
@@ -372,6 +394,7 @@ class _RateLimiter:
 class _Snapshot:
     """What the fast path needs to decide a lookup, loaded once per few seconds."""
     settings: dict
+    devices: list
     devices_by_ip: dict
     policies: dict
     modes: dict
@@ -395,6 +418,7 @@ def read_snapshot(conn) -> _Snapshot:
         waiting = frozenset()
     return _Snapshot(
         settings=settings,
+        devices=devices,
         devices_by_ip=models.devices_by_ip(devices),
         policies={item["id"]: models.get_device_policy(conn, item["id"]) for item in devices},
         modes={item["id"]: device_modes(conn, item["id"]) for item in devices},
@@ -1118,15 +1142,21 @@ class DNSProxy:
         except Exception:
             return blocked, self._safe_error(payload, RCODE.NXDOMAIN) or response
 
-    def screen_redirects(self, ctx: QueryContext, decision: Decision) -> tuple[Decision, str | None]:
-        """What an allowed lookup really gets once its answer is known: the same decision,
-        or a block when the site is an alias of a blocked name. For the website check;
-        looks the name up exactly as a device's lookup would (cache first)."""
+    def redirect_targets(self, domain: str) -> tuple[str, ...]:
+        """The names ``domain`` is an alias of, looked up exactly as a device's lookup
+        would be (cache first). Empty when there is no answer to look at."""
         try:
-            answer = self._resolve(DNSRecord.question(ctx.domain, "A").pack())
-            targets = alias_targets(DNSRecord.parse(answer))
+            answer = self._resolve(DNSRecord.question(domain, "A").pack())
+            return tuple(alias_targets(DNSRecord.parse(answer)))
         except Exception:
-            return decision, None  # no answer to look at: the lookup itself is allowed
+            return ()
+
+    def screen_redirects(
+        self, ctx: QueryContext, decision: Decision
+    ) -> tuple[Decision, str | None]:
+        """What an allowed lookup really gets once its answer is known: the same decision,
+        or a block when the site is an alias of a blocked name. For the website check."""
+        targets = self.redirect_targets(ctx.domain)
         return alias_decision(ctx, decision, targets) or (decision, None)
 
     def _finish(self, pending: _Pending) -> bytes | None:
@@ -1196,6 +1226,11 @@ class DNSProxy:
 
     def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
         """Queue the lookup for the log writer. Never blocks, never raises."""
+        if (
+            _own_lookups
+            and (client_ip, int.from_bytes(payload[:2], "big"), query.domain) in _own_lookups
+        ):
+            return  # the self-test asked this, not a person
         item = (query, decision, device, client_ip, len(payload), len(response))
         try:
             self._log_queue.put_nowait(item)

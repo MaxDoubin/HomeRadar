@@ -89,8 +89,29 @@ def test_every_outside_connection_sentence_has_a_spanish_entry(db_path):
     from backend.db import models
 
     source = (DICTIONARY.parent / "server-text.js").read_text(encoding="utf-8")
+    sentences = set()
     with models.get_conn(db_path) as conn:
-        connections = privacy.build_connections(conn)["connections"]
-    sentences = {item[field] for item in connections for field in ("purpose", "data_sent", "how_to_disable")}
-    sentences |= {re.sub(r"\([^()]*\)$", "({host})", item["name"]) for item in connections}
+        # What the weekly email says depends on whether it is set up, and switched on.
+        for mail, weekly in ((None, "true"), ("on", "true"), ("on", "false")):
+            models.set_settings(
+                conn,
+                {"digest_enabled": weekly}
+                if not mail
+                else {
+                    "digest_enabled": weekly,
+                    "smtp_host": "mail.example.test",
+                    "smtp_from": "radar@example.test",
+                    "smtp_to": "home@example.test",
+                },
+            )
+            answer = privacy.build_connections(conn)
+            connections = answer["connections"]
+            sentences |= {
+                item[field]
+                for item in connections
+                for field in ("purpose", "data_sent", "how_to_disable")
+            }
+            sentences |= {re.sub(r"\([^()]*\)$", "({host})", item["name"]) for item in connections}
+            sentences |= set(answer["never_sent"])
+    assert any("untick" in s for s in sentences) and any("switched off" in s for s in sentences)
     assert [s for s in sorted(sentences) if not _has_entry(source, s)] == []

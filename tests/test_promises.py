@@ -435,3 +435,236 @@ def test_two_rows_with_one_address_from_an_older_version(home, newest_first):
         assert models.find_device_by_ip(conn, "192.168.1.40")["id"] == current
         assert models.devices_by_ip(models.list_devices(conn))["192.168.1.40"]["id"] == current
     assert _what_happens(home, "192.168.1.40", "example.org") == ("opens", None)
+
+
+def _new_scan(monkeypatch, *, arp=(), neighbors=()):
+    """One discovery round over these sources, with replies finishing in any order."""
+    from backend.discovery import scan_runner
+
+    monkeypatch.setattr(config, "LAN_SUBNET", "192.168.1.0/24")
+    monkeypatch.setattr(scan_runner, "arp_scan", lambda **_: [dict(host) for host in arp])
+    monkeypatch.setattr(scan_runner, "neighbor_scan", lambda: [dict(host) for host in neighbors])
+    monkeypatch.setattr(scan_runner, "mdns_discover", dict)
+    monkeypatch.setattr(scan_runner, "ssdp_discover", dict)
+    # The order replies finish in must not matter: hand them over as a race would, both ways.
+    monkeypatch.setattr(
+        scan_runner,
+        "fingerprint_device",
+        lambda ip, mac, seen: {
+            "ip": ip,
+            "mac": mac,
+            "hostname": None,
+            "vendor": None,
+            "model": None,
+            "device_type": "phone",
+            "confidence": 0.5,
+            "open_ports": [],
+            "services": [],
+            "discovery_sources": seen["sources"],
+            "fingerprint": {},
+            "full_scan": True,
+            "mac_randomized": True,
+        },
+    )
+    return scan_runner
+
+
+OLD_MAC, NEW_MAC = "02:00:00:00:02:01", "02:00:00:00:02:02"
+
+
+@pytest.mark.parametrize("old_mac, new_mac", [(OLD_MAC, NEW_MAC), (NEW_MAC, OLD_MAC)])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_an_old_cache_entry_never_keeps_the_address(home, monkeypatch, old_mac, new_mac, reverse):
+    """ARP hears the new device on .30 while the system still remembers the old one there."""
+    scan_runner = _new_scan(
+        monkeypatch,
+        arp=[{"ip": "192.168.1.30", "mac": new_mac, "source": "arp"}],
+        neighbors=[{"ip": "192.168.1.30", "mac": old_mac, "state": "STALE"}],
+    )
+    ready = scan_runner.as_completed
+    monkeypatch.setattr(
+        scan_runner,
+        "as_completed",
+        lambda futures: sorted(ready(futures), key=list(futures).index, reverse=reverse),
+    )
+    with models.get_conn(home.db) as conn:
+        old = models.upsert_device(conn, old_mac, "192.168.1.30", "old tablet", None)
+        _policy(conn, old, internet_enabled=False)
+        scan_runner.run_discovery_scan(conn)
+        assert models.find_device_by_ip(conn, "192.168.1.30")["mac"] == new_mac
+        assert models.get_device(conn, old)["ip"] is None
+    assert _what_happens(home, "192.168.1.30", "example.org") == ("opens", None)
+
+
+def test_two_devices_answering_on_one_address_are_both_kept(home, monkeypatch):
+    """A real address clash: one of them gets it, always the same one, and none is lost."""
+    clash = [{"ip": "192.168.1.30", "mac": mac, "source": "arp"} for mac in (OLD_MAC, NEW_MAC)]
+    owners = set()
+    for order in (clash, clash[::-1]):
+        scan_runner = _new_scan(monkeypatch, arp=order)
+        with models.get_conn(home.db) as conn:
+            scan_runner.run_discovery_scan(conn)
+            rows = {row["mac"]: row["ip"] for row in models.list_devices(conn)}
+        assert set(rows) == {OLD_MAC, NEW_MAC}
+        owners.add(tuple(mac for mac, ip in rows.items() if ip))
+    assert owners in ({(OLD_MAC,)}, {(NEW_MAC,)})
+
+
+def test_a_phone_with_a_new_private_address_is_still_recognised(home, monkeypatch):
+    """Handing over the address must not lose the hint that this may be the same phone."""
+    scan_runner = _new_scan(
+        monkeypatch, arp=[{"ip": "192.168.1.30", "mac": NEW_MAC, "source": "arp"}]
+    )
+    with models.get_conn(home.db) as conn:
+        old = models.upsert_device(conn, OLD_MAC, "192.168.1.30", "sofias-phone", None)
+        conn.execute("UPDATE devices SET mac_randomized = 1 WHERE id = ?", (old,))
+        scan_runner.run_discovery_scan(conn)
+        alert = conn.execute(
+            "SELECT description FROM alerts WHERE title = 'New device connected'"
+        ).fetchone()
+    assert "sofias-phone" in alert["description"]
+
+
+def test_an_address_that_moves_stays_in_both_histories(home):
+    with models.get_conn(home.db) as conn:
+        tablet = models.upsert_device(conn, OLD_MAC, "192.168.1.30", "tablet", None)
+        laptop = models.upsert_device(conn, NEW_MAC, "192.168.1.30", "laptop", None)
+        models.upsert_device(conn, OLD_MAC, "192.168.1.31", "tablet", None)
+        models.upsert_device(conn, OLD_MAC, "192.168.1.31", "tablet", None)  # nothing new
+
+        def history(device):
+            return [
+                row[0]
+                for row in conn.execute(
+                    "SELECT detail FROM events WHERE device_id = ? AND event_type = 'ip_changed' ORDER BY id",
+                    (device,),
+                )
+            ]
+
+        assert history(tablet) == [
+            "192.168.1.30 -> none (now used by another device)",
+            "none -> 192.168.1.31",
+        ]
+        assert history(laptop) == []
+
+
+# ---- testing the protection is not a visit ---------------------------------------
+
+
+def test_the_self_test_leaves_no_trace(home, client, auth_headers):
+    """With ad blocking off it asks for a dangerous name. Nobody at home went there."""
+    from backend.monitor.trust_scoring import refresh_device_trust
+
+    with models.get_conn(home.db) as conn:
+        computer = models.upsert_device(conn, "02:00:00:00:00:99", "127.0.0.1", "homeradar", None)
+        category_lists.save_household_choice(conn, cat.ADS_TRACKERS, False)
+        before = refresh_device_trust(conn, computer)
+    body = _self_test(client, auth_headers)
+    assert body["ok"] is True and body["blocked_test"]["name"] in {
+        "malware.example",
+        "phish.example",
+    }
+    home.proxy.flush_logs()
+    with models.get_conn(home.db) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM traffic_logs").fetchone()[0] == 0
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM alerts WHERE alert_key LIKE 'blocked-dns:%'"
+            ).fetchone()[0]
+            == 0
+        )
+        assert refresh_device_trust(conn, computer) == before
+    # The very same lookup by a person still counts, also from this computer.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(5)
+        sock.sendto(DNSRecord.question("malware.example").pack(), ("127.0.0.1", config.DNS_PORT))
+        assert is_own_block(DNSRecord.parse(sock.recv(4096)))
+    home.proxy.flush_logs()
+    with models.get_conn(home.db) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM alerts WHERE alert_key LIKE 'blocked-dns:%'"
+            ).fetchone()[0]
+            == 1
+        )
+
+
+# ---- "Is this website blocked?" asked about the home -------------------------------
+
+
+def test_a_check_for_the_home_names_the_devices_that_block_it(home, client, auth_headers):
+    with models.get_conn(home.db) as conn:
+        tablet = models.upsert_device(
+            conn, "02:00:00:00:04:01", "192.168.1.50", "kids-tablet", None
+        )
+        _policy(conn, tablet, blocked_domains=["games.example"])
+        night = models.upsert_device(conn, "02:00:00:00:04:02", "192.168.1.51", "console", None)
+        _policy(conn, night, block_start="00:00", block_end="23:59:59")
+        models.upsert_device(conn, "02:00:00:00:04:03", "192.168.1.52", "laptop", None)
+
+    def check(name, device=None):
+        params = {"domain": name} | ({"device_id": device} if device else {})
+        return client.get("/dns/check", params=params).json()
+
+    games = check("games.example")
+    assert games["blocked"] is False
+    assert {item["device_id"] for item in games["blocked_on"]} == {tablet, night}
+    # The tablet has a rule about this very site; the console is simply at bedtime.
+    assert {item["device_id"]: item["all_websites"] for item in games["blocked_on"]} == {
+        tablet: False,
+        night: True,
+    }
+    assert "kids-tablet" in {item["name"] for item in games["blocked_on"]}
+    assert [item["device_id"] for item in check("example.org")["blocked_on"]] == [night]
+    # A site that forwards to a listed one is looked up once and judged for everybody.
+    assert check("ads.example")["blocked"] is True and check("ads.example")["blocked_on"] == []
+    # Asked about one device, the answer is about that device alone.
+    assert check("games.example", tablet)["blocked_on"] == []
+    asleep = check("example.org", night)
+    assert asleep["blocked"] is True and asleep["bedtime_until"] == "23:59"
+    assert check("games.example", tablet)["bedtime_until"] is None
+
+
+def test_an_allowed_site_that_becomes_dangerous_is_blocked_again(home, client, auth_headers):
+    """The exception the always-allowed list now names."""
+    with models.get_conn(home.db) as conn:
+        models.upsert_device(conn, "02:00:00:00:04:04", "192.168.1.60", "kid", None)
+    assert (
+        client.post(
+            "/dns/allow", json={"domain": "school.example"}, headers=auth_headers
+        ).status_code
+        == 201
+    )
+    assert _what_happens(home, "192.168.1.60", "school.example") == ("opens", None)
+    home.kinds.replace(cat.THREAT, {"school.example"})
+    assert _what_happens(home, "192.168.1.60", "school.example") == ("blocked", cat.THREAT)
+    entry = client.get("/dns/allow", headers=auth_headers).json()["household"][0]
+    assert entry["blocked_as_dangerous"] is True
+    confirmed = client.post(
+        "/dns/allow",
+        json={"domain": "school.example", "confirm_threat": True},
+        headers=auth_headers,
+    )
+    assert confirmed.status_code == 201
+    assert _what_happens(home, "192.168.1.60", "school.example") == ("opens", None)
+    assert (
+        client.get("/dns/allow", headers=auth_headers).json()["household"][0][
+            "blocked_as_dangerous"
+        ]
+        is False
+    )
+
+
+def test_blocking_a_device_says_whether_protection_is_on(home, client, auth_headers, monkeypatch):
+    with models.get_conn(home.db) as conn:
+        device = models.upsert_device(conn, "02:00:00:00:04:05", "192.168.1.61", "stranger", None)
+
+    def block():
+        return client.patch(
+            f"/devices/{device}/authorization", json={"state": 2}, headers=auth_headers
+        ).json()
+
+    assert block()["protection_on"] is True
+    monkeypatch.setattr(services, "dns_proxy", None)
+    off = block()
+    assert off["protection_on"] is False and off["is_authorized"] == 2

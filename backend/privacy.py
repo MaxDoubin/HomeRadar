@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from backend import config, services
-from backend.alerts import smtp_settings
+from backend.alerts import digest_scheduler, smtp_settings
 from backend.db import models
 from backend.dns import categories as cat
 from backend.dns import category_lists
@@ -33,7 +33,21 @@ DELETE_SCOPES = {
     "health": ("health_samples", "health_outages"),
 }
 
-_SECRET_WORDS = ("token", "password", "passwd", "pass", "secret", "key", "credential", "auth", "smtp_user")
+# What a connection is doing. ``DOWNLOADED``: the file is here and in use, and is not
+# fetched again.
+IN_USE, DOWNLOADED, OFF = "in_use", "downloaded", "off"
+
+_SECRET_WORDS = (
+    "token",
+    "password",
+    "passwd",
+    "pass",
+    "secret",
+    "key",
+    "credential",
+    "auth",
+    "smtp_user",
+)
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
@@ -84,108 +98,154 @@ def build_connections(conn) -> dict:
     # A list that has never been downloaded is fetched once even with automatic updates
     # off (backend/dns/blocklist_schedule.py), so that alone does not switch these off.
     keep_fresh = bool(config.BLOCKLIST_AUTO_UPDATE)
+
+    def list_state(used: bool, downloaded: bool) -> str:
+        """The connection, not the protection: a list that is here keeps blocking."""
+        if not used:
+            return OFF
+        return DOWNLOADED if downloaded and not keep_fresh else IN_USE
+
     for index, url in enumerate(config.BLOCKLIST_URLS):
         shown = safe_url(url)
-        items.append({
-            "id": f"blocklist-{index + 1}",
-            "name": f"Ad and tracker blocklist ({_host(url)})",
-            "kind": "blocklist_download",
-            "destination": shown,
-            "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
-            "enabled": keep_fresh or services.blocklists.count == 0,
-            "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
-            "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
-            "how_to_disable": (
-                "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular "
-                "updates, set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. A missing list is still downloaded once."
-            ),
-        })
-    wanted = services.categories.wanted(conn)
-    for category, sources in category_lists.SOURCES.items():
-        always = category == cat.THREAT
-        for index, source in enumerate(sources):
-            shown = safe_url(source.url)
-            items.append({
-                "id": f"category-{category}-{index + 1}",
-                "name": f"{category_lists.INFO[category]['name']} list ({_host(source.url)})",
+        items.append(
+            {
+                "id": f"blocklist-{index + 1}",
+                "name": f"Ad and tracker blocklist ({_host(url)})",
                 "kind": "blocklist_download",
                 "destination": shown,
+                "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
+                "state": list_state(True, services.blocklists.count > 0),
+                "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
+                "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
+                "how_to_disable": (
+                    "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular "
+                    "updates, set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. A missing list is still downloaded once."
+                ),
+            }
+        )
+    wanted = services.categories.wanted(conn)
+    for category, sources in category_lists.SOURCES.items():
+        if not sources:
+            continue
+        always = category == cat.THREAT
+        stamps = [
+            stamp
+            for source in sources
+            if (
+                stamp := blocklist_stamps.get(source.url)
+                or blocklist_stamps.get(safe_url(source.url))
+            )
+        ]
+        addresses = [safe_url(source.url) for source in sources]
+        items.append(
+            {
+                "id": f"category-{category}",
+                "name": f"{category_lists.INFO[category]['name']} list",
+                "kind": "blocklist_download",
+                "destination": addresses[0],
+                "destinations": addresses,
                 "purpose": (
-                    "Downloads a public list of dangerous websites so Home Radar can block them." if always
+                    "Downloads a public list of dangerous websites so Home Radar can block them."
+                    if always
                     else "Downloads a public list of this kind of website, only while you block it somewhere at home."
                 ),
-                "enabled": category in wanted and (
-                    keep_fresh or services.categories.downloaded_count(category) == 0
+                "state": list_state(
+                    category in wanted, services.categories.downloaded_count(category) > 0
                 ),
-                "last_used_at": blocklist_stamps.get(source.url) or blocklist_stamps.get(shown),
+                "last_used_at": max(stamps, default=None),
                 "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
                 "how_to_disable": (
                     "This list keeps your family safe from dangerous websites, so it has no off switch. Set "
-                    "HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once." if always
+                    "HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once."
+                    if always
                     else "Stop blocking this kind of website and the list isn't downloaded any more."
                 ),
-            })
+            }
+        )
 
-    items.append({
-        "id": "cisa-kev",
-        "name": "CISA known-exploited vulnerabilities catalog",
-        "kind": "vulnerability_catalog",
-        "destination": safe_url(config.CISA_KEV_URL),
-        "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
-        "enabled": bool(config.CISA_KEV_URL),
-        "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
-        "data_sent": "Nothing about you or your devices. It is a plain download, about once a week or when you ask for it.",
-        "how_to_disable": "Set HOMERADAR_CISA_KEV_URL to an empty value.",
-    })
+    items.append(
+        {
+            "id": "cisa-kev",
+            "name": "CISA known-exploited vulnerabilities catalog",
+            "kind": "vulnerability_catalog",
+            "destination": safe_url(config.CISA_KEV_URL),
+            "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
+            "enabled": bool(config.CISA_KEV_URL),
+            "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
+            "data_sent": "Nothing about you or your devices. It is a plain download, about once a week or when you ask for it.",
+            "how_to_disable": "Set HOMERADAR_CISA_KEV_URL to an empty value.",
+        }
+    )
 
-    items.append({
-        "id": "abuseipdb",
-        "name": "AbuseIPDB reputation check",
-        "kind": "threat_lookup",
-        "destination": "api.abuseipdb.com",
-        "purpose": "Asks a reputation service whether an internet address your devices talked to is known to be malicious.",
-        "enabled": bool(config.ABUSEIPDB_API_KEY),
-        "last_used_at": _scalar(
-            conn, "SELECT MAX(updated_at) FROM threat_cache WHERE source = 'abuseipdb'"
-        ),
-        "data_sent": "Only the outside internet address being checked. Never your devices, names or traffic history.",
-        "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
-    })
+    items.append(
+        {
+            "id": "abuseipdb",
+            "name": "AbuseIPDB reputation check",
+            "kind": "threat_lookup",
+            "destination": "api.abuseipdb.com",
+            "purpose": "Asks a reputation service whether an internet address your devices talked to is known to be malicious.",
+            "enabled": bool(config.ABUSEIPDB_API_KEY),
+            "last_used_at": _scalar(
+                conn, "SELECT MAX(updated_at) FROM threat_cache WHERE source = 'abuseipdb'"
+            ),
+            "data_sent": "Only the outside internet address being checked. Never your devices, names or traffic history.",
+            "how_to_disable": "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.",
+        }
+    )
 
     # Saved in Settings, or HOMERADAR_SMTP_* when nothing is saved there. A test email
     # needs only the server; the weekly one needs all three.
     mail = smtp_settings.load(conn)
-    smtp_on = bool(mail.host and mail.from_addr and mail.to)
-    items.append({
-        "id": "smtp-digest",
-        "name": "Weekly email digest",
-        "kind": "email",
-        "destination": f"{mail.host}:{mail.port}" if mail.host else "not configured",
-        "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
-        "enabled": smtp_on,
-        "last_used_at": models.get_setting(conn, "digest_last_sent_at"),
-        "data_sent": (
-            "The summary itself: your score, new devices with their names and addresses, and the week's "
-            "alerts. It passes through your mail provider to the address you chose."
-        ),
-        "how_to_disable": "Clear the address the summary goes to, in Settings.",
-    })
+    can_send = mail.missing() is None
+    weekly_on = can_send and digest_scheduler.is_enabled(conn)
+    items.append(
+        {
+            "id": "smtp-digest",
+            "name": "Weekly email digest",
+            "kind": "email",
+            "destination": f"{mail.host}:{mail.port}" if mail.host else "not configured",
+            "purpose": "Sends your weekly security summary to the email address you chose, through your own mail provider.",
+            "enabled": weekly_on,
+            "last_used_at": models.get_setting(conn, "digest_last_sent_at"),
+            "data_sent": (
+                "The summary itself: your score, new devices with their names and addresses, and the week's "
+                "alerts. An alert can name a blocked website and the device that asked for it. The email passes "
+                "through your mail provider to the address you chose."
+            ),
+            "how_to_disable": (
+                'Under Weekly email in Settings, untick "Send the weekly summary automatically" and save the '
+                "schedule."
+                if weekly_on
+                else "Email is set up, but the weekly summary is switched off. One is sent only when you press "
+                '"Send now" in Settings.'
+                if can_send
+                else "Email is not set up, so nothing is sent."
+            ),
+        }
+    )
 
-    probe_on = bool(config.HEALTH_CHECK_ENABLED and config.HEALTH_HTTPS_PROBE_ENABLED
-                    and config.HEALTH_HTTPS_PROBE_URL)
-    items.append({
-        "id": "health-https-probe",
-        "name": "Internet connection test",
-        "kind": "health_probe",
-        "destination": safe_url(config.HEALTH_HTTPS_PROBE_URL) if config.HEALTH_HTTPS_PROBE_URL else "not configured",
-        "purpose": "Quickly loads a tiny web page to check that your internet is working.",
-        "enabled": probe_on,
-        "last_used_at": _scalar(
-            conn, "SELECT MAX(created_at) FROM health_samples WHERE https_ok IS NOT NULL"
-        ),
-        "data_sent": "A normal empty web request. Nothing about your devices.",
-        "how_to_disable": "Set HOMERADAR_HEALTH_PROBE_ENABLED=false (or turn off the whole health check).",
-    })
+    probe_on = bool(
+        config.HEALTH_CHECK_ENABLED
+        and config.HEALTH_HTTPS_PROBE_ENABLED
+        and config.HEALTH_HTTPS_PROBE_URL
+    )
+    items.append(
+        {
+            "id": "health-https-probe",
+            "name": "Internet connection test",
+            "kind": "health_probe",
+            "destination": safe_url(config.HEALTH_HTTPS_PROBE_URL)
+            if config.HEALTH_HTTPS_PROBE_URL
+            else "not configured",
+            "purpose": "Quickly loads a tiny web page to check that your internet is working.",
+            "enabled": probe_on,
+            "last_used_at": _scalar(
+                conn, "SELECT MAX(created_at) FROM health_samples WHERE https_ok IS NOT NULL"
+            ),
+            "data_sent": "A normal empty web request. Nothing about your devices.",
+            "how_to_disable": "Set HOMERADAR_HEALTH_PROBE_ENABLED=false (or turn off the whole health check).",
+        }
+    )
 
     upstream_setting = models.get_setting(conn, "dns_upstream")
     upstreams = [u.strip() for u in (upstream_setting or "").split(",") if u.strip()] or list(config.DNS_UPSTREAMS)
@@ -210,6 +270,9 @@ def build_connections(conn) -> dict:
             "how_to_disable": "Change the DNS server in Settings. DNS lookups need some upstream server to work.",
         })
 
+    for item in items:
+        item.setdefault("state", IN_USE if item.get("enabled") else OFF)
+        item["enabled"] = item["state"] == IN_USE
     enabled = [i for i in items if i["enabled"]]
     return {
         "connections": items,
@@ -222,12 +285,15 @@ def build_connections(conn) -> dict:
                 f"{len(enabled)} are switched on right now."
             ),
         },
-        # The weekly email names new devices and alerts, so with it on those two promises
-        # would be false.
+        # The summary email names new devices and quotes alerts, which can name a website
+        # and the device that asked for it. Once an email can be sent (weekly, or with
+        # "Send now"), promising "never" about those would be false.
         "never_sent": [
-            *([] if smtp_on else ["Your list of devices (names, addresses, makers)"]),
-            "Your traffic history or which websites each device visited",
-            *([] if smtp_on else ["Your alerts, events or health history"]),
+            *([] if can_send else ["Your list of devices (names, addresses, makers)"]),
+            "The full list of websites each device looked up"
+            if can_send
+            else "Your traffic history or which websites each device visited",
+            *([] if can_send else ["Your alerts, events or health history"]),
             "Your pairing code or access token",
         ],
     }

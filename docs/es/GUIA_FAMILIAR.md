@@ -157,7 +157,7 @@ dormir":
 
 - **Acceso a internet**: apágalo para pausar las búsquedas de ese dispositivo hasta que lo
   vuelvas a encender.
-- **Hora de dormir**: pon "Inicio de la hora de dormir" y "De nuevo en línea a las" para
+- **Hora de dormir**: pon "Inicio de la hora de dormir" y "Fin de la hora de dormir" para
   pausar el dispositivo cada noche de forma automática, por ejemplo de 9:00 PM a 7:00 AM.
   El horario puede cruzar la medianoche. Los sitios de tu lista de
   [siempre permitidos](#sitios-siempre-permitidos-y-revisar-un-sitio-web) se siguen
@@ -267,6 +267,8 @@ Si está bloqueado, **Permitir este sitio web** lo agrega a tu lista de siempre 
 - Un sitio permitido se abre incluso a la hora de dormir, y aunque esté en la lista de
   "Sitios web bloqueados" de ese dispositivo. Quítalo de aquí si quieres que la hora de
   dormir también lo detenga.
+- Si más adelante un sitio permitido aparece en la lista de sitios peligrosos, se bloquea
+  de nuevo hasta que confirmes la advertencia. La lista lo muestra como "Sigue bloqueado".
 - Algunos bloqueos no se pueden anular con una regla de permitir. Permitir un sitio tampoco
   ayuda a un dispositivo que bloqueaste o que tiene el internet en pausa; quita eso primero.
 

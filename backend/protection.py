@@ -10,6 +10,9 @@ accepts only the answer that carries Home Radar's mark (``proxy.is_own_block``).
 ordinary "no such website", or a block made by a filter further upstream, looks the
 same to a person but never counts as ours. The allowed test asks for a well-known name
 and expects a real address back.
+
+These lookups are Home Radar's own, so the filter answers them without recording them:
+testing the protection never raises an alert or counts as somebody's visit.
 """
 from __future__ import annotations
 
@@ -22,7 +25,9 @@ from datetime import datetime, timedelta, timezone
 from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config, services
-from backend.dns.proxy import decide_or_allow, is_own_block, lookup_context, read_snapshot
+from backend.dns.proxy import (
+    decide_or_allow, is_own_block, lookup_context, own_lookup, read_snapshot,
+)
 
 logger = logging.getLogger("homeradar.protection")
 
@@ -263,8 +268,10 @@ def query_dns(name: str) -> SelfTestReply:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(self_test_timeout())
         sock.connect((probe_host(), config.DNS_PORT))  # nothing listening is an error at once
-        sock.send(request.pack())
-        data = sock.recv(4096)
+        # The filter must not record this as a visit: see ``own_lookup``.
+        with own_lookup(sock.getsockname()[0], request.header.id, name.lower().rstrip(".")):
+            sock.send(request.pack())
+            data = sock.recv(4096)
     reply = DNSRecord.parse(data)
     if reply.header.id != request.header.id:
         raise ValueError("reply to another question")

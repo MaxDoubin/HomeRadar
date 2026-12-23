@@ -174,7 +174,7 @@ Ten en cuenta:
 - Si la computadora de Home Radar está apagada, los dispositivos que solo usan su DNS no pueden abrir páginas hasta que la enciendas o pongas de nuevo el DNS anterior en el router. Por eso conviene dejarla siempre encendida y conectada al router por cable.
 - Un dispositivo solo queda filtrado si usa Home Radar como DNS. La página Protección te muestra cuáles lo hacen.
 - El bloqueo por DNS no detiene a una app que se conecta directo a una dirección IP sin preguntar por el nombre del sitio, ni a un dispositivo que usa una VPN o un DNS cifrado propio que Home Radar no reconoce.
-- Una pausa o una hora de dormir detiene las búsquedas nuevas, igual que bloquear un dispositivo: sigue conectado al Wi-Fi, pero los sitios web y la mayoría de las apps dejan de funcionar en él. Los sitios siempre permitidos se abren también a la hora de dormir, pero no durante una pausa. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
+- Una pausa o una hora de dormir detiene las búsquedas nuevas, igual que bloquear un dispositivo: sigue conectado al Wi-Fi, pero los sitios web y la mayoría de las apps dejan de funcionar en él mientras use Home Radar. Los sitios siempre permitidos se abren también a la hora de dormir, pero no durante una pausa. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
 - Las apps de escritorio (Windows, Mac) no ofrecen el servicio de DNS a la casa de forma predeterminada. Para proteger a toda la familia, usa la instalación en Linux.
 
 ¿Algo no funciona? Consulta la [solución de problemas](docs/TROUBLESHOOTING.md) (en inglés).
@@ -196,7 +196,7 @@ También lo encuentras en **Settings → Household** (**Configuración → Hogar
 
 La información de tu familia se queda en tu casa.
 
-- **Todo se guarda en tu equipo.** El historial de tu red y la lista de tus dispositivos viven en una base de datos local, en la computadora donde instalaste Home Radar. No hay cuenta en la nube ni servidores nuestros.
+- **Todo se guarda en tu computadora.** El historial de tu red y la lista de tus dispositivos viven en una base de datos local, en la computadora donde instalaste Home Radar. No hay cuenta en la nube ni servidores nuestros.
 - **Sin suscripción y sin letra chiquita.** Home Radar es gratis y de código abierto bajo la [licencia MIT](LICENSE). Cualquiera puede revisar exactamente qué hace.
 - **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales. La página Privacidad lista cada servicio externo con el que habla Home Radar, qué le envía y cómo apagarlo.
 - **Tu panel es tuyo.** Cada navegador o teléfono tiene que vincularse con un código antes de poder ver datos sensibles o cambiar algo.

@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from backend import protection, services
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns.blocklists import normalize_domain
@@ -82,8 +83,9 @@ def update_device_authorization(device_id: PathId, update: AuthorizationUpdate):
         if not models.set_device_authorization(conn, device_id, update.state):
             raise HTTPException(status_code=404, detail="Device not found")
         # set_device_authorization already refreshed the trust score.
-        device = models.get_device(conn, device_id)
-    return device
+        device = models.get_device(conn, device_id) or {}
+    # A block only does something while protection runs, so the reply says whether it does.
+    return {**device, "protection_on": protection.is_blocking(services.dns_proxy)}
 
 
 @router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])

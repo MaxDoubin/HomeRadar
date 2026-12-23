@@ -14,6 +14,7 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
 
 from backend import config
 from backend.activity import record_event
+from backend.alerts import smtp_settings
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns.policy import resolve_timezone
@@ -208,9 +209,11 @@ class SetupRequest(BaseModel):
 def get_settings():
     with get_conn() as conn:
         saved = models.get_settings(conn)
+        recipient = smtp_settings.load(conn).to
     return {
         "household_name": saved.get("household_name", config.HOUSEHOLD_NAME),
-        "digest_email": saved.get("digest_email", config.SMTP_TO),
+        # The address emails really go to, wherever it was set.
+        "digest_email": recipient,
         "dns_upstream": saved.get("dns_upstream", _default_upstreams()),
         "notifications_enabled": saved.get("notifications_enabled", "true") == "true",
         "dns_enabled": config.DNS_ENABLED,
