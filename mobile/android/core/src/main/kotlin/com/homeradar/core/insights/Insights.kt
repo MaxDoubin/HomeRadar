@@ -60,7 +60,7 @@ private val ALERT_GUIDES = listOf(
     Guide(
         "new_device", Regex("new device", RegexOption.IGNORE_CASE),
         "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
-        "Recognize it? Mark it as yours. If not, block it so websites and most apps stop working on it. To take it off your Wi-Fi completely, change your Wi-Fi password.",
+        "Recognize it? Mark it as yours. If not, block it: websites and most apps stop working on it while it uses Home Radar. To take it off your Wi-Fi completely, change your Wi-Fi password.",
     ),
     Guide(
         "deauth", Regex("deauth", RegexOption.IGNORE_CASE),
