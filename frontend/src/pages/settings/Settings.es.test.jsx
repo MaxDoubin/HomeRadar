@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), getStoredToken: vi.fn(), setStoredToken: vi.fn() }));
@@ -77,6 +77,31 @@ describe("Settings in Spanish", () => {
     await screen.findByDisplayValue("Test Home");
     await user.click(screen.getByRole("button", { name: "Guardar configuración" }));
     expect(await screen.findByText("Guardado.")).toBeInTheDocument();
+  });
+
+  it("shows in Spanish, beside the name, why the appliance refused a name", async () => {
+    const english = "988lifeline.org is always reachable, so it can't point somewhere else.";
+    mocks.api.mockImplementation((path, options = {}) => (path === "/settings" && options.method === "PATCH"
+      ? Promise.reject(Object.assign(new Error(english), { fields: { custom_dns_records: english } }))
+      : impl(path, options)));
+    const user = userEvent.setup();
+    render(<Settings demoStory={{}} />);
+    await screen.findByDisplayValue("Test Home");
+    await user.click(screen.getByRole("button", { name: "Agregar un nombre" }));
+    const row = within(screen.getByRole("group", { name: "Nombre 1" }));
+    const name = row.getByLabelText("Nombre");
+    await user.type(name, "988lifeline.org");
+    await user.type(row.getByLabelText("Dirección IP"), "192.168.1.10");
+    await user.click(screen.getByRole("button", { name: "Guardar configuración de DNS" }));
+    const spanish = "988lifeline.org siempre está disponible, así que no puede apuntar a otro lugar.";
+    expect(await screen.findAllByText(spanish)).toHaveLength(1);
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription(spanish);
+    expect(document.body).not.toHaveTextContent("always reachable");
+    // Correcting the name takes the message away.
+    await user.type(name, "x");
+    expect(screen.queryByText(spanish)).toBeNull();
+    expect(name).toBeValid();
   });
 
   it("has a Spanish entry for every glossary term and keeps English as the fallback", () => {

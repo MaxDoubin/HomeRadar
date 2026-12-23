@@ -77,7 +77,8 @@ function AppShell() {
     if (firstPage.current) { firstPage.current = false; return; }
     // Move focus to the new page's heading so keyboard and screen-reader users land on it.
     // A link can also open one section of a page, such as "always reachable" in Settings.
-    const section = openSection.current && document.getElementById(`settings-${openSection.current}-title`);
+    const section = openSection.current
+      && (document.getElementById(`settings-${openSection.current}-title`) || document.getElementById(`${openSection.current}-title`));
     openSection.current = null;
     if (section) section.parentElement.scrollIntoView?.({ block: "start" });
     const heading = section || mainRef.current?.querySelector(".content h1");
@@ -232,7 +233,7 @@ function AppShell() {
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
-        {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
+        {page === "Settings" && <Settings onNavigate={navigate} onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />

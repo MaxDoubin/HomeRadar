@@ -24,6 +24,14 @@ export function DnsSettings({ settings, setSettings }) {
     setRows(parseRecords(settings.custom_dns_records));
     setCustom(!PRESETS.some((item) => item.value === settings.dns_upstream));
   }, [settings?.dns_upstream, settings?.custom_dns_records]);
+  // The appliance names the entry it refused, so show its answer beside that name.
+  const refused = fieldErrors.custom_dns_records;
+  const [unplaced, setUnplaced] = useState("");
+  useEffect(() => {
+    const row = refused && rows.find((item) => item.name.trim() && refused.startsWith(`${item.name.trim().replace(/\.$/, "")} `));
+    if (row) setRowErrors({ [row.id]: { name: refused } });
+    setUnplaced(row ? "" : refused || "");
+  }, [refused]);
   const upstream = draft.dns_upstream || "";
   const preset = custom ? "custom" : upstream;
   const choosePreset = (value) => {
@@ -51,7 +59,7 @@ export function DnsSettings({ settings, setSettings }) {
       {fieldErrors.dns_upstream && <small id="dns-upstream-error" className="field-error">{fieldErrors.dns_upstream}</small>}
     </div>
     <CustomDnsEditor rows={rows} onChange={changeRows} errors={rowErrors} />
-    {fieldErrors.custom_dns_records && <small className="field-error">{fieldErrors.custom_dns_records}</small>}
+    {unplaced && <small className="field-error">{unplaced}</small>}
     <div className="row-end"><SaveStatus formError={clientError || formError} message={message} /><button className="primary" disabled={busy}>{busy ? t("Saving…") : t("Save DNS settings")}</button></div>
   </form>;
 }

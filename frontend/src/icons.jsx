@@ -11,6 +11,7 @@ const PATHS = {
   report: <><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20Z"/><path d="M14 3.5V8h4M10 12h5M10 15.5h5"/></>,
   scan: <><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6"/><path d="M18 3v4h-4M6 21v-4h4"/></>,
   shield: <><path d="M12 3.5 19 6v5.5c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/></>,
+  warning: <><path d="M12 4 21 19.5H3Z"/><path d="M12 10v4.5M12 17h.01"/></>,
   check: <><path d="m5 12.5 4.5 4.5L19 7.5"/></>,
   close: <><path d="M6 6l12 12M18 6 6 18"/></>,
   stop: <><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></>,

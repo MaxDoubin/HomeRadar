@@ -304,7 +304,7 @@ export const patterns = [
   }],
 
   // Refused rules (backend/api/device_routes.py, settings_routes.py)
-  [/^(\S+) is always reachable, so it can't be blocked\.$/, (m) => `${m[1]} siempre está disponible, así que no se puede bloquear.`],
+  [/^(\S+) is always reachable, so it can't be blocked\. Nothing was saved\. Remove it, then save again\.$/, (m) => `${m[1]} siempre está disponible, así que no se puede bloquear. No se guardó nada. Quítalo y guarda de nuevo.`],
   [/^(\S+) is always reachable, so it can't point somewhere else\.$/, (m) => `${m[1]} siempre está disponible, así que no puede apuntar a otro lugar.`],
 
   // Trust score reasons

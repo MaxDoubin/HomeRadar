@@ -36,7 +36,7 @@ export function useSettingsForm(settings, setSettings, keys) {
       setMessage(typeof done === "function" ? done(saved) : done);
       return true;
     } catch (err) {
-      const fields = err?.fields || {};
+      const fields = Object.fromEntries(Object.entries(err?.fields || {}).map(([key, text]) => [key, translateBackend(text)]));
       setFieldErrors(fields);
       setFormError(Object.keys(fields).length ? t("Fix the highlighted fields, then save again.") : (translateBackend(err?.message) || t("Couldn't save. Try again.")));
       return false;
