@@ -312,7 +312,11 @@ def household_grade(conn, devices: list[dict] | None = None) -> dict:
             v_status, v_reason = "good", "No devices match actively exploited vulnerabilities."
 
     # --- DNS filtering (one protection_status call per grade)
-    protection_info = protection.protection_status(conn, services.dns_proxy, past_the_mac=True)
+    held_back = lan_access.held_back()
+    protection_info = (
+        protection.protection_status(conn, services.dns_proxy, past_the_mac=True) if held_back
+        else protection.protection_status(conn, services.dns_proxy)
+    )
     level = protection_info.get("level") or "off"
     if not config.DNS_ENABLED:
         level = "off"
@@ -330,7 +334,7 @@ def household_grade(conn, devices: list[dict] | None = None) -> dict:
         dns_status = "ok"
         dns_reason = protection_info.get("headline") or "DNS filtering is on but no device is using it; point your router at Home Radar."
 
-    if lan_access.held_back() and level != "off":  # costs no points, but "protected" would be too much
+    if held_back and level != "off":  # costs no points, but "protected" would be too much
         dns_status, dns_reason = "ok", protection.HELD_BACK_HEADLINE
 
     # --- blocklists
