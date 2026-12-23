@@ -124,6 +124,7 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "device blocked by household": _REASON,
     "internet paused for device": _REASON,
     "custom device domain rule": _REASON,
+    "a phone's own test of the Wi-Fi": _REASON,
     "advertising or tracking domain": _REASON,
     "blocked by Home Radar": _REASON,
     "DNS TCP read deadline exceeded": _LOG,
