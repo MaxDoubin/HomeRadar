@@ -94,6 +94,9 @@ _PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forward
 _LOCAL_HEADER = "x-homeradar-local"
 _host_cache: tuple[float, frozenset[str]] | None = None
 _host_lock = threading.Lock()
+_named_addresses: set[str] = set()
+_name_lookup: threading.Thread | None = None
+NAME_LOOKUP_GRACE_SECONDS = 0.25
 
 
 # A Host header is "name", "name:port", "[v6]" or "[v6]:port" and nothing else.
@@ -111,13 +114,37 @@ def _split_host(value: str) -> str:
     return value.rstrip(".")
 
 
-def _interface_addresses() -> set[str]:
-    found: set[str] = set()
+def _look_up_own_name() -> None:
+    """Remember the addresses this computer's own name stands for."""
+    global _named_addresses, _host_cache
     try:
-        for info in socket.getaddrinfo(socket.gethostname(), None):
-            found.add(str(info[4][0]).split("%")[0])
+        found = {str(info[4][0]).split("%")[0] for info in socket.getaddrinfo(socket.gethostname(), None)}
     except OSError:
-        pass
+        return  # keep what an earlier lookup found
+    with _host_lock:
+        if found != _named_addresses:
+            _named_addresses = found
+            _host_cache = None
+
+
+def _start_name_lookup() -> None:
+    """Look the name up without ever holding a request.
+
+    Many systems ask the router for it, and when the router or the internet is down that
+    takes ten seconds and more, just when a family opens Home Radar to see what is wrong.
+    """
+    global _name_lookup
+    first = _name_lookup is None
+    if not first and _name_lookup.is_alive():
+        return
+    _name_lookup = threading.Thread(target=_look_up_own_name, daemon=True, name="homeradar-own-name")
+    _name_lookup.start()
+    if first:
+        _name_lookup.join(NAME_LOOKUP_GRACE_SECONDS)  # normally it is there at once
+
+
+def _interface_addresses() -> set[str]:
+    found = set(_named_addresses)
     for family, target in ((socket.AF_INET, ("192.0.2.1", 9)), (socket.AF_INET6, ("2001:db8::1", 9))):
         try:
             with socket.socket(family, socket.SOCK_DGRAM) as probe:
@@ -131,9 +158,11 @@ def _interface_addresses() -> set[str]:
 def allowed_hosts() -> frozenset[str]:
     """Hostnames and addresses this appliance legitimately answers to (cached)."""
     global _host_cache
+    cached = _host_cache
+    if cached and time.monotonic() - cached[0] < 60:
+        return cached[1]
+    _start_name_lookup()
     with _host_lock:
-        if _host_cache and time.monotonic() - _host_cache[0] < 60:
-            return _host_cache[1]
         names = {"localhost", "127.0.0.1", "::1", "testserver", "homeradar.local"}
         hostname = socket.gethostname().split(".")[0].lower()
         if hostname:

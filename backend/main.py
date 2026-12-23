@@ -305,21 +305,27 @@ def _stop_mdns_advertisement(advertisement) -> None:
 MDNS_CHECK_SECONDS = 60
 
 
-async def _mdns_loop(advertisement, address: str | None) -> None:
-    """Advertise again when the network comes up late or this computer's address changes."""
+async def _mdns_loop() -> None:
+    """Advertise once there is a network, and again when this computer's address changes.
+
+    Announcing takes a second or two, so the dashboard does not wait for it.
+    """
+    address: str | None = None
+    advertising: asyncio.Task | None = None
     try:
         while True:
-            await asyncio.sleep(MDNS_CHECK_SECONDS)
             current = await asyncio.to_thread(_lan_ipv4)
-            if current is None or current == address:
-                continue
-            if advertisement:
-                await asyncio.to_thread(_stop_mdns_advertisement, advertisement)
-            address = current
-            advertisement = await asyncio.to_thread(_start_mdns_advertisement)
+            if current is not None and current != address:
+                if advertising and (previous := await advertising):
+                    await asyncio.to_thread(_stop_mdns_advertisement, previous)
+                address = current
+                advertising = asyncio.create_task(asyncio.to_thread(_start_mdns_advertisement))
+                # Shielded: stopping in the middle must still find, and withdraw, what was announced.
+                await asyncio.shield(advertising)
+            await asyncio.sleep(MDNS_CHECK_SECONDS)
     finally:
-        if advertisement:
-            await asyncio.to_thread(_stop_mdns_advertisement, advertisement)
+        if advertising and (last := await advertising):
+            await asyncio.to_thread(_stop_mdns_advertisement, last)
 
 
 @asynccontextmanager
@@ -366,10 +372,7 @@ async def lifespan(app: FastAPI):
         )
         traffic_thread.start()
     if config.MDNS_ADVERTISE:
-        address = await asyncio.to_thread(_lan_ipv4)
-        advertisement = await asyncio.to_thread(_start_mdns_advertisement)
-        tasks.append(asyncio.create_task(_mdns_loop(advertisement, address)))
-        await asyncio.sleep(0)  # let it start, so that stopping always withdraws the advertisement
+        tasks.append(asyncio.create_task(_mdns_loop()))
     try:
         yield
     finally:
