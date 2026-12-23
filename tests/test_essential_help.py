@@ -497,8 +497,13 @@ def test_older_history_of_help_sites_is_forgotten_once(patched_db):
                          (device, f"Blocked a dangerous website: {domain}", models._now()))
         conn.commit()
         assert maintenance.forget_help_history(conn) >= 6
+        for table in ("traffic_logs", "seen_domains"):
+            left = [row[0] for row in conn.execute(f"SELECT domain FROM {table} ORDER BY domain")]
+            assert left == ["games.example", "not988lifeline.org"], table
+        for table, column in (("alerts", "title"), ("events", "detail")):
+            left = {row[0] for row in conn.execute(f"SELECT {column} FROM {table}")}
+            assert left == {"Blocked a dangerous website: evil.example"}, table
         dump = "\n".join(conn.iterdump())
-        assert "games.example" in dump and "not988lifeline.org" in dump and "evil.example" in dump
         assert "'988lifeline.org'" not in dump and "chat.988lifeline.org" not in dump
         assert "rainn.org" not in dump
         assert maintenance.forget_help_history(conn) == 0
