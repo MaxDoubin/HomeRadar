@@ -53,6 +53,7 @@ export default {
   "Website lookup speed": "Velocidad de las consultas de sitios web",
   "Web connection speed": "Velocidad de la conexión web",
   "Couldn't load the history.": "No se pudo cargar el historial.",
+  "Couldn't load the list of outages.": "No se pudo cargar la lista de cortes.",
   "Outages and slowdowns": "Cortes y lentitud",
   "event": "evento",
   "events": "eventos",

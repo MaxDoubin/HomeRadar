@@ -81,6 +81,19 @@ describe("InternetHealth", () => {
     expect(await screen.findByText(/Your connection has been steady/)).toBeInTheDocument();
   });
 
+  it("never calls the connection steady when nothing could be loaded, and one Try again loads it all", async () => {
+    route({});
+    render(<InternetHealth />);
+    expect(await screen.findByText("Couldn't load the list of outages.")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load the history.")).toBeInTheDocument();
+    expect(screen.queryByText(/Your connection has been steady/)).not.toBeInTheDocument();
+    route(base());
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("img", { name: /last 24 hours/ })).toBeInTheDocument();
+    expect(await screen.findByText("2 events")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load the (history|list of outages)/)).not.toBeInTheDocument();
+  });
+
   it("shows router checkup findings with how to fix, and runs it again", async () => {
     route({ ...base(), "POST /router-checkup": { ...checkup, all_clear: true, findings: [], summary: "Your router looks good." } });
     render(<InternetHealth />);

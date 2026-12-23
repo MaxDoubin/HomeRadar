@@ -179,19 +179,23 @@ export function InternetHealth() {
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState(false);
   const [outages, setOutages] = useState(null);
+  const [outagesError, setOutagesError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const loadStatus = useCallback(() => {
     setStatusError(false);
     getHealthStatus().then((r) => setStatus(r)).catch(() => setStatusError(true));
   }, []);
-  useEffect(() => { loadStatus(); getOutages().then(setOutages).catch(() => setOutages([])); }, [loadStatus]);
+  // An empty list means a steady connection, so a list that didn't load must never look empty.
+  const loadOutages = useCallback(() => getOutages().then((list) => { setOutages(list); setOutagesError(false); }).catch(() => setOutagesError(true)), []);
+  useEffect(() => { loadStatus(); loadOutages(); }, [loadStatus, loadOutages, attempt]);
   useEffect(() => {
     let cancelled = false;
     setHistory(null);
     setHistoryError(false);
     getHealthHistory(range).then((r) => { if (!cancelled) setHistory(r); }).catch(() => { if (!cancelled) setHistoryError(true); });
     return () => { cancelled = true; };
-  }, [range]);
+  }, [range, attempt]);
 
   const checkNow = async () => {
     setChecking(true);
@@ -200,7 +204,7 @@ export function InternetHealth() {
       setStatus(await runHealthCheck());
       setStatusError(false);
       setCheckedNote(t("Checked just now."));
-      getOutages().then(setOutages).catch(() => {});
+      loadOutages();
     } catch {
       setCheckedNote(t("The check couldn't run. Try again in a moment."));
     } finally { setChecking(false); }
@@ -211,7 +215,7 @@ export function InternetHealth() {
     <div className="page-heading">
       <div><h1>{t("Internet health")}</h1><p className="subtle">{t("Is your internet working, and how has it been lately?")}</p></div>
     </div>
-    {statusError && <div className="panel empty-state"><Icon name="internet" /><h2>{t("Couldn't check your internet")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={loadStatus}>{t("Try again")}</button></div></div>}
+    {statusError && <div className="panel empty-state"><Icon name="internet" /><h2>{t("Couldn't check your internet")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={() => setAttempt((count) => count + 1)}>{t("Try again")}</button></div></div>}
     {!statusError && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
       <div className={`protection-hero ${info.tone}`} data-status={status.status}>
@@ -236,7 +240,7 @@ export function InternetHealth() {
     </article>
     <article className="panel">
       <header><h2>{t("Outages and slowdowns")}</h2>{outages?.length > 0 && <span className="subtle">{plural(outages.length, "event")}</span>}</header>
-      {outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} />}
+      {outages === null && outagesError ? <p className="subtle">{t("Couldn't load the list of outages.")}</p> : outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} />}
     </article>
     <RouterCheckupCard />
   </section>;
