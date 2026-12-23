@@ -299,8 +299,8 @@ def fingerprint_device(ip: str | None, mac: str, observation: dict | None = None
     """
     observation = observation or {}
     prior = observation.get("prior") or {}
-    # A device whose address belongs to another one now has nothing to look up or scan.
-    full_scan = bool(observation.get("full_scan", True)) and bool(ip)
+    # Without an address (another device has it now) there is nothing to look up or scan.
+    full_scan = bool(ip) and bool(observation.get("full_scan", True))
     vendor = lookup_vendor(mac)
     randomized = is_randomized_mac(mac)
 
@@ -313,7 +313,7 @@ def fingerprint_device(ip: str | None, mac: str, observation: dict | None = None
     service_names = [_clean_service_name(name) for name in observation.get("service_names", [])]
     model = _advertised_model(observation)
     prior_ports = [int(port) for port in prior.get("open_ports") or []]
-    if full_scan and config.PORT_SCAN_ENABLED:
+    if ip and full_scan and config.PORT_SCAN_ENABLED:
         open_ports = scan_ports(ip) or prior_ports  # a sleeping device keeps its ports
     else:
         open_ports = prior_ports
