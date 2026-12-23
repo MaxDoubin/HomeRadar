@@ -22,6 +22,7 @@ from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config
 from backend.dns.proxy import BLOCK_SOA_NAME
+from backend.insights.naming import identity_fields
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -59,10 +60,6 @@ def _parse(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def device_name(row) -> str:
-    return row["hostname"] or " ".join(p for p in (row["vendor"], row["model"]) if p) or row["ip"] or "Unknown device"
-
-
 def compute_devices(conn, now: datetime | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(minutes=COVERAGE_WINDOW_MINUTES)).isoformat()
@@ -87,9 +84,11 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
             coverage = "unknown"
         else:
             coverage = "not_covered"
+        named = identity_fields(dict(row))
         result.append({
+            **named,
             "device_id": row["id"],
-            "name": device_name(row),
+            "name": named["display_name"],
             "ip": row["ip"],
             "coverage": coverage,
             "last_query_at": last_at,
@@ -97,10 +96,15 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
     return result
 
 
+def is_blocking(proxy) -> bool:
+    """True when the filter is switched on and serving, so block choices take effect."""
+    failure = getattr(proxy, "failure", None) if proxy is not None else None
+    return bool(config.DNS_ENABLED and proxy is not None and not failure)
+
+
 def dns_state(conn, proxy, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    failure = getattr(proxy, "failure", None) if proxy is not None else None
-    listening = bool(config.DNS_ENABLED and proxy is not None and not failure)
+    listening = is_blocking(proxy)
     answering = None
     if listening:
         cutoff = (now - timedelta(minutes=ANSWERING_WINDOW_MINUTES)).isoformat()
@@ -110,6 +114,28 @@ def dns_state(conn, proxy, now: datetime | None = None) -> dict:
         ).fetchone()
         answering = True if row else None  # None = nothing to go on yet, not "broken"
     return {"listening": listening, "listen": f"{config.DNS_HOST}:{config.DNS_PORT}", "answering": answering}
+
+
+def uncover_since(devices: list[dict], moved_at: str) -> None:
+    """After an address change only lookups made since then prove a device found the new one."""
+    for device in devices:
+        if device["coverage"] == "covered" and (device["last_query_at"] or "") < moved_at:
+            device["coverage"] = "not_covered"
+
+
+def moved_headline(address: dict) -> str:
+    return (
+        f"Home Radar's address changed from {address['expected']} to {address['address']}, so devices "
+        "that still use the old one can't look up websites."
+    )
+
+
+NO_NETWORK_HEADLINE = (
+    "This computer isn't connected to your home network right now, so it can't protect your devices. "
+    "Check its cable or Wi-Fi."
+)
+WAITING_HEADLINE = "Waiting for your devices to find the new address. This can take a few minutes."
+OVERDUE_HEADLINE = "None of your devices has asked Home Radar at its new address yet, so check your router's settings again."
 
 
 def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
@@ -122,17 +148,41 @@ def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
         return "unprotected", "Web filtering is switched on but isn't running right now, so your devices are not protected."
     if total == 0:
         return "unprotected", "No devices have been found on your network yet, so nothing is protected yet."
+    if total == 1:  # "All 1 of your devices are protected" is no way to say it
+        if covered:
+            return "protected", "Your only device so far is protected."
+        return "unprotected", "Your only device so far isn't using Home Radar's protection yet."
     if covered == total:
         return "protected", f"All {total} of your devices are protected."
     if covered == 0:
         return "unprotected", f"None of your {total} devices are using Home Radar's protection yet."
-    return "partial", f"{covered} of your {total} devices are protected. The rest still need to be pointed at Home Radar."
+    return "partial", f"{covered} of your {total} devices {'is' if covered == 1 else 'are'} protected. The rest still need to be pointed at Home Radar."
 
 
 def protection_status(conn, proxy, now: datetime | None = None) -> dict:
+    from backend.monitor import address_guard  # imported late: it uses lan_ipv4() above
+
     devices = compute_devices(conn, now)
     dns = dns_state(conn, proxy, now)
+    address = address_guard.describe(conn, now)
+    offline = address["state"] == address_guard.NO_NETWORK
+    if address["count_from"]:
+        uncover_since(devices, address["count_from"])
+    if offline:  # nobody can reach this computer, whatever they asked a while ago
+        uncover_since(devices, (now or datetime.now(timezone.utc)).isoformat())
+    if any(d["coverage"] == "covered" and d["ip"] != address["address"] for d in devices):
+        address["waiting"] = None
     level, headline = summarize(devices, dns)
+    if not dns["listening"]:
+        pass  # a filter that isn't running comes first: no address would work
+    elif offline:
+        level, headline = "unprotected", NO_NETWORK_HEADLINE
+    elif address["moved_at"]:
+        # Never "protected" until the family says the router has the new address.
+        level = "partial" if any(d["coverage"] == "covered" for d in devices) else "unprotected"
+        headline = moved_headline(address)
+    elif address["waiting"]:
+        headline = OVERDUE_HEADLINE if address["waiting"]["overdue"] else WAITING_HEADLINE
     if not config.DNS_ENABLED:
         # Past logs must never make a disabled filter look like it is working.
         for d in devices:
@@ -143,19 +193,72 @@ def protection_status(conn, proxy, now: datetime | None = None) -> dict:
         "total_devices": len(devices),
         "dns_filtering_enabled": config.DNS_ENABLED,
         "dns": dns,
-        "lan_ip": lan_ipv4(),
+        "lan_ip": address["address"],
         "headline": headline,
         "level": level,
+        "address": address,
         "devices": devices,
     }
 
 
 # ---- setup guidance -------------------------------------------------------
 
-def setup_data() -> dict:
-    ip = lan_ipv4()
+NO_ADDRESS = "this appliance's IP address"
+_NO_ROUTER_PAGE = "If the page doesn't open, unplug the router, plug it back in and wait five minutes."
+
+
+def undo_steps(typed: str, router: str | None) -> dict[str, list[str]]:
+    """How to undo each setup path: "router", then every key of ``os_steps`` below."""
+    return {
+        "router": [
+            f"In a web browser, type {router} and sign in. The password is often on a sticker on the router. {_NO_ROUTER_PAGE}"
+            if router else
+            "In a web browser, type your router's address and sign in. The address (often 192.168.0.1 or 192.168.1.1) "
+            f"and the password are usually on a sticker on the router. {_NO_ROUTER_PAGE}",
+            f"Find the DNS settings, usually under Internet, WAN, LAN or DHCP, where {typed} was typed in.",
+            "Put back the old DNS value written on this card. If there is none, choose Automatic or leave the boxes empty.",
+            "Save, then turn Wi-Fi off and back on, on every device.",
+        ],
+        "windows": [
+            "Open Settings, then Network & internet, then Wi-Fi (or Ethernet) and your network.",
+            "Next to DNS server assignment choose Edit, then Automatic (DHCP), and save.",
+        ],
+        "macos": [
+            "Open System Settings, then Network, and choose Wi-Fi (or Ethernet), then Details.",
+            f"Choose DNS, select {typed}, click the minus button, and click OK.",
+        ],
+        "ios": [
+            "Open Settings, then Wi-Fi, and tap the (i) next to your network.",
+            "Tap Configure DNS, choose Automatic and tap Save.",
+        ],
+        "android": [
+            "Open Settings, then Network & internet, then Wi-Fi, and tap the gear next to your network.",
+            "Tap Edit, then Advanced options, change IP settings back to DHCP, and save.",
+        ],
+        "chromeos": [
+            "Open Settings, then Network, and select your Wi-Fi network.",
+            "Open Network, then Name servers, and choose Automatic name servers.",
+        ],
+        "game_consoles": [
+            "Open the console's network settings and choose to set up the connection manually.",
+            "Set DNS back to Automatic and test the connection.",
+        ],
+    }
+
+
+def setup_data(address: dict | None = None) -> dict:
+    """Setup steps, and the steps that undo each one (the rescue card prints those).
+
+    ``address`` is ``address_guard.describe()``. Its address wins over a plain route
+    lookup: it is the one the family already uses, even while a VPN is on.
+    """
+    ip = address["address"] if address else lan_ipv4()
+    # What the router and devices still hold: after a move that is the old address.
+    known = address if address and address["state"] != "unknown" else None
+    typed = (known["expected"] if known else None) or ip
     port = config.DNS_PORT
-    shown = ip or "this appliance's IP address"
+    shown = ip or NO_ADDRESS
+    router = address["router"] if address else None
     port_note = None
     if port != STANDARD_DNS_PORT:
         port_note = (
@@ -168,6 +271,9 @@ def setup_data() -> dict:
         "lan_ip": ip,
         "recommended_dns": ip,
         "dns_port": port,
+        # Where the rescue card tells people to look first: this dashboard, by number, not by name.
+        "dashboard_port": config.API_PORT,
+        "dashboard_on_network": config.API_HOST.strip().lower() not in ("127.0.0.1", "localhost", "::1"),
         "port_note": port_note,
         "router_steps": [
             "Open your router's settings page (often 192.168.0.1 or 192.168.1.1) and sign in.",
@@ -208,6 +314,9 @@ def setup_data() -> dict:
                 f"Enter {shown} as the primary DNS, leave the secondary blank or repeat the same address, and test the connection.",
             ],
         },
+        "undo_steps": undo_steps(typed or NO_ADDRESS, router),
+        "undo_address": typed,
+        "address": address,
         "isp_notes": [
             {
                 "title": "Cox Panoramic and other ISP gateways that lock DNS",

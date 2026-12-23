@@ -34,7 +34,7 @@ export function BlocklistStatus({ data, loaded = true, onOpenSettings, onOpenPro
   if (!loaded) return null;
   const { state, count, stale } = blocklistState(data);
   if (state === "off") {
-    return <Line state="off" action={onOpenProtection} actionLabel={t("See Protection")} actionHint={t("Open the Protection page")}>
+    return <Line state="off" action={onOpenProtection} actionLabel={t("See Protection")}>
       {t("Protection is off. Nothing is being blocked.")}
     </Line>;
   }

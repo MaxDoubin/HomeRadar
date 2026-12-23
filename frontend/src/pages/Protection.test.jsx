@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
+import { setLanguage } from "../lib/i18n";
 import { Protection } from "./Protection";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { ProtectionBanner } from "../components/ProtectionBanner";
@@ -53,11 +54,34 @@ describe("Protection page", () => {
     expect(await screen.findByRole("heading", { name: "Set up protection" })).toBeInTheDocument();
   });
 
+  it("names an unnamed device like Devices does, in Spanish too", async () => {
+    const device = { device_id: 5, name: "Phone (private address)", display_name: "Phone (private address)", custom_name: null, hostname: null, device_type: "phone", uses_private_address: true, ip: "192.168.1.14", coverage: "covered", last_query_at: null };
+    route({ "GET /protection/status": status({ devices: [device] }), "GET /protection/setup": setup });
+    setLanguage("es");
+    try {
+      render(<Protection />);
+      expect(await screen.findByText("Teléfono (dirección privada)")).toBeInTheDocument();
+      expect(screen.queryByText(/private address/)).toBeNull();
+    } finally { setLanguage("en"); }
+  });
+
   it("never says protected when protection is off", async () => {
     route({ "GET /protection/status": status({ level: "off", dns_filtering_enabled: false, protected_devices: 0, headline: "Protection is off." }), "GET /protection/setup": setup });
     render(<Protection />);
     expect(await screen.findByRole("heading", { name: "Protection is turned off" })).toBeInTheDocument();
     expect(screen.queryByText("Your devices are protected")).not.toBeInTheDocument();
+  });
+
+  it.each([["off", false], ["partial", true]])("takes Set up protection to the guide when protection is %s", async (level, listening) => {
+    route({
+      "GET /protection/status": status({ level, dns: { listening } }), "GET /protection/setup": setup,
+      "GET /dns/categories": { categories: [{ id: "gambling", enabled: false, locked: false, list_state: "ready", people: [], people_count: 0, device_overrides_count: 0, blocked_24h: 0 }], people: [], protection_on: false },
+    });
+    render(<Protection />);
+    await userEvent.click(await screen.findByRole("button", { name: "Set up protection" }));
+    expect(screen.getByRole("heading", { name: "Set up protection" })).toHaveFocus();
+    // Pointing a router at a service that is off would take the home offline.
+    expect(screen.queryAllByText(/lookup service is off\. Ask whoever set it up/)).toHaveLength(listening ? 0 : 1);
   });
 
   it("collapses the setup guide when fully protected", async () => {

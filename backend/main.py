@@ -24,6 +24,7 @@ from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
+from backend.monitor import address_guard
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -101,10 +102,25 @@ def _run_health() -> None:
         run_health_check(conn)
 
 
+def _run_address_check() -> None:
+    """Is this computer still where the router sends everyone? Contacts nobody."""
+    with get_conn() as conn:
+        address = address_guard.check(conn)
+    _announce_address(address)
+
+
 async def _health_loop():
     # Sleep first so short-lived app startups (and tests) never probe the network.
     while True:
         await asyncio.sleep(max(10, config.HEALTH_CHECK_INTERVAL_SECONDS))
+        try:
+            await asyncio.to_thread(_run_address_check)
+            _record_loop("address")
+        except Exception as exc:
+            logger.exception("Address check failed")
+            _record_loop("address", exc)
+        if not config.HEALTH_CHECK_ENABLED:  # that switch is about contacting the internet
+            continue
         try:
             await asyncio.to_thread(_run_health)
             _record_loop("health")
@@ -151,11 +167,13 @@ async def _blocklist_loop():
     First download shortly after start when a list is missing (even with auto-update
     off); refreshes only with auto-update on; failures retry with backoff (30 s up to
     1 h); a file rewritten by another process is picked up by the managers themselves.
+    Blocking a kind of website whose list is missing starts its download within seconds.
     """
     failures = 0
     delay: float = blocklist_schedule.STARTUP_DELAY_SECONDS
     while True:
-        await asyncio.sleep(delay)
+        if await services.list_downloads.sleep(delay):
+            await asyncio.sleep(blocklist_schedule.WAKE_SETTLE_SECONDS)
         try:
             outcome = await asyncio.to_thread(_blocklist_refresh_sync)
             await asyncio.to_thread(services.categories.reload_if_changed)
@@ -312,12 +330,12 @@ def _lan_ipv4() -> str | None:
     return None if address.startswith("127.") else address
 
 
-def _start_mdns_advertisement():
+def _start_mdns_advertisement(address: str | None = None):
     """Advertise `_http._tcp` as "HomeRadar on <host>" so the phone apps can find this appliance."""
     try:
         from zeroconf import ServiceInfo, Zeroconf
 
-        address = _lan_ipv4()
+        address = address or _lan_ipv4()
         if address is None:
             logger.info("mDNS advertisement skipped: no LAN address")
             return None
@@ -351,30 +369,45 @@ def _stop_mdns_advertisement(advertisement) -> None:
         zeroconf.close()
 
 
-MDNS_CHECK_SECONDS = 60
+class _Announcement:
+    """What the phone apps are told right now, and at which address."""
 
-
-async def _mdns_loop() -> None:
-    """Advertise once there is a network, and again when this computer's address changes.
-
-    Announcing takes a second or two, so the dashboard does not wait for it.
-    """
+    lock = threading.Lock()
+    active = False
+    current = None  # (zeroconf, info)
     address: str | None = None
-    advertising: asyncio.Task | None = None
-    try:
-        while True:
-            current = await asyncio.to_thread(_lan_ipv4)
-            if current is not None and current != address:
-                if advertising and (previous := await advertising):
-                    await asyncio.to_thread(_stop_mdns_advertisement, previous)
-                address = current
-                advertising = asyncio.create_task(asyncio.to_thread(_start_mdns_advertisement))
-                # Shielded: stopping in the middle must still find, and withdraw, what was announced.
-                await asyncio.shield(advertising)
-            await asyncio.sleep(MDNS_CHECK_SECONDS)
-    finally:
-        if advertising and (last := await advertising):
-            await asyncio.to_thread(_stop_mdns_advertisement, last)
+
+
+def _begin_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = True
+        _Announcement.current = _start_mdns_advertisement()
+        info = _Announcement.current[1] if _Announcement.current else None
+        packed = getattr(info, "addresses", None)
+        _Announcement.address = socket.inet_ntoa(packed[0]) if packed else None
+
+
+def _announce_address(address: str | None) -> None:
+    """Announce again when the address changed, or when there was no network at start.
+
+    The old announcement is closed first: its sockets belong to the old address.
+    """
+    with _Announcement.lock:
+        if not _Announcement.active or address is None or address == _Announcement.address:
+            return
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = _start_mdns_advertisement(address)
+        _Announcement.address = address  # also after a failure, so it isn't retried every minute
+
+
+def _stop_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = False
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = None
+        _Announcement.address = None
 
 
 @asynccontextmanager
@@ -400,9 +433,8 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_maintenance_loop()),
         asyncio.create_task(_kev_loop()),
         asyncio.create_task(_digest_loop()),
+        asyncio.create_task(_health_loop()),
     ]
-    if config.HEALTH_CHECK_ENABLED:
-        tasks.append(asyncio.create_task(_health_loop()))
     if config.simulated_home():
         tasks.append(asyncio.create_task(_demo_loop()))
     dns_proxy: DNSProxy | None = None
@@ -427,11 +459,16 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
+    announcing: asyncio.Task | None = None
     if config.MDNS_ADVERTISE and not config.simulated_home():
-        tasks.append(asyncio.create_task(_mdns_loop()))
+        # Announcing takes a second or two; the dashboard does not wait for it.
+        announcing = asyncio.create_task(asyncio.to_thread(_begin_announcing))
     try:
         yield
     finally:
+        if announcing:  # finished first, or stopping would miss what is still being announced
+            await asyncio.gather(announcing, return_exceptions=True)
+            await asyncio.to_thread(_stop_announcing)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

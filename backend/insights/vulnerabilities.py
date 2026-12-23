@@ -19,6 +19,7 @@ from datetime import date, timedelta
 
 from backend.db import models
 from backend.insights import device_display_name
+from backend.insights.naming import friendly_vendor, identity_fields
 
 SAMPLE_FLAG = "cisa_kev_catalog_is_sample"
 
@@ -216,7 +217,7 @@ def _catalog_by_brand(conn) -> dict[str, list[dict]]:
 def _device_entry(
     device: dict, catalog: dict[str, list[dict]], is_sample: bool = False, today: date | None = None
 ) -> dict:
-    vendor = device.get("vendor")
+    vendor = device.get("vendor")  # the raw registry text: what the matching rules are written for
     brand_key = brand_for_vendor(vendor)
     brand_entries = catalog.get(brand_key, []) if brand_key else []
     brand = BRANDS[brand_key][0] if brand_key else None
@@ -228,7 +229,7 @@ def _device_entry(
     elif is_chip_maker(vendor):
         status = "chip_maker"
         advice = (
-            f"{vendor} makes network chips used inside many brands' products, so it doesn't "
+            f"{friendly_vendor(vendor)} makes network chips used inside many brands' products, so it doesn't "
             "identify this device's brand. Home Radar doesn't match it against the catalog."
         )
     elif not brand_key:
@@ -261,9 +262,10 @@ def _device_entry(
             status = "no_known"
             advice = f"CISA lists no recent actively exploited {label} issues from {brand}."
     return {
+        **identity_fields(device),
         "device_id": device["id"],
         "name": device_display_name(device),
-        "vendor": vendor,
+        "vendor": friendly_vendor(vendor),
         "brand": brand,
         "device_category": category,
         "status": status,

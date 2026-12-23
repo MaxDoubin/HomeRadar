@@ -18,6 +18,7 @@ import logging
 import re
 import ssl
 import subprocess  # nosec B404 - fixed argv, no shell, used only to read the route table
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from ipaddress import IPv4Address, ip_address
 from urllib.parse import urlsplit
@@ -25,6 +26,7 @@ from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before
 
 from backend import config
 from backend.db import models
+from backend.insights.naming import UNKNOWN_NAME, identity_fields
 from backend.monitor.internet_health import probe_gateway
 
 logger = logging.getLogger("homeradar.router_checkup")
@@ -152,8 +154,10 @@ def _is_redirect_to_https(resp: dict) -> bool:
 
 
 def check_admin_page(gateway_ip: str) -> dict:
-    http_resp = http_request("GET", f"http://{gateway_ip}/")
-    https_resp = http_request("GET", f"https://{gateway_ip}/")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        http_resp, https_resp = pool.map(
+            lambda scheme: http_request("GET", f"{scheme}://{gateway_ip}/"), ("http", "https")
+        )
     http_up = http_resp.get("status") is not None
     https_up = https_resp.get("status") is not None
     redirects = _is_redirect_to_https(http_resp)
@@ -358,7 +362,7 @@ def build_findings(admin: dict, upnp: dict, gateway_ip: str) -> list[dict]:
             [f"{gateway_ip} advertises an Internet Gateway Device"],
         ))
     for m in upnp["mappings"]:
-        who = m.get("device_label") or m["internal_ip"]
+        who = m["device"]["display_name"] if m.get("device") else m["internal_ip"]
         findings.append(_f(
             f"router-upnp-mapping-{m['protocol'].lower()}-{m['external_port']}",
             m["risk"],
@@ -368,11 +372,12 @@ def build_findings(admin: dict, upnp: dict, gateway_ip: str) -> list[dict]:
             "can try to reach that device.",
             ROUTER_STEPS
             + "3. Look for 'Port Forwarding', 'Virtual Server' or 'UPnP' menus.\n"
-            f"4. Delete the entry for port {m['external_port']} if you do not recognise it.\n"
+            f"4. Delete the entry for port {m['external_port']} if you do not recognize it.\n"
             "5. Turn UPnP off so it does not come back, then restart the device.",
             [f"{m['protocol']} {m['external_port']} -> {m['internal_ip']}:{m['internal_port']}"
              + (f" ({m['description']})" if m["description"] else "")],
         ))
+        findings[-1]["device"] = m.get("device")  # whose name the sentences use
     return findings
 
 
@@ -402,6 +407,10 @@ def _store(conn, device_id: int, findings: list[dict], now: str) -> None:
         )
 
 
+DEMO_SUMMARY = "This is a demo with a simulated home, so your real router was not checked."
+SILENT_SUMMARY = "Your router didn't answer, so it couldn't be checked. Make sure it is on, then try again."
+
+
 def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
     if not gateway_ip:
         return "Home Radar could not work out which device is your router, so nothing was checked."
@@ -409,11 +418,26 @@ def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
         return "Your router looks fine: its admin page is protected and no apps have opened ports to the internet."
     worst = max(findings, key=lambda f: SEVERITY_ORDER.get(f["severity"], 0))["severity"]
     opened = len(upnp["mappings"])
-    parts = [f"Found {len(findings)} thing(s) to look at on your router"]
+    things = "1 thing" if len(findings) == 1 else f"{len(findings)} things"
+    parts = [f"Found {things} to look at on your router"]
     if opened:
-        parts.append(f"including {opened} port(s) open to the internet")
+        ports = "1 port" if opened == 1 else f"{opened} ports"
+        parts.append(f"including {ports} open to the internet")
     lead = "Needs attention soon: " if worst == "critical" else ""
     return lead + ", ".join(parts) + "."
+
+
+def _ask_router(gateway_ip: str, devices: list[dict]) -> tuple[dict, dict, bool]:
+    """Its admin page, its UPnP service, and whether anything answers there at all.
+
+    Side by side: a router that is off answers none of them, and waiting for one after
+    another took ten seconds.
+    """
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        admin = pool.submit(check_admin_page, gateway_ip)
+        upnp = pool.submit(check_upnp, gateway_ip, devices)
+        alive = pool.submit(probe_gateway, gateway_ip)
+        return admin.result(), upnp.result(), alive.result()[0]
 
 
 def run_checkup(conn) -> dict:
@@ -431,18 +455,17 @@ def run_checkup(conn) -> dict:
         by_ip = {d["ip"]: d for d in devices if d.get("ip")}
         gateway_device = by_ip.get(gateway_ip)
         report["gateway_device_id"] = gateway_device["id"] if gateway_device else None
-        admin = check_admin_page(gateway_ip)
-        upnp = check_upnp(gateway_ip, devices)
+        admin, upnp, alive = _ask_router(gateway_ip, devices)
         for m in upnp["mappings"]:
             dev = by_ip.get(m["internal_ip"])
             m["device_id"] = dev["id"] if dev else None
-            m["device_label"] = (dev.get("hostname") or dev.get("vendor")) if dev else None
+            named = identity_fields(dev) if dev else None
+            # Without a name, the address says more.
+            m["device"] = named if named and named["display_name"] != UNKNOWN_NAME else None
             m["risk"] = mapping_risk(m, dev, gateway_ip)
-        if not (admin["http"] or admin["https"] or upnp["enabled"] or probe_gateway(gateway_ip)[0]):
+        if not (admin["http"] or admin["https"] or upnp["enabled"] or alive):
             # Nothing was seen, so say so, and leave earlier findings untouched.
-            report["summary"] = (
-                "Your router didn't answer, so it couldn't be checked. Make sure it is on, then try again."
-            )
+            report["summary"] = SILENT_SUMMARY
             models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
             return report
         findings = build_findings(admin, upnp, gateway_ip)
@@ -450,7 +473,7 @@ def run_checkup(conn) -> dict:
         report["admin_page"]["http_redirects_to_https"] = admin["http_redirects_to_https"]
         report["upnp"] = {
             "enabled": upnp["enabled"],
-            "mappings": [{k: v for k, v in m.items() if k != "device_label"} for m in upnp["mappings"]],
+            "mappings": [{k: v for k, v in m.items() if k != "device"} for m in upnp["mappings"]],
         }
         report["findings"] = findings
         if gateway_device:
@@ -460,8 +483,7 @@ def run_checkup(conn) -> dict:
     # No gateway: nothing was checked, so earlier findings are left untouched.
     report["all_clear"] = bool(gateway_ip) and not report["findings"]
     report["summary"] = (
-        "This is a demo with a simulated home, so your real router was not checked."
-        if simulated else _summary(report["findings"], gateway_ip, report["upnp"])
+        DEMO_SUMMARY if simulated else _summary(report["findings"], gateway_ip, report["upnp"])
     )
     models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
     return report

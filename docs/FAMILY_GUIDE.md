@@ -126,7 +126,8 @@ time. It is an estimate: Home Radar counts the 5-minute stretches of the day in 
 of the person's devices looked up a website, so background chatter can overcount and long
 reading sessions can undercount.
 
-Removing a device from a person removes the bedtime and pause that came from that person.
+Removing a device from a person removes the bedtime, the pause and the choices of what to
+block that came from that person.
 
 **Where to find it:** the **Family** page (under **More** on a phone). Add a person, pick
 their devices, and use the pause and bedtime controls described in the next section. **What
@@ -185,8 +186,8 @@ by site.
 - **For everyone at home:** the **Protection** page, under **What to block**. Each kind has a
   switch that says "Blocked" or "Allowed", with who has a different choice and how many
   website lookups were blocked in the last 24 hours (opening one site can cause several).
-  A change is saved right away. If a list has not been downloaded yet, an **Update lists**
-  button appears below.
+  A change is saved right away. If a list has not been downloaded yet, the panel says so
+  at the top and offers an **Update lists** button.
 - **For one person:** the **Family** page, **What to block** on their card. Each kind can be
   "Same as home", "Block" or "Allow". It applies to all of that person's devices, including
   ones you add later.
@@ -271,7 +272,8 @@ a moment for devices to notice.
 A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.
 Set it up in **Settings** under "Weekly email":
 
-1. Enter the address under "Send the summary to" and save. With no address the email stays
+1. Enter the address under "Send the summary to", choose the language of the email (English
+   or Spanish), and save. With no address the email stays
    off.
 2. Home Radar sends through your own mail provider, so it needs that provider's server
    details. Fill in "Email server" in the same section (your provider's help pages list the
@@ -300,6 +302,16 @@ button:
 - **Or set it on one device.** Steps are included for Windows, Mac, iPhone/iPad, Android,
   Chromebook and game consoles.
 - **Print setup instructions** gives you a one-page sheet to take to the router.
+
+**Print the rescue card first.** Once your router uses Home Radar, websites stop opening at
+home if this computer is off. The rescue card is one page for the fridge, in English or
+Spanish: how to tell whether Home Radar is the cause, how to put the router back, and room
+for your old DNS value and the name and phone number of someone who can help.
+
+**Keep this address.** The router sends everyone to this computer's address, so that address
+must not change. The guide shows how to reserve it in your router and gives you a green tick
+when it is steady. If it changes anyway, you get one alert with the old address, the new
+one and the steps to fix it. [More about that](TROUBLESHOOTING.md#home-radars-address-changed-websites-stopped-opening-at-home).
 
 **If your router will not let you change DNS (Cox Panoramic and other ISP gateways).**
 Gateways such as the Cox Panoramic Wifi gateway often lock this setting. You have three

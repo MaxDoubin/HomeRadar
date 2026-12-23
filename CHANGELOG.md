@@ -21,6 +21,9 @@ the finding in that record that the change addresses.
   why, keep an always-allowed list, block by category (adult, gambling, social, gaming,
   streaming), turn on SafeSearch and YouTube Restricted Mode, and see when a device tries
   to get around the filter.
+- **Never lose the internet because of Home Radar.** It notices when its own address
+  changes, says once and plainly what to change in the router, and helps you keep the
+  address. A one-page rescue card for the fridge explains how to undo everything.
 - **Built for families.** A Family page with people (kid, teen, adult, guest) who own
   devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
 - **New devices can wait for approval.** Optional quarantine mode holds unknown devices
@@ -59,13 +62,13 @@ the finding in that record that the change addresses.
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
-  (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Adult, gambling and social media have
-  a small built-in list plus a downloaded one; gaming and streaming have only the built-in
-  list; malware & phishing and ads & trackers are downloaded.
+  (off by default), each set for the household, a person or one device
+  (`/dns/categories`, `/people/{id}/categories`, `/devices/{id}/dns/categories`). Adult,
+  gambling and social media have a small built-in list plus a downloaded one; gaming and
+  streaming have only the built-in list; malware & phishing and ads & trackers are downloaded.
 - "What to block", the screen for those categories: for the home on the Protection page,
-  for one device in its panel under Rules, and for a person's devices on the Family page,
-  with starting points by age.
+  for one device in its panel under Rules, and for a person's devices on the Family page.
+  The website check names the category and whose choice it was.
 - Household and per-device allow lists that actually unblock sites. A site on the malware
   list needs an explicit confirmation, and a confirmed household entry applies even when a
   device also lists the site.
@@ -80,6 +83,8 @@ the finding in that record that the change addresses.
 
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
+- What to block per person, applied to all their devices, with age starting points (kid,
+  teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
 - Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
   bedtime still works unchanged.
@@ -98,6 +103,8 @@ the finding in that record that the change addresses.
   device-policy changes are now written to the activity log.
 - Weekly digest email: mail-server settings, test send and a weekly schedule, in Settings
   and through the API. A send is attempted at most once per scheduled moment.
+  The email can be written in English or Spanish, and it leaves out internet addresses and
+  website names, which stay in the dashboard.
 
 **Network health and privacy**
 
@@ -131,7 +138,9 @@ the finding in that record that the change addresses.
 - English/Spanish interface switching (`lib/i18n.js`), with every screen translated:
   Home, report card, setup wizard, Devices, device drawer, Alerts, Live view, Settings,
   glossary and app shell. The language follows the browser, is remembered, and sets
-  `<html lang>` and the page title.
+  `<html lang>` and the page title. Text written by the appliance itself (alerts and
+  their notifications, the timeline, the weekly summary, score reasons, check results and
+  error messages) is translated too, and a test fails when a new sentence has no Spanish.
 - Auto/Light/Dark theme, applied before first paint and available in Settings.
 - Shared accessible Modal: moves focus in, traps Tab, closes on Escape, restores focus and
   makes the rest of the page inert.
@@ -254,6 +263,7 @@ the finding in that record that the change addresses.
   and the phone apps' automatic search, the weekly email's link and the installer's last
   message use it too (they always said 8000).
 - The Docker image contains the restore script, so a backup can be restored there too.
+- Printing the setup sheet from inside the first-run wizard gave a blank page.
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).

@@ -406,56 +406,27 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     assert calls == ["start", ("stop", ("zc", "info"))]
 
 
-def test_mdns_follows_the_network(monkeypatch):
-    """The router starts later than the appliance after a power cut, then hands out a new address."""
-    addresses = iter([None, "192.168.1.20", "192.168.1.20", None, "192.168.1.31"])
-    calls, finished = [], asyncio.Event()
-
-    def lan_ipv4():
-        try:
-            return next(addresses)
-        except StopIteration:
-            finished.set()
-            return None
-
-    monkeypatch.setattr(main, "MDNS_CHECK_SECONDS", 0)
-    monkeypatch.setattr(main, "_lan_ipv4", lan_ipv4)
-    monkeypatch.setattr(
-        main, "_start_mdns_advertisement", lambda: calls.append("start") or f"ad {calls.count('start')}"
-    )
-    monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(f"stop {ad}"))
-
-    async def run():
-        task = asyncio.create_task(main._mdns_loop())
-        while not finished.is_set():
-            await asyncio.sleep(0.001)
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-    asyncio.run(asyncio.wait_for(run(), 10))
-    assert calls == ["start", "stop ad 1", "start", "stop ad 2"]
-
-
-def test_stopping_while_mdns_is_being_announced_still_withdraws_it(monkeypatch):
+def test_stopping_while_mdns_is_being_announced_still_withdraws_it(monkeypatch, patched_db):
     announcing, calls = threading.Event(), []
 
     def start():
         announcing.set()
         time.sleep(0.2)
-        return "ad"
+        return "ad", None
 
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
+    monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
     monkeypatch.setattr(main, "_start_mdns_advertisement", start)
     monkeypatch.setattr(main, "_stop_mdns_advertisement", calls.append)
 
     async def run():
-        task = asyncio.create_task(main._mdns_loop())
-        await asyncio.to_thread(announcing.wait, 5)
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        async with main.lifespan(main.app):
+            assert await asyncio.to_thread(announcing.wait, 5)
+            assert calls == []
 
-    asyncio.run(asyncio.wait_for(run(), 10))
-    assert calls == ["ad"]
+    asyncio.run(run())
+    assert calls == [("ad", None)]
 
 
 def test_a_dead_name_service_never_holds_a_request(monkeypatch):

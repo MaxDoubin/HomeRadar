@@ -1,5 +1,7 @@
 # Troubleshooting
 
+[Los problemas más comunes, en español](es/SOLUCION_DE_PROBLEMAS.md)
+
 **Start in the dashboard.** The **Protection** page has a **Test my protection** button: it
 looks up one normal website and one that should be blocked, and says which of the two went
 wrong. If a single website does not open, go to **Traffic** and use **Check a website**.
@@ -138,7 +140,81 @@ another program on the same port is not the cause. If it keeps failing, open an 
 last part of the log; it can contain names and addresses from your network, so look through it
 first.
 
+## "Home Radar's address changed": websites stopped opening at home
+
+Your router sends every device to one address: the one this computer had when you set
+things up. Routers often lend addresses only for a while, so after a power cut or a new
+router the computer can come back with another one. Devices then keep asking the old
+address and no website opens, although the internet itself works.
+
+Home Radar checks its own address about once a minute. After two readings that agree it
+raises one critical alert, **Home Radar's address changed**, and the Protection page shows
+the old address, the new one and what to do:
+
+1. Open your router's settings page and sign in.
+2. Find the DNS server with the old address and change it to the new one. If you set the
+   DNS on single devices instead, change it on each of them.
+3. Save, then turn Wi-Fi off and back on, on all your devices.
+4. On the Protection page, press **Yes, I moved it**. The alert closes, and the page says
+   **Waiting for your devices** until the first one asks at the new address. If none has
+   after ten minutes, it shows the router steps again.
+5. Print the rescue card again: the one on the fridge has the old address.
+
+If the computer goes back to the old address, the alert closes by itself. **Test my
+protection** does not close it: the test runs inside the computer, so it can pass while the
+router still points somewhere else.
+
+Can't open the dashboard at the old address? Try the new one (your router's list of
+devices shows it), or use a screen connected to the Home Radar computer.
+
+**Stop it from happening again.** Open Protection, then **Set up protection**, then **Keep
+this address**:
+
+- In the router, look for "Address reservation", "DHCP reservation" or "Static lease".
+  Pick the Home Radar computer, or type the hardware address (MAC) shown in the guide, and
+  save. Then press **I've reserved it**. Home Radar can't see a reservation, so it takes
+  your word for it and takes the green tick away if the address changes anyway.
+- If the router can't do that, set a fixed address in the computer's own network settings,
+  with the address, subnet mask and router address shown in the guide. Home Radar can't
+  change its own address.
+
+**When there is no alert, and why.** A VPN, or a cable plugged in next to the Wi-Fi, is not
+a change as long as the computer still has its old address. Sleeping, no network, or a
+router that is restarting is not one either. If the computer is on another network, for
+example a laptop away from home, the message says to change nothing and keeps the router
+steps closed. A friend's home can use the same range of addresses as yours, and then Home
+Radar can't tell the difference. If the laptop is away, change nothing there either.
+
+**Cable and Wi-Fi at the same time.** The computer then has two addresses, and Home Radar
+can't see which one your router has. The Protection page asks. Look at the DNS server in
+your router and choose the same one, and the check watches that address.
+
+**Where the check is limited.**
+
+- *Docker in bridge mode* (also Docker Desktop on Mac and Windows): the container can't see
+  the computer's address, and the page says so. Reserve the address of the computer that
+  runs Docker. With host networking on Linux the check works normally. Docker Desktop runs
+  containers in a virtual machine of its own, so there host networking doesn't help.
+- *Windows and Mac*: Home Radar can see the address, but not whether it is fixed or what
+  the hardware address is, so it always suggests a reservation.
+- *Demo mode*: nothing is checked, and the addresses shown are made up.
+
+## Some devices skip Home Radar over IPv6
+
+Some routers also give devices a name server over IPv6, a newer kind of internet address
+written with colons (such as `fe80::1`). A device that uses it can look up websites without
+asking Home Radar. If the appliance was given such a server itself, **Keep this address**
+mentions it. It is a possibility, not a finding.
+
+- **How to tell:** after you change the router, a device stays on "Not yet" on the
+  Protection page, and its Wi-Fi details list a DNS address with colons.
+- **What to do:** in the router, look for "IPv6 DNS", "DNSv6" or "RDNSS" and turn it off. If
+  there is no such setting, turning IPv6 off in the router works in most homes.
+
 ## The appliance died and the household has no DNS (rollback)
+
+The **rescue card** (Protection, then **Open the rescue card**) has these steps on one page
+in English or Spanish, for anyone in the house. Print it before you change the router.
 
 Home Radar sits beside your router, not inline, so the internet itself keeps working. Only
 name resolution is affected if the router hands out the appliance as its DNS server.

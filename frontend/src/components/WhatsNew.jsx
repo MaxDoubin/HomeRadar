@@ -60,7 +60,7 @@ export const HIGHLIGHTS = [
   { id: "timeline", page: "Timeline", icon: "report", title: "What happened", body: "A plain-language history of everything Home Radar noticed on your network." },
   { id: "spanish", page: "Settings", glyph: "ES", title: "Español", body: "Home Radar now speaks Spanish. Change the language any time in Settings." },
   { id: "dark", page: "Settings", icon: "moon", title: "Dark mode", body: "Easier on the eyes at night. Pick light, dark or automatic in Settings." },
-  { id: "family", page: "Family", icon: "family", title: "Family", body: "Give each person a profile, with their own devices and bedtime." },
+  { id: "family", page: "Family", icon: "family", title: "Family", body: "Give each person a profile, with their own devices, bedtime and what to block." },
 ];
 
 export function availableHighlights(nav = NAV) {

@@ -3,7 +3,6 @@
 // one wording silently disappears. This test keeps them consistent, and checks
 // that every string the code asks for actually has a translation.
 import { describe, it, expect } from 'vitest'
-import { TEMPLATES } from '../lib/serverText'
 
 const modules = import.meta.glob('./es/*.js', { eager: true })
 const sources = import.meta.glob('./es/*.js', { eager: true, query: '?raw', import: 'default' })
@@ -135,8 +134,11 @@ describe('Spanish dictionaries', () => {
     expect(unused, `\nNo tc() call uses the context of:\n${unused.join('\n')}\n`).toEqual([])
   })
 
-  it('has a translation for every sentence template the appliance writes', () => {
-    const missing = TEMPLATES.filter((template) => !(template in merged))
-    expect(missing, `\n${missing.join('\n')}\n`).toEqual([])
+  it('keeps each sentence the appliance writes in one place', () => {
+    // backend-*.js holds what the backend writes; anything also listed elsewhere is a leftover copy.
+    const owners = new Map()
+    for (const { name, dict } of files) for (const key of Object.keys(dict)) owners.set(key, [...(owners.get(key) || []), name])
+    const copies = [...owners].filter(([, names]) => names.length > 1 && names.some((name) => name.startsWith('backend-')))
+    expect(copies.map(([key, names]) => `"${key}": ${names.join(', ')}`)).toEqual([])
   })
 })

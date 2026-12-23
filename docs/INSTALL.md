@@ -175,13 +175,14 @@ Do not expose port 8000 directly to the public internet. Home Radar is intended 
 
 Do not change router DNS until the service and one test client work correctly.
 
+Before you start, open **Protection** in the dashboard, print the **rescue card** (one page, how to undo all of this) and follow **Keep this address** so the appliance's address never changes.
+
 1. Confirm `http://<appliance-ip>:8000/health` reports a healthy database and service.
 2. Configure one test client to use `<appliance-ip>` as its DNS server.
 3. Confirm ordinary websites open on it.
-4. On the **Protection** page click **Test my protection**: a normal website must resolve and a listed one must be blocked.
-5. Write down the router's current DNS setting. It is your way back.
+4. On the **Protection** page click **Test my protection**: a normal website must resolve and a listed one must be blocked. Home Radar then remembers this address and warns you if it ever changes ([how that works](TROUBLESHOOTING.md#home-radars-address-changed-websites-stopped-opening-at-home)).
+5. Write down the router's current DNS setting. It is your way back, and the rescue card has a box for it.
 6. Set the router's DNS server (often under DHCP or LAN) to `<appliance-ip>`. Leave the second DNS box empty, because a second server lets devices skip Home Radar.
-7. Give the appliance a fixed address in the router (a DHCP reservation), so step 6 stays true.
 
 While the appliance is switched off, devices that use only Home Radar cannot look up website names. [Troubleshooting](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback) has the quick way back.
 

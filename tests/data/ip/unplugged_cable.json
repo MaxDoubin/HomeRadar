@@ -1,0 +1,11 @@
+{
+ "about": "A fixed address left behind on an unplugged cable, Wi-Fi in use",
+ "addr": [
+  {"ifindex": 1, "ifname": "lo", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]},
+  {"ifindex": 3, "ifname": "wlan0", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "operstate": "UP", "link_type": "ether", "address": "dc:a6:32:aa:bb:cc", "addr_info": [{"family": "inet", "local": "192.168.1.73", "prefixlen": 24, "broadcast": "192.168.1.255", "scope": "global", "dynamic": true, "label": "wlan0", "valid_life_time": 80000, "preferred_life_time": 80000}]},
+  {"ifindex": 5, "ifname": "eth0", "flags": ["NO-CARRIER", "BROADCAST", "MULTICAST", "UP", "M-DOWN"], "operstate": "LOWERLAYERDOWN", "link_type": "ether", "address": "b8:27:eb:12:34:56", "addr_info": [{"family": "inet", "local": "192.168.1.50", "prefixlen": 24, "broadcast": "192.168.1.255", "scope": "global", "label": "eth0", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]}
+ ],
+ "route": [
+  {"dst": "default", "gateway": "192.168.1.1", "dev": "wlan0", "protocol": "dhcp", "prefsrc": "192.168.1.73", "metric": 600, "flags": []}
+ ]
+}

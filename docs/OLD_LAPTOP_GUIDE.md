@@ -56,7 +56,7 @@ If you prefer containers, install Docker on Debian 13 with `sudo apt-get install
    Enter the 6-digit code. (A browser on the laptop itself, at `http://127.0.0.1:8000`, skips pairing.)
 4. Follow the first-run wizard. To add a phone or another browser later, get a new code under **Settings → Phones & tablets**.
 
-Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes.
+Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes. The Protection page shows the hardware address to type in, and warns you if the address changes anyway.
 
 ## Step 4: Turn on protection
 
@@ -64,7 +64,7 @@ Do not change router DNS until one test device works.
 
 1. On a phone or PC, set the DNS server to the laptop's address and browse normally. The **Protection** page has the steps for each kind of device.
 2. On the same page, click **Test my protection**, and check that this device is counted as protected.
-3. When you are happy, set the router's **DNS server** (often under DHCP or LAN) to the laptop's address and leave the second DNS box empty. Keep the old value written down as your way back.
+3. When you are happy, set the router's **DNS server** (often under DHCP or LAN) to the laptop's address and leave the second DNS box empty. Write the old value on the rescue card (Protection page) and keep the card on the fridge: it is your way back.
 
 From then on your devices need the laptop to look up websites, so leave it plugged in and switched on. If it ever fails, [put the old value back](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 

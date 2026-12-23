@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { deviceName as baseName } from "../insights";
+import { PersonCategories } from "../components/PersonCategories";
+import { deviceName, distinctNames } from "../insights";
+import { categoryList, choiceDevice } from "../lib/categories";
+import { clockRange, clockTime } from "../lib/clock";
 import { friendlyError } from "../lib/format";
-import { t, getLanguage } from "../lib/i18n";
+import { t } from "../lib/i18n";
 
 export const ROLES = [
   { id: "kid", label: "Kid" },
@@ -22,8 +25,8 @@ const EMOJI = ["🙂", "👧", "👦", "🧒", "👩", "👨", "👵", "👴", "
 const DEFAULT_EMOJI = { kid: "🧒", teen: "🙂", adult: "👤", guest: "👋" };
 const SCHEDULE_KEYS = ["school_start", "school_end", "weekend_start", "weekend_end"];
 
-const deviceName = (device) => device?.display_name || baseName(device);
-const clock = (value) => (value ? String(value).slice(0, 5) : "");
+// What a time input needs: "20:30". On screen times go through lib/clock.js.
+const inputTime = (value) => (value ? String(value).slice(0, 5) : "");
 const blankDraft = () => ({ id: null, name: "", emoji: "", role: "kid", device_ids: [], school_start: "", school_end: "", weekend_start: "", weekend_end: "" });
 
 function draftFrom(person) {
@@ -34,7 +37,7 @@ function draftFrom(person) {
     emoji: person.emoji || "",
     role: person.role || "kid",
     device_ids: [...(person.device_ids || [])],
-    ...Object.fromEntries(SCHEDULE_KEYS.map((key) => [key, clock(schedule[key])])),
+    ...Object.fromEntries(SCHEDULE_KEYS.map((key) => [key, inputTime(schedule[key])])),
   };
 }
 
@@ -43,14 +46,32 @@ export function pauseLabel(person) {
   if (person.paused_indefinitely || !person.paused_until) return t("Internet paused until you resume");
   const until = new Date(person.paused_until);
   if (Number.isNaN(until.getTime())) return t("Internet paused");
-  const locale = getLanguage() === "es" ? "es-US" : undefined;
-  return t("Internet paused until {time}", { time: until.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) });
+  return t("Internet paused until {time}", { time: clockTime(until) });
+}
+
+// One honest line for the card: what is *set* to be blocked, the home's choices included.
+// An older Home Radar doesn't send it, and then the card says nothing.
+export function blockedLine(person) {
+  if (!Array.isArray(person.blocked_categories)) return "";
+  return person.blocked_categories.length
+    ? t("Set to block: {list}", { list: categoryList(person.blocked_categories) })
+    : t("Set to block: only malware and phishing");
+}
+
+// The card's blocked line is about the person, so say when a device of theirs is different.
+export function differsLine(person) {
+  const different = person.differing_devices || [];
+  if (!different.length) return "";
+  const name = different.length === 1 && choiceDevice(different[0]);
+  return name ? t("{device} is different.", { device: name })
+    : different.length === 1 ? t("1 device is different.") : t("{count} devices are different.", { count: different.length });
 }
 
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {
   const set = (key, value) => onChange({ ...draft, [key]: value });
   const toggleDevice = (id) => set("device_ids", draft.device_ids.includes(id) ? draft.device_ids.filter((item) => item !== id) : [...draft.device_ids, id]);
   const ownerOf = (deviceId) => people.find((person) => person.id !== draft.id && (person.device_ids || []).includes(deviceId));
+  const names = distinctNames(devices);
   const title = draft.id ? t("Edit {name}", { name: draft.name || t("person") }) : t("Add a person");
 
   return <form className="panel family-form" aria-label={title} onSubmit={(event) => { event.preventDefault(); onSave(); }}>
@@ -78,12 +99,12 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
       {devices.length === 0
         ? <p className="subtle">{t("No devices found yet. Run a scan, then come back.")}</p>
         : <ul className="family-device-list">
-          {devices.map((device) => {
+          {devices.map((device, index) => {
             const owner = ownerOf(device.id);
             return <li key={device.id}>
               <label className="family-check">
                 <input type="checkbox" checked={draft.device_ids.includes(device.id)} onChange={() => toggleDevice(device.id)} />
-                <span>{deviceName(device)}</span>
+                <span>{names[index]}</span>
                 {owner && <small className="subtle">{t("Now with {name}", { name: owner.name })}</small>}
               </label>
             </li>;
@@ -112,15 +133,15 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
   </form>;
 }
 
-function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume }) {
+function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock }) {
   const [confirming, setConfirming] = useState(false);
   const [pausing, setPausing] = useState(false);
   const owned = (person.device_ids || []).map((id) => devices.find((device) => device.id === id)).filter(Boolean);
   const role = ROLES.find((entry) => entry.id === person.role);
   const schedule = person.schedule || {};
   const bedtimes = [
-    schedule.school_start && schedule.school_end && t("School nights {start}–{end}", { start: clock(schedule.school_start), end: clock(schedule.school_end) }),
-    schedule.weekend_start && schedule.weekend_end && t("Weekends {start}–{end}", { start: clock(schedule.weekend_start), end: clock(schedule.weekend_end) }),
+    schedule.school_start && schedule.school_end && t("School nights, {window}", { window: clockRange(schedule.school_start, schedule.school_end) }),
+    schedule.weekend_start && schedule.weekend_end && t("Weekends, {window}", { window: clockRange(schedule.weekend_start, schedule.weekend_end) }),
   ].filter(Boolean);
 
   return <li className={`panel family-card${person.paused ? " paused" : ""}`} aria-label={person.name}>
@@ -138,10 +159,12 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
         : owned.length > 0 ? owned.map(deviceName).join(", ") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}
     </p>
     {bedtimes.length > 0 && <p className="family-bedtimes subtle">{t("Bedtime")}: {bedtimes.join(" · ")}</p>}
+    {blockedLine(person) && <p className="family-blocked subtle">{blockedLine(person)}{differsLine(person) && ` · ${differsLine(person)}`}</p>}
     <div className="family-actions">
       {person.paused
         ? <button className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
         : <button disabled={busy} aria-expanded={pausing} onClick={() => setPausing((open) => !open)}>{t("Pause internet")}</button>}
+      {blockedLine(person) && <button disabled={busy} aria-haspopup="dialog" aria-label={t("What to block for {name}", { name: person.name })} onClick={() => onBlock(person)}>{t("What to block")}</button>}
       <button disabled={busy} onClick={() => onEdit(person)}>{t("Edit")}</button>
       <button disabled={busy} onClick={() => setConfirming(true)}>{t("Remove")}</button>
     </div>
@@ -158,7 +181,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
   </li>;
 }
 
-export function Family() {
+export function Family({ onNavigate }) {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -166,6 +189,7 @@ export function Family() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageError, setPageError] = useState("");
+  const [blocking, setBlocking] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -252,7 +276,8 @@ export function Family() {
       <p className="subtle">{t("Add the people in your home so you can pause their internet or set a bedtime for all their devices at once.")}</p>
     </div>}
     {status === "ready" && people.length > 0 && <ul className="family-list">
-      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} />)}
+      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
     </ul>}
+    {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} onSetUp={onNavigate && (() => { setBlocking(null); onNavigate("Protection"); })} />}
   </section>;
 }

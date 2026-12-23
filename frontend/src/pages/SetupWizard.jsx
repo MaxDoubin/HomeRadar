@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import { Modal } from "../components/Modal";
-import { t, useLanguage } from "../lib/i18n";
+import { getLanguage, t, useLanguage } from "../lib/i18n";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 
@@ -29,7 +29,7 @@ export function SetupWizard({ onComplete }) {
   const finish = async () => {
     setBusy(true);
     try {
-      await api("/setup", { method: "POST", body: JSON.stringify(form) });
+      await api("/setup", { method: "POST", body: JSON.stringify({ ...form, digest_language: getLanguage() }) });
       onComplete();
     } finally { setBusy(false); }
   };

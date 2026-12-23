@@ -1,5 +1,8 @@
-import { t } from "./lib/i18n";
+import { translateBackend } from "./lib/backendText";
+import { getLanguage, t } from "./lib/i18n";
+import { isAddressAlert } from "./lib/status";
 
+const WIFI_DISCONNECTS = /deauth|wi-fi disconnect/i;
 const GRADE_CUTOFFS = [
   [97, "A+"], [93, "A"], [90, "A-"],
   [87, "B+"], [83, "B"], [80, "B-"],
@@ -24,6 +27,14 @@ export function gradeVerdict(grade) {
   }
 }
 
+// Not in the list below: that one goes by title, and this advice names an address to type
+// into the router, so nothing a device says about itself may lead to it.
+const ADDRESS_GUIDE = {
+  kind: "address",
+  meaning: "This computer's address changed. If your router sends devices to Home Radar, it needs the new address, and until then websites may not open at home.",
+  action: "Open your router's settings and change the DNS server to the new address. The Protection page shows both addresses and every step.",
+};
+
 const ALERT_GUIDES = [
   {
     kind: "new_device",
@@ -33,8 +44,8 @@ const ALERT_GUIDES = [
   },
   {
     kind: "deauth",
-    match: /deauth/i,
-    meaning: "Someone nearby is sending signals that knock devices off your Wi-Fi. Attackers often do this first, to trick devices into reconnecting to a fake network.",
+    match: WIFI_DISCONNECTS,
+    meaning: "Something is telling devices to leave your Wi-Fi. It can be ordinary, like a router restarting, but a steady stream can also be someone trying to push devices onto a fake network.",
     action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack.",
   },
   {
@@ -69,13 +80,27 @@ const FALLBACK_GUIDE = {
   action: "Check the details, then mark it resolved once you're comfortable.",
 };
 
+// True when the changed address is on another network: a laptop out of the house, a VPN or a new router.
+const onOtherNetwork = (alert) => isAddressAlert(alert) && / This is a different network than before\. /.test(alert.description || "");
+
+// The appliance starts this alert with "This computer was at {old} and is now at {new}."
+function addressAction(alert, guide) {
+  if (onOtherNetwork(alert)) return t("If this computer is away from home or using a VPN, change nothing. If it's at home and you have a new router, open Protection to see the steps.");
+  const [, old, next] = /^This computer was at (\d+(?:\.\d+){3}) and is now at (\d+(?:\.\d+){3})\. /.exec(alert.description || "") || [];
+  const steps = next ? t("Open your router's settings, find the DNS server {old} and change it to {new}. Then open Protection and choose “Yes, I moved it”.", { old, new: next }) : t(guide.action);
+  // A friend's home can use the same addresses, so this can't be ruled out from here.
+  return `${t("Is this computer away from home right now? Then change nothing. This message goes away when it's back.")} ${steps}`;
+}
+
 export function explainAlert(alert) {
   const title = alert?.title || "";
-  const guide = ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
+  const guide = isAddressAlert(alert) ? ADDRESS_GUIDE : ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
   return {
     kind: guide.kind,
     meaning: t(guide.meaning),
-    action: t(guide.action),
+    action: guide.kind === "address" ? addressAction(alert, guide) : t(guide.action),
+    // The page where the whole fix is, if the alert has one.
+    page: guide.kind === "address" ? "Protection" : null,
     simulated: /simulated/i.test(alert?.description || ""),
     canBlock: alert?.device_id != null && guide.kind !== "blocked" && guide.kind !== "deauth",
     canTrust: alert?.device_id != null && (guide.kind === "new_device" || guide.kind === "anomaly"),
@@ -94,8 +119,10 @@ const PRIVATE_MAC_VENDOR = /private\s*\/\s*randomi[sz]ed|randomi[sz]ed mac/i;
 
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
 
+// `vendor_name` is the maker as people say it ("Apple"); `vendor` is the raw registry
+// text ("Apple, Inc."), used only when an older appliance doesn't send the other.
 function realVendor(device) {
-  const vendor = clean(device?.vendor);
+  const vendor = clean(device?.vendor_name) || clean(device?.vendor);
   return PRIVATE_MAC_VENDOR.test(vendor) ? "" : vendor;
 }
 
@@ -139,37 +166,89 @@ function displayNameKind(device) {
   return maker && clean(device.display_name).toLowerCase().startsWith(maker) ? "description" : "name";
 }
 
-// The short maker name the backend used in its description ("Samsung" out of
-// "Samsung Electronics Co.,Ltd"), else the brand or vendor as given.
-function shortMaker(device) {
-  const vendor = realVendor(device);
-  if (vendor && displayNameKind(device) === "description") {
-    const known = vendor.toLowerCase();
-    const words = [];
-    for (const word of clean(device.display_name).split(/\s+/)) {
-      if (!known.includes(word.toLowerCase())) break;
-      words.push(word);
-    }
-    if (words.length) return words.join(" ");
-  }
-  return clean(device?.brand) || vendor;
+const makerAndType = (maker, type) => t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type });
+
+// The backend's made-up description. English readers get it as sent, so every page and
+// the phone apps say the same words; other languages get the same facts re-worded.
+function describedName(device) {
+  const sent = clean(device.display_name);
+  const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
+  if (/\(private address\)$/.test(sent) || (sent === "Unknown device" && usesPrivateAddress(device))) return t("{type} (private address)", { type: type || t("Device") });
+  if (getLanguage() === "en" || sent === "Unknown device") return t(sent);
+  const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && nameKey(sent).startsWith(nameKey(name)));
+  if (!maker) return type || t(sent);
+  return type ? makerAndType(maker, type) : t("{vendor} device", { vendor: maker });
 }
 
 // Name order: the family's own name or the name the device announced (the
-// backend's display_name), then friendly name, hostname and model for older
-// payloads, "<Type> (private address)" for unnamed devices that hide their
-// address, maker + type, then "Unknown device".
+// backend's display_name), or the description the backend made up. Payloads
+// without display_name (older appliances): friendly name, hostname and model,
+// "<Type> (private address)" for unnamed devices that hide their address,
+// maker + type, then "Unknown device".
 export function deviceName(device) {
   const kind = displayNameKind(device);
   if (kind === "name") return clean(device.display_name);
+  if (kind === "description") return describedName(device);
   const named = clean(device?.custom_name) || clean(device?.friendly_name) || clean(device?.hostname) || clean(device?.model);
-  if (named && !kind) return named;
+  if (named) return named;
   const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
   // A private address says nothing about the maker, so the type is the honest name.
   if (usesPrivateAddress(device)) return t("{type} (private address)", { type: type || t("Device") });
-  const maker = shortMaker(device);
-  if (maker) return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : maker;
+  const maker = clean(device?.brand) || realVendor(device);
+  if (maker) return type ? makerAndType(maker, type) : maker;
   return type || t("Unknown device");
+}
+
+// The name in a report row ({ device_id, name, ...naming fields }) about a device. Lookups
+// that no known device made carry the appliance's own words instead of a device.
+export function entryName(entry) {
+  return clean(entry?.display_name) ? deviceName(entry) : entry?.device_id == null ? t(clean(entry?.name)) : clean(entry.name);
+}
+
+// The words the backend uses for each kind of device in a description it makes up
+// (TYPE_NOUNS in backend/insights/naming.py), and in alerts of earlier versions.
+export const NOUN_TYPES = {
+  "smart device": "iot_device", "iot device": "iot_device", "IoT device": "iot_device", "TV": "smart_tv", "smart tv": "smart_tv",
+  "access point": "access_point", "camera": "iot_camera", "computer": "computer", "doorbell": "doorbell", "game console": "game_console",
+  "laptop": "laptop", "media server": "media_server", "NAS": "nas", "network switch": "network_switch", "phone": "phone", "printer": "printer",
+  "router": "router", "server": "server", "smart home hub": "smart_home_hub", "smart plug": "smart_plug", "smart speaker": "smart_speaker",
+  "streaming device": "streaming_device", "tablet": "tablet", "thermostat": "thermostat", "virtual machine": "virtual_machine", "wearable": "wearable",
+};
+const nounType = (words) => NOUN_TYPES[words] || NOUN_TYPES[words.charAt(0).toLowerCase() + words.slice(1)];
+
+// `words` stand for `device` inside a sentence the backend wrote. When they are a
+// description it made up, the same description in the reader's language; "" when they
+// are (or may be) a name somebody chose. It decides from what is known about this very
+// device, never from what a name looks like: "Kids smart device" is a name, because no
+// maker is called Kids. A stored sentence can hold an older description ("Acme device",
+// before the printer was recognized), so the maker and the kind are enough.
+export function describedAs(device, words) {
+  const said = clean(words);
+  if (!said || !device || NAME_SOURCES.some((field) => nameKey(device[field]) === nameKey(said))) return "";
+  if (said === clean(device.display_name)) return displayNameKind(device) === "description" ? deviceName(device) : "";
+  const hidden = /^(.+) \(private address\)$/.exec(said);
+  if (hidden) {
+    const type = nounType(hidden[1]);
+    return type || hidden[1] === "Device" ? t("{type} (private address)", { type: type ? deviceTypeLabel(type) : t("Device") }) : "";
+  }
+  const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && said.startsWith(`${name} `));
+  if (!maker) return "";
+  const kind = said.slice(maker.length + 1);
+  if (kind === "device") return t("{vendor} device", { vendor: maker });
+  const type = nounType(kind);
+  return type ? makerAndType(maker, deviceTypeLabel(type)) : "";
+}
+
+// Names for a list to choose from. Two devices called the same get their address too,
+// so nobody has to guess which of four "Espressif smart device" is the lamp.
+export function distinctNames(devices, name = deviceName) {
+  const names = (devices || []).map(name);
+  return names.map((label, index) => (names.indexOf(label) !== names.lastIndexOf(label) && devices[index].ip ? `${label} · ${devices[index].ip}` : label));
+}
+
+// True when somebody chose these very words as this device's name.
+export function isNameOf(device, words) {
+  return clean(device?.display_name) === clean(words) && displayNameKind(device) === "name";
 }
 
 // True when the family chose this device's name themselves.
@@ -217,7 +296,8 @@ export function vendorHint(vendor) {
 // "unprotected", "partial", "protected", or null while it is unknown. The headline only
 // says the home "is protected" when devices really are; otherwise it says what is true.
 export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts, protection = null } = {}) {
-  const threats = alerts.some((alert) => alert.severity === "critical");
+  const threats = alerts.some((alert) => alert.severity === "critical" && !isAddressAlert(alert));
+  const moved = alerts.find(isAddressAlert);
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   // The status count covers every open alert; fall back to the list we were given.
   const open = Number.isFinite(openAlerts) ? Math.max(openAlerts, alerts.length) : alerts.length;
@@ -229,6 +309,7 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
       ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
       : t("Home Radar caught something. {count}\u00a0alerts need you.", { count: open }) };
   }
+  if (moved) return { tone: "warn", text: onOtherNetwork(moved) ? t("Home Radar is on a different network.") : t("Home Radar needs a quick fix.") };
   if (open) {
     return { tone: "warn", text: `${lead} ${open === 1 ? t("{count}\u00a0alert needs your review.", { count: open }) : t("{count}\u00a0alerts need your review.", { count: open })}` };
   }
@@ -255,17 +336,8 @@ export function friendlyError(message = "", context = "") {
   return t("Something went wrong. Try again in a moment.");
 }
 
-// "21:00" or "21:00:00" -> "9:00 PM". Returns "" for anything that isn't a time.
-export function formatClock(value) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ""));
-  if (!match) return "";
-  const hours = Number(match[1]);
-  const minutes = match[2];
-  if (hours > 23 || Number(minutes) > 59) return "";
-  const suffix = hours < 12 ? t("AM") : t("PM");
-  const twelve = hours % 12 === 0 ? 12 : hours % 12;
-  return `${twelve}:${minutes} ${suffix}`;
-}
+// Kept here for existing importers; lib/clock.js decides how a time looks.
+export { clockTime as formatClock } from "./lib/clock";
 
 // A catalog match is about a maker's products, never proof that this device is
 // affected, so the wording always says so.
@@ -277,7 +349,7 @@ export function vulnerabilitySummary(entry) {
       ? t("{count} known exploited vulnerability affects products from {maker}.", { count: entry.kev_count, maker })
       : t("{count} known exploited vulnerabilities affect products from {maker}.", { count: entry.kev_count, maker });
   }
-  return entry.advice || "";
+  return translateBackend(entry.advice || "");
 }
 
 export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
@@ -296,9 +368,9 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   }
   const vulnerable = (extras.vulnerabilities?.devices || []).find((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   if (vulnerable) {
-    tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: vulnerable.name, summary: vulnerabilitySummary(vulnerable) }));
+    tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: entryName(vulnerable), summary: vulnerabilitySummary(vulnerable) }));
   }
-  if (alerts.some((alert) => /deauth/i.test(alert.title || ""))) {
+  if (alerts.some((alert) => WIFI_DISCONNECTS.test(alert.title || ""))) {
     tips.push(t("Turn on \"Protected Management Frames\" (PMF) in your router's Wi-Fi settings to stop knock-off-Wi-Fi attacks."));
   }
   const weakest = devices
@@ -311,8 +383,8 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   if (tracked?.tracker_requests > 0) {
     const company = tracked.companies?.[0]?.company;
     tips.push(company
-      ? t("{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests, company })
-      : t("{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests }));
+      ? t("{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.", { name: entryName(tracked), count: tracked.tracker_requests, company })
+      : t("{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.", { name: entryName(tracked), count: tracked.tracker_requests }));
   }
   const bedtimes = extras.bedtime?.devices;
   if (Array.isArray(bedtimes) && bedtimes.length === 0 && devices.some((device) => ["tablet", "game_console"].includes(device.device_type))) {

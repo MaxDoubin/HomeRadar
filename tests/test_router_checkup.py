@@ -1,6 +1,8 @@
 """Router checkup: all HTTP, SOAP and SSDP traffic is mocked."""
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from backend.db import models
@@ -59,6 +61,7 @@ def net(monkeypatch):
 
     monkeypatch.setattr(rc, "http_request", fake_request)
     monkeypatch.setattr(rc, "find_gateway_ip", lambda: GW)
+    monkeypatch.setattr(rc, "probe_gateway", lambda _ip: (True, 1.0))
     monkeypatch.setattr(
         rc, "discover_igd_location", lambda gw, devices: state["location"]
     )
@@ -224,3 +227,18 @@ def test_a_router_that_does_not_answer_is_not_called_fine(patched_db, net, monke
         # A router without a web page that is there after all.
         answering["ok"] = True
         assert rc.run_checkup(conn)["all_clear"] is True
+
+
+def test_a_silent_router_is_waited_for_once_not_three_times(patched_db, monkeypatch):
+    waiting = threading.Barrier(4)  # breaks, and fails the checkup, unless all four wait together
+
+    def silent(*_args, **_kwargs):
+        waiting.wait(10)
+        return DOWN
+
+    monkeypatch.setattr(rc, "find_gateway_ip", lambda: GW)
+    monkeypatch.setattr(rc, "http_request", silent)
+    monkeypatch.setattr(rc, "discover_igd_location", lambda *_a: silent() and None)
+    monkeypatch.setattr(rc, "probe_gateway", lambda _ip: (False, silent() and None))
+    with models.get_conn(patched_db) as conn:
+        assert "didn't answer" in rc.run_checkup(conn)["summary"]

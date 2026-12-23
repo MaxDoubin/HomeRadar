@@ -54,7 +54,7 @@ export function ToastProvider({ children }) {
   const blurOut = (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false); };
   return <ToastContext.Provider value={api}>
     {children}
-    <div className="toast-region" aria-label={t("Notifications")}
+    <div className="toast-region" role="region" aria-label={t("Notifications")}
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)} onBlur={blurOut}>
       {/* Success/info go into a persistent polite region (mounted empty, then filled); errors are role=alert when inserted. */}

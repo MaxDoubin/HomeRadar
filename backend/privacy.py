@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from backend import config
 from backend.db import models
+from backend.dns.category_lists import SOURCES
 from backend.maintenance import _SECRET_SETTING_KEYS, _table_exists
 
 TOKEN_SETTING = "history_delete_token"
@@ -94,6 +95,34 @@ def build_connections(conn) -> dict:
                 "or when you ask. To never download it, take its address out of HOMERADAR_BLOCKLIST_URLS."
             ),
         })
+
+    # The lists behind "What to block": malware is always wanted, the others once the home,
+    # a person or a device blocks that category. A missing list is fetched even with
+    # automatic updates off, so this is never reported as switched off.
+    category_urls = [source.url for sources in SOURCES.values() for source in sources]
+    items.append({
+        "id": "category-lists",
+        "name": "Lists for the kinds of websites you block",
+        "kind": "blocklist_download",
+        "destination": ", ".join(sorted({_host(url) for url in category_urls})),
+        "purpose": (
+            "Downloads public lists of malware, adult, gambling and social media websites. Only the malware "
+            "list and the lists for categories you block are downloaded."
+        ),
+        "enabled": True,
+        "last_used_at": max(
+            (stamp for url in category_urls
+             if (stamp := blocklist_stamps.get(url) or blocklist_stamps.get(safe_url(url)))),
+            default=None,
+        ),
+        "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
+        "how_to_disable": (
+            "A list is no longer downloaded once nobody blocks that category: turn it off under Protection, "
+            "What to block, and for every person and device that has its own choice. The "
+            "malware list is always downloaded once; with automatic blocklist updates off "
+            "(HOMERADAR_BLOCKLIST_AUTO_UPDATE=false) it is not refreshed after that."
+        ),
+    })
 
     items.append({
         "id": "cisa-kev",

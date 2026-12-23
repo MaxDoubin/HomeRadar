@@ -133,8 +133,8 @@ Es una estimación: Home Radar cuenta los tramos de 5 minutos del día en que al
 dispositivos buscó un sitio web, así que la actividad de fondo puede contar de más y una
 lectura larga puede contar de menos.
 
-Si quitas un dispositivo de una persona, se le quitan la hora de dormir y la pausa que
-venían de esa persona.
+Si quitas un dispositivo de una persona, se le quitan la hora de dormir, la pausa y las
+elecciones de qué bloquear que venían de esa persona.
 
 **Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
 persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
@@ -198,7 +198,7 @@ sitio por sitio.
   interruptor que dice "Bloqueado" o "Permitido", para quién es distinto y cuántas
   búsquedas de sitios se bloquearon en las últimas 24 horas (abrir un solo sitio puede
   causar varias). Los cambios se guardan de inmediato. Si falta descargar
-  alguna lista, abajo aparece el botón **Actualizar listas**.
+  alguna lista, el panel lo avisa arriba y te ofrece el botón **Actualizar listas**.
 - **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
   puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
   dispositivos, también a los que agregues después.
@@ -288,7 +288,8 @@ puede tardar un momento en notarse en los dispositivos.
 Un resumen corto de la semana enviado a un solo buzón: dispositivos nuevos, amenazas
 bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal":
 
-1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
+1. Escribe la dirección en "Enviar el resumen a", elige el idioma del correo (inglés o
+   español) y guarda. Sin dirección, el correo queda
    apagado.
 2. Home Radar envía por medio de tu propio proveedor de correo, así que necesita los datos
    del servidor de ese proveedor. Llena "Servidor de correo" en esa misma sección (las
@@ -320,6 +321,18 @@ como servidor DNS, con un botón para copiarla:
 - **O configúralo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
   Chromebook y consolas de videojuegos.
 - **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
+
+**Imprime primero la tarjeta de rescate.** Cuando tu router ya usa Home Radar, los sitios
+web dejan de abrirse en casa si esta computadora está apagada. La tarjeta de rescate es una
+página para el refrigerador, en español o en inglés: cómo saber si la causa es Home Radar,
+cómo dejar el router como estaba, y espacio para anotar el DNS anterior y el nombre y el
+teléfono de alguien que pueda ayudar.
+
+**Conserva esta dirección.** El router envía a todos a la dirección de esta computadora, así
+que esa dirección no debe cambiar. La guía te muestra cómo reservarla en tu router y te da
+una marca verde cuando ya es estable. Si cambia de todos modos, recibes una sola alerta con
+la dirección anterior, la nueva y los pasos para arreglarlo.
+[Más sobre esto](SOLUCION_DE_PROBLEMAS.md#la-dirección-de-home-radar-cambió).
 
 **Si tu router no te deja cambiar el DNS (Cox Panoramic y otros equipos del proveedor).**
 Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opciones:

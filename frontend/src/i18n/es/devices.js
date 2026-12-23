@@ -91,12 +91,12 @@ export default {
   "Back online at": "De nuevo en línea a las",
   "Bedtime starts": "Inicio de la hora de dormir",
   "Bedtime ends": "Fin de la hora de dormir",
-  "9 PM to 7 AM": "9 p. m. a 7 a. m.",
+  "9 PM to 7 AM": "9 p.m. a 7 a.m.",
   "Saving…": "Guardando…",
   "Save bedtime": "Guardar hora de dormir",
   "Turn off": "Desactivar",
   "Checking schedules…": "Revisando horarios…",
-  "No bedtimes yet. Open a device to give it one, like 9:00 PM to 7:00 AM for a kid's tablet.": "Aún no hay horas de dormir. Abre un dispositivo para ponerle una, como de 9:00 p. m. a 7:00 a. m. para la tableta de un niño.",
+  "No bedtimes yet. Open a device to give it one, like 9:00 PM to 7:00 AM for a kid's tablet.": "Aún no hay horas de dormir. Abre un dispositivo para ponerle una, como de 9:00 p.m. a 7:00 a.m. para la tableta de un niño.",
   "Offline now": "Sin conexión ahora",
 
   // Vulnerabilities, tracking, security card

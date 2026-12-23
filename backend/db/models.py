@@ -183,6 +183,22 @@ CREATE TABLE IF NOT EXISTS people (
     created_at      TEXT NOT NULL,
     updated_at      TEXT NOT NULL
 );
+-- What a person's profile blocks or allows; no row = same as the household.
+CREATE TABLE IF NOT EXISTS person_category_choices (
+    person_id   INTEGER NOT NULL REFERENCES people(id),
+    category    TEXT NOT NULL,
+    mode        TEXT NOT NULL CHECK (mode IN ('on', 'off')),
+    PRIMARY KEY (person_id, category)
+);
+-- Which device_category_overrides rows a profile wrote (no row = the device's own choice),
+-- and the device's own choice that was set aside for it. See backend/category_choices.py.
+CREATE TABLE IF NOT EXISTS device_category_person (
+    device_id   INTEGER NOT NULL REFERENCES devices(id),
+    category    TEXT NOT NULL,
+    person_id   INTEGER NOT NULL REFERENCES people(id),
+    own_mode    TEXT CHECK (own_mode IN ('on', 'off')),
+    PRIMARY KEY (device_id, category)
+);
 """
 
 # Additive columns for existing databases (guarded ALTER TABLE ADD COLUMN).
@@ -363,13 +379,16 @@ def inventory_summary(conn) -> dict:
                ORDER BY count DESC"""
         ).fetchall()
     }
+    from backend.insights.naming import friendly_vendor
+
+    # Grouped by the name shown, so "Amazon" and "Amazon Technologies Inc." are one maker.
+    makers: dict[str, int] = {}
+    for row in conn.execute("SELECT vendor, COUNT(*) AS count FROM devices GROUP BY vendor").fetchall():
+        name = friendly_vendor(row["vendor"]) or "Unknown"
+        makers[name] = makers.get(name, 0) + row["count"]
     by_vendor = [
-        {"vendor": row["vendor"], "count": row["count"]}
-        for row in conn.execute(
-            """SELECT COALESCE(vendor, 'Unknown') AS vendor, COUNT(*) AS count
-               FROM devices GROUP BY COALESCE(vendor, 'Unknown')
-               ORDER BY count DESC, vendor LIMIT 20"""
-        ).fetchall()
+        {"vendor": name, "count": count}
+        for name, count in sorted(makers.items(), key=lambda item: (-item[1], item[0]))[:20]
     ]
     return {"total": total, "by_type": by_type, "top_vendors": by_vendor}
 
@@ -480,7 +499,14 @@ def list_alerts(
     elif offset:
         query += " LIMIT -1 OFFSET ?"
         params.append(max(0, int(offset)))
-    return [dict(row) for row in conn.execute(query, params).fetchall()]
+    from backend.insights.naming import identities
+
+    alerts = [dict(row) for row in conn.execute(query, params).fetchall()]
+    devices = identities(conn, (alert["device_id"] for alert in alerts))
+    for alert in alerts:
+        # Whose words the device's name in the text is: see naming.identities().
+        alert["device"] = devices.get(alert["device_id"])
+    return alerts
 
 
 def open_alert_severity_counts(conn) -> dict[str, int]:
@@ -587,7 +613,8 @@ def list_traffic(
     limit = max(1, min(limit, 1000))
     query = """
         SELECT traffic_logs.*, devices.hostname, devices.vendor, devices.model,
-               devices.device_type, devices.custom_name, devices.mac
+               devices.device_type, devices.custom_name, devices.friendly_name,
+               devices.brand, devices.mac_randomized, devices.mac
         FROM traffic_logs
         LEFT JOIN devices ON devices.id = traffic_logs.device_id
     """
@@ -632,7 +659,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
            GROUP BY bucket, +domain, block_category""",
         (cutoff_iso(hours=hours),),
     ).fetchall()
-    queries = bytes_sent = bytes_received = 0
+    queries = lookups = bytes_sent = bytes_received = 0
     blocked_total = 0
     domains: dict[str, list] = {}
     buckets: dict[str, list] = {}
@@ -647,6 +674,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
         entry[0] += count
         entry[1] = _add_nullable(entry[1], blocked)
         if domain is not None:
+            lookups += count  # the rest are connections the traffic monitor saw, not lookups
             dom = domains.setdefault(domain, [0, None])
             dom[0] += count
             dom[1] = _add_nullable(dom[1], blocked)
@@ -675,6 +703,7 @@ def traffic_summary(conn, hours: int = 24) -> dict:
         })
     return {
         "queries": queries,
+        "lookups": lookups,
         "blocked": blocked_total,
         "bytes_sent": bytes_sent,
         "bytes_received": bytes_received,
@@ -849,7 +878,9 @@ def list_findings(
     severity: str | None = None,
 ) -> list[dict]:
     query = """
-        SELECT exposure_findings.*, devices.hostname, devices.ip, devices.vendor
+        SELECT exposure_findings.*, devices.hostname, devices.ip, devices.vendor,
+               devices.custom_name, devices.friendly_name, devices.model, devices.device_type,
+               devices.brand, devices.mac, devices.mac_randomized
         FROM exposure_findings
         JOIN devices ON devices.id = exposure_findings.device_id
         WHERE 1 = 1
@@ -873,6 +904,8 @@ def list_findings(
     elif offset:
         query += " LIMIT -1 OFFSET ?"
         params.append(max(0, int(offset)))
+    from backend.insights.naming import compute_display_name
+
     rows = []
     for row in conn.execute(query, params).fetchall():
         finding = dict(row)
@@ -880,5 +913,8 @@ def list_findings(
             finding["evidence"] = json.loads(finding["evidence"] or "[]")
         except json.JSONDecodeError:
             finding["evidence"] = []
+        finding["device_name"] = compute_display_name(finding)
+        for key in ("custom_name", "friendly_name", "model", "device_type", "brand", "mac", "mac_randomized"):
+            finding.pop(key)  # only read to work out the name
         rows.append(finding)
     return rows

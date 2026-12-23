@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { t } from "../../lib/i18n";
+import { entryName } from "../../insights";
 import { getBypass, getSafeSearch, isMissing, setBypass, setSafeSearch } from "../../lib/dnsApi";
 import { Notice } from "../../components/Notice";
 import { useToast } from "../../components/Toast";
@@ -93,7 +94,7 @@ export function BypassSettings() {
       <input type="checkbox" checked={Boolean(data?.[key])} disabled={!data || busy === key} onChange={(e) => toggle(key, e.target.checked, label)} />
     </label>)}
     {detected.length > 0 && <div className="notice warn" role="status"><p>{t("In the last 7 days these devices tried to use outside private DNS:")}</p>
-      <ul className="plain-list">{detected.map((item) => <li key={item.device_id}>{item.name}</li>)}</ul></div>}
+      <ul className="plain-list">{detected.map((item) => <li key={item.device_id}>{entryName(item)}</li>)}</ul></div>}
     {(error || loadError) && <Notice tone="warn" text={error || loadError} />}
   </div>;
 }

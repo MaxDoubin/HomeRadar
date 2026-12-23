@@ -46,11 +46,11 @@ backend/
 ├── api/                 One APIRouter per domain (below) + websocket.py, hardening.py, deps.py
 ├── dns/                 Proxy and the decision pipeline (below)
 ├── discovery/           LAN discovery, fingerprinting, OUI vendor table (below)
-├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
+├── monitor/             address_guard, internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
-├── alerts/              email_digest, smtp_settings, digest_scheduler
+├── alerts/              email_digest, digest_spanish, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
 ```
@@ -83,7 +83,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `pairing_routes` | `/pair/start`, `/pair/status`, `/pair/claim`, `/pair/local-token`, `/pair/regenerate` |
 | `demo_routes` | `/demo/simulate-attack` |
 | `scores_routes` | `/scores/household` |
-| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test` |
+| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test`, `/protection/address/confirm`, `/protection/address/reserved` |
 | `health_routes` | `/internet-health/status`, `/history`, `/outages`, `/check` |
 | `router_checkup_routes` | `/router-checkup` |
 | `privacy_routes` | `/privacy/connections`, `/privacy/retention`, `/privacy/delete-history/request`, `/privacy/delete-history`, `/privacy/export` (the whole router requires the token) |
@@ -94,7 +94,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
 | `timeline_routes` | `/timeline`, `/timeline/weekly-summary`, `/impact` |
 | `quarantine_routes` | `/settings/quarantine`, `/quarantine/devices`, `/devices/{id}/guest-pass` |
-| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule), `/devices/{id}/pause` |
+| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule, categories), `/devices/{id}/pause` |
 
 Two routers are mounted directly by `main.py`: `insights_routes` (`/bedtime`,
 `/privacy/report`, `/devices/{id}/privacy`, `/vulnerabilities`,
@@ -222,6 +222,14 @@ Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all 
 
 ### Family, quarantine, timeline, activity
 
+- **`category_choices.py`**: what to block for a person and who decided it. The DNS proxy
+  only reads `device_category_overrides`, which it keeps in its policy snapshot, so a
+  person's choice is written there for each of their devices and lookups cost nothing
+  extra. `device_category_person` marks the rows a profile wrote and keeps the device's
+  own earlier choice, which comes back when the device leaves the person. The later choice
+  wins: changing a category for the person replaces a device's own choice, and a choice
+  made on the device afterwards stays until the person's is changed again. Age presets
+  live here too.
 - **`family.py`**: a person owns devices (`devices.person_id`). Everything a person
   does to their devices goes through `apply_person_settings_to_devices`, which writes the
   existing `device_policies` rows. Timed pauses store a UTC `paused_until` that the DNS
@@ -253,7 +261,8 @@ endpoint requires the token.
 
 ### Weekly digest (`alerts/`)
 
-`email_digest.py` builds the message, `smtp_settings.py` stores mail settings, and
+`email_digest.py` builds the message in English, `digest_spanish.py` puts it into Spanish
+when the family chose that (`digest_language`), `smtp_settings.py` stores mail settings, and
 `digest_scheduler.py` decides when to send. Delivery is at-most-once per scheduled
 moment: the moment is claimed in `settings` before sending. A failed send releases the
 claim, records `digest_last_error`, and retries no sooner than one hour later.
@@ -269,17 +278,17 @@ worker thread so the event loop stays free.
 | --- | --- | --- |
 | `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
-| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), starts within seconds when a choice needs a list that is missing (`services.list_downloads`, `wake.py`), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |
-| `_health_loop` | `run_health_check`; sleeps first; only when `HOMERADAR_HEALTH_CHECK_ENABLED` | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
+| `_health_loop` | `address_guard.check` (is this computer still at the address the router uses; contacts nobody), then `run_health_check` when `HOMERADAR_HEALTH_CHECK_ENABLED`; sleeps first | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
 
 Also started there:
 
 - `homeradar-dns` thread: `DNSProxy.serve_forever` (when DNS is enabled).
 - `homeradar-traffic` thread: `PassiveTrafficMonitor.run` (when the traffic monitor is enabled).
-- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance.
+- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance. It is announced again when the address changes.
 
 Shutdown cancels the tasks, stops both threads and removes the advertisement.
 
@@ -324,7 +333,9 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `events.meta` | `models.py` | Optional JSON for structured activity fields |
 | `device_safesearch_overrides` | `schema.sql` | Per-device SafeSearch / YouTube override; `NULL` follows the household |
 | `dns_allowlist` | `schema.sql` | Household or device allow entries with `expires_at` and `threat_confirmed` |
-| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category; no row follows the household |
+| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category, chosen for the device or written by its owner's profile; no row follows the household |
+| `person_category_choices` | `models.py` | `on`/`off` per person and block category; no row follows the household |
+| `device_category_person` | `models.py` | Marks the overrides a person's profile wrote, with the device's own choice that was set aside (`own_mode`) |
 | `schema_version` | `schema.sql` | Applied migration versions |
 | Trust columns on `devices` | `models.py` | `trust_factors` (the stored breakdown), `trust_computed_at`, `trust_status` |
 | Discovery columns on `devices` | `models.py` | `friendly_name`, `name_source`, `mac_randomized`, `brand`, `product_family`, `last_fingerprinted_at` |
@@ -361,7 +372,7 @@ hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on
                     useHouseholdChecks (bedtime and vulnerability data for Home),
                     useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
-lib/                i18n, serverText and backendText (Spanish for sentences the backend
+lib/                i18n, backendText (Spanish for every sentence the backend
                     writes), nav, format, time, status, theme, grade, blockStats, glossary,
                     and API wrappers dnsApi, protectionApi, timelineApi
 styles/             CSS partials
@@ -389,6 +400,13 @@ context. English has no dictionary. Spanish lives in one file per area under
 (the last file wins on a duplicate key, so a key is never redefined with another meaning).
 The language comes from `localStorage` (`homeradar-language`), then the browser language;
 `useLanguage()` in the shell re-renders the app when it changes.
+
+Text written by the backend goes through one more function, `translateBackend(text)` in
+`lib/backendText.js` (or `tServer(text, vars)` when the caller knows the values inside it).
+It recognises the backend's sentences from the `backend-*.js` dictionaries, where a
+`{placeholder}` stands for a number, an address or a device name. Text it does not know
+comes back unchanged, and names the family chose are never translated.
+`i18n/backend-sentences.json` lists a sample of every sentence, for the tests.
 
 **Content Security Policy.** The backend sends `script-src 'self'`, so the dashboard and
 the kiosk page use no inline scripts.

@@ -5,7 +5,8 @@ Shared design both apps follow. Android = Kotlin (`mobile/android`), iOS = Swift
 ## Backward/forward compatible decoding
 Every field added by other overhaul groups is OPTIONAL and must default gracefully, so the apps work against
 old and new appliances:
-- Device: `display_name` (prefer when non-blank), `trust: {score?, factors?[]}` (factors are free-form: a string,
+- Device: `display_name` (prefer when non-blank), `vendor_name` (the maker as people say it, "Apple"; show it instead of
+  `vendor`, which stays the raw registry text, "Apple, Inc."), `trust: {score?, factors?[]}` (factors are free-form: a string,
   or an object with any of `label|name|reason|text|description` and optionally `delta|points|impact`; render best effort).
   `Device.device_type`, `trust_score`, `is_authorized`, `first_seen`, `last_seen` get defaults
   (`"unknown"`, 50, 0, `""`, `""`) so one odd row never breaks a frame. Blank strings (`""`) for hostname count as null.
@@ -49,5 +50,7 @@ IPv6 link-local/ULA). A non-private host shows a warning and requires an explici
   last_device_seen, last_blocklist_update, backup_count, warnings[]).
 - `GET /protection/status` (needs the pairing token; real shape: level `protected|partial|unprotected|off`, headline,
   protected_devices, total_devices, dns_filtering_enabled, dns{listening,listen,answering}, lan_ip,
-  devices[{device_id,name,ip,coverage,last_query_at}]). The Overview's Protection card models only level, headline and
+  devices[{device_id,name,ip,coverage,last_query_at}], address{state `steady|may_change|moved|no_network|unknown`,address,expected,...}).
+  While `address.state` is `moved` the level is never `protected` and the headline names both addresses. Nor is it
+  `protected` while the state is `no_network`, or after a confirmed move until each device has asked again. The Overview's Protection card models only level, headline and
   the two counts. A 404 (older appliance) hides the card.

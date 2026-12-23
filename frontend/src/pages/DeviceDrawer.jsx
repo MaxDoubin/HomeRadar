@@ -12,6 +12,7 @@ import { DeviceVulnerabilities } from "../components/DeviceVulnerabilities";
 import { HabitProfile } from "../components/HabitProfile";
 import { Modal } from "../components/Modal";
 import { TrustBand } from "../components/TrustBand";
+import { DeviceCategories } from "../components/DeviceCategories";
 import { DeviceProtection } from "../components/DeviceProtection";
 
 // Loads one per-device resource. The drawer body is keyed by device id, so state never
@@ -115,7 +116,7 @@ function RenameDevice({ device, onUpdate }) {
   </form>;
 }
 
-function DrawerBody({ device, onClose, onUpdate }) {
+function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
   const [trust, trustStatus] = useDeviceResource(device.id, "trust");
   const [traffic, trafficStatus] = useDeviceResource(device.id, "traffic?limit=30");
   const [findings, findingsStatus] = useDeviceResource(device.id, "findings");
@@ -194,7 +195,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
     <Group id="activity" title={t("Activity & habits")}>
       {habits && <div className="habits"><h4>{t("Learned habits")}</h4>
         {habits.status === "ready"
-          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
+          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation, device) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
           : <p className="subtle">{t("Still learning: {samples} of {needed} hours observed. Home Radar learns each device's normal routine before judging it.", { samples: habits.samples ?? 0, needed: habits.samples_needed ?? 48 })}</p>}
       </div>}
       <h4>{t("Recent websites")}</h4>
@@ -210,7 +211,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
       {policyStatus === "loading" && <p className="subtle">{t("Loading rules…")}</p>}
       {policyStatus === "error" && loadError(t("Couldn't load this device's rules right now."))}
       {policy && <>
-        <DeviceBedtime device={device} policy={policy} onPolicySaved={setPolicy} /><DeviceProtection deviceId={device.id} />
+        <DeviceBedtime device={device} policy={policy} onPolicySaved={setPolicy} /><DeviceCategories deviceId={device.id} onSetUp={onNavigate && (() => { onClose(); onNavigate("Protection"); })} /><DeviceProtection deviceId={device.id} />
         <section><h4>{t("Internet access")}</h4>
           <label className="toggle-row"><span><b>{t("Allow internet")}</b><small>{t("Turn off to pause this device's internet lookups.")}</small></span><input type="checkbox" checked={policy.internet_enabled} onChange={(e) => setPolicy({ ...policy, internet_enabled: e.target.checked })} /></label>
           <label className="field"><span>{t("Blocked websites, separated by commas")}</span><input value={(policy.blocked_domains || []).join(", ")} onChange={(e) => setPolicy({ ...policy, blocked_domains: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })} placeholder={t("example.com, social.example")} /></label>
@@ -226,7 +227,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
         {findingsStatus === "loading" && <p className="subtle">{t("Checking…")}</p>}
         {findingsStatus === "error" && loadError(t("Couldn't load the exposure check right now."))}
         {findingsStatus === "ready" && <>
-          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{translateBackend(finding.title)}</b><p>{translateBackend(finding.description)}</p><small>{translateBackend(finding.recommendation)}</small></div>)}
+          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{translateBackend(finding.title, devices)}</b><p>{translateBackend(finding.description, devices)}</p><small>{translateBackend(finding.recommendation)}</small></div>)}
           {!findings?.length && <p className="subtle">{t("Nothing risky found on this device.")}</p>}
         </>}
       </section>
@@ -238,10 +239,11 @@ function DrawerBody({ device, onClose, onUpdate }) {
   </>;
 }
 
-export function DeviceDrawer({ device, onClose, onUpdate }) {
+// `devices`: everything on the network, because a finding on the router can name another device.
+export function DeviceDrawer({ device, devices, onClose, onUpdate, onNavigate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
   return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
-    <DrawerBody key={device.id} device={device} onClose={onClose} onUpdate={onUpdate} />
+    <DrawerBody key={device.id} device={device} devices={devices} onClose={onClose} onUpdate={onUpdate} onNavigate={onNavigate} />
   </Modal>;
 }

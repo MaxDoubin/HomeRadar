@@ -8,6 +8,8 @@ Rules (see ``main._blocklist_loop``):
   (the systemd timer / ``scripts/update_blocklists.py`` owns refreshes then; the
   running service notices the rewritten file by itself).
 * With auto-update on, a list older than the update interval is refreshed too.
+* Turning on a category whose list is missing wakes the loop, so its download starts
+  after ``WAKE_SETTLE_SECONDS`` (several quick choices make one download run).
 * After a failure the next try comes after 30 s, 1 min, 2 min ... capped at 1 h,
   instead of waiting a whole interval.
 """
@@ -22,6 +24,7 @@ STARTUP_DELAY_SECONDS = 20
 BACKOFF_START_SECONDS = 30
 BACKOFF_CAP_SECONDS = 3600
 IDLE_CHECK_SECONDS = 3600
+WAKE_SETTLE_SECONDS = 3
 
 
 def backoff_seconds(failures: int) -> int:
