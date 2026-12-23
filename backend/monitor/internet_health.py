@@ -20,7 +20,7 @@ import subprocess  # nosec B404 - fixed argv, no shell
 import threading
 import time
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import TypeVar
@@ -52,7 +52,7 @@ CAUSE_TEXT = {
 
 # ---------------------------------------------------------------- probes
 
-def _at_once(jobs: list[Callable[[], T]], limit: float) -> Iterator[tuple[int, T | None]]:
+def _at_once(jobs: Sequence[Callable[[], T]], limit: float) -> Iterator[tuple[int, T | None]]:
     """Run small network checks side by side; yields (position, result) as each one ends.
 
     With the internet down every check runs into its timeout. One after another that took 18
