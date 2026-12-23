@@ -42,7 +42,7 @@ function openErrorPage(language, problem) {
   const elements = {};
   const element = (id) => (elements[id] ??= { id, hidden: false, children: [], appendChild(child) { this.children.push(child); return child; } });
   const document = { documentElement: {}, querySelectorAll: () => [], getElementById: element, createElement: () => ({}) };
-  const [, script] = read("error.html").match(/<script>([\s\S]*?)<\/script>/);
+  const script = read("error.html").split("<script>")[1].split("</script>")[0];
   vm.runInNewContext(script, {
     URLSearchParams, Object, document, fillPage,
     navigator: { language }, window: { location: { search: `?problem=${problem}&details=x&logPath=/x` } },
