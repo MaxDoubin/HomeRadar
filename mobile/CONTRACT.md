@@ -41,7 +41,7 @@ pairing code (+ "five wrong tries pause pairing for 5 minutes"), 401 unpaired, 4
 Only private-LAN hosts may be used over cleartext HTTP (RFC1918, 169.254/16, loopback, `.local`, single-label hostnames,
 IPv6 link-local/ULA). A non-private host shows a warning and requires an explicit confirmation before pairing.
 The Scan list shows whatever calls itself HomeRadar, so the code step shows the chosen address and asks the person to
-compare it with the one beside the code on the appliance. `POST /pair/start` returns it as `address` (null when unknown).
+compare it with the one beside the code on the appliance. `POST /pair/start` returns it as `address` (null when unknown; `local_only` is true when only the computer itself can connect).
 
 ## New REST calls to wire (all optional-field-tolerant)
 - `PATCH /devices/{id}` or the appliance's rename route, ONLY if it exists in `backend/api/routes.py` -- check it. Device

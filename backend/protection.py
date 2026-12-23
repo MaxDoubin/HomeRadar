@@ -14,6 +14,8 @@ well-known name and expects a real address back.
 """
 from __future__ import annotations
 
+import ipaddress
+import os
 import socket
 import threading
 from datetime import datetime, timedelta, timezone
@@ -46,6 +48,31 @@ def lan_ipv4() -> str | None:
     except OSError:
         return None
     return None if address.startswith("127.") else address
+
+
+_CONTAINER_NETWORKS = ipaddress.ip_network("172.16.0.0/12")  # where Docker puts its own networks
+
+
+def _in_container() -> bool:
+    return os.path.exists("/.dockerenv")
+
+
+def local_only() -> bool:
+    """True when the dashboard only answers on this computer (the desktop app)."""
+    host = config.API_HOST
+    return host == "localhost" or host.startswith("127.") or host == "::1"
+
+
+def dashboard_address() -> str | None:
+    """``address:port`` for a phone on the Wi-Fi, or None when this process can't know one."""
+    if local_only():
+        return None
+    if config.API_HOST not in _WILDCARD_HOSTS:
+        return f"{config.API_HOST}:{config.API_PORT}"
+    ip = lan_ipv4()
+    if not ip or (_in_container() and ipaddress.ip_address(ip) in _CONTAINER_NETWORKS):
+        return None  # unknown, or the container's own address, which no phone can reach
+    return f"{ip}:{config.API_PORT}"
 
 
 def _parse(value: str | None) -> datetime | None:

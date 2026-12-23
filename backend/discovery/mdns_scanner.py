@@ -187,7 +187,10 @@ class _Listener(ServiceListener):
                     for key, value in properties.items():
                         if len(result["properties"]) < MAX_ITEMS:
                             result["properties"].setdefault(key, value)
-                    result["properties_by_service"].setdefault(service_type, {}).update(properties)
+                    details = result["properties_by_service"].setdefault(service_type, {})
+                    for key, value in properties.items():
+                        if key in details or len(details) < MAX_ITEMS:
+                            details[key] = value
                     if server and not result["server_name"]:
                         result["server_name"] = server
                     if len(result["friendly"]) < MAX_ITEMS:

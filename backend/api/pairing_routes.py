@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from backend import config, pairing, protection
+from backend import pairing, protection
 from backend.api.deps import require_token
 from backend.db import get_conn
 
@@ -24,8 +24,7 @@ def start_pairing():
     found this appliance and not another machine using the same name."""
     with get_conn() as conn:
         issued = pairing.issue_pairing_code(conn)
-    ip = protection.lan_ipv4()
-    return {**issued, "address": f"{ip}:{config.API_PORT}" if ip else None}
+    return {**issued, "address": protection.dashboard_address(), "local_only": protection.local_only()}
 
 
 @router.get("/pair/status", summary="Current pairing status")

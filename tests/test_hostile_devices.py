@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -247,3 +248,24 @@ def test_calling_itself_a_router_does_not_skip_approval(lan):
     with lan.conn() as conn:
         assert quarantine.is_quarantined(conn, lan.device(LAPTOP)["id"]) is True
         assert quarantine.is_quarantined(conn, lan.device("AA:BB:CC:00:00:09")["id"]) is False
+
+
+def test_one_device_cannot_grow_the_mdns_details_of_a_scan_without_limit():
+    """Many announcements for one address, each with new TXT keys, stay within the limit."""
+    from types import SimpleNamespace
+
+    from backend.discovery import mdns_scanner
+
+    results: dict = defaultdict(mdns_scanner._new_observation)
+    listener = mdns_scanner._Listener(None, results, threading.Lock())
+    for number in range(40):
+        info = SimpleNamespace(
+            parsed_scoped_addresses=lambda: ["192.168.1.66"], server="x.local.",
+            properties={f"key{number}-{n}".encode(): b"v" * 200 for n in range(40)},
+        )
+        zeroconf = SimpleNamespace(get_service_info=lambda *_args, answer=info, **_kwargs: answer)
+        listener.add_service(zeroconf, "_ipp._tcp.local.", f"p{number}._ipp._tcp.local.")
+    seen = results["192.168.1.66"]
+    assert len(seen["properties_by_service"]["_ipp._tcp.local."]) <= mdns_scanner.MAX_ITEMS
+    assert len(seen["properties"]) <= mdns_scanner.MAX_ITEMS
+    assert len(seen["service_names"]) <= mdns_scanner.MAX_ITEMS

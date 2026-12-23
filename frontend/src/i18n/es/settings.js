@@ -49,6 +49,8 @@ export default {
   "Expires in {seconds}s": "Vence en {seconds} s",
   "The phone must show this address before you type the code:": "El teléfono debe mostrar esta dirección antes de que escribas el código:",
   "If it shows another one, type this address into the app instead.": "Si muestra otra, escribe esta dirección en la app.",
+  "This Home Radar only answers on this computer, so a phone can't connect to it. Install Home Radar on a Raspberry Pi or a spare computer to use the phone app.": "Este Home Radar solo responde en esta computadora, así que un teléfono no puede conectarse. Para usar la app del teléfono, instala Home Radar en una Raspberry Pi o en una computadora que no uses.",
+  "Home Radar can't tell its own address here. In the phone app, type the Wi-Fi address of this computer instead of picking one from the list.": "Home Radar no puede saber su propia dirección aquí. En la app del teléfono, escribe la dirección Wi-Fi de esta computadora en lugar de elegir una de la lista.",
   "Generating…": "Generando…",
   "Generate pairing code": "Generar código de vinculación",
   "Couldn't make a pairing code. Try again.": "No se pudo crear un código de vinculación. Inténtalo de nuevo.",

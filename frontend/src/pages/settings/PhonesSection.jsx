@@ -41,7 +41,7 @@ export function PhonesSection() {
     setPairError("");
     try {
       const result = await api("/pair/start", { method: "POST" });
-      setPairing({ code: result.code, address: applianceAddress(result.address), expiresAt: Date.now() + result.expires_in * 1000 });
+      setPairing({ code: result.code, address: applianceAddress(result.address), localOnly: result.local_only, expiresAt: Date.now() + result.expires_in * 1000 });
     } catch (err) {
       setPairError(err.message || t("Couldn't make a pairing code. Try again."));
     } finally {
@@ -71,6 +71,9 @@ export function PhonesSection() {
           : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
       </div>
       {pairing?.address && <p className="subtle">{t("The phone must show this address before you type the code:")} <b className="mono">{pairing.address}</b>. {t("If it shows another one, type this address into the app instead.")}</p>}
+      {pairing && !pairing.address && <p className="subtle">{pairing.localOnly
+        ? t("This Home Radar only answers on this computer, so a phone can't connect to it. Install Home Radar on a Raspberry Pi or a spare computer to use the phone app.")
+        : t("Home Radar can't tell its own address here. In the phone app, type the Wi-Fi address of this computer instead of picking one from the list.")}</p>}
       {pairError && <Notice tone="warn" text={pairError} />}
       <div className="setting-row">
         <div><b>{t("Sign out every phone")} <InfoTip term="token" /></b><p className="subtle">{t("Use this if a phone is lost or shared. It makes a new secret key, so every paired phone has to pair again.")}</p></div>

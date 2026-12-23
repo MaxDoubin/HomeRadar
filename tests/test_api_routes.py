@@ -554,6 +554,7 @@ def test_scan_trigger(client, auth_headers, monkeypatch):
 
 def test_pair_start_status_claim_round_trip(client, monkeypatch):
     monkeypatch.setattr("backend.protection.lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr("backend.config.API_HOST", "0.0.0.0")
     response = client.post("/pair/start")
     assert response.status_code == 200
     assert response.json()["address"] == "192.168.1.20:8000"
@@ -578,6 +579,23 @@ def test_pair_start_status_claim_round_trip(client, monkeypatch):
     # Single-use: claiming the same code again fails.
     response = client.post("/pair/claim", json={"code": code})
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize("listens_on, lan_ip, in_container, address, local_only", [
+    ("127.0.0.1", "192.168.1.20", False, None, True),  # the desktop app
+    ("0.0.0.0", "172.17.0.2", True, None, False),  # Docker's own network: no phone can reach it
+    ("0.0.0.0", "192.168.1.20", True, "192.168.1.20:8000", False),  # Docker with --network host
+    ("0.0.0.0", None, False, None, False),
+    ("192.168.1.7", "192.168.1.20", False, "192.168.1.7:8000", False),
+])
+def test_pair_start_only_names_an_address_a_phone_can_reach(
+    client, monkeypatch, listens_on, lan_ip, in_container, address, local_only
+):
+    monkeypatch.setattr("backend.config.API_HOST", listens_on)
+    monkeypatch.setattr("backend.protection.lan_ipv4", lambda: lan_ip)
+    monkeypatch.setattr("backend.protection._in_container", lambda: in_container)
+    issued = client.post("/pair/start").json()
+    assert (issued["address"], issued["local_only"]) == (address, local_only)
 
 
 def test_pair_local_token_matches_claimed_token(client):

@@ -25,7 +25,7 @@ from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
-from backend.protection import lan_ipv4 as _lan_ipv4
+from backend.protection import dashboard_address, lan_ipv4 as _lan_ipv4
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -246,9 +246,9 @@ def _prepare_first_run_pairing() -> None:
     logger.warning("=" * 72)
     logger.warning("HOME RADAR FIRST-RUN PAIRING CODE: %s", result["code"])
     logger.warning("Enter this code in the dashboard within 30 minutes.")
-    address = _lan_ipv4()
+    address = dashboard_address()
     if address:
-        logger.warning("Dashboard address: http://%s:%s", address, config.API_PORT)
+        logger.warning("Dashboard address: http://%s", address)
     logger.warning("Docker: docker logs homeradar | grep 'PAIRING CODE'")
     logger.warning("systemd: journalctl -u homeradar | grep 'PAIRING CODE'")
     logger.warning("=" * 72)

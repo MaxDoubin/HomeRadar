@@ -258,6 +258,17 @@ describe("Phones and tablets", () => {
     expect(await screen.findByText("192.168.1.20:8000")).toBeInTheDocument();
   });
 
+  it.each([
+    [{ address: null, local_only: true }, /only answers on this computer/i],
+    [{ address: null, local_only: false }, /can't tell its own address/i],
+  ])("says so when it knows no address a phone could use: %o", async (answer, text) => {
+    overrides.push(["/pair/start", { code: "123456", expires_in: 600, ...answer }]);
+    const user = await openSettings();
+    await user.click(screen.getByRole("button", { name: /generate pairing code/i }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/the phone must show this address/i)).toBeNull();
+  });
+
   it("shows an error when a pairing code can't be made", async () => {
     overrides.push(["/pair/start", failure("offline")]);
     const user = await openSettings();
