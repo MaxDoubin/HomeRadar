@@ -214,10 +214,10 @@ def test_allowed_lookup_has_no_category(monkeypatch, patched_db, db_path, tmp_pa
 
 
 def test_decision_bug_fails_open_not_closed(monkeypatch, patched_db, tmp_path):
-    from backend.dns import proxy as proxy_mod
+    from backend.dns import context
 
     proxy = _proxy(tmp_path, [])
-    monkeypatch.setattr(proxy_mod, "decide", lambda ctx: (_ for _ in ()).throw(RuntimeError("bug")))
+    monkeypatch.setattr(context, "decide", lambda ctx: (_ for _ in ()).throw(RuntimeError("bug")))
     payload = DNSRecord.question("clean.example", "A").pack()
     monkeypatch.setattr(proxy, "_resolve", lambda p: _valid_answer(p))
     assert DNSRecord.parse(proxy._process(payload, "10.0.0.7")).header.rcode == RCODE.NOERROR

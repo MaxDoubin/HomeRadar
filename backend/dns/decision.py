@@ -51,6 +51,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cache
 from typing import Any, Protocol
 
 from backend.dns import categories, connection_test, essential, hooks
@@ -156,15 +157,17 @@ def _device_allow(ctx: QueryContext) -> Override | None:
     return None
 
 
-def _household_allow(ctx: QueryContext) -> Override | None:
-    try:
-        import importlib
+@cache
+def _later() -> tuple[Any, Any, Any]:
+    """The modules with stages of their own. They build on the names of this one, so they are
+    imported when the first lookup needs them."""
+    from backend.dns import allowlist, bypass, safesearch
 
-        allowlist = importlib.import_module("backend.dns.allowlist")  # B1
-    except ImportError:
-        return None
-    result: Override | None = allowlist.lookup(ctx)
-    return result
+    return allowlist, bypass, safesearch
+
+
+def _household_allow(ctx: QueryContext) -> Override | None:
+    return _later()[0].lookup(ctx)
 
 
 def _pick_override(ctx: QueryContext) -> Override | None:
@@ -193,18 +196,6 @@ def _matched_entry(domain: str, entries: list[str]) -> str:
     return next((parent for parent in query_suffixes(domain) if parent in wanted), domain)
 
 
-def _optional_stage(module: str, ctx: QueryContext) -> Decision | None:
-    """Run a later track's stage if its module exists and has a ``stage`` function."""
-    try:
-        import importlib
-
-        mod = importlib.import_module(f"backend.dns.{module}")
-    except ImportError:
-        return None
-    stage = getattr(mod, "stage", None)
-    return stage(ctx) if stage else None
-
-
 def _match(source: BlockSource, ctx: QueryContext) -> BlockMatch | None:
     """Category sources also take the context (device overrides); others just the name."""
     wants_ctx: Any = source
@@ -218,17 +209,41 @@ def _match(source: BlockSource, ctx: QueryContext) -> BlockMatch | None:
 # --- the steps, for "Show how this was decided" --------------------------------------------
 
 PASSED, SKIPPED, DECIDED = "passed", "skipped", "decided"
+# In the order they run. A feature's own steps carry the feature's name and stand at its place.
+STAGES = (
+    "wifi_calling", "blocked", "waiting", "help", "paused", "allowed", "own_blocks", "bedtime",
+    "private_dns", "danger_list", "lists", "safe_search",
+)
+_PLACES = {"before_pause": "paused", "quiet_time": "bedtime", "before_lists": "danger_list"}
 
 
 def add_step(
-    trace: list[dict] | None, stage: str, outcome: str, code: str | None = None, facts: dict | None = None
+    trace: list[dict] | None, stage: str, outcome: str, code: str | None = None,
+    facts: dict | None = None, *, before: str | None = None,
 ) -> None:
+    """Note a step. The stages before it that nobody noted had nothing to say: passed.
+
+    So a lookup in the proxy, which collects nothing, pays nothing for the steps it passes.
+    ``before``: where a step stands that is not a stage itself, or came earlier than its turn.
+    """
+    if trace is None:
+        return
+    place = before or stage
+    done = {step["stage"] for step in trace}
+    for earlier in STAGES[:STAGES.index(place)] if place in STAGES else STAGES:
+        if earlier not in done:
+            trace.append({"stage": earlier, "outcome": PASSED, "code": None, "vars": {}})
+    trace.append({"stage": stage, "outcome": outcome, "code": code, "vars": facts or {}})
+
+
+def _all_passed(trace: list[dict] | None) -> None:
     if trace is not None:
-        trace.append({"stage": stage, "outcome": outcome, "code": code, "vars": facts or {}})
+        add_step(trace, "", PASSED)
+        trace.pop()
 
 
-def _decided(ctx: QueryContext, stage: str, decision: Decision) -> Decision:
-    add_step(ctx.trace, stage, DECIDED, decision.code, decision.vars)
+def _decided(ctx: QueryContext, stage: str, decision: Decision, before: str | None = None) -> Decision:
+    add_step(ctx.trace, stage, DECIDED, decision.code, decision.vars, before=before)
     return decision
 
 
@@ -272,7 +287,7 @@ def _always_reachable(ctx: QueryContext, stage: str, entry: str) -> Decision:
     danger = _dangerous(ctx)
     if danger is not None:
         add_step(ctx.trace, stage, PASSED, "always_open")
-        return _decided(ctx, "danger_list", danger)
+        return _decided(ctx, "danger_list", danger, before=stage)
     return _decided(ctx, stage, Decision(
         ALLOW, None, essential.REASON, essential.SOURCE, entry, code="always_open",
     ))
@@ -292,17 +307,17 @@ def _ask_features(place: str, asked, ctx: QueryContext) -> Decision | None:
             hooks.tell_once(name, place, error)
             continue
         if answer is None:
-            add_step(ctx.trace, name, PASSED)
+            add_step(ctx.trace, name, PASSED, before=_PLACES[place])
             continue
         if answer.blocked and place in _RESTS and ctx.domain in connection_test.NAMES:
-            add_step(ctx.trace, name, PASSED, answer.code, answer.vars)
+            add_step(ctx.trace, name, PASSED, answer.code, answer.vars, before=_PLACES[place])
             return answer  # decide() lets a phone's test of the Wi-Fi go on
         if not answer.blocked:  # a feature may open a website, never a dangerous one
             danger = _dangerous(ctx)
             if danger is not None:
-                add_step(ctx.trace, name, PASSED, answer.code, answer.vars)
-                return _decided(ctx, "danger_list", danger)
-        return _decided(ctx, name, answer)
+                add_step(ctx.trace, name, PASSED, answer.code, answer.vars, before=_PLACES[place])
+                return _decided(ctx, "danger_list", danger, before=_PLACES[place])
+        return _decided(ctx, name, answer, before=_PLACES[place])
     return None
 
 
@@ -314,7 +329,7 @@ def _skipped_by_feature(ctx: QueryContext, match: BlockMatch) -> bool:
             hooks.tell_once(name, "skip_match", error)
             continue
         if skipped:
-            add_step(ctx.trace, name, PASSED, "opened", {"category": match.category})
+            add_step(ctx.trace, name, PASSED, "opened", {"category": match.category}, before="lists")
             return True
     return False
 
@@ -328,14 +343,12 @@ def decide(ctx: QueryContext) -> Decision:
     entry = essential.match(ctx.domain)
     if entry is not None and essential.group_of(entry) == essential.WIFI_CALLING:
         return _always_reachable(ctx, "wifi_calling", entry)
-    add_step(trace, "wifi_calling", PASSED)
 
     # 1. quarantine / household-blocked device
     if ctx.device and ctx.device.get("is_authorized") == 2:
         return _decided(ctx, "blocked", Decision(
             BLOCK, categories.POLICY, REASON_QUARANTINE, "device status", code="blocked",
         ))
-    add_step(trace, "blocked", PASSED)
 
     # 1b. new device waiting for approval (Group C: family)
     # (guest-limited mode hands over a plain policy decision with no category; the
@@ -345,12 +358,10 @@ def decide(ctx: QueryContext) -> Decision:
         return _decided(ctx, "waiting", Decision(
             BLOCK, categories.QUARANTINE, ctx.quarantine.reason, "quarantine", code="waiting",
         ))
-    add_step(trace, "waiting", PASSED)
 
     # 1c. crisis lines and other help: nothing below this line may stop them
     if entry is not None:
         return _always_reachable(ctx, "help", entry)
-    add_step(trace, "help", PASSED)
 
     # A phone that cannot test the Wi-Fi may leave it for mobile data, so its test gets past
     # a pause and a bedtime, and the later stages still have their say.
@@ -374,13 +385,9 @@ def decide(ctx: QueryContext) -> Decision:
             ))
         resting = True
         add_step(trace, "paused", PASSED, "paused", facts)
-    else:
-        add_step(trace, "paused", PASSED)
 
     override = _pick_override(ctx)
-    if override is None:
-        add_step(trace, "allowed", PASSED)
-    elif trace is not None:
+    if override is not None and trace is not None:
         add_step(trace, "allowed", PASSED, "allowed", _allowed(override).vars)
 
     # 5-6. device's own custom blocks and bedtime (an allow entry cancels these)
@@ -391,7 +398,6 @@ def decide(ctx: QueryContext) -> Decision:
                 BLOCK, categories.POLICY, "custom device domain rule", "device policy",
                 _matched_entry(ctx.domain, blocked_domains), code="own_block",
             ))
-        add_step(trace, "own_blocks", PASSED)
         if ask and hooks.quiet_time:
             early = _ask_features("quiet_time", hooks.quiet_time, ctx)
             if early is not None and not (is_test and early.blocked):
@@ -413,10 +419,9 @@ def decide(ctx: QueryContext) -> Decision:
             add_step(trace, "bedtime", PASSED, *_next_bedtime(ctx, policy))
 
         # 7. bypass canaries and public encrypted-DNS resolvers (B4)
-        bypass = _optional_stage("bypass", ctx)
+        bypass = _later()[1].stage(ctx)
         if bypass is not None:
             return _decided(ctx, "private_dns", bypass)
-        add_step(trace, "private_dns", PASSED)
         if ask and hooks.before_lists:
             early = _ask_features("before_lists", hooks.before_lists, ctx)
             if early is not None:
@@ -432,30 +437,27 @@ def decide(ctx: QueryContext) -> Decision:
             continue
         threat = categories.is_threat(match.category)
         if override is not None and not (threat and not override.threat_confirmed):
-            add_step(trace, "danger_list", SKIPPED if threat else PASSED)
+            if threat:
+                add_step(trace, "danger_list", SKIPPED)
             add_step(trace, "lists", SKIPPED, "list", {"category": match.category})
             return _opened(ctx, override)
         if override is None and not threat and ask and hooks.skip_match and _skipped_by_feature(ctx, match):
             continue
-        if threat:
-            return _decided(ctx, "danger_list", _listed(match))
-        add_step(trace, "danger_list", PASSED)
-        return _decided(ctx, "lists", _listed(match))
-    add_step(trace, "danger_list", PASSED)
-    add_step(trace, "lists", PASSED)
+        return _decided(ctx, "danger_list" if threat else "lists", _listed(match))
 
     # 9. SafeSearch / YouTube Restricted Mode (B3)
-    rewrite = _optional_stage("safesearch", ctx)
+    rewrite = _later()[2].stage(ctx)
     if rewrite is not None:
         return _decided(ctx, "safe_search", rewrite)
-    add_step(trace, "safe_search", PASSED)
 
     if override is not None:
+        _all_passed(trace)
         return _opened(ctx, override)
     if resting:
         return _decided(ctx, "wifi_test", Decision(
             ALLOW, None, connection_test.REASON, connection_test.SOURCE, ctx.domain, code="wifi_test",
         ))
+    _all_passed(trace)
     return Decision()
 
 

@@ -145,15 +145,15 @@ def timezone_for(timezone_name: str | None = None) -> tuple[tzinfo | None, str, 
     rather than trusted to libc, because slim container images often lack the
     system zone files and would silently fall back to UTC.
     """
-    candidates = (
-        (timezone_name, "household"),
-        (os.environ.get("HOMERADAR_TIMEZONE"), "environment"),
-        (os.environ.get("TZ"), "environment"),
-    )
-    for name, source in candidates:
+    # The household's own choice first and alone: this runs for every lookup.
+    zone = resolve_timezone(timezone_name) if timezone_name else None
+    if zone is not None:
+        return zone, str(timezone_name), "household"
+    for source in ("HOMERADAR_TIMEZONE", "TZ"):
+        name = os.environ.get(source)
         zone = resolve_timezone(name) if name else None
         if zone is not None:
-            return zone, str(name), source
+            return zone, str(name), "environment"
     return None, str(datetime.now().astimezone().tzname()), "system"
 
 
