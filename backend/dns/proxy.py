@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ipaddress
-import json
 import logging
 import queue
 import secrets
@@ -25,9 +24,11 @@ from backend.dns.cache import (
     request_cache_key,
 )
 from backend.dns import categories as dns_categories
-from backend.dns.category_lists import CategoryManager, all_device_modes
+from backend.dns.category_lists import CategoryManager
+# Other modules and the tests also know these by this module's name.
+from backend.dns.context import decide_or_allow, household_sources, lookup_context
 from backend.dns.decision import BLOCK, REWRITE, Decision, QueryContext, decide
-from backend.dns.policy import household_now
+from backend.dns.snapshot import Snapshot, normalize_custom_records, read_snapshot
 
 logger = logging.getLogger("homeradar.dns")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
@@ -80,34 +81,6 @@ def error_response(payload: bytes, rcode: int = RCODE.NXDOMAIN) -> bytes:
 
 def blocked_response(payload: bytes) -> bytes:
     return error_response(payload, RCODE.NXDOMAIN)
-
-
-def normalize_custom_records(custom_records: str | None) -> dict[str, str]:
-    """Parse the household's custom DNS records into {lowercase name: ip}.
-
-    Keys are case-insensitive and may be written with a trailing dot; entries
-    whose value is not an IP address are ignored.
-    """
-    if not custom_records:
-        return {}
-    try:
-        records = json.loads(custom_records)
-    except (TypeError, ValueError):
-        return {}
-    if not isinstance(records, dict):
-        return {}
-    normalized: dict[str, str] = {}
-    for name, value in records.items():
-        if not isinstance(name, str) or not isinstance(value, str):
-            continue
-        key = name.strip().lower().rstrip(".")
-        try:
-            ipaddress.ip_address(value.strip())
-        except ValueError:
-            continue
-        if key:
-            normalized[key] = value.strip()
-    return normalized
 
 
 _CLASSIC_UDP_LIMIT = 512
@@ -465,99 +438,6 @@ class _RateLimiter:
             return True
 
 
-@dataclass
-class _Snapshot:
-    """What the fast path needs to decide a lookup, loaded once per few seconds."""
-    settings: dict
-    devices: list
-    devices_by_ip: dict
-    policies: dict
-    modes: dict
-    custom: dict
-    quarantined: frozenset = frozenset()  # device ids waiting for approval (Group C)
-    held: frozenset = frozenset()  # addresses of new devices that are not in the list yet
-    expires: float = 0.0
-    invalidated: bool = False
-
-
-def read_snapshot(conn) -> _Snapshot:
-    """The household's devices, rules and settings as a lookup sees them right now."""
-    settings = models.get_settings(conn)
-    devices = models.list_devices(conn)
-    try:
-        waiting = frozenset(
-            row["device_id"] for row in conn.execute(
-                "SELECT device_id FROM device_quarantine WHERE quarantined = 1"
-            ).fetchall()
-        )
-    except Exception:
-        waiting = frozenset()
-    return _Snapshot(
-        settings=settings,
-        devices=devices,
-        devices_by_ip=models.devices_by_ip(devices),
-        policies=models.get_device_policies(conn),
-        modes=all_device_modes(conn),
-        quarantined=waiting,
-        held=quarantine.held_addresses(conn),
-        custom=normalize_custom_records(settings.get("custom_dns_records")),
-        expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
-    )
-
-
-def household_sources(blocklists, categories: CategoryManager | None) -> list:
-    """The block lists a lookup is checked against, most dangerous first."""
-    if categories is None:
-        return [blocklists]
-    return [*categories.sources(), categories.gate(blocklists)]
-
-
-def lookup_context(
-    snapshot: _Snapshot, device: dict | None, domain: str, query_type: str, sources: list,
-    *, held: bool = False,
-) -> QueryContext:
-    """Everything ``decide()`` needs for one lookup.
-
-    The ONE place a lookup's context is put together: the proxy uses it for real lookups
-    and "Is this website blocked?" uses it to say what a real lookup would get, so the
-    two cannot drift apart. ``held``: the lookup comes from a new device that is not in
-    the list yet. Raises if a waiting device's status cannot be read.
-    """
-    quarantined = None  # Group C: family
-    if held:
-        quarantined = quarantine.waiting_decision()
-    elif (device and device["id"] in snapshot.quarantined
-            and essential.group_of(essential.match(domain)) != essential.WIFI_CALLING):
-        # Only devices that were waiting for approval when the snapshot loaded pay
-        # for a database read (guest passes and limited-guest rules depend on the
-        # domain and the clock); every other lookup stays off the database.
-        with get_conn() as conn:
-            quarantined = quarantine.dns_decision(conn, device["id"], domain)
-    return QueryContext(
-        domain=domain,
-        query_type=query_type,
-        device=device,
-        policy=snapshot.policies.get(device["id"]) if device else None,
-        now=household_now(snapshot.settings.get("household_timezone")),
-        settings=snapshot.settings,
-        block_sources=sources,
-        category_modes=snapshot.modes.get(device["id"], {}) if device else {},
-        quarantine=quarantined,  # Group C: family
-    )
-
-
-def decide_or_allow(ctx: QueryContext) -> Decision:
-    """``decide()``, failing open: a bug in a decision stage must never turn protection
-    off silently or take the household offline, so it resolves plainly, loudly logged."""
-    try:
-        return decide(ctx)
-    except Exception:
-        # An error message can repeat the name, so help lookups leave the details out.
-        logger.error("DNS decision failed for %s", essential.loggable(ctx.domain),
-                     exc_info=essential.match(ctx.domain) is None)
-        return Decision()
-
-
 def alias_decision(
     ctx: QueryContext, decision: Decision, targets: tuple[str, ...]
 ) -> tuple[Decision, str] | None:
@@ -655,7 +535,7 @@ class DNSProxy:
         self._log_limiter = _RateLimiter(LOG_ROWS_PER_SECOND, LOG_ROWS_BURST)
         self._tcp_active: dict[str, int] = {}
         self._tcp_lock = threading.Lock()
-        self._snapshot: _Snapshot | None = None
+        self._snapshot: Snapshot | None = None
         self._snapshot_lock = threading.Lock()
         self._learn_lock = threading.Lock()
         self._learn_after = 0.0
@@ -871,11 +751,11 @@ class DNSProxy:
         finally:
             self._snapshot_lock.release()
 
-    def _load_snapshot(self) -> _Snapshot:
+    def _load_snapshot(self) -> Snapshot:
         with get_conn() as conn:
             return read_snapshot(conn)
 
-    def _get_snapshot(self) -> _Snapshot:
+    def _get_snapshot(self) -> Snapshot:
         snapshot = self._snapshot
         if snapshot is not None and time.monotonic() < snapshot.expires:
             return snapshot
@@ -1226,7 +1106,7 @@ class DNSProxy:
                 return self._safe_error(payload, RCODE.SERVFAIL)
             # No rule the household could have set would stop these, so a broken
             # database must not either.
-            snapshot = _Snapshot(settings={}, devices=[], devices_by_ip={}, policies={},
+            snapshot = Snapshot(settings={}, devices=[], devices_by_ip={}, policies={},
                                  modes={}, custom={})
         # A new device the scanner could not store yet: whoever had this address before
         # must not lend it a name or permission.

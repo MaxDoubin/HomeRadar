@@ -112,7 +112,7 @@ def test_proxy_enforces_overnight_bedtime_in_household_timezone(patched_db, db_p
         seen["timezone"] = name
         return fake_now.value
 
-    monkeypatch.setattr("backend.dns.proxy.household_now", fake_now)
+    monkeypatch.setattr("backend.dns.context.household_now", fake_now)
     proxy = DNSProxy(BlocklistManager(tmp_path / "blocklist.txt"), dynamic_upstream=False)
     payload = DNSRecord.question("games.example", "A").pack()
     monkeypatch.setattr(proxy, "_resolve", lambda p: DNSRecord.parse(p).reply().pack())

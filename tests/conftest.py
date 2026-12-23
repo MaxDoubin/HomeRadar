@@ -15,29 +15,38 @@ from backend import db as db_mod
 from backend.db import models as models_mod
 
 
-def _api_modules():
-    """Every ``backend.api`` submodule, imported.
+@functools.cache
+def _backend_modules():
+    """Every module of the program, imported.
 
-    The API is split into one route module per area, each importing names such
-    as ``get_conn`` itself, so fixtures patch a name in every API module that
-    has it instead of keeping a list each new route module must be added to.
+    Modules import names such as ``get_conn`` themselves, so fixtures patch a name in every
+    module that has it instead of keeping a list each new module must be added to. All of
+    them are imported first: one that is imported while a name is patched would keep the
+    patched one after the test.
     """
     import importlib
     import pkgutil
 
-    import backend.api
+    import backend
 
     return [
-        importlib.import_module(f"backend.api.{info.name}")
-        for info in pkgutil.iter_modules(backend.api.__path__)
+        importlib.import_module(info.name)
+        for info in pkgutil.walk_packages(backend.__path__, "backend.")
     ]
 
 
-def _patch_api_modules(monkeypatch, name, value):
-    """Patch ``name`` in each ``backend.api`` module that looks it up at call time."""
-    for module in _api_modules():
-        if hasattr(module, name):
+def _patch_everywhere(monkeypatch, name, value, among="backend."):
+    """Patch ``name`` in each module below ``among`` that looks it up at call time.
+
+    ``backend.db`` itself is left alone: its functions take the path of a database.
+    """
+    for module in _backend_modules():
+        if hasattr(module, name) and module.__name__.startswith(among) and not module.__name__.startswith("backend.db"):
             monkeypatch.setattr(module, name, value)
+
+
+def _patch_api_modules(monkeypatch, name, value):
+    _patch_everywhere(monkeypatch, name, value, among="backend.api.")
 
 
 @pytest.fixture(autouse=True)
@@ -101,17 +110,8 @@ def patched_db(monkeypatch, db_path):
     """Point every module's get_conn at a throwaway temp-file database."""
     # Production get_conn: busy_timeout, foreign_keys, rollback on error.
     conn_factory = functools.partial(db_mod.get_conn, db_path)
-    _patch_api_modules(monkeypatch, "get_conn", conn_factory)
+    _patch_everywhere(monkeypatch, "get_conn", conn_factory)
     monkeypatch.setattr(db_mod, "get_conn", conn_factory)  # `from backend.db import get_conn` at call time
-    for target in [
-        "backend.pairing.get_conn",
-        "backend.security.get_conn",
-        "backend.dns.proxy.get_conn",
-        "backend.monitor.traffic_analyzer.get_conn",
-        "backend.main.get_conn",
-        "backend.dns.allowlist.get_conn",
-    ]:
-        monkeypatch.setattr(target, conn_factory, raising=False)
     from backend import config
 
     # main.lifespan calls init_db() whose default path was bound at import time.
@@ -274,8 +274,8 @@ def _synchronous_dns_proxy(monkeypatch):
     monkeypatch.setattr(config, "DNS_SNAPSHOT_TTL_SECONDS", 0.0)
     original = proxy_mod.DNSProxy._process
 
-    def _process(self, payload, client_ip):
-        response = original(self, payload, client_ip)
+    def _process(self, *args, **kwargs):
+        response = original(self, *args, **kwargs)
         if not getattr(self, "async_logs", False):
             self.flush_logs()
         return response

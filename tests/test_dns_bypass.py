@@ -312,7 +312,7 @@ def test_hostname_rules_cannot_affect_forwarding(patched_db, db_path, tmp_path, 
     assert DNSRecord.parse(proxy._forward(payload)).header.rcode == RCODE.NOERROR
     assert sent and sent[0][0] == "1.1.1.1"
     # blocking is a decision-stage concern only; _forward never calls decide()
-    monkeypatch.setattr("backend.dns.proxy.decide", lambda c: pytest.fail("decide in forward"))
+    monkeypatch.setattr("backend.dns.context.decide", lambda c: pytest.fail("decide in forward"))
     proxy._forward(payload)
 
 
