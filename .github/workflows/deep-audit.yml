@@ -109,9 +109,9 @@ jobs:
 
   ios:
     name: iOS static analysis
-    # GitHub has few Apple silicon machines left for older macOS images: a job that waits
-    # 15 minutes for one is cancelled.
-    runs-on: macos-26
+    # GitHub has far fewer Apple silicon machines than jobs since November 2026: a job that
+    # waits 15 minutes for one is cancelled. Intel machines are free at once.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install XcodeGen
