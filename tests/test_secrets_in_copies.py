@@ -50,6 +50,9 @@ def used_home(mail_home):
     checks, home DNS names), so SQLite moved rows and left copies of the secrets behind."""
     db_path, token = mail_home
     with sqlite3.connect(db_path) as conn:  # an ordinary connection, like most of the app's
+        # Debian and Ubuntu build SQLite so that it wipes what it frees; many other builds do
+        # not. Leftovers are the harder case, so ask for them on every machine.
+        conn.execute("PRAGMA secure_delete = OFF").fetchall()
         for n in range(1, 41):
             conn.execute(
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '2026-01-04')",
