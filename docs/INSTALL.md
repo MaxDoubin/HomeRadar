@@ -208,8 +208,12 @@ from **Settings**, or one of the daily ones, which are named after the moment th
 sudo ls /var/lib/homeradar/backups
 sudo systemctl stop homeradar
 sudo /opt/homeradar/.venv/bin/python /opt/homeradar/scripts/restore_backup.py FILE
+sudo systemctl reset-failed homeradar
 sudo systemctl start homeradar
 ```
+
+`reset-failed` makes the system forget earlier crashes. Without it, a Home Radar that kept
+crashing a moment ago may not be allowed to start.
 
 **Docker**, however the container was started. The daily backups:
 
@@ -285,6 +289,7 @@ you have:
   git fetch origin
   git checkout f79f4ce
   sudo systemctl stop homeradar
+  sudo systemctl reset-failed homeradar
   sudo ./scripts/setup.sh
   ```
 

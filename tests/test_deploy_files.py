@@ -64,6 +64,18 @@ def test_the_image_contains_the_restore_command():
     assert "scripts/restore_backup.py" in _text("docker/Dockerfile")
 
 
+def test_the_guides_start_home_radar_again_after_it_kept_crashing():
+    """Often the reason to restore or go back: systemd then refuses a plain start for minutes."""
+    blocks = re.findall(r"^ *```bash\n(.*?)^ *```", _text("docs/INSTALL.md"), re.MULTILINE | re.DOTALL)
+    stopping = [[line.strip() for line in block.splitlines()] for block in blocks if "systemctl stop homeradar" in block]
+    assert len(stopping) == 2  # restoring a backup, and going back to 1.x
+    for commands in stopping:
+        stopped = commands.index("sudo systemctl stop homeradar")
+        forgiven = commands.index("sudo systemctl reset-failed homeradar")
+        started = [n for n, line in enumerate(commands) if line in ("sudo systemctl start homeradar", "sudo ./scripts/setup.sh")]
+        assert stopped < forgiven < started[-1], commands
+
+
 def test_setup_and_iso_build_the_dashboard_the_same_way():
     assert "scripts/build_dashboard.sh" in _text("scripts/setup.sh")
     assert "scripts/build_dashboard.sh" in _text("iso/config/hooks/normal/0100-homeradar.hook.chroot")
