@@ -49,8 +49,8 @@ export function DnsPrintSheet({ address, steps, osSteps, portNote, port }) {
 // and the Protection page can both render <DnsSetupGuide />.
 // `onAddressChange` hears when the family says their router keeps the address.
 // `notRunning` warns that the lookup service is off: a router pointed at it now would leave
-// the home without websites.
-export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChange, notRunning = false }) {
+// the home without websites. `heldBack` warns of the same while a Mac holds Home Radar back.
+export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChange, notRunning = false, heldBack = false }) {
   const [setup, setSetup] = useState(provided || null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("windows");
@@ -88,6 +88,7 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChan
     <Heading id="dns-guide-title">{t("Set up protection")}</Heading>
     <p className="subtle">{t("Home Radar protects a device when that device asks Home Radar to look up websites. That takes one setting, in your router or on each device.")}</p>
     {notRunning && <div className="notice warn" role="note"><p>{t("Home Radar's lookup service is off. Ask whoever set it up to turn it on first. If you change your router before that, websites will stop opening.")}</p></div>}
+    {heldBack && !notRunning && <div className="notice warn" role="note"><p>{t("Let Home Radar through on your Mac first, with the steps at the top of this page. If you change your router before that, websites may stop opening.")}</p></div>}
     <button type="button" className="dns-print-button" onClick={printSetup}>{t("Print setup instructions")}</button>
     {printing && createPortal(<DnsPrintSheet address={address} steps={steps} osSteps={osSteps} portNote={setup.port_note} port={setup.dns_port} />, document.body)}
     <div className="dns-guide-step">

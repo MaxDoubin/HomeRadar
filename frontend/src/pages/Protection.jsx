@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { MacHoldsBack, MacLetsGo, macLetsGoText } from "../components/MacHoldsBack";
 import { RescueCardButton } from "../components/RescueCard";
 import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
 import { entryName, plural } from "../insights";
-import { addressMoved, addressWaiting, getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
+import { addressMoved, addressWaiting, getProtectionStatus, macHoldsBack, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/backendText";
 import { timeAgo } from "../lib/time";
@@ -28,6 +29,7 @@ const WAITING_CHECK_MS = 20_000;
 // The answer in a few words: the heading of the page's main panel, also read aloud when it changes.
 export function protectionTitle(status) {
   const waiting = addressWaiting(status);
+  if (macHoldsBack(status)) return t("Your Mac is holding Home Radar back");
   if (addressMoved(status)) return status.address.other_network ? t("Home Radar is on a different network") : t("Home Radar's address changed");
   if (waiting) return waiting.overdue ? t("Your devices haven't found the new address yet") : t("Waiting for your devices");
   if (status.level !== "off" && status.dns?.listening && status.address?.state === "no_network") return t("Home Radar isn't connected to your network");
@@ -58,14 +60,16 @@ export function SelfTestResults({ result }) {
   </div>;
 }
 
-// `openAlerts` is the number of open alerts: when it changes, so may the answer on this page.
-export function Protection({ openAlerts = 0 }) {
+// `openAlerts` is the number of open alerts and `lanAccess` whether a Mac lets Home Radar through:
+// when one of them changes, so may the answer on this page.
+export function Protection({ openAlerts = 0, lanAccess }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
   const [confirmed, setConfirmed] = useState(null); // { address, reprint } once the family said so
+  const [freed, setFreed] = useState(null); // { pressed } once the Mac let Home Radar through again
   const [news, setNews] = useState("");
   const shown = useRef(null);
   useEffect(() => { shown.current = status; }, [status]);
@@ -75,27 +79,33 @@ export function Protection({ openAlerts = 0 }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   // The page may stay open for days. Look again when an alert came or went, when someone comes
-  // back to this tab, and every few seconds while devices are finding a new address. A failed
-  // look changes nothing on the page; what is new is read aloud.
-  const refresh = useCallback(() => getProtectionStatus().then((next) => {
+  // back to this tab, and every few seconds while devices are finding a new address or a Mac
+  // holds Home Radar back. A failed look changes nothing on the page; what is new is read aloud.
+  const refresh = useCallback((pressed = false) => getProtectionStatus().then((next) => {
     const title = protectionTitle(next);
-    if (shown.current && protectionTitle(shown.current) !== title) setNews(title);
+    const free = macHoldsBack(shown.current) && next.lan_access?.state === "ok";
+    if (free) setNews(pressed ? "" : macLetsGoText());
+    else if (shown.current && protectionTitle(shown.current) !== title) setNews(title);
+    if (free) setFreed({ pressed });
+    else if (macHoldsBack(next)) setFreed(null);
     setError("");
     setStatus(next);
   }).catch(() => {}), []);
-  const firstCount = useRef(openAlerts);
+  const liveKey = `${openAlerts}:${lanAccess}`;
+  const firstKey = useRef(liveKey);
   useEffect(() => {
-    if (firstCount.current === openAlerts) return;
-    firstCount.current = openAlerts;
+    if (firstKey.current === liveKey) return;
+    firstKey.current = liveKey;
     refresh();
-  }, [openAlerts, refresh]);
+  }, [liveKey, refresh]);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
   const waiting = addressWaiting(status);
-  const isWaiting = Boolean(waiting);
+  const held = macHoldsBack(status);
+  const isWaiting = Boolean(waiting) || held;
   useEffect(() => {
     if (!isWaiting) return undefined;
     const timer = setInterval(() => { if (document.visibilityState !== "hidden") refresh(); }, WAITING_CHECK_MS);
@@ -140,7 +150,7 @@ export function Protection({ openAlerts = 0 }) {
   const moved = addressMoved(status);
   // Also after a reload, for as long as the devices are still looking.
   const thanks = confirmed || (waiting && { address: status.address.address, reprint: true });
-  const choices = covered > 0 && status.level !== "off" ? status.address?.choices || [] : [];
+  const choices = !held && covered > 0 && status.level !== "off" ? status.address?.choices || [] : [];
   // A new address means new setup steps, so the guide loads them again.
   const guideKey = `${status?.address?.address}:${status?.address?.expected}`;
 
@@ -152,8 +162,9 @@ export function Protection({ openAlerts = 0 }) {
     {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
     {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
-      {thanks && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
-      {moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : waiting?.overdue ? <AddressNotFound address={status.address} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
+      {freed && !held && <MacLetsGo focus={freed.pressed} />}
+      {thanks && !held && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
+      {held ? <MacHoldsBack access={status.lan_access} onChange={() => refresh(true)} /> : moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : waiting?.overdue ? <AddressNotFound address={status.address} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
           <h2>{protectionTitle(status)}</h2>
@@ -173,6 +184,7 @@ export function Protection({ openAlerts = 0 }) {
         <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
         {devices.length
           ? <DeviceCoverageList devices={devices} />
+          : held ? <p className="subtle">{t("No devices found yet. They'll appear here once your Mac lets Home Radar through.")}</p>
           : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
       </div>
 
@@ -189,7 +201,7 @@ export function Protection({ openAlerts = 0 }) {
 
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
-        : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} />}
+        : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} heldBack={held} />}
     </>}
   </section>;
 }

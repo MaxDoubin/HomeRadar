@@ -58,6 +58,7 @@ function AppShell() {
   const [loadState, setLoadState] = useState("loading");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
+  const [macAsks, setMacAsks] = useState(false); // Home Radar runs on a Mac that asks before it may look for devices
   // True only once the appliance has confirmed setup is finished, so "What's new" can
   // never flash up ahead of the first-run wizard.
   const [setupConfirmed, setSetupConfirmed] = useState(false);
@@ -133,7 +134,7 @@ function AppShell() {
   useEffect(() => {
     load();
     refreshSettings();
-    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); }).catch(() => {});
+    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); setMacAsks(result.requirements?.mac_asks_about_network === true); }).catch(() => {});
   }, []);
   // One-time "What's new" for browsers that used Home Radar before this version.
   useEffect(() => {
@@ -267,7 +268,7 @@ function AppShell() {
         {page === "Family" && <Family onNavigate={navigate} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} />}
-        {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} />}
+        {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} lanAccess={data.status?.lan_access} />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} freshAlertIds={freshAlertIds} />}
@@ -275,7 +276,7 @@ function AppShell() {
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} onForget={(gone) => { setSelected(null); toast.success(t("{name} was forgotten.", { name: deviceName(gone) })); load(); }} />
-    {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
+    {!setupComplete && <SetupWizard macAsks={macAsks} onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {reportOpen && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
