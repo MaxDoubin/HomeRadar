@@ -19,7 +19,7 @@ _NOUNS = {
     "doorbell": "timbre con video", "game console": "consola de videojuegos", "laptop": "laptop",
     "media server": "servidor multimedia", "NAS": "NAS", "network switch": "conmutador de red",
     "phone": "teléfono", "printer": "impresora", "router": "router", "server": "servidor",
-    "smart device": "dispositivo IoT", "smart home hub": "centro de casa inteligente",
+    "smart device": "dispositivo inteligente", "smart home hub": "centro de casa inteligente",
     "smart plug": "enchufe inteligente", "smart speaker": "bocina inteligente",
     "streaming device": "dispositivo de streaming", "tablet": "tableta", "thermostat": "termostato",
     "TV": "smart TV", "virtual machine": "máquina virtual", "wearable": "dispositivo vestible",
@@ -86,6 +86,7 @@ _ALERTS = _rules({
     r"New device connected": "Se conectó un dispositivo nuevo",
     r"Home Radar's address changed": "La dirección de Home Radar cambió",
     r"New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
+    r"Type your email password again": "Escribe otra vez la contraseña de tu correo",
     r"Home Radar found (\d+) devices? on your network":
         lambda m, _: f"Home Radar encontró {_count(m[1], 'dispositivo', 'dispositivos')} en tu red",
     r"Suspicious connection": "Conexión sospechosa",

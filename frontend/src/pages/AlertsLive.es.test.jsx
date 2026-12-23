@@ -35,6 +35,13 @@ describe("Alerts in Spanish", () => {
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
   });
 
+  it("translates the alert itself and names its device as Devices does", () => {
+    const device = { custom_name: null, vendor_name: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" };
+    render(<Alerts alerts={[make(1, { title: "Unusual activity from Espressif smart device", description: "Espressif smart device joined the network at 192.168.1.30 (24:0a:c4:00:00:01) and looks like a smart device (62% sure).", device })]} onResolve={vi.fn()} />);
+    expect(screen.getByRole("heading", { level: 3, name: "Actividad inusual del dispositivo inteligente Espressif" })).toBeInTheDocument();
+    expect(screen.getByText("Dispositivo inteligente Espressif se conectó a la red en 192.168.1.30 (24:0a:c4:00:00:01) y parece ser: dispositivo inteligente (62% de certeza).")).toBeInTheDocument();
+  });
+
   it("translates the empty state", () => {
     render(<Alerts alerts={[]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
     expect(screen.getByText("Todo en orden")).toBeInTheDocument();
@@ -51,7 +58,7 @@ describe("Live view in Spanish", () => {
     expect(screen.getByRole("button", { name: /Reproducir historia de demostración/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ataque al wifi/ })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Mapa de la red de tu casa" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "camera, Cámara IoT, bloqueado, 192.168.1.21" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "camera, Cámara, bloqueado, 192.168.1.21" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "tablet, Tableta, por revisar, 192.168.1.20" })).toBeInTheDocument();
     expect(screen.getByText(/Nada sospechoso últimamente/)).toBeInTheDocument();
   });

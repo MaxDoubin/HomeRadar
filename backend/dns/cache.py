@@ -5,7 +5,8 @@ import threading
 import time
 from collections import OrderedDict
 
-from dnslib import DNSRecord, QTYPE, RCODE
+from dnslib import CNAME, DNSRecord, QTYPE, RCODE
+from dnslib.dns import RDMAP
 
 from backend import config
 
@@ -31,11 +32,22 @@ def cache_key(payload: bytes) -> tuple:
     return request_cache_key(DNSRecord.parse(payload))
 
 
-_ALIAS_MARKERS = (b"\x00\x05\x00\x01", b"\x00\x40\x00\x01", b"\x00\x41\x00\x01")
+
+class DNAME(CNAME):
+    """DNAME redirects everything under a name (RFC 6672). dnslib reads the record as
+    opaque bytes unless it has a class for it; its target is never sent compressed."""
+
+    def pack(self, buffer):
+        buffer.encode_name_nocompress(self.label)
+
+
+RDMAP["DNAME"] = DNAME
+
+_ALIAS_MARKERS = (b"\x00\x05\x00\x01", b"\x00\x27\x00\x01", b"\x00\x40\x00\x01", b"\x00\x41\x00\x01")
 
 
 def may_have_aliases(packed: bytes) -> bool:
-    """Cheap pre-check: could this packed reply hold a CNAME (or SVCB/HTTPS alias)?
+    """Cheap pre-check: could this packed reply hold a CNAME or DNAME (or SVCB/HTTPS alias)?
 
     Looks for the record's TYPE+CLASS bytes, so the common plain A/AAAA answer is
     ruled out without parsing. False positives only cost a parse.
@@ -44,10 +56,20 @@ def may_have_aliases(packed: bytes) -> bool:
 
 
 def alias_targets(response: DNSRecord) -> tuple[str, ...]:
-    """Every name an answer redirects to: CNAME targets, plus SVCB/HTTPS alias-mode
-    targets (priority 0), lowercase without the trailing dot, in answer order."""
+    """Every name an answer redirects to: CNAME targets, the names a DNAME moves the
+    looked-up name to, plus SVCB/HTTPS alias-mode targets (priority 0), lowercase
+    without the trailing dot, in answer order."""
     targets: list[str] = []
     for record in response.rr:
+        if record.rtype == QTYPE.DNAME:
+            # "old.example DNAME new.example" sends a.b.old.example to a.b.new.example.
+            # The server normally adds that as a CNAME too; don't rely on it.
+            owner = "." + str(record.rname).rstrip(".").lower()
+            moved = str(record.rdata).rstrip(".").lower()
+            names = [str(q.qname).rstrip(".").lower() for q in response.questions] + targets
+            under = [name[: -len(owner)] + "." + moved for name in names if name.endswith(owner)]
+            targets.extend(name for name in under or [moved] if moved and name not in targets)
+            continue
         if record.rtype == QTYPE.CNAME:
             target = getattr(record.rdata, "label", None)
         elif record.rtype in (QTYPE.HTTPS, QTYPE.SVCB) and getattr(record.rdata, "priority", 1) == 0:

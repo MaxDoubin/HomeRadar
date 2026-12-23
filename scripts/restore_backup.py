@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import urllib.error
@@ -152,14 +154,23 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
-    except (RestoreError, OSError) as exc:
+    except (RuntimeError, OSError, sqlite3.Error) as exc:
         print(f"Restore failed: {exc}", file=sys.stderr)
+        if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL or getattr(exc, "errno", None) == errno.ENOSPC:
+            print(
+                "Your current data was not changed. A restore needs free space for about two more copies "
+                "of the database: make room on this disk, then run this again.",
+                file=sys.stderr,
+            )
         return 3
     print(f"Restored to {result['restored_to']}.")
     if result["pre_restore_copy"]:
         print(f"Previous database saved at {result['pre_restore_copy']}.")
     print("Start Home Radar again. Backups do not hold pairing keys, so phones and other browsers")
     print("must pair once more: the start-up log shows a PAIRING CODE that works for 30 minutes.")
+    if result["email_password_needed"]:
+        print("Backups do not hold your email password either. Type it again in the dashboard")
+        print("(Settings, Weekly email) so Home Radar can send email.")
     return 0
 
 

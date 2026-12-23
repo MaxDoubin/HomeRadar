@@ -2,8 +2,10 @@
 
 Demo mode only. Adds a smart TV, a kid's tablet, a phone, a laptop, and (if the
 inventory has none) a router, with 24 hours of DNS lookups (including real, well-known
-tracking hosts from insights.trackers), and, only when the CISA catalog has never been
-downloaded, stores a verbatim excerpt of it. Every simulated DNS row carries the same ``threat_reason`` marker so re-seeding replaces it instead of
+tracking hosts from insights.trackers) and four lighter weeks before them, so that "since
+the start" is more than today, and, only when the CISA catalog has never been downloaded,
+stores a verbatim excerpt of it. Every simulated DNS row carries the same
+``threat_reason`` marker so re-seeding replaces it instead of
 duplicating it.
 
 It also showcases the 2.0 features: three family profiles (Mom, Leo, Sofia)
@@ -25,16 +27,18 @@ import ipaddress
 import json
 import random
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from backend import category_choices, family
 from backend.activity import record_event
 from backend.db import models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.dns import categories
+from backend.dns.policy import WEEKEND_NIGHTS
 from backend.insights.kev_sample import KEV_SAMPLE
 from backend.insights.trackers import match_tracker
 
-DEMO_MARKER = "Simulated household activity"
+DEMO_MARKER = SIMULATED_REASONS[0]
 
 # (domain, relative weight, blocked by Home Radar's blocklists)
 _TV_DOMAINS = (
@@ -82,6 +86,11 @@ _LAPTOP_DOMAINS = (
     ("googleads.g.doubleclick.net", 8, True),
 )
 
+_ROUTER_JOINED_DAYS_AGO = 35
+# Earlier days, within the default 30 days that lookups are kept.
+_HISTORY_DAYS = 28
+_HISTORY_SHARE = (0.25, 0.4)  # of a device's lookups today: quieter, so today stays readable
+
 # 2.0 showcase: family profiles. (name, emoji, color, role, device keys,
 # school-night bedtime, weekend bedtime). Adults get no schedule.
 _PEOPLE = (
@@ -112,6 +121,7 @@ class _DemoDevice:
     domains: tuple[tuple[str, int, bool], ...]
     queries: int
     open_ports: tuple[int, ...] = ()
+    joined_days_ago: float = 34  # when this simulated home first saw it
 
 
 # Vendor names are the IEEE registry entries for each MAC prefix.
@@ -126,7 +136,7 @@ _DEVICES = (
     ),
     _DemoDevice(
         "phone", "3C:06:30:4A:11:52", "Mom's phone", "Apple, Inc.", "phone",
-        62, _PHONE_DOMAINS, 90,
+        62, _PHONE_DOMAINS, 90, joined_days_ago=33,
     ),
     _DemoDevice(
         "laptop", "F8:75:A4:6D:2E:13", "Sofia's laptop", "LCFC(HeFei) Electronics Technology co., ltd",
@@ -134,6 +144,7 @@ _DEVICES = (
         # Windows file sharing left on: the real exposure audit turns this into a
         # finding, so the laptop's health score is not a flat 100.
         open_ports=(445,),
+        joined_days_ago=190 / (24 * 60),  # the week's one new device, a few hours ago
     ),
 )
 _ROUTER = {"mac": "B0:C5:54:4C:21:01", "hostname": "Wi-Fi router", "vendor": "TP-Link"}
@@ -150,28 +161,60 @@ def _household_network(conn) -> ipaddress.IPv4Network:
     return ipaddress.IPv4Network("192.168.1.0/24")
 
 
+def simulate_joined(conn, device_id: int, when: datetime, detail: str | None = None) -> None:
+    """Give a simulated device the past it is shown with: first seen at ``when`` and, if
+    it is approved, approved a few minutes later. Seeding inserts every device now, and a home whose
+    devices all joined this minute contradicts its own weeks of history."""
+    device = conn.execute("SELECT hostname, is_authorized FROM devices WHERE id = ?", (device_id,)).fetchone()
+    conn.execute("UPDATE devices SET first_seen = ? WHERE id = ?", (when.isoformat(), device_id))
+    conn.execute(
+        "DELETE FROM events WHERE device_id = ? AND event_type IN ('new_device', 'authorization_changed')",
+        (device_id,),
+    )
+    record_event(conn, "new_device", detail or f"Simulated: {device['hostname']} joined the network",
+                 device_id=device_id, meta=SIMULATED_META, created_at=when.isoformat())
+    if device["is_authorized"] == 1:
+        # The timeline keys approvals off the exact detail text "authorized".
+        record_event(conn, "authorization_changed", "authorized", device_id=device_id,
+                     meta=SIMULATED_META, created_at=(when + timedelta(minutes=5)).isoformat())
+
+
 def _block_category(domain: str) -> str:
     """Why a seeded lookup was blocked: a known tracker is an ad/tracker block,
     anything else counts as a threat, the same split the statistics use."""
     return categories.ADS_TRACKERS if match_tracker(domain) else categories.THREAT
 
 
-def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random) -> tuple[int, int]:
+def _lookup_times(spec: _DemoDevice, now: datetime, rng: random.Random) -> list[datetime]:
+    """When a device looked something up: today, and more quietly on the days before, but
+    never before it joined the home. How much it looked up on each earlier day is part of who
+    it is, so filling the demo again (at every start) leaves the number of lookups as it was."""
+    volume = random.Random(spec.key)  # nosec B311: made-up demo data, not security
+    day = 24 * 60.0
+    joined = spec.joined_days_ago * day
+    minutes = [rng.uniform(1, min(day, joined) - 1) for _ in range(spec.queries)]
+    for days_ago in range(1, _HISTORY_DAYS):
+        if (days_ago + 1) * day > joined:
+            break
+        count = round(spec.queries * volume.uniform(*_HISTORY_SHARE))
+        minutes += [rng.uniform(days_ago * day, (days_ago + 1) * day) for _ in range(count)]
+    return [now - timedelta(minutes=ago) for ago in minutes]
+
+
+def _seed_queries(conn, device_id: int, spec: _DemoDevice, rng: random.Random) -> tuple[int, int]:
     conn.execute(
         "DELETE FROM traffic_logs WHERE device_id = ? AND threat_reason = ?",
         (device_id, DEMO_MARKER),
     )
-    names = [domain for domain, _, _ in domains]
-    weights = [weight for _, weight, _ in domains]
-    blocked = {domain for domain, _, is_blocked in domains if is_blocked}
-    now = datetime.now(timezone.utc)
+    names = [domain for domain, _, _ in spec.domains]
+    weights = [weight for _, weight, _ in spec.domains]
+    blocked = {domain for domain, _, is_blocked in spec.domains if is_blocked}
     rows = []
     trackers = 0
-    for _ in range(total):
+    for created in _lookup_times(spec, datetime.now(timezone.utc), rng):
         domain = rng.choices(names, weights=weights)[0]
         is_blocked = domain in blocked
         trackers += bool(match_tracker(domain))
-        created = now - timedelta(minutes=rng.uniform(1, 24 * 60 - 1))
         rows.append(
             (
                 device_id, domain, rng.randint(60, 90), 0 if is_blocked else rng.randint(90, 400),
@@ -186,7 +229,7 @@ def _seed_queries(conn, device_id: int, domains, total: int, rng: random.Random)
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         rows,
     )
-    return total, trackers
+    return len(rows), trackers
 
 
 def _seed_kev_sample(conn) -> int:
@@ -212,8 +255,13 @@ def _seed_kev_sample(conn) -> int:
 
 
 def _seed_router(conn, network: ipaddress.IPv4Network) -> dict | None:
-    """Add a router only when the inventory has none, so the vulnerability
-    check has the household's most important device to look at."""
+    """Add a router only when the inventory has none (or only this one), so the
+    vulnerability check has the household's most important device to look at."""
+    own = conn.execute(
+        "SELECT id FROM devices WHERE mac = ? AND discovery_sources LIKE '%\"demo\"%'", (_ROUTER["mac"],)
+    ).fetchone()
+    if own:  # seeded before: keep it, and let its history be refreshed with the rest
+        return {"device_id": own["id"], "name": _ROUTER["hostname"], "key": "router"}
     if conn.execute("SELECT 1 FROM devices WHERE device_type = 'router' LIMIT 1").fetchone():
         return None
     taken = {row["ip"] for row in conn.execute("SELECT ip FROM devices").fetchall()}
@@ -271,28 +319,44 @@ def _seed_people(conn, device_ids: dict[str, int]) -> list[dict]:
     return out
 
 
-def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int, int]:
-    """A new device approved, a protection change and a stopped threat.
+def _last_school_night(conn, starts: str, now: datetime) -> datetime:
+    """The latest school-night evening at ``starts`` ("20:30") on the household's clock."""
+    from backend.monitor.habits import household_zone
+
+    zone = household_zone(conn)[0]
+    today: date = now.astimezone(zone).date()
+    evenings = []
+    for days_ago in range(5):  # the longest gap is Thursday night to Sunday night
+        night = today - timedelta(days=days_ago)
+        wall = datetime.combine(night, time.fromisoformat(starts))
+        moment = wall.replace(tzinfo=zone) if zone else wall.astimezone()
+        if night.weekday() not in WEEKEND_NIGHTS and moment <= now:
+            evenings.append(moment.astimezone(timezone.utc))
+    return max(evenings)
+
+
+def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> int:
+    """When each device joined, a protection change and a stopped threat.
 
     Every event carries ``meta.simulated`` so re-seeding replaces the set.
-    Returns (events, threat rows)."""
+    Returns the number of threat rows."""
     conn.execute("DELETE FROM events WHERE meta LIKE ?", (_SIMULATED_LIKE,))
-    laptop, tablet = device_ids["laptop"], device_ids["tablet"]
+    tablet = device_ids["tablet"]
+    joined = {spec.key: spec.joined_days_ago for spec in _DEVICES} | {"router": _ROUTER_JOINED_DAYS_AGO}
+    for key, joined_id in device_ids.items():
+        simulate_joined(conn, joined_id, now - timedelta(days=joined[key]))
 
     def ago(minutes: float) -> str:
         return (now - timedelta(minutes=minutes)).isoformat()
 
+    leo_bedtime = next(school[0] for name, *_, school, _ in _PEOPLE if name == "Leo" and school)
     events = (
-        ("new_device", "Simulated: Sofia's laptop joined the network", laptop, 190),
-        # The timeline keys approvals off the exact detail text "authorized".
-        ("authorization_changed", "authorized", laptop, 185),
-        ("protection_changed", "Simulated: Safe search was turned on for the kids' devices", None, 300),
-        ("bedtime_started", "Simulated: Leo's school-night bedtime started", tablet, 14 * 60),
+        ("protection_changed", "Simulated: Safe search was turned on for the kids' devices", None, ago(300)),
+        ("bedtime_started", "Simulated: Leo's school-night bedtime started", tablet,
+         _last_school_night(conn, leo_bedtime, now).isoformat()),
     )
-    for event_type, detail, device_id, minutes in events:
-        record_event(
-            conn, event_type, detail, device_id=device_id, meta=SIMULATED_META, created_at=ago(minutes)
-        )
+    for event_type, detail, device_id, when in events:
+        record_event(conn, event_type, detail, device_id=device_id, meta=SIMULATED_META, created_at=when)
     threat_rows = [
         (tablet, _THREAT_DOMAIN, 70, 0, 1, "danger", DEMO_MARKER, "A", categories.THREAT, ago(95))
         for _ in range(3)
@@ -304,7 +368,20 @@ def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         threat_rows,
     )
-    return len(events), len(threat_rows)
+    return len(threat_rows)
+
+
+def last_event_id(conn) -> int:
+    return conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+
+
+def label_events(conn, after_id: int) -> int:
+    """Mark what the ordinary code recorded for a demonstration since event ``after_id`` (a
+    changed bedtime, a device that joined) as made up too. Returns how many there are."""
+    return conn.execute(
+        "UPDATE events SET meta = json_set(COALESCE(meta, '{}'), '$.simulated', json('true')) WHERE id > ?",
+        (after_id,),
+    ).rowcount
 
 
 def _seed_health(conn, network: ipaddress.IPv4Network, now: datetime, rng: random.Random) -> dict:
@@ -382,6 +459,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     network = _household_network(conn)
     seeded: list[dict] = []
     dns_total = tracker_total = 0
+    before = last_event_id(conn)
     for spec in _DEVICES:
         ip = str(network.network_address + spec.last_octet)
         device_id = models.upsert_device(
@@ -397,7 +475,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
             fingerprint={"simulated": True, "evidence": ["Simulated demonstration device"]},
         )
         models.set_device_authorization(conn, device_id, 1)
-        queries, trackers = _seed_queries(conn, device_id, spec.domains, spec.queries, rng)
+        queries, trackers = _seed_queries(conn, device_id, spec, rng)
         dns_total += queries
         tracker_total += trackers
         seeded.append({"device_id": device_id, "name": spec.hostname, "key": spec.key})
@@ -409,7 +487,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     device_ids = {item["key"]: item["device_id"] for item in seeded}
     now = datetime.now(timezone.utc)
     people = _seed_people(conn, device_ids)
-    event_count, threat_count = _seed_timeline(conn, device_ids, now)
+    threat_count = _seed_timeline(conn, device_ids, now)
     dns_total += threat_count
     health = _seed_health(conn, network, now, rng)
 
@@ -437,7 +515,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         "bedtime": {"device_id": tablet_id, "block_start": leo_start, "block_end": leo_end},
         "kev_sample_added": _seed_kev_sample(conn),
         "people": people,
-        "timeline_events": event_count,
+        "timeline_events": label_events(conn, before),
         "threats_stopped": threat_count,
         "health": health,
         "note": "All data added here is simulated for demonstration.",

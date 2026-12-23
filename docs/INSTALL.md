@@ -231,14 +231,15 @@ name `homeradar.db`. Then open Home Radar again. The folder is `%APPDATA%\deskto
 backups are in `backups` inside it.
 
 Afterwards every phone and browser pairs once more, because backups hold no pairing keys. (The
-desktop app pairs with itself.) The start-up log shows the code:
+desktop app pairs with itself.) They do not hold your email password either: type it again under
+**Settings → Weekly email**; Home Radar reminds you. The start-up log shows the code:
 `sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE:"` or
 `docker logs homeradar 2>&1 | grep "PAIRING CODE:"`. It works for 30 minutes; restarting Home
 Radar makes a new one.
 
 Add `--dry-run` to the restore command to check a backup without restoring it.
 
-The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Started with `sudo`, it works as the owner of the data folder rather than as root. Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that changes the schema first saves `homeradar.db.pre-v<N>.bak`.
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Started with `sudo`, it works as the owner of the data folder rather than as root. Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`. The setup script also saves the whole database as `backups/pre-upgrade-<date>.db` before an upgrade; you can restore that file the same way.
 
 ### API limits
 

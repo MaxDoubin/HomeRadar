@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
+import { translateBackend } from "../../lib/backendText";
 import { t } from "../../lib/i18n";
 
 // Shared save logic for the small settings forms. `keys` are the settings the form
@@ -35,9 +36,9 @@ export function useSettingsForm(settings, setSettings, keys) {
       setMessage(typeof done === "function" ? done(saved) : done);
       return true;
     } catch (err) {
-      const fields = err?.fields || {};
+      const fields = Object.fromEntries(Object.entries(err?.fields || {}).map(([key, text]) => [key, translateBackend(text)]));
       setFieldErrors(fields);
-      setFormError(Object.keys(fields).length ? t("Fix the highlighted fields, then save again.") : (err?.message || t("Couldn't save. Try again.")));
+      setFormError(Object.keys(fields).length ? t("Fix the highlighted fields, then save again.") : (translateBackend(err?.message) || t("Couldn't save. Try again.")));
       return false;
     } finally {
       setBusy(false);

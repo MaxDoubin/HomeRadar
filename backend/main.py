@@ -18,12 +18,12 @@ from backend.api.hardening import install_hardening
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
-from backend.db import get_conn, init_db, models
+from backend.db import get_conn, init_db, migrations, models
 from backend.discovery.scan_runner import run_discovery_scan
 from backend.dns import blocklist_schedule
-from backend.alerts import digest_scheduler
+from backend.alerts import digest_scheduler, smtp_settings
 from backend.dns.proxy import DNSProxy
-from backend.maintenance import backup_if_due, cleanup_database
+from backend.maintenance import backup_if_due, cleanup_database, forget_help_history
 from backend.monitor import address_guard
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
@@ -81,7 +81,9 @@ def _backfill_trust() -> None:
 
 def _maintenance_pass() -> None:
     with get_conn() as conn:
+        forget_help_history(conn)  # before the backup below, so no copy keeps it
         cleanup_database(conn)
+        migrations.continue_backfills(conn)
         quarantine.expire_guest_passes(conn)  # Group C: family
     backup_if_due()
 
@@ -425,6 +427,8 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(_seed_demo_household)
         except Exception:
             logger.exception("Could not load the demo household")
+    with get_conn() as conn:
+        smtp_settings.remind_after_restore(conn)
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),

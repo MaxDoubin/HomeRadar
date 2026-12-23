@@ -17,6 +17,7 @@ from backend import config
 from backend.activity import record_event
 from backend.api.deps import require_token
 from backend.db import get_conn, models
+from backend.dns import essential
 from backend.dns.policy import resolve_timezone
 from backend.family import DEFAULT_WAKE_TIME
 from backend.security import loopback_trusted
@@ -78,6 +79,9 @@ def _validate_custom_records(value: str) -> str:
             ipaddress.ip_address(address.strip())
         except ValueError:
             raise ValueError(f"{address[:60]!r} isn't an IP address.") from None
+        if essential.covers(host):
+            # The DNS proxy would ignore such a record; say so instead of pretending.
+            raise ValueError(f"{host[:120]} is always reachable, so it can't point somewhere else.")
     return value
 
 

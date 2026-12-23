@@ -1,6 +1,7 @@
 """Group F3 data-hygiene tests: limits, retention, backups/restore, error envelope."""
 from __future__ import annotations
 
+import os
 import json
 import smtplib
 import sqlite3
@@ -324,7 +325,9 @@ def test_schema_version_table_and_downgrade_guard(tmp_path, monkeypatch):
     path = str(tmp_path / "v.db")
     models.init_db(path)
     with sqlite3.connect(path) as conn:
-        assert conn.execute("SELECT version FROM schema_version").fetchall() == [(1,)]
+        assert conn.execute("SELECT version FROM schema_version").fetchall() == [
+            (version,) for version in range(1, migrations.SCHEMA_VERSION + 1)
+        ]
         conn.execute("PRAGMA user_version = 99")
     with pytest.raises(migrations.SchemaTooNewError):
         models.init_db(path)
@@ -334,13 +337,16 @@ def test_pre_migration_backup_taken_before_step(tmp_path, monkeypatch):
     path = str(tmp_path / "p.db")
     models.init_db(path)
     ran = []
-    monkeypatch.setattr(migrations, "MIGRATIONS", [(2, lambda c: ran.append(1))])
-    monkeypatch.setattr(migrations, "SCHEMA_VERSION", 2)
+    before = migrations.SCHEMA_VERSION
+    monkeypatch.setattr(migrations, "MIGRATIONS", [(before + 1, lambda c: ran.append(1))])
+    monkeypatch.setattr(migrations, "SCHEMA_VERSION", before + 1)
     models.init_db(path)
     assert ran == [1]
-    assert (tmp_path / "p.db.pre-v1.bak").exists()
+    assert (tmp_path / f"p.db.pre-v{before}.bak").exists()
+    if os.name == "posix":  # a full copy, pairing token included
+        assert (tmp_path / f"p.db.pre-v{before}.bak").stat().st_mode & 0o777 == 0o600
     with sqlite3.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == before + 1
 
 
 def test_health_write_probe_and_truncated_database_field(hclient, monkeypatch):

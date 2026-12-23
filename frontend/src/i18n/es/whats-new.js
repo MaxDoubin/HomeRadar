@@ -18,5 +18,5 @@ export default {
   "Dark mode": "Modo oscuro",
   "Easier on the eyes at night. Pick light, dark or automatic in Settings.": "Más cómodo para la vista de noche. Elige claro, oscuro o automático en Configuración.",
   "Family": "Familia",
-  "Give each person a profile, with their own devices, bedtime and what to block.": "Dale a cada persona un perfil, con sus propios dispositivos, su hora de dormir y qué bloquear.",
+  "Give each person a profile, with their own devices, bedtime and what to block. Crisis lines always stay reachable.": "Dale a cada persona un perfil, con sus propios dispositivos, su hora de dormir y qué bloquear. Las líneas de crisis siempre siguen disponibles.",
 };

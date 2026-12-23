@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { t } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
+import { t } from "../lib/i18n";
 import { fetchWeeklySummary } from "../lib/timelineApi";
 
 // Counts worth showing, in order; zero counts are left out so the card stays calm.

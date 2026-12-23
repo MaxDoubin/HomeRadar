@@ -303,12 +303,13 @@ def test_public_demo_lets_remote_visitors_use_the_dashboard(app, monkeypatch):
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     with TestClient(app, client=REMOTE) as remote:
         assert remote.get("/dashboard").status_code == 200
-        token = remote.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"}).json()["token"]
-        response = remote.post(
-            "/demo/simulate-attack", json={"kind": "deauth"}, headers={"X-HomeRadar-Token": token}
-        )
+        refused = remote.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"})
+        assert refused.status_code == 403 and refused.json()["demo"] is True
+        # Everything the demo offers works without a token.
+        response = remote.post("/demo/simulate-attack", json={"kind": "deauth"})
         assert response.status_code == 200
-        with remote.websocket_connect(f"/ws?token={token}") as socket:
+        assert remote.get("/privacy/connections").status_code == 200
+        with remote.websocket_connect("/ws") as socket:
             assert socket.receive_json()["type"] == "snapshot"
 
 

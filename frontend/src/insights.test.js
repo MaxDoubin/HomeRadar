@@ -4,7 +4,7 @@ import { distinctNames, deviceMaker, entryName, deviceMakerLabel, deviceName, de
 
 describe("deviceTypeLabel", () => {
   it("formats device types for people, keeping acronyms intact", () => {
-    expect(deviceTypeLabel("iot_camera")).toBe("IoT camera");
+    expect(deviceTypeLabel("iot_camera")).toBe("Camera");
     expect(deviceTypeLabel("smart_tv")).toBe("Smart TV");
     expect(deviceTypeLabel(undefined)).toBe("Unknown");
   });
@@ -181,8 +181,8 @@ describe("deviceName", () => {
   it("falls back to maker plus type, then the maker alone, then unknown", () => {
     expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Apple phone");
     expect(deviceName({ vendor: "Samsung", device_type: "smart_tv" })).toBe("Samsung smart TV");
-    expect(deviceName({ vendor: "Acme", device_type: "iot_camera" })).toBe("Acme IoT camera");
-    expect(deviceName({ vendor: "Shenzhen Foo", brand: "Wyze", device_type: "iot_camera" })).toBe("Wyze IoT camera");
+    expect(deviceName({ vendor: "Acme", device_type: "iot_camera" })).toBe("Acme camera");
+    expect(deviceName({ vendor: "Shenzhen Foo", brand: "Wyze", device_type: "iot_camera" })).toBe("Wyze camera");
     expect(deviceName({ vendor: "Wi-Fi Alliance" })).toBe("Wi-Fi Alliance");
     expect(deviceName({})).toBe("Unknown device");
     expect(deviceName(undefined)).toBe("Unknown device");
@@ -231,11 +231,11 @@ describe("deviceName", () => {
     expect(usesPrivateAddress(hidden)).toBe(true);
     expect(deviceSubtitle(hidden)).toBe("Unknown · Uses a private Wi-Fi address");
     setLanguage("es");
-    expect(deviceName(plug)).toBe("Dispositivo IoT Espressif");
+    expect(deviceName(plug)).toBe("Dispositivo inteligente Espressif");
     expect(deviceName(junkHost)).toBe("Laptop Dell");
     expect(deviceName(hidden)).toBe("Dispositivo (dirección privada)");
     expect(deviceName({ ...base, vendor: "LCFC(HeFei) Electronics Technology co., ltd", vendor_name: "Lenovo", device_type: "computer", display_name: "Lenovo computer" })).toBe("Computadora Lenovo");
-    expect(deviceName({ ...base, vendor: "Espressif", brand: "Shelly", device_type: "iot_device", display_name: "Shelly smart device" })).toBe("Dispositivo IoT Shelly");
+    expect(deviceName({ ...base, vendor: "Espressif", brand: "Shelly", device_type: "iot_device", display_name: "Shelly smart device" })).toBe("Dispositivo inteligente Shelly");
     expect(deviceName({ ...base, vendor: "Acme, Inc.", vendor_name: "Acme", device_type: "unknown", display_name: "Acme device" })).toBe("Dispositivo Acme");
     expect(deviceName({ ...base, vendor: null, device_type: "phone", display_name: "Phone (private address)", uses_private_address: true })).toBe("Teléfono (dirección privada)");
     expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Dispositivo desconocido");

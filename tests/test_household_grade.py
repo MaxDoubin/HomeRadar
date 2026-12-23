@@ -169,7 +169,7 @@ def test_dns_disabled_costs_points(conn):
     grade = household_grade(conn)
     assert _comp(grade, "dns_filtering")["points"] == 0
     action = next(a for a in grade["actions"] if a["id"] == "enable-dns")
-    assert action["points_gain"] == 12 and action["target"]["screen"] == "settings"
+    assert action["points_gain"] == 12 and action["target"]["screen"] == "dns"  # explained on the Protection page
 
 
 def test_dns_enabled_but_silent(conn, monkeypatch):

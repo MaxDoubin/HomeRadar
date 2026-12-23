@@ -116,6 +116,21 @@ describe("secure bootstrap and pairing", () => {
     expect(freshApi.getStoredToken()).toBe("local-token");
   });
 
+  it("lets a public-demo visitor in without a token or a pairing screen", async () => {
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (String(url).includes("/pair/local-token")) return { ok: false, status: 403, json: async () => ({ detail: "demo", demo: true }) };
+      expect(options.headers).not.toHaveProperty("X-HomeRadar-Token");
+      return { ok: true, status: 200, json: async () => ({ fine: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const freshApi = await import("./api");
+    await expect(freshApi.api("/dashboard")).resolves.toEqual({ fine: true });
+    await expect(freshApi.api("/demo/simulate-attack", { method: "POST", body: "{}" })).resolves.toEqual({ fine: true });
+    expect(freshApi.getStoredToken()).toBeNull();
+    expect(document.querySelector(".hr-pairing-gate")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("shows a pairing screen and exchanges a six-digit code for a token", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
       if (String(url).includes("/pair/local-token")) {

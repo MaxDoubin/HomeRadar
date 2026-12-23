@@ -245,6 +245,18 @@ CREATE TABLE IF NOT EXISTS schema_version (
     applied_at      TEXT NOT NULL,
     description     TEXT
 );
+-- One row: what Home Radar has done since the start (backend/db/lifetime.py). Counts
+-- only, so they can outlive the pruned traffic_logs rows they came from.
+CREATE TABLE IF NOT EXISTS lifetime_totals (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    threats             INTEGER NOT NULL DEFAULT 0,
+    trackers            INTEGER NOT NULL DEFAULT 0,
+    other_blocked       INTEGER NOT NULL DEFAULT 0,
+    lookups             INTEGER NOT NULL DEFAULT 0,
+    first_at            TEXT,                          -- first sign of Home Radar running
+    counted_through_id  INTEGER NOT NULL DEFAULT 0,    -- last traffic_logs.id included above
+    updated_at          TEXT
+);
 -- Additive indexes that keep retention pruning and paginated lists cheap.
 CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
 CREATE INDEX IF NOT EXISTS idx_trust_scores_device_created ON trust_scores(device_id, created_at);

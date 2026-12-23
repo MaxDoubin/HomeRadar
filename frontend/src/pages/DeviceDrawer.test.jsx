@@ -1,10 +1,11 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
 import { api } from "../api";
+import { translateBackend } from "../lib/backendText";
 import { setLanguage } from "../lib/i18n";
 import { DeviceDrawer } from "./DeviceDrawer";
 
@@ -68,7 +69,7 @@ describe("DeviceDrawer trust", () => {
   it("translates the backend's factors and findings into Spanish", async () => {
     setLanguage("es");
     open();
-    expect(screen.getByRole("heading", { name: "Dispositivo IoT Espressif" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dispositivo inteligente Espressif" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Se le bloqueó la entrada a sitios de malware conocidos 1 vez")).toBeInTheDocument());
     expect(await screen.findByText("Administración por Telnet expuesta")).toBeInTheDocument();
     expect(screen.getByText("Identificado en parte (62% de certeza)")).toBeInTheDocument();
@@ -150,5 +151,25 @@ describe("DeviceDrawer rename", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cambiar nombre" }));
     expect(screen.getByLabelText("Nombre del dispositivo")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar nombre" })).toBeInTheDocument();
+  });
+});
+
+describe("DeviceDrawer blocked websites", () => {
+  it.each([
+    ["en", "Blocked websites, separated by commas", "Save", "988lifeline.org is always reachable, so it can't be blocked. Nothing was saved. Remove it, then save again."],
+    ["es", "Sitios web bloqueados, separados por comas", "Guardar", "988lifeline.org siempre está disponible, así que no se puede bloquear. No se guardó nada. Quítalo y guarda de nuevo."],
+  ])("announces why help can't be blocked and what to do (%s)", async (language, label, save, message) => {
+    setLanguage(language);
+    const answer = api.getMockImplementation();
+    api.mockImplementation((path, options) => (options?.method === "PUT" && path.endsWith("/policy")
+      ? Promise.reject(new Error(translateBackend("988lifeline.org is always reachable, so it can't be blocked. Nothing was saved. Remove it, then save again.")))
+      : answer(path, options)));
+    open();
+    const field = await screen.findByLabelText(label);
+    fireEvent.change(field, { target: { value: "game.example, 988lifeline.org" } });
+    fireEvent.click(within(field.closest("section")).getByRole("button", { name: save }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(field).toHaveAccessibleDescription(message);
+    expect(field).toHaveValue("game.example, 988lifeline.org");
   });
 });

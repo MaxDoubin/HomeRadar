@@ -34,6 +34,7 @@ def test_local_browser_and_kiosk_get_full_status(client):
 
 def test_alerts_keep_group_fields_through_pagination(client, auth_headers, db_path):
     with models.get_conn(db_path) as conn:
+        quarantine.set_mode(conn, "block")  # the device below is really held for approval
         device_id = models.upsert_device(conn, "AA:BB:CC:00:99:01", "192.168.1.90", "cam", "Acme")
         models.create_alert_once(conn, device_id, "warning", "Odd traffic", "first")
         models.create_alert_once(conn, device_id, "warning", "Odd traffic", "again")

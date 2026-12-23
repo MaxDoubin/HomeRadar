@@ -151,7 +151,8 @@ def _timeline(conn) -> Iterator[str]:
                          " VALUES (?, ?, 1, ?, ?)", (device_id, SITE, categories.THREAT, hour.isoformat()))
     for label in _PROTECTION_SETTINGS.values():
         yield from (label("true"), label("false"))
-    phones = {"laptop": named, "tablet": waiting}
+    # Devices of their own: the demo gives its devices a past and replaces what was noted about them.
+    phones = {"laptop": _device(conn, 5), "tablet": _device(conn, 6, CAMERA)}
     demo_household._seed_timeline(conn, phones, NOW)
     for item in timeline.get_timeline(conn, limit=timeline.MAX_LIMIT)["items"]:
         yield from (item["title"], item["detail"])
@@ -440,6 +441,24 @@ def _what_to_block(conn) -> Iterator[str]:
         yield from (item["title"], item["detail"])
 
 
+# Services of the help list whose Spanish line keeps an English name in it, or is only that name.
+# tests/test_essential_help.py checks that they have one.
+NAMED_IN_ENGLISH = {
+    "National Domestic Violence Hotline", "love is respect (dating abuse, for teens)", "The Trevor Project",
+    "Nevada 211", "AT&T Wi-Fi calling",
+}
+
+
+def _always_reachable(_conn) -> Iterator[str]:
+    """The help that is always reachable: its groups, its services and how to reach each one."""
+    from backend.dns import essential
+
+    yield from (label for _, label in essential.GROUPS)
+    for service in essential.SERVICES:
+        yield from {service.name} - NAMED_IN_ENGLISH
+        yield from filter(None, (service.contact, service.spanish, service.note))
+
+
 def _blocklists(_conn) -> Iterator[str]:
     from backend.dns import blocklists
 
@@ -465,7 +484,8 @@ def _email(_conn) -> Iterator[str]:
     for problem in problems:
         yield friendly_error(problem, ready)
         yield f"Weekly digest could not be sent: {friendly_error(problem, ready)}"
-    for settings in (SmtpSettings(), SmtpSettings(host="h"), SmtpSettings(host="h", from_addr="a@b.c")):
+    restored = SmtpSettings(host="h", from_addr="a@b.c", to="a@b.c", username="ana", password_lost=True)
+    for settings in (SmtpSettings(), SmtpSettings(host="h"), SmtpSettings(host="h", from_addr="a@b.c"), restored):
         yield settings.missing() or ""
 
 
@@ -485,7 +505,7 @@ def _this_computer(conn) -> Iterator[str]:
 
 REAL_FUNCTIONS = (
     _alerts, _timeline, _weekly_summary, _trust, _habits, _internet_health, _checks, _bedtimes,
-    _outside_connections, _protection, _address, _what_to_block, _blocklists, _email, _this_computer,
+    _outside_connections, _protection, _address, _what_to_block, _always_reachable, _blocklists, _email, _this_computer,
 )
 
 
@@ -603,6 +623,8 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "MAX_DEVICE_NAME": ("64",),
     "item[:60]": ("bad site",),
     "host[:60]": ("my nas",),
+    "host[:120]": ("988lifeline.org",),
+    "domain": ("988lifeline.org",),
     "address[:60]": ("10.0.0",),
     "part": ("dns.example",),
     "what": ("Timezone", "Email address", "Household name"),
@@ -740,7 +762,7 @@ def _shown_by(node: ast.AST) -> list[ast.expr]:
 
 
 # Events whose note is only a marker: the timeline says it in its own words, collected in _timeline().
-REWORDED = ("device_paused", "device_resumed")
+REWORDED = ("authorization_changed", "device_paused", "device_resumed")
 
 
 def _never_on_the_timeline() -> tuple[str, ...]:

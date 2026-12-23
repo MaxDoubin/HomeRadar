@@ -70,6 +70,24 @@ describe("EmailSettings", () => {
     expect(screen.queryByRole("button", { name: "Remove saved password" })).not.toBeInTheDocument();
   });
 
+  it.each([true, false])("asks for the password again after a backup was restored, until it is saved (weekly email on: %s)", async (weekly) => {
+    schedule.enabled = weekly;
+    Object.assign(view, { password_set: false, password_needed: true });
+    const user = await open();
+    expect(screen.getByText(/^Backups never contain your email password.*Type it again below/)).toBeInTheDocument();
+    expect(screen.queryByText(/weekly email is paused/) !== null).toBe(weekly);
+    expect(screen.getByLabelText(/^Password/)).toHaveAccessibleDescription("Type it again here, then save.");
+    mocks.api.mockImplementation(async (path, options) => {
+      if (path === "/settings/email" && options?.method === "PUT") return { ...view, password_set: true, password_needed: false };
+      return impl(path, options);
+    });
+    await user.type(screen.getByLabelText(/^Password/), "secret");
+    await user.click(screen.getByRole("button", { name: "Save email settings" }));
+    await screen.findByText("Email settings saved.");
+    expect(screen.queryByText(/Backups never contain/)).toBeNull();
+    expect(screen.getByLabelText(/^Password/)).not.toHaveAccessibleDescription();
+  });
+
   it("saves without a password field unless one was typed", async () => {
     const user = await open();
     await user.clear(screen.getByLabelText("Server address"));
@@ -130,6 +148,7 @@ describe("EmailSettings", () => {
     const user = await open();
     for (const [reason, plain] of [
       ["SMTP host is not set", "Add your mail server's address first."],
+      ["The email password has to be typed again", "Type your email password again first."],
       ["No recipient address is set", "Add the address the summary goes to first, in the box above."],
       ["Login was rejected", "The mail server didn't accept that username and password."],
     ]) {

@@ -77,7 +77,7 @@ def test_every_line_of_a_busy_week_is_in_spanish(db_path):
 
     assert _untranslated(subject) == [] and _untranslated(body, devices) == []
     assert "resumen semanal de Home Radar" in spanish_subject
-    assert "- [ADVERTENCIA] Conexión sospechosa (Dispositivo IoT Espressif)" in spanish
+    assert "- [ADVERTENCIA] Conexión sospechosa (Dispositivo inteligente Espressif)" in spanish
     assert "- Kids smart device" in spanish
     assert "- office-4f (impresora)" in spanish
     assert "Se conectaron 4 dispositivos nuevos a tu red" in spanish

@@ -102,7 +102,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     <button type="submit" disabled={busy || !domain.trim()}>{busy ? t("Checking…") : t("Check")}</button>
   </form>;
   return <article className={`panel website-check${compact ? " compact" : ""}`} aria-label={t("Check a website")}>
-    {!compact && <header><h2>{t("Check a website")}</h2></header>}
+    {!compact && <header><h2 id="website-check-title">{t("Check a website")}</h2></header>}
     {!compact && <p className="subtle">{t("Wondering why a site won't open, or whether it's safe? Type its address to see what Home Radar would do.")}</p>}
     {!autoCheck && input}
     {error && <Notice tone="warn" text={error} />}
@@ -115,7 +115,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {!result.blocked && exemptText(result) && <p>{exemptText(result)}</p>}
       {result.protection_on === false && <p className="subtle">{t("Protection isn't running, so this is what would happen once it is on.")}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
-      {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
+      {!result.blocked && result.allowed_by && <p className="subtle">{result.allowed_by === "always reachable" ? t("This is always reachable, even during a pause or bedtime. Home Radar does not write visits down, but the browser's own history can still show them.") : t("It is on your always-allowed list.")}</p>}
       {notForEveryone && <p className="subtle">{t("It isn't blocked for everyone at home. It was blocked earlier, so it may be blocked for just one person or device, or a rule has changed since.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && !notForEveryone && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && !notForEveryone && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}

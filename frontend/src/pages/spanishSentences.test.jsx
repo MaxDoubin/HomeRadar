@@ -27,7 +27,7 @@ import backendSentences from "../i18n/backend-sentences.json";
 
 // A device nobody named: the backend describes it, and that description is ours to translate.
 const plug = { id: 7, device_id: 7, ip: "192.168.1.7", custom_name: null, friendly_name: null, hostname: null, model: null, vendor: "Espressif Inc.", brand: "Espressif", device_type: "iot_device", display_name: "Espressif smart device", name: "Espressif smart device", is_authorized: 1, trust_score: 50, trust_level: "low" };
-const PLUG = "Dispositivo IoT Espressif";
+const PLUG = "Dispositivo inteligente Espressif";
 // A name the family chose, in words that look like a description.
 const tablet = { ...plug, id: 8, device_id: 8, ip: "192.168.1.8", custom_name: "Kids smart device", display_name: "Kids smart device", name: "Kids smart device" };
 // The backend's lines used below; the first test checks that it still writes them.
@@ -57,22 +57,22 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("Alerts: the title and the technical details", () => {
     render(<Alerts alerts={[alert({ title: "Unusual activity from Espressif smart device" })]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
-    expect(screen.getByRole("heading", { level: 3, name: /^Actividad inusual .*dispositivo IoT Espressif$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: /^Actividad inusual .*dispositivo inteligente Espressif$/i })).toBeInTheDocument();
     expect(screen.queryByText(/smart device/)).toBeNull();
     const details = screen.getByText("Detalles técnicos").closest("details");
-    expect(within(details).getByText(/^Dispositivo IoT Espressif se (conectó|unió) a tu red\.$/)).toBeInTheDocument();
+    expect(within(details).getByText(/^Dispositivo inteligente Espressif se (conectó|unió) a tu red\.$/)).toBeInTheDocument();
   });
 
   it("Home: what needs attention", () => {
     render(<Overview data={{ status: {}, devices: [], alerts: [alert({ title: "Unusual activity from Espressif smart device" })], traffic: {} }} onNavigate={vi.fn()} onSelect={vi.fn()} onOpenReport={vi.fn()} />);
-    expect(screen.getByText(/^Actividad inusual .*dispositivo IoT Espressif$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Actividad inusual .*dispositivo inteligente Espressif$/i)).toBeInTheDocument();
   });
 
   it("Home: this week, with no \"quiet week\" beside a headline", async () => {
     serve({ "/timeline/weekly-summary": week });
     render(<WeeklySummaryCard />);
     expect(await screen.findByText(/^Esta semana se detuvieron 2 conexiones peligrosas y se conectó 1 dispositivo nuevo\.$/)).toBeInTheDocument();
-    expect(screen.getByText(/dispositivo IoT Espressif/i)).toBeInTheDocument();
+    expect(screen.getByText(/dispositivo inteligente Espressif/i)).toBeInTheDocument();
     expect(screen.queryByText(/Una semana tranquila/)).toBeNull();
   });
 
@@ -94,11 +94,11 @@ describe("the backend's sentences, screen by screen", () => {
   it("Live view: recent alerts and why an hour is odd", () => {
     const props = { story: { running: false, step: 0 }, demoAvailable: false, onSelect: vi.fn(), onRunScenario: vi.fn(), onPlayStory: vi.fn(), onAct: vi.fn() };
     const { unmount } = render(<LiveView data={{ devices: [plug], alerts: [alert({ title: "Unusual activity from Espressif smart device" })] }} event={null} {...props} />);
-    expect(screen.getByText(/^Actividad inusual .*dispositivo IoT Espressif$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Actividad inusual .*dispositivo inteligente Espressif$/i)).toBeInTheDocument();
     unmount();
     const explanation = "Espressif smart device sent 48 MB around 3 AM, when it is usually almost idle (about 12 KB).";
     render(<LiveView data={{ devices: [plug], alerts: [] }} event={{ kind: "night_upload", device_id: 7, device: plug, alert: alert(), habits: { explanation, local_hour: 3 } }} {...props} />);
-    expect(screen.getByText(/^Dispositivo IoT Espressif envió 48 MB .*3 a\.m\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Dispositivo inteligente Espressif envió 48 MB .*3 a\.m\./)).toBeInTheDocument();
   });
 
   it("Report card: groups of alerts, the week, the catalog, bedtimes and names", async () => {
@@ -110,10 +110,10 @@ describe("the backend's sentences, screen by screen", () => {
     });
     const alerts = [alert({ title: "Unusual activity from Espressif smart device" })];
     render(<ReportCard data={{ status: { security_score: 90 }, devices: [plug, tablet], alerts, traffic: {} }} onClose={vi.fn()} />);
-    expect(await screen.findAllByText(/Hora de dormir de Dispositivo IoT Espressif/)).toHaveLength(2);
+    expect(await screen.findAllByText(/Hora de dormir de Dispositivo inteligente Espressif/)).toHaveLength(2);
     const text = document.body.textContent.replace(/\u00a0/g, " ");
-    expect(text).toMatch(/Actividad inusual .*dispositivo IoT Espressif/i);
-    expect(text).toContain("Hora de dormir de Dispositivo IoT Espressif: todas las noches, de 8:30 p.m. a 7:00 a.m.");
+    expect(text).toMatch(/Actividad inusual .*dispositivo inteligente Espressif/i);
+    expect(text).toContain("Hora de dormir de Dispositivo inteligente Espressif: todas las noches, de 8:30 p.m. a 7:00 a.m.");
     expect(text).toContain("Hora de dormir de Kids smart device: Internet en pausa.");
     expect(text).not.toMatch(/m\.\./);
     expect(text).toMatch(/Se conectó 1 dispositivo nuevo a tu red/);
@@ -141,17 +141,17 @@ describe("the backend's sentences, screen by screen", () => {
     render(<ReportCard data={{ status: {}, devices: [plug], alerts: [], traffic: {} }} onClose={vi.fn()} />);
     await screen.findByTestId("report-privacy-security");
     const section = screen.getByTestId("report-privacy-security").textContent;
-    expect(section).toMatch(/dispositivo IoT Espressif/i);
+    expect(section).toMatch(/dispositivo inteligente Espressif/i);
     expect(section).not.toContain("smart device");
     const tips = reportTips({ devices: [plug], extras: { vulnerabilities: { devices: [entry] } } }).join("\n");
-    expect(tips.match(/Dispositivo IoT Espressif/gi)).toHaveLength(2);
+    expect(tips.match(/Dispositivo inteligente Espressif/gi)).toHaveLength(2);
     expect(tips).not.toContain("smart device");
   });
 
   it("tips about trackers, and advice for a device with nothing on the list", () => {
     for (const companies of [[], [{ company: "Google" }]]) {
       const [tip] = reportTips({ extras: { privacy: { devices: [{ ...plug, tracker_requests: 5, companies }] } } });
-      expect(tip).toMatch(/dispositivo IoT Espressif/i);
+      expect(tip).toMatch(/dispositivo inteligente Espressif/i);
       expect(tip).not.toContain("smart device");
     }
     expect(vulnerabilitySummary({ status: "ok", kev_count: 0, advice: "CISA lists no recent actively exploited camera issues from NETGEAR." }))

@@ -9,9 +9,9 @@
 2. finds the device by its address, together with its rules, the household's settings and
    its list choices (kept in memory for a few seconds);
 3. asks `decide()` in `backend/dns/decision.py`, the one ordered decision for every lookup:
-   blocked or waiting device, pause, allowed sites, the device's blocked sites, bedtime,
-   ways around the filter, block lists by category, SafeSearch, otherwise allow. The exact
-   order is in [ARCHITECTURE.md](ARCHITECTURE.md#dns-backenddns);
+   blocked or waiting device, help that is always reachable, pause, allowed sites, the
+   device's blocked sites, bedtime, ways around the filter, block lists by category,
+   SafeSearch, otherwise allow. The exact order is in [ARCHITECTURE.md](ARCHITECTURE.md#dns-backenddns);
 4. answers a blocked name with `NXDOMAIN`, a SafeSearch name with the provider's own safe
    address, and anything else from the household's own records, the cache or the upstream
    servers;
@@ -107,7 +107,8 @@ surfaces degraded conditions without exposing credentials.
 Each inventoried device can pause internet access, define a recurring quiet-hour window,
 and add exact or parent-domain rules. Policy is enforced only for DNS handled by Home
 Radar; an allow rule does not unblock a site on the malware and phishing list unless the
-household confirmed it despite the warning.
+household confirmed it despite the warning. A short built-in list of crisis lines and Wi-Fi
+calling names is always allowed and never recorded ([SECURITY.md](../SECURITY.md)).
 
 The exposure audit reuses ports already observed by fingerprinting. It reports concrete
 evidence such as an accepting Telnet, SMB, RTSP, FTP, HTTP, or Remote Desktop port and

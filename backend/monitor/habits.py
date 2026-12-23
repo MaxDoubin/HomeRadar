@@ -30,8 +30,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
 
 from backend.db import models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.db.timeutil import cutoff_iso
 from backend.dns.policy import timezone_for
+from backend.insights.naming import compute_display_name
 
 WINDOW_HOURS = 7 * 24
 SAMPLES_NEEDED = 48
@@ -39,7 +41,7 @@ N_TREES = 100
 SUBSAMPLE_SIZE = 64
 ANOMALY_THRESHOLD = 0.70
 ALERT_TITLE_PREFIX = "Unusual activity from "
-SIMULATED_REASON = "Simulated for demonstration"
+SIMULATED_REASON = SIMULATED_REASONS[1]
 
 _EULER_GAMMA = 0.5772156649015329
 _HOUR = timedelta(hours=1)
@@ -402,17 +404,11 @@ def score_hour(conn, device_id: int, bucket_start: datetime, *, seed: int | None
     return HabitResult(bucket_start, round(score, 3), explain(target, history))
 
 
-def device_label(device: dict) -> str:
-    from backend.insights.naming import compute_display_name
-
-    return compute_display_name(device)
-
-
 def describe(device: dict, result: HabitResult) -> str:
     reasons = result.reasons
     joined = reasons[0] if len(reasons) == 1 else f"{reasons[0]}, and {reasons[1]}"
     return (
-        f"{device_label(device)} {joined}. Home Radar's habit model rated this hour "
+        f"{compute_display_name(device)} {joined}. Home Radar's habit model rated this hour "
         f"{result.score:.2f} on a 0-1 unusualness scale (alerts start at {ANOMALY_THRESHOLD:.2f})."
     )
 
@@ -450,7 +446,7 @@ def record_result(conn, device: dict, result: HabitResult, *, note: str = "", de
         "INSERT OR IGNORE INTO habit_flagged_hours (device_id, bucket_start) VALUES (?, ?)",
         (device["id"], result.bucket_start.isoformat()),
     )
-    title = f"{ALERT_TITLE_PREFIX}{device_label(device)}"
+    title = f"{ALERT_TITLE_PREFIX}{compute_display_name(device)}"
     description = f"{explanation} {note}".strip()
     if dedupe:
         return models.create_alert_once(conn, device["id"], "warning", title, description, window_minutes=180)
@@ -654,6 +650,10 @@ def simulate_night_upload(conn, ip: str, now: datetime | None = None) -> tuple[d
     anomaly_hour = latest_local_hour(now, 3, zone)
     rng = random.Random(7)  # nosec B311: deterministic demo data, not security
     seed_demo_history(conn, device_id, anomaly_hour, floor_hour(now), rng, zone)
+    from backend.insights.demo_household import simulate_joined
+
+    # It has a week of habits, so it can't have joined the home just now.
+    simulate_joined(conn, device_id, anomaly_hour - 30 * 24 * _HOUR)
     result = score_hour(conn, device_id, anomaly_hour)
     device = models.get_device(conn, device_id) or {"id": device_id, "hostname": DEMO_CAMERA_NAME}
     alert_id = None

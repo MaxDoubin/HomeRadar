@@ -208,6 +208,10 @@ finish() {
       echo "The upgrade failed and the previous version did not start either. Its log:" >&2
       echo "  sudo journalctl -u homeradar --no-pager -n 50" >&2
     fi
+  elif [[ ${rc} -ne 0 && "${previous}" == true && "${switched}" == true ]]; then
+    systemctl reset-failed homeradar.service 2>/dev/null
+    echo "The upgrade failed. The previous version is back, with your data unchanged. It was not" >&2
+    echo "running before, so it was not started. Start it with: sudo systemctl start homeradar" >&2
   fi
   rm -rf "${new_root}"
   if [[ -n "${unit_copies}" ]]; then rm -rf "${unit_copies}"; fi
@@ -287,11 +291,13 @@ systemctl stop homeradar-blocklists.timer homeradar-blocklists.service 2>/dev/nu
 
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
-  as_service mkdir -p -m 0750 "${backup_dir}"
+  as_service install -d -m 0700 "${backup_dir}"
   db_copy="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
+  # A complete copy, passwords included, so nobody else may read it, however loose the mode of
+  # the database was. The app takes the passwords out after a day.
   for suffix in "" -wal -shm; do
     if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
-      as_service install -m 0600 "${data_root}/homeradar.db${suffix}" "${db_copy}${suffix}"
+      as_service install -p -m 0600 "${data_root}/homeradar.db${suffix}" "${db_copy}${suffix}"
     fi
   done
   db_copied=true
@@ -341,7 +347,7 @@ systemctl start homeradar-blocklists.timer
 
 switched=false
 rm -rf "${old_root}"
-# These copies hold everything, the access token included, so keep only the newest few.
+# These copies hold a family's whole history, so keep only the newest few.
 if [[ -d "${data_root}/backups" ]]; then
   # shellcheck disable=SC2016  # expanded by the inner shell
   as_service bash -c '

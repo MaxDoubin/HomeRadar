@@ -130,6 +130,7 @@ def test_feed_ordering_kinds_and_item_shape(conn):
     item = page["items"][0]
     assert set(item) == {"id", "ts", "kind", "severity", "title", "detail",
                          "device_id", "device_name", "device", "meta"}
+    assert item["device"]["display_name"] == item["device_name"]
     assert item["id"].startswith("score:")
     assert "dropped to 60" in item["title"] and item["device_name"] == "Emma's iPad"
     by_kind = {i["kind"]: i for i in page["items"]}
@@ -432,7 +433,7 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
     assert "Threats stopped:      2" in text["text"]
     assert client.get("/timeline/weekly-summary?format=xml").status_code == 422
     impact = client.get("/impact").json()
-    assert set(impact) == {"threats_stopped", "trackers_blocked", "devices_protected",
+    assert set(impact) == {"threats_stopped", "trackers_blocked", "other_blocked", "lookups_checked", "devices_protected",
                            "days_protected", "since"}
     assert impact["threats_stopped"]["value"] == 2
     assert impact["devices_protected"]["value"] == 1
@@ -494,3 +495,29 @@ def test_a_pause_says_how_long_it_lasts(conn):
 def test_score_reasons_keep_their_capitals_and_count_points():
     reasons = timeline._score_reasons("Network exposure: RTSP exposed: -5; Network exposure: rTSP exposed: -1; Open security alert: -10")
     assert reasons == ["RTSP exposed (5 points off)", "RTSP exposed (1 point off)", "Open security alert (10 points off)"]
+
+
+def test_waiting_and_guest_passes_say_which_device_and_what_happened(conn):
+    from backend import quarantine
+
+    start = datetime.now(timezone.utc) - timedelta(hours=9)
+    quarantine.set_mode(conn, "block", now=start)
+    device_id = models.upsert_device(conn, "24:0a:c4:00:00:21", "192.168.1.71", None, "Espressif Inc.", device_type="iot_device")
+    conn.execute("DELETE FROM device_quarantine")  # start again at a known time
+    quarantine.on_new_device(conn, device_id, "192.168.1.71", now=start)
+    quarantine.start_guest_pass(conn, device_id, 1, now=start + timedelta(hours=1))
+    quarantine.expire_guest_passes(conn, now=start + timedelta(hours=3))
+    quarantine.start_guest_pass(conn, device_id, 5, now=start + timedelta(hours=4))
+    quarantine.end_guest_pass(conn, device_id, now=start + timedelta(hours=5))
+    quarantine.on_authorization_changed(conn, device_id, 1, now=start + timedelta(hours=6))
+
+    items = [i for i in timeline.get_timeline(conn, limit=50)["items"] if i["kind"] == "activity"]
+    who = "Espressif smart device"
+    assert [i["title"] for i in reversed(items)][:6] == [
+        f"{who} is waiting for approval",
+        f"{who} got a guest pass for 1 hour",
+        f"{who}'s guest pass ran out",
+        f"{who} got a guest pass for 5 hours",
+        f"{who}'s guest pass was ended early",
+        f"{who} no longer has to wait for approval",
+    ]

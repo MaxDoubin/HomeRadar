@@ -52,7 +52,8 @@ backend/
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
 ├── alerts/              email_digest, digest_spanish, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
-                         user_version), blockstats.py (threat/tracker/other), timeutil.py
+                         user_version), blockstats.py (threat/tracker/other),
+                         lifetime.py (totals that outlive the history), timeutil.py
 ```
 
 ### API routers (`backend/api/`)
@@ -89,6 +90,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `privacy_routes` | `/privacy/connections`, `/privacy/retention`, `/privacy/delete-history/request`, `/privacy/delete-history`, `/privacy/export` (the whole router requires the token) |
 | `safesearch_routes` | `/dns/safesearch`, `/devices/{id}/dns/safesearch` |
 | `bypass_routes` | `/dns/bypass` |
+| `essential_routes` | `/dns/always-reachable` (read-only) |
 | `protection_routes` | `/dns/check`, `/dns/allow` |
 | `category_routes` | `/dns/categories`, `/dns/categories/update`, `/devices/{id}/dns/categories` |
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
@@ -108,6 +110,7 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 | --- | --- |
 | `proxy.py` | `DNSProxy`: supervised UDP and TCP listeners; three bounded worker pools (fast answers, upstream lookups, TCP); per-client rate limit and TCP caps; validated upstream forwarding with failover; custom local records; a policy snapshot cached for a few seconds; a background log writer |
 | `decision.py` | `decide(QueryContext) -> Decision`: the single ordered answer for every lookup |
+| `essential.py` | Help that is always reachable: the hand-checked names (with source and date), whole-label matching, and the addresses the traffic monitor must skip |
 | `categories.py` | The `block_category` vocabulary |
 | `category_lists.py` | `CategoryManager`: built-in and downloaded list per category, household and per-device switches, the source and licence table |
 | `blocklist_schedule.py` | Decides which downloads are due and the retry backoff |
@@ -120,9 +123,11 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 
 **Decision order** (first stage with an opinion wins):
 
+0. Wi-Fi calling names (`essential.py`), for every device -> allow, unless a `threat` list has them.
 1. Device blocked by the household (`is_authorized == 2`) -> block, `policy`.
    1b. New device waiting for approval (from `backend/quarantine.py`) -> block, `quarantine`.
-2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Nothing overrides this.
+   1c. Help that is always reachable (`essential.py`) -> allow, unless a `threat` list has it.
+2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Only 0 and 1c get past this.
 3. Device's own allowed domains -> override.
 4. Household allowlist -> override.
 5. Device's own blocked domains -> block, `policy`.
@@ -131,6 +136,10 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 8. Block lists -> block with the list's category.
 9. SafeSearch / YouTube Restricted Mode -> rewrite.
 10. Otherwise -> allow.
+
+Stages 0 and 1c end the decision, so no later stage can change the answer, and
+`_record` drops those lookups, so nothing is stored about them (see
+[SECURITY.md](../SECURITY.md)). Matching costs one dictionary probe per label.
 
 An override (3-4) cancels stages 5-8, except that a `threat` list hit is only allowed
 when the allowlist entry is `threat_confirmed`. The bypass and safesearch stages and the
@@ -186,9 +195,9 @@ writer thread after the response is chosen; a failed or dropped write never chan
 delays the answer. A change made through the API invalidates the policy snapshot, so it
 applies to the next lookup.
 
-**Names inside an answer.** `cache.alias_targets` collects the CNAME (and alias-mode
-SVCB/HTTPS) targets of an answer, and `DNSProxy._alias_decision` runs up to 16 of them
-through the same `decide()` for the device that asked. The targets are stored next to the
+**Names inside an answer.** `cache.alias_targets` collects the CNAME and DNAME (and
+alias-mode SVCB/HTTPS) targets of an answer, and `DNSProxy._alias_decision` runs up to 16 of
+them through the same `decide()` for the device that asked. The targets are stored next to the
 cached answer, so a cache hit costs no extra parsing and one device's rules never leak into
 another's answer. For a site the family allowed, only a dangerous (`threat`) target still
 blocks. The blocked reply and the log entry are the usual ones, with the reason ending in
@@ -214,6 +223,9 @@ Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all 
    mDNS and SSDP evidence and stores the winning type, confidence and evidence.
    `port_scanner.py` supplies open ports.
 6. `naming.py` picks a friendly name (Cast/SSDP/AirPlay, then mDNS, then a validated hostname).
+   Everything that shows a device uses its `compute_display_name`, and everything that shows
+   a maker its `friendly_vendor`; the classifier and the vulnerability matching read the raw
+   registry text.
 7. `oui_lookup.py` resolves MAC vendors fully offline from the bundled table
    `backend/discovery/data/oui_vendors.json` (6-hex-digit OUI -> vendor), loaded lazily
    once under a lock, with a small built-in table of consumer brands taking priority.
@@ -311,8 +323,10 @@ databases upgrade in place without losing inventory or authorization state. That
 schema version 1. Later changes go in `db/migrations.py` as numbered steps tracked with
 `PRAGMA user_version` and recorded in `schema_version`: each step runs in one transaction
 with its version bump, a copy of the database is saved as `<db>.pre-v<N>.bak` before the
-first real step, and a database from a newer release is refused. No step beyond the
-baseline exists yet.
+first step that could lose anything, and a database from a newer release is refused.
+Step 2 fills `block_category` on lookups blocked before it was recorded. It only leaves a
+bookmark; the rows are labelled newest first in short transactions, for one second at
+start and then in the maintenance loop, so millions of old rows never hold up a start.
 
 Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `settings`,
 `threat_cache`, `blocklist_metadata`, `cisa_kev`, `behavior_baselines`,
@@ -326,6 +340,7 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `people` | `models.py` | Family profiles: name, emoji, color, role (`kid`/`teen`/`adult`/`guest`), school-night and weekend bedtime windows, `paused_until` |
 | `devices.person_id` | `models.py` | Assigns a device to a person |
 | `device_policies` columns | `models.py` | `school_start/end`, `weekend_start/end`, `paused_until`, `pause_source`, `schedule_source` |
+| `lifetime_totals` | `schema.sql`, `lifetime.py` | Running counts behind `/impact`: threats, trackers, other blocks and lookups up to `counted_through_id`, plus the first day. Cleanup counts rows in the same transaction that prunes them; what is newer is counted live |
 | `device_quarantine` | `schema.sql` | `quarantined`, `quarantined_at`, `guest_pass_until` per device |
 | `health_samples` | `schema.sql` | One row per health pass: gateway, DNS and HTTPS reachability and latency |
 | `health_outages` | `schema.sql` | `kind` (`outage`/`slowdown`), `cause`, start, end, linked `alert_id` |

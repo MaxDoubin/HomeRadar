@@ -17,21 +17,20 @@ def _devices_detected(conn) -> list[dict]:
         clauses.append("t.domain = ? OR t.domain LIKE ?")
         params += [name, f"%.{name}"]
     rows = conn.execute(
-        f"""SELECT t.device_id,
-                   MAX(t.created_at) AS last_seen, t.domain
+        f"""SELECT d.*, t.device_id,
+                   MAX(t.created_at) AS last_query_at, t.domain
             FROM traffic_logs t JOIN devices d ON d.id = t.device_id
             WHERE julianday(t.created_at) >= julianday('now', '-7 days')
               AND ({' OR '.join(clauses)})
             GROUP BY t.device_id
-            ORDER BY last_seen DESC""",  # nosec B608 - clauses are fixed text, values bound
+            ORDER BY last_query_at DESC""",  # nosec B608 - clauses are fixed text, values bound
         params,
     ).fetchall()
     found = []
     for r in rows:
-        device = conn.execute("SELECT * FROM devices WHERE id = ?", (r["device_id"],)).fetchone()
-        named = identity_fields(dict(device))
+        named = identity_fields(dict(r))
         found.append({**named, "device_id": r["device_id"], "name": named["display_name"],
-                      "last_seen": r["last_seen"], "domain": r["domain"]})
+                      "last_seen": r["last_query_at"], "domain": r["domain"]})
     return found
 
 

@@ -164,6 +164,38 @@ The Home page lists your bedtimes in one place.
 a video that is already playing, can carry on for a little while. A phone that switches to
 mobile data is no longer on your network at all.
 
+## Help that is always reachable
+
+A child in trouble must be able to reach help, even when their phone is paused, in bedtime
+or filtered. So a short list of names always works: the 988 crisis line, Crisis Text Line,
+help with abuse at home or in dating, child abuse, sexual assault, runaway and missing
+children, support for LGBTQ young people, human trafficking, poison control, veterans,
+911.gov, Nevada 211 and SafeVoice, and the names phones use for Wi-Fi calling. See the full
+list, with phone numbers and Spanish options, under **Settings**, "Always reachable".
+
+**You can't turn it off.** Sometimes the person who runs the home network is the person
+someone needs help from. Every family gets the same list, and nobody can shorten it.
+
+**It is never written down.** These visits do not appear in Traffic, alerts, "What
+happened", the weekly email or a download of your data. We tell you this openly so that
+nobody is surprised: if you see nothing, that does not mean nothing happened. The best
+protection is a child who knows they can talk to you. Tell everyone at home that this works.
+
+**Honest limits**
+
+- It may not cover every service or chat window. Some chats run on another company's
+  system, which follows your normal rules. Calling or texting is the surest way.
+- The browser's own history and your internet provider can still show a visit, and parts of
+  a help page that come from other companies are recorded as usual. Backups made before you
+  updated can still hold older visits.
+- Mobile data works too, without your Wi-Fi.
+- A help site that lands on the list of known malware and phishing sites is blocked. Settings
+  shows which ones are on that list. It can't show every case, so if a help site won't open,
+  call or text. The phone numbers still work.
+- A device you blocked, or one still waiting for approval, can only use Wi-Fi calling, so a
+  phone can still call 911. With "Limited guest access" it can reach the help sites too.
+- 911.gov only explains how 911 works. In an emergency, call 911.
+
 ## Blocking kinds of websites
 
 Home Radar sorts blocked sites into categories, so you can decide by kind instead of site
@@ -262,7 +294,8 @@ If it is blocked, **Allow this website** adds it to your always-allowed list:
   and asks you to confirm that you understand the risk first. Choose "Keep it blocked"
   unless you are sure.
 - Some blocks cannot be overridden by an allow rule. Allowing a site also will not help a
-  device you have blocked or whose internet is paused; lift that first.
+  device you have blocked or whose internet is paused; lift that first. (Help that is
+  [always reachable](#help-that-is-always-reachable) works anyway.)
 
 Review or remove entries under "Always allowed websites" in **Settings**. A change may take
 a moment for devices to notice.
@@ -386,6 +419,8 @@ choice.
 
 ## Quick answers
 
+- **Can my child reach a crisis line during a pause?** Yes, always. See
+  [Help that is always reachable](#help-that-is-always-reachable).
 - **A site will not open.** Traffic, then "Check a website".
 - **I want Spanish.** Use the language picker at the bottom of the side menu, or in
   Settings. Dark mode is next to it.

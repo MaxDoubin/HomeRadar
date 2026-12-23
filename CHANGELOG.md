@@ -15,7 +15,8 @@ the finding in that record that the change addresses.
 
 - **Honest numbers.** Only real threats are called threats. Device scores start at 100 and
   lose points only for specific, fixable problems; the household grade is built from six
-  parts that add up and lists what would raise it.
+  parts that add up and lists what would raise it. A device has one name on every page, and
+  the totals since the start never shrink when old history is cleaned up.
 - **Protection you can see and control.** A Protection page shows which devices really use
   Home Radar, with a self-test and setup guide. Check whether a website is blocked and
   why, keep an always-allowed list, block by category (adult, gambling, social, gaming,
@@ -81,6 +82,10 @@ the finding in that record that the change addresses.
 
 **Family and access**
 
+- Help is always reachable: crisis, abuse, runaway, poison control and similar US services,
+  plus Wi-Fi calling, work on a paused, sleeping or filtered device and are never written
+  down. The full list is in Settings and cannot be shortened. Lookups of these sites that an
+  earlier version recorded are removed.
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
 - What to block per person, applied to all their devices, with age starting points (kid,
@@ -313,6 +318,22 @@ the finding in that record that the change addresses.
 - iOS: no stray socket reconnect after the token check.
 - Removed stale "now requires pairing" wording and the contradictory instruction to open
   `http://<appliance-ip>:8000` from the appliance itself (it is `http://127.0.0.1:8000`).
+- One name per device: every page, alert and API answer uses the same device name, and
+  makers appear under the name on the box ("Samsung", not "Samsung Electronics Co.,Ltd").
+- Alerts about a new device settle themselves, and lose their Approve and Block buttons,
+  once the device was approved or blocked anywhere else.
+- "Since you started" no longer shrinks when old history is cleaned up: running totals are
+  kept in `lifetime_totals`. Lookups blocked before categories were recorded get theirs.
+- Turning on website protection leads to the Protection page, where it is explained.
+- A stored `*.example.com` rule is logged as the rule, not as the site that was looked up.
+- The weekly numbers count devices, not events, and the email says the same as the
+  dashboard; bedtime blocks are no longer called threats there.
+- The "What Home Radar connects to" list knows about email set up in Settings.
+- The demo home has a consistent past: one device is new this week, not all of them.
+- Turning quarantine off lets every waiting device out for good, also when it is turned on
+  again later, and closes the alerts that asked about them.
+- "What happened" names the device that is waiting for approval or has a guest pass, and
+  marks everything made up for a demonstration as simulated.
 - Corrected the clone URL case in `docs/CONTRIBUTING.md`.
 
 ### Security
@@ -346,10 +367,15 @@ the finding in that record that the change addresses.
 - 256 KB request body limit, bounded ids, field size limits, control characters refused in
   names and addresses (`FZ-05`, `FZ-07`, `FZ-08`); `GET /blocklists` no longer returns a
   server path (`FZ-06`).
+- `/pair/local-token` never hands the token to a remote visitor of a public demo.
+- DNAME answers are screened for blocked names the way CNAME answers are.
 - Pairing tokens passed as `?token=` are redacted from the logs.
 - Schema migrations tracked with `PRAGMA user_version`, with a copy of the database saved
-  before a migration. Backups are written atomically, verified, and stripped of pairing
-  secrets; `scripts/restore_backup.py` validates and restores one (`REL-10`).
+  before a migration that could lose anything. Backups are written atomically, verified,
+  readable by their owner only, and free of pairing secrets and the email password down to
+  the bytes (older backups are rewritten once, and the copy `setup.sh` makes before an
+  upgrade after a day); a restored home asks for that password again.
+  `scripts/restore_backup.py` validates and restores one (`REL-10`).
 - Upstream DNS replies are validated (source, transaction ID, question) before being
   relayed or cached (`DNS-03`).
 - Names hidden behind other names (CNAME cloaking) are checked: if a site's answer points

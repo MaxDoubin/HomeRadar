@@ -81,7 +81,8 @@ netstat -ano | findstr :8000       # Windows
 Stop the other program, or move Home Radar:
 
 - **Native install:** set `HOMERADAR_API_PORT=8080` in `/etc/homeradar/homeradar.env`, then
-  `sudo systemctl restart homeradar`.
+  `sudo systemctl restart homeradar`. If that is refused because Home Radar failed to start too
+  often in the last minutes, run `sudo systemctl reset-failed homeradar` and restart it again.
 - **Docker Compose:** set `HOMERADAR_API_PORT=8080` in `.env` and run the `up -d` command again.
 - **`docker run` with host networking:** add `-e HOMERADAR_API_PORT=8080`.
 - **Docker with published ports:** publish `-p 8080:8000`.

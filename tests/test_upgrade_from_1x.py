@@ -21,6 +21,7 @@ import time
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -456,12 +457,56 @@ def test_restored_files_are_private_and_belong_to_the_service_user(tmp_path):
             assert (info.st_uid, info.st_gid) == (4321, 4322), path
 
 
-def _restore_as_a_command(*words: object) -> subprocess.CompletedProcess[str]:
+def _restore_as_a_command(*words: object, **options: Any) -> subprocess.CompletedProcess[str]:
     """In its own process, because it may stop being root for good."""
     return subprocess.run(
         [sys.executable, str(ROOT / "scripts/restore_backup.py"), *map(str, words), "--yes"],
-        capture_output=True, text=True, timeout=120, check=False,
+        capture_output=True, text=True, timeout=120, check=False, **options,
     )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file size limits")
+def test_a_restore_that_sqlite_cannot_finish_says_so_and_changes_nothing(tmp_path):
+    """Writing fails half way through, as on a failing or full disk."""
+    import resource
+
+    backup = make_1x_backup(tmp_path)
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "homeradar.db"
+    with closing(sqlite3.connect(live)) as conn:
+        conn.execute("CREATE TABLE ours (note TEXT)")
+    before, limit = live.read_bytes(), 64 * 1024
+    assert len(before) < limit < backup.stat().st_size
+    result = _restore_as_a_command(
+        backup, "--db", live, "--ignore-running",
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit)),
+    )
+    assert result.returncode == 3, result
+    assert "Restore failed: " in result.stderr and "Traceback" not in result.stderr
+    assert live.read_bytes() == before
+    assert [path.name for path in data.rglob("*") if path.is_file()] == ["homeradar.db"]  # no half copies
+
+
+def test_a_full_disk_is_named_and_is_not_called_a_damaged_database(tmp_path, monkeypatch, capsys, caplog):
+    backup = make_1x_backup(tmp_path)
+    live = tmp_path / "data" / "homeradar.db"
+    live.parent.mkdir()
+    init_db(str(live))
+    connect = sqlite3.connect
+
+    def on_a_full_disk(path, *args, **kwargs):
+        conn = connect(path, *args, **kwargs)
+        if "pre-restore" in str(path):
+            conn.execute("PRAGMA max_page_count = 1")  # the same error as on a full disk
+        return conn
+
+    monkeypatch.setattr(maintenance.sqlite3, "connect", on_a_full_disk)
+    assert _restore_cli().main([str(backup), "--db", str(live), "--yes", "--ignore-running"]) == 3
+    said = capsys.readouterr().err
+    assert "disk is full" in said and "Your current data was not changed." in said and "make room" in said
+    assert "damaged" not in caplog.text
+    assert not list((live.parent / "pre-restore").iterdir())
 
 
 @pytest.fixture

@@ -150,3 +150,41 @@ def test_cookie_is_ignored_for_requests_from_another_origin(client, auth_token):
     assert client.post("/trust/recalculate").status_code == 200
     explicit = {**foreign, "X-HomeRadar-Token": auth_token}
     assert client.post("/trust/recalculate", headers=explicit).status_code == 200
+
+
+# ---- public demo: a visitor never gets the household's token ------------------
+
+@pytest.mark.parametrize("client", [LAN_STRANGER, INTERNET_STRANGER, ("127.0.0.1", 40000)])
+def test_public_demo_never_hands_out_the_pairing_token(full_app, auth_token, monkeypatch, client):
+    """The token outlives demo mode, so no visitor may read it from any address, header
+    or route. Loopback here is a reverse proxy in front of the demo."""
+    from backend import config
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    headers = {"X-HomeRadar-Local": "1"}
+    if client[0] == "127.0.0.1":
+        headers["X-Forwarded-For"] = INTERNET_STRANGER[0]
+    with TestClient(full_app, client=client, headers=headers) as visitor:
+        for path in ("/pair/local-token", "/pair/local-token/"):
+            assert visitor.get(path).status_code == 403
+        for method, path in _all_routes():
+            if method == "GET":
+                response = visitor.get(_concrete(path))
+                assert auth_token not in response.text, path
+
+
+def test_a_demo_visitor_passes_the_token_check_only_where_the_demo_allows(full_app, auth_token, monkeypatch):
+    from backend import config
+
+    with TestClient(full_app, client=INTERNET_STRANGER) as visitor:
+        monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+        assert visitor.post("/demo/simulate-attack", json={"kind": "deauth"}).status_code == 200
+        for method, path in _all_routes():
+            if method in MUTATING and (method, path) not in {
+                ("POST", "/demo/simulate-attack"), ("POST", "/demo/household-activity"),
+            }:
+                assert visitor.request(method, _concrete(path), json={}).status_code == 403, (method, path)
+        # Demo mode off: the same visitor is a stranger again.
+        monkeypatch.setattr(config, "DEMO_MODE_ENABLED", False)
+        host = {"Host": "192.168.1.5"}
+        assert visitor.post("/demo/simulate-attack", json={"kind": "deauth"}, headers=host).status_code == 401

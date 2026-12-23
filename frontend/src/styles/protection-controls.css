@@ -1,5 +1,6 @@
 /* Protection controls: website check, allow list, safe search, bypass switches. */
 .website-check { margin-bottom: 16px; }
+.website-check > header { scroll-margin-top: 92px; } /* clear of the sticky top bar */
 .website-check.compact { margin: 8px 0 0; padding: 12px; }
 .website-check-form { margin-top: 8px; }
 .website-result { margin-top: 12px; display: grid; gap: 6px; }

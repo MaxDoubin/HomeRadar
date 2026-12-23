@@ -67,6 +67,7 @@ def test_new_device_quarantined_only_when_on_and_exemptions(db_path):
         # Turning it off releases everyone.
         quarantine.set_mode(conn, "off")
         assert quarantine.is_quarantined(conn, new) is False
+        assert conn.execute("SELECT COUNT(*) FROM device_quarantine WHERE quarantined = 1").fetchone()[0] == 0
         types = [r["event_type"] for r in conn.execute("SELECT event_type FROM events")]
         assert "device_quarantined" in types
 
@@ -130,6 +131,81 @@ def test_alert_unchanged_when_off(db_path):
         alert = quarantine.decorate_alerts(conn, models.list_alerts(conn))[0]
     assert alert["title"] == "New device connected"
     assert "actions" not in alert
+
+
+def _waiting_alert(db_path, mac, ip):
+    device = _add(db_path, mac, ip)
+    with models.get_conn(db_path) as conn:
+        create_new_device_alert(conn, device, {"hostname": "Cam", "ip": ip, "mac": mac, "device_type": "camera"})
+    return device
+
+
+@pytest.mark.parametrize("state", [1, 2])
+@pytest.mark.parametrize("mode", ["off", "block"])
+def test_deciding_anywhere_settles_the_alert(qclient, auth_headers, db_path, mode, state):
+    """Approving or blocking on the Devices page answers the alert's question too,
+    for a plain "New device connected" alert as well as one held for approval."""
+    _mode(db_path, mode)
+    device = _waiting_alert(db_path, "AA:00:00:00:00:21", "10.0.0.71")
+    other = _waiting_alert(db_path, "AA:00:00:00:00:22", "10.0.0.72")
+    with models.get_conn(db_path) as conn:
+        models.create_alert(conn, device, "warning", "Something else")
+    qclient.patch(f"/devices/{device}/authorization", json={"state": state}, headers=auth_headers)
+    open_alerts = {(a["device_id"], a["title"]) for a in qclient.get("/alerts?unresolved_only=true").json()}
+    new = quarantine.ALERT_TITLE if mode == "block" else quarantine.NEW_DEVICE_TITLE
+    assert open_alerts == {(device, "Something else"), (other, new)}
+    with models.get_conn(db_path) as conn:
+        settled = conn.execute("SELECT COUNT(*) FROM events WHERE event_type = 'alert_resolved'").fetchone()[0]
+    assert settled == 1
+
+
+def test_back_to_pending_keeps_the_alert_open(qclient, auth_headers, db_path):
+    _mode(db_path, "block")
+    device = _waiting_alert(db_path, "AA:00:00:00:00:23", "10.0.0.73")
+    qclient.patch(f"/devices/{device}/authorization", json={"state": 0}, headers=auth_headers)
+    (alert,) = qclient.get("/alerts?unresolved_only=true").json()
+    assert [a["id"] for a in alert["actions"]] == ["approve", "block"]
+
+
+def test_turning_quarantine_off_settles_waiting_alerts(qclient, auth_headers, db_path):
+    _mode(db_path, "block")
+    _waiting_alert(db_path, "AA:00:00:00:00:24", "10.0.0.74")
+    qclient.put("/settings/quarantine", json={"mode": "guest_limited"}, headers=auth_headers)
+    assert len(qclient.get("/alerts?unresolved_only=true").json()) == 1
+    qclient.put("/settings/quarantine", json={"mode": "off"}, headers=auth_headers)
+    assert qclient.get("/alerts?unresolved_only=true").json() == []
+
+
+def test_devices_let_in_by_turning_it_off_are_not_held_again(qclient, auth_headers, db_path):
+    """Nobody would be asked about them: their alert was settled when the mode went off."""
+    _mode(db_path, "block")
+    released = _waiting_alert(db_path, "AA:00:00:00:00:25", "10.0.0.75")
+    qclient.put("/settings/quarantine", json={"mode": "off"}, headers=auth_headers)
+    with models.get_conn(db_path) as conn:  # as an older version left it: still marked
+        conn.execute("UPDATE device_quarantine SET quarantined = 1 WHERE device_id = ?", (released,))
+    qclient.put("/settings/quarantine", json={"mode": "block"}, headers=auth_headers)
+    later = _waiting_alert(db_path, "AA:00:00:00:00:26", "10.0.0.76")
+    with models.get_conn(db_path) as conn:
+        assert quarantine.is_quarantined(conn, released) is False
+        assert quarantine.is_quarantined(conn, later) is True
+    assert [d["id"] for d in qclient.get("/quarantine/devices").json()] == [later]
+    assert [a["device_id"] for a in qclient.get("/alerts?unresolved_only=true").json()] == [later]
+
+
+def test_stale_alerts_from_an_older_version_lose_their_buttons(qclient, db_path):
+    """Written straight to the tables, as an older version left them: decided, still open."""
+    _mode(db_path, "block")
+    waiting, approved, blocked, on_pass = (
+        _waiting_alert(db_path, f"AA:00:00:00:00:3{n}", f"10.0.0.8{n}") for n in range(4)
+    )
+    with models.get_conn(db_path) as conn:
+        conn.execute("UPDATE devices SET is_authorized = 1 WHERE id = ?", (approved,))
+        conn.execute("UPDATE device_quarantine SET quarantined = 0 WHERE device_id = ?", (approved,))
+        conn.execute("UPDATE devices SET is_authorized = 2 WHERE id = ?", (blocked,))
+        quarantine.start_guest_pass(conn, on_pass, 2)
+    offered = {a["device_id"]: [x["id"] for x in a["actions"]] for a in qclient.get("/alerts").json()}
+    both = ["approve", "block"]  # a guest pass ends, so that device still needs an answer
+    assert offered == {waiting: both, on_pass: both, approved: [], blocked: []}
 
 
 def test_dns_blocked_with_quarantine_category(patched_db, db_path, tmp_path):

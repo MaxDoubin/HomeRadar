@@ -6,8 +6,11 @@ and the dashboard all agree about *why* something was blocked.
 
 Order (first stage that has an opinion wins):
 
- 1. device blocked by the household (quarantine)      -> block, POLICY
- 2. device's internet paused                          -> block, POLICY   (never overridable)
+ 0. Wi-Fi calling names (backend/dns/essential.py)    -> allow (except a THREAT list hit)
+ 1. device blocked by the household, or waiting for
+    approval                                          -> block, POLICY / QUARANTINE
+ 1c. help that is always reachable (essential.py)     -> allow (except a THREAT list hit)
+ 2. device's internet paused                          -> block, POLICY   (only 0 and 1c get past)
  3. device's own allowed domains                      -> allow (beats everything below,
                                                          except a THREAT list hit)
  4. household allowlist                               -> allow (same exception)
@@ -17,6 +20,15 @@ Order (first stage that has an opinion wins):
  8. community and category block lists                -> block, THREAT / ADS_TRACKERS / ...
  9. SafeSearch / YouTube Restricted Mode              -> rewrite
 10. otherwise                                         -> allow
+
+Stages 0 and 1c exist so that a child can reach a crisis line, and a phone can place a
+Wi-Fi call to 911, whatever the household's rules say. They end the decision: SafeSearch,
+categories, bedtime and custom blocks never see these names. Wi-Fi calling comes first
+because it is also allowed for a device the household blocked or has not approved yet: the
+names lead only to the phone company's gateway, which serves nothing but a phone with a
+working SIM, so a stranger gains no way to browse while a visitor can still call 911.
+The help sites come after stage 1: a device nobody in the home vouches for gets no
+exception from being blocked. The proxy keeps no record of a lookup for any of them.
 
 Stages 3-4 are "overrides": they only cancel stages 5, 6 and 8 (and 7) when the block
 isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
@@ -32,8 +44,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from backend.dns import categories
-from backend.dns.policy import _domain_matches, active_span, pause_active
+from backend.dns import categories, essential
+from backend.dns.policy import _domain_matches, _entry_set, active_span, pause_active
 
 logger = logging.getLogger("homeradar.dns.decision")
 
@@ -142,14 +154,12 @@ def _pick_override(ctx: QueryContext) -> Override | None:
 
 
 def _matched_entry(domain: str, entries: list[str]) -> str:
-    from backend.dns.blocklists import normalize_domain, query_suffixes
+    """The rule that matched, read with the same normaliser that decided it matched
+    (so a stored ``*.x.com`` is named ``x.com``, not whatever was looked up)."""
+    from backend.dns.blocklists import query_suffixes
 
-    wanted = {e for e in (normalize_domain(entry) for entry in entries) if e}
-    suffixes = query_suffixes(domain)
-    for parent in suffixes:
-        if parent in wanted:
-            return parent
-    return suffixes[0] if suffixes else domain
+    wanted = _entry_set(entries)
+    return next((parent for parent in query_suffixes(domain) if parent in wanted), domain)
 
 
 def _optional_stage(module: str, ctx: QueryContext) -> Decision | None:
@@ -164,8 +174,38 @@ def _optional_stage(module: str, ctx: QueryContext) -> Decision | None:
     return stage(ctx) if stage else None
 
 
+def _match(source: BlockSource, ctx: QueryContext) -> BlockMatch | None:
+    """Category sources also take the context (device overrides); others just the name."""
+    wants_ctx: Any = source
+    found: BlockMatch | None = (
+        wants_ctx.match(ctx.domain, ctx) if getattr(source, "wants_context", False)
+        else source.match(ctx.domain)
+    )
+    return found
+
+
+def _always_reachable(ctx: QueryContext, entry: str) -> Decision:
+    """Stages 0 and 1c: allow, unless the name is on the malware and phishing list and the
+    household has not confirmed that it wants it anyway."""
+    for source in ctx.block_sources:
+        found = _match(source, ctx)
+        if found is None or not categories.is_threat(found.category):
+            continue
+        listed = _household_allow(ctx)
+        if listed is not None and listed.threat_confirmed:
+            break
+        return Decision(BLOCK, found.category, _block_reason(found), found.source,
+                        found.matched_rule)
+    return Decision(ALLOW, None, essential.REASON, essential.SOURCE, entry)
+
+
 def decide(ctx: QueryContext) -> Decision:
     policy = ctx.policy or {}
+
+    # 0. Wi-Fi calling, for every device: a 911 call may depend on it
+    entry = essential.match(ctx.domain)
+    if entry is not None and essential.group_of(entry) == essential.WIFI_CALLING:
+        return _always_reachable(ctx, entry)
 
     # 1. quarantine / household-blocked device
     if ctx.device and ctx.device.get("is_authorized") == 2:
@@ -178,7 +218,11 @@ def decide(ctx: QueryContext) -> Decision:
             and getattr(ctx.quarantine, "block_category", None) == categories.QUARANTINE):
         return Decision(BLOCK, categories.QUARANTINE, ctx.quarantine.reason, "quarantine")
 
-    # 2. paused internet (hard switch or timed pause): nothing may override this
+    # 1c. crisis lines and other help: nothing below this line may stop them
+    if entry is not None:
+        return _always_reachable(ctx, entry)
+
+    # 2. paused internet (hard switch or timed pause): only the help above gets past this
     if policy and (not policy.get("internet_enabled", True) or pause_active(policy, ctx.now)):
         return Decision(BLOCK, categories.POLICY, REASON_PAUSED, "device policy")
 
@@ -208,9 +252,7 @@ def decide(ctx: QueryContext) -> Decision:
 
     # 8. block lists, one category at a time
     for source in ctx.block_sources:
-        wants_ctx: Any = source  # category sources also take the context (device overrides)
-        match = (wants_ctx.match(ctx.domain, ctx) if getattr(source, "wants_context", False)
-                 else source.match(ctx.domain))
+        match = _match(source, ctx)
         if match is None:
             continue
         if override is not None and not (

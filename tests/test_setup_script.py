@@ -310,8 +310,10 @@ def test_a_home_radar_that_was_down_but_not_switched_off_is_started_again(comput
 
 def test_a_failed_upgrade_does_not_start_what_was_stopped(computer):
     computer.has_old_version(running=False)
-    assert computer.upgrade(BROKEN="1")[0] != 0
+    code, output = computer.upgrade(CRASHES="1", BROKEN="1")
+    assert code != 0 and "It was not\nrunning before, so it was not started." in output
     assert computer.version() == "old" and computer.database.read_text() == FAMILY_DATA
+    assert (computer.state / "starts").read_text() == ""  # systemd lets the owner start it
     assert not computer.active() and not computer.active("homeradar-blocklists.timer")
 
 

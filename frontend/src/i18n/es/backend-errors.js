@@ -20,6 +20,7 @@ export default {
   "Device names can be at most {max} characters.": "El nombre de un dispositivo puede tener como máximo {max} caracteres.",
   "Domain names are limited to 253 characters.": "Las direcciones web pueden tener como máximo 253 caracteres.",
   "{value} isn't a valid domain name.": "{value} no es una dirección web válida.",
+  "{domain} is always reachable, so it can't be blocked. Nothing was saved. Remove it, then save again.": "{domain} siempre está disponible, así que no se puede bloquear. No se guardó nada. Quítalo y guarda de nuevo.",
   "That isn't an address like {address}.": "Eso no es una dirección como {address}.",
   "Use a 24-hour time like 21:00.": "Usa el formato de 24 horas, como 21:00.",
   "Name can't be empty.": "El nombre no puede estar vacío.",
@@ -70,6 +71,7 @@ export default {
   "Custom DNS records must be valid JSON.": "Los registros DNS personalizados deben ser JSON válido.",
   "Custom DNS records must be a JSON object like {example}.": "Los registros DNS personalizados deben ser un objeto JSON como {example}.",
   "Custom DNS records are limited to {max} entries.": "Los registros DNS personalizados pueden tener como máximo {max} entradas.",
+  "{domain} is always reachable, so it can't point somewhere else.": "{domain} siempre está disponible, así que no puede apuntar a otro lugar.",
   "{value} isn't a valid hostname.": "{value} no es un nombre de equipo válido.",
   "The value for {value} must be an IP address string.": "El valor de {value} debe ser una dirección IP.",
 
@@ -90,6 +92,7 @@ export default {
   "SMTP host is not set": "Falta la dirección del servidor de correo",
   "Sender address is not set": "Falta la dirección del remitente",
   "No recipient address is set": "Falta la dirección del destinatario",
+  "The email password has to be typed again": "Hay que escribir otra vez la contraseña del correo",
   "SMTP host, sender, and recipient must be configured": "Falta configurar el servidor de correo, el remitente o el destinatario",
   "Enter a hostname like smtp.example.com": "Escribe un nombre de servidor como smtp.example.com",
   "tls_mode must be none, starttls, or ssl": "Elige una de las opciones de seguridad de la lista",
@@ -104,6 +107,7 @@ export default {
   "That confirmation code was issued for a different selection. Ask for a new one.": "Ese código de confirmación era para otra selección. Pide uno nuevo.",
 
   // ---- Access and everything else (backend/security.py, pairing.py, api/hardening.py)
+  "The public demo works without pairing.": "La demostración pública funciona sin vincular ningún aparato.",
   "Couldn't reach cisa.gov to update the vulnerability catalog. Check the internet connection and try again.": "No se pudo llegar a cisa.gov para actualizar el catálogo de vulnerabilidades. Revisa la conexión a internet e inténtalo de nuevo.",
   "Missing or invalid pairing token": "Este dispositivo no está vinculado con Home Radar o su acceso ya no es válido",
   "Invalid, expired, or locked-out pairing code": "El código de vinculación no es válido, venció o se bloqueó por demasiados intentos",

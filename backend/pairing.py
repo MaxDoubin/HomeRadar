@@ -11,7 +11,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Cookie, Header, HTTPException
+from fastapi import Cookie, Header, HTTPException, Request
 
 from backend.db import get_conn, models
 
@@ -20,6 +20,9 @@ _CODE_KEY = "pairing_code"
 _CODE_EXPIRES_KEY = "pairing_code_expires_at"
 _FAIL_COUNT_KEY = "pairing_fail_count"
 _LOCKED_UNTIL_KEY = "pairing_locked_until"
+
+# Set on ``request.state`` by backend/security.py for an allow-listed demo request.
+DEMO_VISITOR_STATE = "homeradar_demo_visitor"
 
 _MAX_FAILURES = 5
 _LOCKOUT_SECONDS = 300
@@ -164,8 +167,15 @@ def require_token(
     x_homeradar_token: str | None = Header(default=None, alias="X-HomeRadar-Token"),
     authorization: str | None = Header(default=None),
     homeradar_token: str | None = Cookie(default=None),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI always passes it
 ) -> None:
-    """Gate protected routes behind header, Bearer, or same-site cookie auth."""
+    """Gate protected routes behind header, Bearer, or same-site cookie auth.
+
+    A public-demo visitor has no token (and must never get one): the security
+    middleware marks the few requests they may make.
+    """
+    if request is not None and getattr(request.state, DEMO_VISITOR_STATE, False):
+        return
     presented = x_homeradar_token or _bearer_token(authorization) or homeradar_token
     with get_conn() as conn:
         if not verify_token(conn, presented):

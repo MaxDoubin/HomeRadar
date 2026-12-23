@@ -221,3 +221,16 @@ def test_decision_bug_fails_open_not_closed(monkeypatch, patched_db, tmp_path):
     payload = DNSRecord.question("clean.example", "A").pack()
     monkeypatch.setattr(proxy, "_resolve", lambda p: _valid_answer(p))
     assert DNSRecord.parse(proxy._process(payload, "10.0.0.7")).header.rcode == RCODE.NOERROR
+
+
+def test_stored_wildcard_rule_is_recorded_as_the_rule_not_the_lookup():
+    """A 1.x rule ``*.example.com`` matched, but the log named the looked-up site."""
+    for stored in ("*.shop.test", ".shop.test", " *.Shop.Test. ", "shop.test"):
+        blocked = decide(QueryContext(domain="a.b.shop.test", policy={"blocked_domains": ["other.test", stored]}))
+        assert (blocked.action, blocked.matched_rule) == (BLOCK, "shop.test"), stored
+        allowed = decide(QueryContext(domain="a.b.shop.test", policy={"allowed_domains": [stored]}))
+        assert (allowed.action, allowed.source, allowed.matched_rule) == ("allow", "device allowlist", "shop.test")
+    # The most specific rule is the one named, and a damaged list still never crashes a lookup.
+    both = decide(QueryContext(domain="a.b.shop.test", policy={"blocked_domains": ["shop.test", "*.b.shop.test"]}))
+    assert both.matched_rule == "b.shop.test"
+    assert decide(QueryContext(domain="a.shop.test", policy={"blocked_domains": "*.shop.test"})).matched_rule == "shop.test"

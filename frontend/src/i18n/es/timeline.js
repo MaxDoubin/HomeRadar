@@ -59,4 +59,7 @@ export default {
   "Ad and tracking requests kept out to protect your privacy": "Anuncios y rastreadores bloqueados para proteger tu privacidad",
   "Devices Home Radar has seen on your network": "Dispositivos que Home Radar ha visto en tu red",
   "How long Home Radar has been looking after your network": "Cuánto tiempo lleva Home Radar cuidando tu red",
+  "Home Radar checked {count}\u00a0website lookup in that time.": "Home Radar revisó {count}\u00a0consulta de sitio web en ese tiempo.",
+  "Home Radar checked {count}\u00a0website lookups in that time.": "Home Radar revisó {count}\u00a0consultas de sitios web en ese tiempo.",
+  "It also blocked {count} for other reasons, such as bedtime or a way around its protection.": "También bloqueó {count} por otros motivos, como la hora de dormir o un intento de saltarse su protección.",
 };
