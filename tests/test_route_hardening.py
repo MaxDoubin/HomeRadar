@@ -406,11 +406,12 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     assert calls == ["start", ("stop", ("zc", "info"))]
 
 
-def test_stopping_while_mdns_is_being_announced_still_withdraws_it(monkeypatch, patched_db):
-    announcing, calls = threading.Event(), []
+def test_starting_does_not_wait_for_mdns_and_stopping_still_withdraws_it(monkeypatch, patched_db):
+    announcing, started, calls = threading.Event(), threading.Event(), []
 
     def start():
         announcing.set()
+        assert started.wait(10), "the program waited for the announcement"
         time.sleep(0.2)
         return "ad", None
 
@@ -423,7 +424,7 @@ def test_stopping_while_mdns_is_being_announced_still_withdraws_it(monkeypatch, 
     async def run():
         async with main.lifespan(main.app):
             assert await asyncio.to_thread(announcing.wait, 5)
-            assert calls == []
+            started.set()
 
     asyncio.run(run())
     assert calls == [("ad", None)]
