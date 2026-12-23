@@ -341,6 +341,7 @@ def test_every_download_is_on_the_list(home, client, auth_headers, db_path, monk
     from backend.dns import blocklists as lists_mod
     from backend.dns import category_lists
     from backend.dns.blocklists import BlocklistManager
+    from backend.monitor import cisa_kev
 
     asked = []
 
@@ -354,12 +355,16 @@ def test_every_download_is_on_the_list(home, client, auth_headers, db_path, monk
     monkeypatch.setattr(services, "categories", category_lists.CategoryManager(tmp_path / "categories"))
     with models.get_conn(db_path) as conn:
         models.set_settings(conn, {"protection_categories": json.dumps({"adult": True, "gambling": True})})
+    monkeypatch.setattr(cisa_kev.urllib.request, "urlopen", lambda request, **_kw: fetch(request.full_url))
     monkeypatch.setattr(config, "LIST_DOWNLOADS", False)
+    main._refresh_kev()
     assert main._blocklist_refresh_sync() is None and asked == []
     assert not any(c["enabled"] for c in _connections(client, auth_headers)[0].values()
                    if c["kind"] in ("blocklist_download", "vulnerability_catalog"))
     monkeypatch.setattr(config, "LIST_DOWNLOADS", True)
     main._blocklist_refresh_sync()
+    main._refresh_kev()
+    assert config.CISA_KEV_URL in asked
     listed = {c["destination"] for c in _connections(client, auth_headers)[0].values() if c["enabled"]}
     assert len(asked) >= 5 and set(asked) <= listed
 

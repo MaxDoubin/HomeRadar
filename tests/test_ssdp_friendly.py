@@ -189,6 +189,37 @@ def test_one_device_cannot_send_unlimited_types_or_locations(monkeypatch, fake_s
     assert found["192.168.1.6"]["ssdp_types"] == ["upnp:rootdevice"]
 
 
+def test_many_slow_devices_cannot_hold_up_the_scan(monkeypatch, fake_socket_factory):
+    """Each description has its own limit, but hundreds of them add up without a common one."""
+    import time
+
+    class Sock(fake_socket_factory):
+        def setsockopt(self, *a, **k):
+            pass
+
+    answers = [(
+        f"HTTP/1.1 200 OK\r\nST: x\r\nLOCATION: http://192.168.1.{i}:80/{n}.xml\r\n\r\n".encode(),
+        (f"192.168.1.{i}", 1900),
+    ) for n in range(3) for i in range(5, 205)]
+    fetched = []
+
+    def slow(loc, ip):
+        fetched.append(loc)
+        time.sleep(0.1)
+        return {}
+
+    monkeypatch.setattr(s.socket, "socket", lambda *a, **k: Sock(recv_queue=answers))
+    monkeypatch.setattr(s, "_lan_ip", lambda: None)
+    monkeypatch.setattr(s, "fetch_description", slow)
+    monkeypatch.setattr(s, "DESCRIPTION_PHASE_SECONDS", 0.5)
+    began = time.monotonic()
+    found = s.discover(timeout=3)
+    assert len(found) > 100  # still reported, only without the details
+    # All of them would be 600 requests and 15 seconds; the phase has room for about 20.
+    assert 0 < len(fetched) < 100
+    assert time.monotonic() - began < 12
+
+
 def test_description_text_is_one_clean_line():
     xml = (
         "<root><device><friendlyName>unknown</friendlyName><modelName>TV\n\nThis week's action\n"

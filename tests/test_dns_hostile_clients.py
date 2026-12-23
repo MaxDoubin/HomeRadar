@@ -1,7 +1,10 @@
 """DNS: packets built to exhaust the server, reused addresses, and names that stay home."""
 from __future__ import annotations
 
+import socket
 import struct
+import threading
+import time
 
 import pytest
 from dnslib import DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE
@@ -46,8 +49,12 @@ def _header(questions=1, answers=0, authority=0, additional=0):
 ])
 def test_overloaded_packets_are_refused_before_parsing(monkeypatch, proxy, counts):
     """Hundreds of records with chained names cost the parser seconds, so it never sees them."""
-    def parse(_payload):
-        raise AssertionError("the parser was called")
+    parsed = []  # recorded, not raised: the server catches errors from the parser
+    real_parse = DNSRecord.parse
+
+    def parse(payload):
+        parsed.append(payload)
+        return real_parse(payload)
 
     monkeypatch.setattr(proxy_mod.DNSRecord, "parse", parse)
     packet = _header(**counts) + b"\xc0\x0c" * 1500
@@ -56,6 +63,8 @@ def test_overloaded_packets_are_refused_before_parsing(monkeypatch, proxy, count
     # Nor for clients outside the home, who get their refusal without any parsing.
     refused = proxy._process(packet, "8.8.8.8")
     assert refused[3] & 0xF == RCODE.REFUSED
+    assert parsed == []
+    assert classify_request(_header())[0] is not None and len(parsed) == 1  # the recorder works
 
 
 def test_an_ordinary_query_with_edns_is_accepted():
@@ -103,6 +112,19 @@ def test_a_known_device_at_a_new_address_gets_its_rules_quickly(monkeypatch, pro
     with models.get_conn(db_path) as conn:
         assert models.get_device(conn, blocked)["ip"] == "192.168.1.77"
         assert len(models.list_devices(conn)) == 1
+
+
+def test_a_lookup_from_an_unknown_address_starts_the_search(monkeypatch, proxy, db_path):
+    with models.get_conn(db_path) as conn:
+        _device(conn, "AA:00:00:00:00:01", "2026-01-01T00:00:00+00:00", 2)
+    monkeypatch.setattr(proxy_mod.neighbor_scanner, "scan", lambda: [
+        {"ip": "192.168.1.77", "mac": "AA:00:00:00:00:01"}])
+    proxy._udp_state = "listening"
+    assert ask(proxy, "example.com", client="192.168.1.77").header.rcode == RCODE.NOERROR
+    deadline = time.monotonic() + 20
+    while ask(proxy, "example.com", client="192.168.1.77").header.rcode != RCODE.NXDOMAIN:
+        assert time.monotonic() < deadline, "the blocked device never got its rule back"
+        time.sleep(0.05)
 
 
 def test_looking_up_an_unknown_address_is_limited(monkeypatch, proxy):
@@ -184,11 +206,43 @@ def test_custom_records_still_answer_home_names(proxy, db_path):
     assert str(ask(proxy, "nas.lan").rr[0].rdata) == "192.168.1.9"
 
 
-def test_the_upstream_is_not_told_which_device_asked():
+def _query_that_names_the_device():
+    """Some routers add the MAC and private address of the device to what they forward."""
     query = DNSRecord.question("HomeWork.example", "AAAA")
     query.add_ar(EDNS0(udp_len=4096, flags="do", opts=[
         EDNSOption(65001, bytes.fromhex("aabbcc001122")), EDNSOption(8, bytes.fromhex("00012000c0a80109")),
     ]))
+    return query
+
+
+def test_what_the_upstream_receives_does_not_name_the_device(patched_db, tmp_path):
+    received = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream:
+        upstream.bind(("127.0.0.1", 0))
+        upstream.settimeout(20)
+
+        def answer_once():
+            data, peer = upstream.recvfrom(4096)
+            received.append(data)
+            upstream.sendto(DNSRecord.parse(data).reply().pack(), peer)
+
+        thread = threading.Thread(target=answer_once, daemon=True)
+        thread.start()
+        server = DNSProxy(
+            BlocklistManager(tmp_path / "list.txt"), upstream=upstream.getsockname(), dynamic_upstream=False)
+        try:
+            answer = DNSRecord.parse(server._process(_query_that_names_the_device().pack(), CLIENT))
+        finally:
+            server.stop()
+        thread.join(20)
+    assert answer.header.rcode == RCODE.NOERROR
+    (sent,) = received
+    assert str(DNSRecord.parse(sent).q.qname) == "HomeWork.example."
+    assert b"\xaa\xbb\xcc\x00\x11\x22" not in sent and b"\xc0\xa8\x01\x09" not in sent
+
+
+def test_the_upstream_is_not_told_which_device_asked():
+    query = _query_that_names_the_device()
     sent = proxy_mod.upstream_query(query.pack(), query, 4242)
     assert b"\xaa\xbb\xcc\x00\x11\x22" not in sent and b"\xc0\xa8\x01\x09" not in sent
     parsed = DNSRecord.parse(sent)
