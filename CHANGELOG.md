@@ -159,8 +159,7 @@ the finding in that record that the change addresses.
 - API fuzzing and attack harness (`tests/fuzz_api/`) with one regression test per finding
   (FZ-01 to FZ-08). All eight are fixed and run as ordinary tests.
 - DNS fuzz harness (`tests/fuzz/`) with one regression test per finding (DNS-FZ-01 to
-  DNS-FZ-21). Seventeen are fixed; DNS-FZ-03, -13, -15 and -20 are still open and marked
-  `xfail(strict=True)`.
+  DNS-FZ-24). All are fixed and run as ordinary tests.
 - `tests/test_trust_boundary_review.py` enumerates every API route and fails if one is not
   behind the pairing boundary.
 - Mutation testing of the security, pairing and DNS policy modules with new tests for the
@@ -311,14 +310,24 @@ the finding in that record that the change addresses.
 - Pairing tokens passed as `?token=` are redacted from the logs.
 - Schema migrations tracked with `PRAGMA user_version`, with a copy of the database saved
   before a migration that could lose anything. Backups are written atomically, verified,
-  readable by their owner only, and stripped of pairing secrets and the email password
-  (older backups are cleaned once); a restored home asks for that password again.
+  readable by their owner only, and free of pairing secrets and the email password down to
+  the bytes (older backups are rewritten once, and the copy `setup.sh` makes before an
+  upgrade after a day); a restored home asks for that password again.
   `scripts/restore_backup.py` validates and restores one (`REL-10`).
 - Upstream DNS replies are validated (source, transaction ID, question) before being
   relayed or cached (`DNS-03`).
-- Still open and tracked with tests: DNS-FZ-03 (stored wildcard per-device rules never
-  match), DNS-FZ-13 (CNAME cloaking), DNS-FZ-15 (cached replies do not echo 0x20 case),
-  DNS-FZ-20 (UDP amplification ratio). Upstream DNS is still plaintext. See
+- Names hidden behind other names (CNAME cloaking) are checked: if a site's answer points
+  at a name that is blocked for that device, the site is blocked too. A site the family
+  allowed keeps working, unless it points at a dangerous name (`DNS-FZ-13`).
+- UDP answers are at most 1232 bytes (512 without EDNS), longer ones move to TCP, and `ANY`
+  gets one small local record, so the DNS port cannot be used to flood another host
+  (`DNS-FZ-20`).
+- Replies copy the question exactly as asked (`DNS-FZ-15`); older per-device rules written
+  as `*.site.com` work again (`DNS-FZ-03`); stray response packets are never answered
+  (`DNS-FZ-22`); list lines that look like broken IP addresses are not stored
+  (`DNS-FZ-23`); a damaged rule list no longer lets a device's lookups through unchecked
+  (`DNS-FZ-24`).
+- Upstream DNS is still plaintext, and the dashboard is plain HTTP on the home network. See
   [SECURITY.md](SECURITY.md).
 
 ### Docs

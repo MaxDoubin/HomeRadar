@@ -184,11 +184,21 @@ writer thread after the response is chosen; a failed or dropped write never chan
 delays the answer. A change made through the API invalidates the policy snapshot, so it
 applies to the next lookup.
 
-Known gaps, tracked by strict-xfail tests in `tests/fuzz/test_dns_fuzz_regressions.py`:
-names inside a reply are not checked, so a CNAME to a blocked name passes (DNS-FZ-13);
-cached replies keep the first asker's letter case (DNS-FZ-15); stored per-device rules in
-wildcard or leading-dot form never match (DNS-FZ-03); a small EDNS query can get a 4 KB UDP
-reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
+**Names inside an answer.** `cache.alias_targets` collects the CNAME and DNAME (and
+alias-mode SVCB/HTTPS) targets of an answer, and `DNSProxy._alias_decision` runs up to 16 of
+them through the same `decide()` for the device that asked. The targets are stored next to the
+cached answer, so a cache hit costs no extra parsing and one device's rules never leak into
+another's answer. For a site the family allowed, only a dangerous (`threat`) target still
+blocks. The blocked reply and the log entry are the usual ones, with the reason ending in
+`(alias of <name>)`.
+
+**Size of an answer.** Over UDP at most 1232 bytes, or 512 without EDNS; anything longer
+becomes an empty truncated reply, so the client retries over TCP. `ANY` over UDP is answered
+locally with one small HINFO record (RFC 8482).
+
+Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all fixed, are in
+[SECURITY.md](../SECURITY.md#fixed), and each has a regression test in
+`tests/fuzz/test_dns_fuzz_regressions.py`.
 
 ### Discovery (`backend/discovery/`)
 

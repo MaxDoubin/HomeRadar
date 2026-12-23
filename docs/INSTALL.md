@@ -188,7 +188,7 @@ python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db --dry
 python scripts/restore_backup.py /path/to/homeradar-YYYYMMDDTHHMMSS...Z.db             # asks for confirmation
 ```
 
-The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens and the email password are not stored in backups, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`.
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens and the email password are not stored in backups, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`. The setup script also saves the whole database as `backups/pre-upgrade-<date>.db` before an upgrade. You can restore that file the same way.
 
 ### API limits
 
