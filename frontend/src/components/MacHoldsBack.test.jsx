@@ -108,7 +108,7 @@ describe("Check again", () => {
     button.focus();
     await userEvent.keyboard("{Enter}");
     expect(mocks.api).toHaveBeenCalledWith("/protection/lan-access/check", { method: "POST" });
-    expect(await screen.findByText("Your Mac still isn't letting Home Radar through. Make sure the switch next to Home Radar is on.")).toBeInTheDocument();
+    expect(await screen.findByText("Your Mac still isn't letting Home Radar through. If the switch next to Home Radar is on, quit Home Radar and open it again.")).toBeInTheDocument();
     expect(button).toHaveFocus();
   });
 

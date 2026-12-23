@@ -8,7 +8,7 @@ export default {
   "Turn on Home Radar.": "Activa Home Radar.",
   "Come back here and press Check again.": "Vuelve aquí y presiona Revisar de nuevo.",
   "Check again": "Revisar de nuevo",
-  "Your Mac still isn't letting Home Radar through. Make sure the switch next to Home Radar is on.": "Tu Mac sigue sin darle permiso a Home Radar. Asegúrate de que el interruptor junto a Home Radar esté activado.",
+  "Your Mac still isn't letting Home Radar through. If the switch next to Home Radar is on, quit Home Radar and open it again.": "Tu Mac sigue sin darle permiso a Home Radar. Si el interruptor junto a Home Radar está activado, cierra Home Radar por completo y vuelve a abrirlo.",
   "Home Radar isn't in the list? Quit it, open it again, and choose Allow when your Mac asks.": "¿Home Radar no está en la lista? Ciérralo por completo, vuelve a abrirlo y elige Permitir cuando tu Mac te pregunte.",
   "Do websites not open at home right now? Set your router's DNS back to automatic until this is fixed.": "¿Los sitios web no se abren en casa en este momento? Vuelve a poner el DNS de tu router en automático hasta que esto quede resuelto.",
   "Your Mac lets Home Radar through again. Your devices will appear here in a minute or two.": "Tu Mac ya le dio permiso a Home Radar. Tus dispositivos aparecerán aquí en uno o dos minutos.",

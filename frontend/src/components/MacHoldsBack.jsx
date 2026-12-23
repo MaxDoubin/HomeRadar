@@ -29,7 +29,7 @@ export function MacHoldsBack({ access, onChange }) {
         <li>{t("Come back here and press Check again.")}</li>
       </ol>
       <div className="hero-actions"><button type="button" className="primary" onClick={check} {...button}>{busy ? t("Checking…") : t("Check again")}</button></div>
-      <div role="status">{still && !busy && <p className="address-moved-help">{t("Your Mac still isn't letting Home Radar through. Make sure the switch next to Home Radar is on.")}</p>}</div>
+      <div role="status">{still && !busy && <p className="address-moved-help">{t("Your Mac still isn't letting Home Radar through. If the switch next to Home Radar is on, quit Home Radar and open it again.")}</p>}</div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <p className="address-moved-help">{t("Home Radar isn't in the list? Quit it, open it again, and choose Allow when your Mac asks.")}</p>
       {access.in_use && <>
