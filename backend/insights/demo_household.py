@@ -492,7 +492,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     health = _seed_health(conn, network, now, rng)
 
     tablet_id: int = next(item["device_id"] for item in seeded if item["key"] == "tablet")
-    current = models.get_device_policy(conn, tablet_id)
+    current = models.stored_device_policy(conn, tablet_id)
     # The tablet's bedtime is Leo's. A second one of its own would only contradict it.
     models.set_device_policy(
         conn,

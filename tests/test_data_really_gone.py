@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend import activity, config, maintenance, privacy
+from backend import activity, config, features, maintenance, privacy
 from backend.alerts import smtp_settings
 from backend.db import init_db, models
 
@@ -296,7 +296,8 @@ def test_forgetting_covers_every_table_about_devices(db_path):
     with models.get_conn(db_path) as conn:
         tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
         about = {t for t in tables for fk in conn.execute(f"PRAGMA foreign_key_list({t})") if fk[2] == "devices"}
-    assert about == set(models._DEVICE_ROWS) | {"alerts"}
+    declared = {table for table, entry in features.tables().items() if entry.device == "device_id"}
+    assert about == declared | {"alerts"}
 
 
 # ---- /health is open to everyone ----------------------------------------------------------
@@ -327,8 +328,9 @@ def test_the_export_leaves_no_table_out(db_path):
         tables = {r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
         data = privacy.export_data(conn)
-    assert tables == set(privacy._EXPORT_TABLES) | set(privacy.EXPORT_SKIPPED) | {"settings"}
-    assert set(privacy._EXPORT_TABLES) <= set(data)
+    skipped = {"blocklist_metadata", "cisa_kev", "threat_cache", "schema_version"}  # nothing about the household
+    assert tables == set(privacy.export_tables()) | skipped | {"settings"}
+    assert set(privacy.export_tables()) <= set(data)
 
 
 def _connections(client, headers):

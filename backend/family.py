@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timedelta, timezone
 
-from backend import category_choices
+from backend import category_choices, features
 from backend.db import models
 from backend.dns import category_lists
 from backend.dns.policy import PAUSE_FOREVER, household_now, parse_instant, pause_active
@@ -195,6 +195,7 @@ def clear_person_effects(conn, device_ids: list[int]) -> None:
                WHERE device_id = ? AND pause_source = 'person'""",
             (device_id,),
         )
+    features.clear_person_effects(conn, device_ids)
 
 
 def assign_devices(conn, person_id: int, device_ids: list[int], *, replace: bool = False) -> None:
@@ -228,7 +229,9 @@ def unassign_devices(conn, device_ids: list[int]) -> None:
 def delete_person(conn, person_id: int) -> None:
     ids = [r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))]
     unassign_devices(conn, ids)
-    conn.execute("DELETE FROM person_category_choices WHERE person_id = ?", (person_id,))
+    for table, entry in features.tables().items():
+        if entry.person:
+            conn.execute(f"DELETE FROM {table} WHERE {entry.person} = ?", (person_id,))  # nosec B608
     conn.execute("DELETE FROM people WHERE id = ?", (person_id,))
 
 

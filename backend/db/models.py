@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend import config
+from backend import config, features
 from backend.db import migrations
 from backend.db.blockstats import classify_block
 from backend.db.timeutil import cutoff_iso
@@ -160,6 +160,7 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         from backend.dns import bypass  # decides new-install vs upgrade defaults once
 
         bypass.seed_defaults(conn)
+        features.create_tables(conn)
         conn.commit()
         migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
         try:
@@ -453,6 +454,10 @@ def create_alert(
         conn, "alert_raised", title, device_id=device_id,
         meta={"alert_id": alert_id, "severity": severity},
     )
+    features.on_alert(conn, {
+        "id": alert_id, "device_id": device_id, "severity": severity, "title": title,
+        "description": description, "alert_key": alert_key or derive_alert_key(title), "created_at": now,
+    })
     return alert_id
 
 
@@ -644,18 +649,25 @@ def log_traffic(
     bytes_sent: int = 0,
     bytes_received: int = 0,
     block_category: str | None = None,
-) -> int:
-    cur = conn.execute(
+) -> int | None:
+    """Store one lookup or connection. The features have the last word on what is written
+    down; None: this one is not stored at all."""
+    row = features.log_row(conn, {
+        "device_id": device_id, "domain": domain, "dest_ip": dest_ip, "bytes_sent": bytes_sent,
+        "bytes_received": bytes_received, "was_blocked": int(was_blocked), "threat_level": threat_level,
+        "threat_reason": threat_reason, "query_type": query_type, "block_category": block_category,
+        "created_at": _now(),
+    })
+    if row is None:
+        return None
+    return conn.execute(
         """INSERT INTO traffic_logs (
                device_id, domain, dest_ip, bytes_sent, bytes_received, was_blocked,
                threat_level, threat_reason, query_type, block_category, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            device_id, domain, dest_ip, bytes_sent, bytes_received, int(was_blocked),
-            threat_level, threat_reason, query_type, block_category, _now(),
-        ),
-    )
-    return cur.lastrowid
+           ) VALUES (:device_id, :domain, :dest_ip, :bytes_sent, :bytes_received, :was_blocked,
+                     :threat_level, :threat_reason, :query_type, :block_category, :created_at)""",
+        row,
+    ).lastrowid
 
 
 def list_traffic(
@@ -846,34 +858,38 @@ def get_settings(conn) -> dict[str, str]:
 
 
 def get_device_policy(conn, device_id: int) -> dict:
+    """The rules that hold for a device right now: what is stored, as the features shape it."""
+    by_device = {device_id: stored_device_policy(conn, device_id)}
+    features.shape_policies(conn, by_device)
+    return by_device[device_id]
+
+
+def stored_device_policy(conn, device_id: int) -> dict:
+    """The rules somebody saved for this device. Whatever is edited and saved again starts
+    from these, or a feature's change for tonight would be saved for good."""
     row = conn.execute(
         "SELECT * FROM device_policies WHERE device_id = ?", (device_id,)
     ).fetchone()
-    if row is None:
-        return {
-            "device_id": device_id,
-            "internet_enabled": True,
-            "block_start": None,
-            "block_end": None,
-            "blocked_domains": [],
-            "allowed_domains": [],
-            "school_start": None,
-            "school_end": None,
-            "weekend_start": None,
-            "weekend_end": None,
-            "paused_until": None,
-            "pause_source": None,
-            "schedule_source": None,
-        }
-    return _policy_dict(row)
+    return no_policy(device_id) if row is None else _policy_dict(row)
 
 
-_DEVICE_ROWS = (
-    "events", "traffic_logs", "trust_scores", "behavior_baselines", "device_policies",
-    "exposure_findings", "device_habits", "seen_domains", "habit_flagged_hours",
-    "device_quarantine", "device_safesearch_overrides", "dns_allowlist",
-    "device_category_overrides", "device_category_person",
-)
+def no_policy(device_id: int) -> dict:
+    """A device nobody made a rule for."""
+    return {
+        "device_id": device_id,
+        "internet_enabled": True,
+        "block_start": None,
+        "block_end": None,
+        "blocked_domains": [],
+        "allowed_domains": [],
+        "school_start": None,
+        "school_end": None,
+        "weekend_start": None,
+        "weekend_end": None,
+        "paused_until": None,
+        "pause_source": None,
+        "schedule_source": None,
+    }
 
 
 def forget_device(conn, device_id: int) -> bool:
@@ -882,8 +898,9 @@ def forget_device(conn, device_id: int) -> bool:
     conn.execute(
         "UPDATE alerts SET device_id = NULL, is_resolved = 1 WHERE device_id = ?", (device_id,)
     )
-    for table in _DEVICE_ROWS:
-        conn.execute(f"DELETE FROM {table} WHERE device_id = ?", (device_id,))  # nosec B608
+    for table, entry in features.tables().items():
+        if entry.device:
+            conn.execute(f"DELETE FROM {table} WHERE {entry.device} = ?", (device_id,))  # nosec B608
     return conn.execute("DELETE FROM devices WHERE id = ?", (device_id,)).rowcount == 1
 
 
@@ -918,7 +935,7 @@ def set_device_policy(
 ) -> dict:
     if get_device(conn, device_id) is None:
         raise LookupError("device not found")
-    previous = get_device_policy(conn, device_id)
+    previous = stored_device_policy(conn, device_id)
     conn.execute(
         """INSERT INTO device_policies (
                device_id, internet_enabled, block_start, block_end,
@@ -941,7 +958,7 @@ def set_device_policy(
             _now(),
         ),
     )
-    current = get_device_policy(conn, device_id)
+    current = stored_device_policy(conn, device_id)
     watched = ("internet_enabled", "block_start", "block_end", "blocked_domains")
     if any(previous[key] != current[key] for key in watched):
         if not current["internet_enabled"] and previous["internet_enabled"]:
