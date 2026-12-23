@@ -164,7 +164,7 @@ dormir":
   abriendo a la hora de dormir.
 - **Sitios web bloqueados**: una lista separada por comas, solo para ese dispositivo.
 
-La página de Inicio reúne tus horas de dormir en un solo lugar.
+La página de Inicio reúne tus horas de dormir en un solo lugar: abre "Esta semana".
 
 **En la página Familia (una persona, todos sus dispositivos)**
 
@@ -237,7 +237,7 @@ atención en español.
 alguien necesita protegerse. Todas las familias tienen la misma lista y nadie puede
 acortarla.
 
-**Nunca se anota.** Estas visitas no aparecen en Tráfico, en las alertas, en "Qué pasó", en
+**Nunca se anota.** Estas visitas no aparecen en Consultas de sitios web, en las alertas, en "Qué pasó", en
 el correo semanal ni en la descarga de tus datos. Te lo decimos con claridad para que no sea
 una sorpresa: si no ves nada, no significa que no haya pasado nada. La mejor protección es
 que tus hijos sepan que pueden hablar contigo. Cuéntales a todos en casa que esto funciona.
@@ -350,7 +350,7 @@ direcciones que usan las apps de YouTube, además del sitio web.
 
 ## Sitios siempre permitidos y "Revisar un sitio web"
 
-Cuando un sitio no abre, ve a **Tráfico** y usa **Revisar un sitio web**. Escribe la
+Cuando un sitio no abre, ve a **Protección** y usa **Revisar un sitio web**. Escribe la
 dirección y Home Radar te dice qué haría y por qué: qué regla coincidió, si está en tu
 lista de siempre permitidos, o que nada en Home Radar lo detiene (en ese caso el problema
 probablemente es el sitio o tu conexión).
@@ -371,14 +371,14 @@ Si está bloqueado, **Permitir este sitio web** lo agrega a tu lista de siempre 
   ayuda a un dispositivo que bloqueaste o que tiene el internet en pausa; quita eso primero.
   (La [ayuda siempre disponible](#ayuda-siempre-disponible) funciona de todos modos.)
 
-Revisa o quita entradas en "Sitios siempre permitidos", en **Configuración**. Un cambio
+Revisa o quita entradas en "Sitios siempre permitidos", en la página **Protección**. Un cambio
 puede tardar un momento en notarse en los dispositivos.
 
 ## El correo semanal
 
 Un resumen corto de la semana enviado a un solo buzón: tu puntuación, los
 dispositivos nuevos, las alertas de la semana y lo que se bloqueó.
-Configúralo en **Configuración**, en "Correo semanal":
+Configúralo en **Configuración**, en "Mensajes", "Correo semanal":
 
 1. Escribe la dirección en "Enviar el resumen a", elige el idioma del correo (inglés o
    español) y guarda. Sin dirección, el correo queda
@@ -479,7 +479,7 @@ cifrado o puertos abiertos para dispositivos. Puede tardar hasta un minuto.
 
 ## Controles de privacidad
 
-La página **Privacidad** tiene dos partes.
+La pestaña **Privacidad** de la página **Protección** tiene dos partes.
 
 **¿Quién te rastrea?** muestra las empresas de publicidad y analítica
 con las que se comunican tus dispositivos y cuántas de esas solicitudes bloqueó Home Radar.
@@ -513,7 +513,7 @@ historial es una decisión razonable.
 
 - **¿Mi hijo o hija puede llegar a una línea de crisis durante una pausa?** Sí, siempre.
   Mira [Ayuda siempre disponible](#ayuda-siempre-disponible).
-- **Un sitio no abre.** Tráfico y luego "Revisar un sitio web".
+- **Un sitio no abre.** Protección y luego "Revisar un sitio web".
 - **Quiero el panel en español.** Usa el selector de idioma al final del menú lateral, o en
   Configuración. El modo oscuro está al lado.
 - **Un dispositivo ignora las reglas.** Abre **Protección** en el menú y luego revisa los

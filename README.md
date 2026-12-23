@@ -245,13 +245,13 @@ Every device has a trust score that starts at 100 and drops only for evidence: l
 
 ### Keep control inside the home
 
-Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional, and `HOMERADAR_LIST_DOWNLOADS=false` stops all automatic list downloads. The Privacy page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
+Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional, and `HOMERADAR_LIST_DOWNLOADS=false` stops all automatic list downloads. The Privacy tab of the Protection page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
 
 ---
 
 ## Included features
 
-**Dashboard pages:** Home (household report card), Live view, Devices, Alerts, Family, What happened, Protection, Privacy, Traffic, Internet health, and Settings, plus pairing and first-run setup.
+**Dashboard pages:** Home (household report card), Family, Devices (with the Live map), Alerts, Protection (with Privacy), What happened (with Website lookups), Internet health, and Settings, plus pairing and first-run setup.
 
 - English and Spanish interface with a language picker; automatic, light and dark themes; phone layout with five tabs and the rest under **More**; visible keyboard focus and reduced-motion support
 - Local DNS firewall: category block lists, custom local records, caching, TCP, and multiple upstream resolvers with failover

@@ -4,7 +4,7 @@
 
 **Start in the dashboard.** The **Protection** page has a **Test my protection** button: it
 looks up one normal website and one that should be blocked, and says which of the two went
-wrong. If a single website does not open, go to **Traffic** and use **Check a website**.
+wrong. If a single website does not open, go to **Protection** and use **Check a website**.
 
 If the dashboard itself does not open, ask the health address on the appliance. It needs no
 sign-in and says whether the database, disk, DNS and block lists are fine (`"degraded"`

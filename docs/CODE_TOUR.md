@@ -232,7 +232,7 @@ missing, the English shows, and nothing breaks.
   the program itself and fails when a sentence has no translation.
 
 **Exercise.** In [`frontend/src/pages/Traffic.jsx`](../frontend/src/pages/Traffic.jsx) change
-`t("Traffic")` to `t("Traffic today")`. In `frontend/`, run `npm ci` once and then
+`t("Website lookups")` to `t("Website lookups today")`. In `frontend/`, run `npm ci` once and then
 `npx vitest run src/i18n/dictionaries.test.js`. Read the message, add the translation and make
 the test pass. Restart the demo with `--rebuild` to see your sentence in both languages.
 

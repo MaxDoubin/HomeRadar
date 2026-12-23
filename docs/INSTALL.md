@@ -154,7 +154,7 @@ sudo ./scripts/setup.sh
 
 The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`. To upgrade, `git pull` and run it again: it backs up the database first and keeps your settings.
 
-Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Weekly email**.
+Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Messages**.
 
 ```bash
 sudo systemctl restart homeradar

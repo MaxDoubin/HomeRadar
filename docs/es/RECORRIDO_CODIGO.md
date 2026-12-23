@@ -235,7 +235,7 @@ traducción, se ve el inglés y nada se rompe.
   propio programa y falla cuando una frase no tiene traducción.
 
 **Ejercicio.** En [`frontend/src/pages/Traffic.jsx`](../../frontend/src/pages/Traffic.jsx) cambia
-`t("Traffic")` por `t("Traffic today")`. En `frontend/`, corre `npm ci` una vez y luego
+`t("Website lookups")` por `t("Website lookups today")`. En `frontend/`, corre `npm ci` una vez y luego
 `npx vitest run src/i18n/dictionaries.test.js`. Lee el mensaje, agrega la traducción y haz que la
 prueba pase. Reinicia la demostración con `--rebuild` para ver tu frase en los dos idiomas.
 
