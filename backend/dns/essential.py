@@ -23,6 +23,11 @@ covers ``chat.988lifeline.org`` but never ``not988lifeline.org``,
 ``988lifeline.org.example.com`` or ``988-lifeline.org``. A lookup costs one dictionary
 probe per label and touches no database, file or network.
 
+That decides what is *let through*. What is *kept out of the records* is a little wider
+(``keep_unrecorded``). When a lookup fails or is blocked, most devices ask again with the
+home network's own ending stuck on, ``988lifeline.org.lan``, and that name says just as
+much. It gets no exception from any rule, but it is not written down either.
+
 Two limits are deliberate:
 
 * A name on the malware and phishing list is still blocked (see ``decision.py``).
@@ -36,7 +41,9 @@ switch help off for someone else.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -84,10 +91,18 @@ class Service:
     name: str
     domains: tuple[str, ...]
     source: str                    # the page that confirms the domains
-    phone: str | None = None       # how to reach it without the internet
-    contact: str | None = None     # the same as a sentence, when "Call ..." isn't enough
-    spanish: str | None = None     # a Spanish-language option that was confirmed, else None
+    phone: str | None = None       # the number to call; the dashboard makes it a link
+    contact: str | None = None     # how to reach it as a sentence, when "Call ..." isn't enough
+    spanish: str | None = None     # a Spanish-language option that was confirmed, else None.
+    #                                A full sentence: Spanish readers see it first, on its own.
+    texts: bool = False            # it answers text messages (``contact`` says how)
+    note: str | None = None        # one plain line, for an entry whose name doesn't explain it
+    chat: tuple[str, ...] = ()     # names outside its own site that its chat can't do without
     checked: str = CHECKED
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return self.domains + self.chat
 
 
 SERVICES: tuple[Service, ...] = (
@@ -99,23 +114,16 @@ SERVICES: tuple[Service, ...] = (
             "988.gov",                     # leads to samhsa.gov
             "suicidepreventionlifeline.org",  # name before 2022, still leads to 988lifeline.org
         ),
-        "https://988lifeline.org/ and https://www.samhsa.gov/mental-health/988",
+        "https://988lifeline.org/ and https://www.samhsa.gov/mental-health/988 (the site); "
+        "https://chat.988lifeline.org/ (loads the browser check) and "
+        "https://developers.cloudflare.com/turnstile/get-started/mobile-implementation/",
         phone="988",
         contact="Call or text 988.",
         spanish="Call 988 and press 2, or text AYUDA to 988.",
-    ),
-    Service(
-        # The browser check that stands in front of the 988 chat. Without it the chat can
-        # stop at "Just a moment...". It opens no website by itself.
-        CRISIS, "Browser check used by the 988 chat",
-        ("challenges.cloudflare.com",),
-        "https://chat.988lifeline.org/ (loads it) and "
-        "https://developers.cloudflare.com/turnstile/get-started/mobile-implementation/",
-    ),
-    Service(
-        CRISIS, "Substance Abuse and Mental Health Services Administration (SAMHSA)",
-        ("samhsa.gov",),                   # where 988.gov leads
-        "https://www.samhsa.gov/mental-health/988",
+        texts=True,
+        # The browser check in front of the chat. Without it the chat can stop at "Just a
+        # moment...". It opens no website by itself.
+        chat=("challenges.cloudflare.com",),
     ),
     Service(
         CRISIS, "Crisis Text Line",
@@ -123,48 +131,77 @@ SERVICES: tuple[Service, ...] = (
         "https://www.crisistextline.org/",
         contact="Text HOME to 741741.",
         spanish="Text HOLA to 741741.",
+        texts=True,
+    ),
+    Service(
+        CRISIS, "Substance Abuse and Mental Health Services Administration (SAMHSA)",
+        ("samhsa.gov",),                   # where 988.gov leads
+        "https://www.samhsa.gov/mental-health/988 and "
+        "https://www.samhsa.gov/find-help/helplines/national-helpline",
+        phone="1-800-662-4357",
+        contact="Call 1-800-662-4357 about mental health, drugs or alcohol.",
+        spanish="Call 1-800-662-4357 about mental health, drugs or alcohol.",
+        note="The government site that 988.gov opens.",
     ),
     Service(
         ABUSE, "National Domestic Violence Hotline",
         ("thehotline.org", "thehotline.us"),  # chat runs at chat.thehotline.us
-        "https://www.thehotline.org/ and "
+        "https://www.thehotline.org/get-help/, https://espanol.thehotline.org/ and "
         "https://acf.gov/ofvps/programs-services/hotlines-helplines",
         phone="1-800-799-7233",
-        spanish="Visit espanol.thehotline.org.",
+        contact="Call 1-800-799-7233, or text START to 88788.",
+        spanish="Call 1-800-799-7233, or visit espanol.thehotline.org.",
+        texts=True,
     ),
     Service(
         ABUSE, "love is respect (dating abuse, for teens)",
         ("loveisrespect.org",),
-        "https://www.loveisrespect.org/about/",
+        "https://www.loveisrespect.org/get-relationship-help/ and "
+        "https://espanol.loveisrespect.org/",
         phone="1-866-331-9474",
-        spanish="Visit espanol.loveisrespect.org.",
+        contact="Call 1-866-331-9474, or text LOVEIS to 22522.",
+        spanish="Call 1-866-331-9474, or visit espanol.loveisrespect.org.",
+        texts=True,
     ),
     Service(
         ABUSE, "StrongHearts Native Helpline",
         ("strongheartshelpline.org",),
+        "https://strongheartshelpline.org/ and "
         "https://acf.gov/ofvps/programs-services/hotlines-helplines",
         phone="1-844-762-8483",
+        contact="Call 1-844-762-8483, or text START to the same number.",
+        texts=True,
     ),
     Service(
         CHILD_ABUSE, "Childhelp National Child Abuse Hotline",
         ("childhelphotline.org", "childhelp.org"),
-        "https://childhelp.org/hotline/ and "
+        "https://childhelphotline.org/ and "
         "https://www.childwelfare.gov/topics/responding/reporting/",
         phone="1-800-422-4453",
-        spanish="Call the same number.",
+        contact="Call 1-800-422-4453, or text GO to the same number.",
+        spanish="Call 1-800-422-4453.",
+        texts=True,
     ),
     Service(
         SEXUAL_ASSAULT, "National Sexual Assault Hotline (RAINN)",
         ("rainn.org",),                    # chat runs at hotline.rainn.org
-        "https://rainn.org/help-and-healing/hotline/",
+        "https://rainn.org/help-and-healing/hotline/, https://rainn.org/contact and "
+        "https://rainn.org/es/hhm",
         phone="1-800-656-4673",
-        spanish="Call the same number.",
+        contact="Call 1-800-656-4673, or text HOPE to 64673.",
+        spanish="Call 1-800-656-4673, or visit rainn.org/es.",
+        texts=True,
     ),
     Service(
         MISSING, "National Runaway Safeline",
-        ("1800runaway.org",),
-        "https://www.1800runaway.org/get-help",
+        (
+            "1800runaway.org",
+            "nationalrunawaysafeline.org",  # its second site; some 1800runaway.org pages lead here
+        ),
+        "https://www.1800runaway.org/get-help and https://www.nationalrunawaysafeline.org/",
         phone="1-800-786-2929",
+        contact="Call or text 1-800-786-2929.",
+        texts=True,
     ),
     Service(
         MISSING, "National Center for Missing & Exploited Children",
@@ -176,64 +213,76 @@ SERVICES: tuple[Service, ...] = (
         ),
         "https://www.missingkids.org/gethelpnow/cybertipline",
         phone="1-800-843-5678",
-        spanish="Call the same number. The report form is in Spanish too.",
+        spanish="Call 1-800-843-5678. The report form is in Spanish too.",
     ),
     Service(
         LGBTQ, "The Trevor Project",
         ("thetrevorproject.org", "trevorchat.org", "trvr.org"),  # chat runs at chat.trvr.org
         "https://www.thetrevorproject.org/get-help/",
         phone="1-866-488-7386",
+        contact="Call 1-866-488-7386, or text START to 678678.",
+        texts=True,
     ),
     Service(
         LGBTQ, "Trans Lifeline",
         ("translifeline.org",),
-        "https://translifeline.org/",
+        "https://translifeline.org/hotline/",
         phone="1-877-565-8860",
-        spanish="The website has a Spanish version.",
+        contact="Call 1-877-565-8860, Monday to Friday, 10 AM to 6 PM Pacific time.",
+        spanish="Call 1-877-565-8860 and press 2, Monday to Friday, 10 AM to 6 PM Pacific time.",
     ),
     Service(
         TRAFFICKING, "National Human Trafficking Hotline",
         ("humantraffickinghotline.org",),
         "https://humantraffickinghotline.org/ and https://acf.gov/acf-hotlines",
         phone="1-888-373-7888",
-        contact="Call 1-888-373-7888 or text 233733.",
-        spanish="Call the same number.",
+        contact="Call 1-888-373-7888, or text 233733.",
+        spanish="Call 1-888-373-7888.",
+        texts=True,
     ),
     Service(
         POISON, "Poison Control",
         ("poison.org", "webpoisoncontrol.org"),  # the online tool
         "https://www.poison.org/",
         phone="1-800-222-1222",
-        spanish="Call and ask for Spanish. The online tool is only in English.",
+        spanish="Call 1-800-222-1222 and ask for Spanish. The online tool is only in English.",
     ),
     Service(
         POISON, "Poison Help",
         ("poisonhelp.org", "poisoncenters.org", "poisonhelp.hrsa.gov"),
         "https://poisonhelp.hrsa.gov/ and https://poisoncenters.org/get-poison-help",
         phone="1-800-222-1222",
-        spanish="Visit poisonhelp.hrsa.gov, which has a Spanish version.",
+        spanish="Call 1-800-222-1222 and ask for Spanish, or visit poisonhelp.hrsa.gov.",
     ),
     Service(
         VETERANS, "Veterans Crisis Line",
-        ("veteranscrisisline.net", "my.vavet.sites.va.gov"),  # the second is its chat
+        ("veteranscrisisline.net",),
         "https://www.veteranscrisisline.net/get-help-now/chat/",
         phone="988",
         contact="Call 988 and press 1, or text 838255.",
+        chat=("my.vavet.sites.va.gov",),
         spanish="Visit veteranscrisisline.net/es.",
+        texts=True,
     ),
     Service(
         EMERGENCY, "911.gov, how to use 911",
         ("911.gov",),
         "https://www.911.gov/about",
         phone="911",
-        contact="In an emergency, call 911. This website only explains how 911 works.",
+        contact="In an emergency, call 911.",
+        note="This website only explains how 911 works.",
     ),
     Service(
         NEVADA, "Nevada 211",
         ("nevada211.org",),
-        "https://www.nevada211.org/about-2-1-1 and https://adsd.nv.gov/programs/2-1-1/",
+        "https://www.nevada211.org/about-2-1-1 and https://adsd.nv.gov/programs/2-1-1/; "
+        "Spanish: https://nevada211.org/wp-content/uploads/2024/09/"
+        "FY24-Nevada-211-Executive-Summary-8-6-24.pdf",
         phone="211",
-        contact="Dial 211 or call 1-866-535-5654.",
+        contact="Call 211 or 1-866-535-5654, or text your ZIP code to 898211. "
+                "Monday to Friday, 9 AM to 9 PM.",
+        spanish="Call 211 and choose Spanish. Monday to Friday, 9 AM to 9 PM.",
+        texts=True,
     ),
     Service(
         NEVADA, "SafeVoice, anonymous reports about school safety",
@@ -242,15 +291,17 @@ SERVICES: tuple[Service, ...] = (
             "doe.nv.gov",                  # Nevada Department of Education, which runs it
             "p3campus.com",                # the report form that page links to
         ),
-        "https://doe.nv.gov/offices/osrle/school-safety/safe-voice",
+        "https://doe.nv.gov/offices/osrle/school-safety/safe-voice and the form it links to, "
+        "https://www.p3campus.com/tipform.aspx?ID=5004",
         phone="1-833-216-7233",
+        spanish="Visit safevoicenv.org. The report form has a Spanish version.",
     ),
     Service(
         # 3GPP TS 23.003, clause 19.4.2.9: a phone builds the name of its carrier's Wi-Fi
         # calling gateway under this zone ("epdg.epc.mnc<MNC>.mcc<MCC>."), with "sos." in
         # front for an emergency call. T-Mobile's names resolved into 208.54.0.0/16, the
         # block its corporate-network page lists for Wi-Fi calling.
-        WIFI_CALLING, "The shared name phones use for Wi-Fi calling",
+        WIFI_CALLING, "T-Mobile and other phone companies that use the standard name",
         ("pub.3gppnetwork.org",),
         "https://www.3gpp.org/ftp/specs/PDF/2026-09/Rel-19/23_series/23003-j80.pdf",
     ),
@@ -273,9 +324,13 @@ SERVICES: tuple[Service, ...] = (
 )
 
 _GROUP_OF: dict[str, str] = {
-    domain: service.group for service in SERVICES for domain in service.domains
+    domain: service.group for service in SERVICES for domain in service.names
 }
 DOMAINS: frozenset[str] = frozenset(_GROUP_OF)
+
+# Changes when a name joins or leaves the list, and only then, so checking the list again
+# by hand does not make every home look through its whole history again.
+EDITION = hashlib.sha256(" ".join(sorted(DOMAINS)).encode()).hexdigest()[:16]
 
 
 def match(domain: str) -> str | None:
@@ -298,9 +353,59 @@ def covers(domain: str | None) -> bool:
     return bool(domain) and match(str(domain).strip().lower().rstrip(".")) is not None
 
 
+# --- what is kept out of the records --------------------------------------------------
+
+# Endings that exist only inside a home, so nothing but the home's own computers can answer.
+_LOCAL_ENDINGS = frozenset({
+    "lan", "home", "local", "localdomain", "home.arpa", "internal", "intranet", "private",
+    "corp", "router", "fritz.box",
+})
+# Every entry in the middle of a longer name is followed by one of these (".org.", ".gov.").
+_INNER = tuple(sorted({f".{domain.rsplit('.', 1)[1]}." for domain in DOMAINS}))
+_FOLLOWED = re.compile(
+    r"(?:^|\.)(?:" + "|".join(re.escape(domain) for domain in sorted(DOMAINS)) + r")\.(.+)$"
+)
+
+
+def ending_after(domain: str) -> str | None:
+    """What follows an entry inside a longer name: "lan" for ``988lifeline.org.lan``.
+
+    None for nearly every name, after a few substring searches.
+    """
+    for inner in _INNER:
+        if inner in domain:
+            found = _FOLLOWED.search(domain)
+            return found.group(1) if found else None
+    return None
+
+
+def keep_unrecorded(domain: str, *, answered: bool, dangerous: bool = False) -> bool:
+    """May this lookup *not* be written down? For recording only, it never lets one through.
+
+    Covers the entries, and an entry with the home network's own ending stuck on, which is
+    what a device asks for when the real lookup failed. That ending is not always a local
+    one (some providers hand out their own, such as ``attlocal.net``), so any ending counts
+    as long as nothing was there. A look-alike site that really opened, or one stopped
+    because the danger list has it, is recorded like any other website.
+    """
+    if match(domain) is not None:
+        return True
+    ending = ending_after(domain)
+    if ending is None:
+        return False
+    local = any(ending == end or ending.endswith(f".{end}") for end in _LOCAL_ENDINGS)
+    return local or not (answered or dangerous)
+
+
+def tells(domain: str | None) -> bool:
+    """Does a name from an old record or a log line point to help? Any case, any dot."""
+    name = str(domain or "").strip().lower().rstrip(".")
+    return bool(name) and (match(name) is not None or ending_after(name) is not None)
+
+
 def loggable(domain: str) -> str:
     """What a log line may say about ``domain``: help names are never written out."""
-    return UNLOGGED if covers(domain) else domain
+    return UNLOGGED if tells(domain) else domain
 
 
 # --- the addresses behind those names ------------------------------------------------
@@ -309,6 +414,10 @@ def loggable(domain: str) -> str:
 # talked to. Right after someone opens a help site, that address would say the same thing
 # the lookup does, so the addresses we just handed out for these names are kept here, in
 # memory only, and the monitor skips them.
+#
+# A restart would forget them while a phone still remembers where the site is, and a phone
+# that uses another DNS service never asks us at all. So the monitor also has the help sites
+# looked up by itself (``learn_addresses``), all of them, whether anyone visited or not.
 
 _ADDRESS_SECONDS = 24 * 3600
 _MAX_ADDRESSES = 1024
@@ -344,3 +453,32 @@ def is_help_address(address: str) -> bool:
 def forget_addresses() -> None:
     with _addresses_lock:
         _addresses.clear()
+
+
+# The front door of every help site, and the names their chats are known to run on.
+# Wi-Fi calling is left out (a call is no secret), and so are shared parts such as the
+# browser check, whose addresses belong to thousands of ordinary websites.
+HELP_SITES: tuple[str, ...] = tuple(
+    name for service in SERVICES if service.group != WIFI_CALLING
+    for domain in service.domains
+    for name in (domain, f"www.{domain}")
+) + (
+    "chat.988lifeline.org", "connect.crisistextline.org", "chat.thehotline.us",
+    "espanol.thehotline.org", "espanol.loveisrespect.org", "hotline.rainn.org",
+    "takeitdown.ncmec.org", "report.cybertip.org", "chat.trvr.org", "my.vavet.sites.va.gov",
+)
+
+
+def learn_addresses(resolve, stopped=lambda: False) -> int:
+    """Remember where every help site is. ``resolve(name)`` returns its addresses."""
+    learned = 0
+    for name in HELP_SITES:
+        if stopped():
+            break
+        try:
+            addresses = [str(address) for address in resolve(name)]
+        except Exception:  # nosec B112 - offline, or this name has no address: try the next
+            continue
+        remember_addresses(addresses)
+        learned += len(addresses)
+    return learned

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import socket
 import threading
 from collections import defaultdict
 
@@ -16,6 +17,10 @@ logger = logging.getLogger("homeradar.traffic")
 # Access points send a few deauthentication frames when devices roam or time
 # out, so only a sustained burst inside one flush window is worth mentioning.
 DEAUTH_FRAME_THRESHOLD = 30
+
+# How often the addresses of help sites are looked up again (they are remembered for a day).
+HELP_REFRESH_SECONDS = 6 * 3600
+HELP_RETRY_SECONDS = 60
 
 
 def deauth_description(frames: int, total: int, many_victims: bool) -> str:
@@ -169,7 +174,24 @@ class PassiveTrafficMonitor:
                     reputation=reputation_without_network(conn, destination),
                 )
 
+    def _learn_help_addresses(self) -> None:
+        """Keep the addresses of help sites known from the start, so a restart, or a phone
+        that uses another DNS service, can't put one of them in the history."""
+        from backend import services
+
+        def resolve(name: str) -> list[str]:
+            if services.dns_proxy is not None:
+                return services.dns_proxy.addresses_of(name)
+            return [str(info[4][0]) for info in socket.getaddrinfo(name, 443, socket.AF_INET)]
+
+        while not self._stop.is_set():
+            learned = essential.learn_addresses(resolve, self._stop.is_set)
+            self._stop.wait(HELP_REFRESH_SECONDS if learned else HELP_RETRY_SECONDS)
+
     def run(self) -> None:
+        threading.Thread(
+            target=self._learn_help_addresses, daemon=True, name="homeradar-help-addresses"
+        ).start()
         try:
             from scapy.sendrecv import AsyncSniffer
 

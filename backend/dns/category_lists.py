@@ -284,6 +284,7 @@ class CategoryManager:
         self._stamps: dict[str, tuple[int, int] | None] = {}
         self._next_check = 0.0
         self._reloading = False
+        self._listed_under: dict[tuple[str, frozenset[str]], tuple[frozenset[str], list[str]]] = {}
         self._update_lock = threading.Lock()
         self._update_generation = 0
         self._last_results: list[UpdateResult] | None = None
@@ -380,6 +381,20 @@ class CategoryManager:
     def count(self, category: str) -> int:
         with self._lock:
             return len(self._domains.get(category, ()))
+
+    def listed_under(self, category: str, parents: frozenset[str]) -> list[str]:
+        """Names on a list that are one of ``parents`` or sit below one. Looks through the
+        whole list, so it is only for pages, and the result is kept until the list changes."""
+        with self._lock:
+            domains = self._domains.get(category, frozenset())
+            kept = self._listed_under.get((category, parents))
+        if kept is not None and kept[0] is domains:
+            return kept[1]
+        below = tuple(f".{parent}" for parent in parents)
+        found = sorted(name for name in domains if name in parents or name.endswith(below))
+        with self._lock:
+            self._listed_under = {(category, parents): (domains, found)}
+        return found
 
     # -- switches
     def enabled(self, category: str, ctx=None) -> bool:

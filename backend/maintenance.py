@@ -278,27 +278,30 @@ def forget_help_history(conn) -> int:
     """Remove lookups of help sites that an older version (or an older list) recorded.
 
     New ones are never written (see ``backend/dns/essential.py``), so this looks through
-    the history once per edition of the list, then remembers that it did.
+    the history once, and again only after a name joined or left the list.
     """
     from backend.db import models
     from backend.dns import essential
 
-    if models.get_setting(conn, HELP_HISTORY_SETTING) == essential.CHECKED:
+    if models.get_setting(conn, HELP_HISTORY_SETTING) == essential.EDITION:
         return 0
     # Overwrite what is deleted, so the names don't linger in the file's free pages.
     conn.execute("PRAGMA secure_delete = ON")
     removed = 0
-    for table in ("traffic_logs", "seen_domains"):
+    # Old rows don't say whether anything answered, so a help name with any ending goes
+    # ("988lifeline.org.lan"). What the danger list stopped stays, unless it is help itself.
+    for table, dangerous in (("traffic_logs", "COALESCE(threat_level, 'none') <> 'none'"), ("seen_domains", "0")):
         if not _table_exists(conn, table):
             continue
         found = [
             row[0] for row in conn.execute(
                 f"SELECT DISTINCT domain FROM {table} WHERE domain IS NOT NULL"  # nosec B608
-            ) if essential.covers(row[0])
+            ) if essential.tells(row[0])
         ]
         for domain in found:
             removed += conn.execute(
-                f"DELETE FROM {table} WHERE domain = ?", (domain,)  # nosec B608
+                f"DELETE FROM {table} WHERE domain = ? AND (? OR NOT {dangerous})",  # nosec B608
+                (domain, essential.covers(domain)),
             ).rowcount
             conn.commit()
     # A blocked lookup could also raise an alert that names the site, and resolving that
@@ -318,7 +321,7 @@ def forget_help_history(conn) -> int:
     ]
     conn.executemany("DELETE FROM alerts WHERE id = ?", [(item,) for item in alerts])
     conn.executemany("DELETE FROM events WHERE id = ?", [(item,) for item in events])
-    models.set_settings(conn, {HELP_HISTORY_SETTING: essential.CHECKED})
+    models.set_settings(conn, {HELP_HISTORY_SETTING: essential.EDITION})
     conn.commit()
     return removed + len(alerts) + len(events)
 

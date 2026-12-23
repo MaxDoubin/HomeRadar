@@ -184,7 +184,10 @@ def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
                 if essential.covers(domain) and domain not in saved:
                     raise HTTPException(
                         status_code=422,
-                        detail=f"{domain} is always reachable, so it can't be blocked.",
+                        detail=(
+                            f"{domain} is always reachable, so it can't be blocked. "
+                            "Nothing was saved. Remove it, then save again."
+                        ),
                     )
             policy = models.set_device_policy(conn, device_id, **update.model_dump())
             refresh_device_trust(conn, device_id)

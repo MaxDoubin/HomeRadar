@@ -251,6 +251,11 @@ def _minimal_any_reply(request: DNSRecord) -> bytes:
     return reply.pack()
 
 
+def _has_answer(response: bytes) -> bool:
+    """No error, and at least one record in the answer section."""
+    return len(response) >= 12 and response[3] & 0x0F == 0 and response[6:8] != b"\0\0"
+
+
 def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
     """NXDOMAIN with a short-lived SOA, EDNS preserved and an Extended DNS Error."""
     question = request.q
@@ -1134,6 +1139,11 @@ class DNSProxy:
             return self._finish(result)
         return result
 
+    def addresses_of(self, name: str) -> list[str]:
+        """The IPv4 addresses of ``name``, for Home Radar's own use. Nothing is recorded."""
+        reply = DNSRecord.parse(self._resolve(DNSRecord.question(name, "A").pack()))
+        return [str(record.rdata) for record in reply.rr if record.rtype == QTYPE.A]
+
     def block_sources(self) -> list:
         """Block lists consulted by the decision pipeline, most dangerous first."""
         if self.categories is None:
@@ -1161,9 +1171,16 @@ class DNSProxy:
 
         Every lookup that could be stored passes through here, so this is the one place
         that keeps help lookups out of the traffic log and of everything built on it
-        (counts, habits, alerts, timeline, exports, e-mail), blocked ones included.
+        (counts, habits, alerts, timeline, exports, e-mail), blocked ones included, and
+        the second try a device makes under the home network's own ending ("site.org.lan").
+        So is another site that the danger list stopped for leading to one of them: the
+        entry and the alert would name the help site.
         """
-        if essential.match(query.domain) is not None:
+        if (decision.is_threat and essential.covers(decision.matched_rule)) or essential.keep_unrecorded(
+            query.domain,
+            answered=decision.action != BLOCK and _has_answer(response),
+            dangerous=decision.is_threat,
+        ):
             self._keep_out_of_traffic_monitor(response)
             return
         item = (query, decision, device, client_ip, len(payload), len(response))

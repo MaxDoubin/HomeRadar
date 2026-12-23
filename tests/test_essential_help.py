@@ -65,13 +65,18 @@ def allowed(result):
 def test_the_list_is_well_formed_and_every_entry_has_a_source():
     groups = {group for group, _ in essential.GROUPS}
     assert {s.group for s in essential.SERVICES} == groups, "a group is empty or unknown"
-    names = [d for s in essential.SERVICES for d in s.domains]
+    names = [d for s in essential.SERVICES for d in s.names]
     assert len(names) == len(set(names)) == len(essential.DOMAINS)
     for service in essential.SERVICES:
         assert service.name and service.domains
         assert re.match(r"https://\S+", service.source), service.name
         assert datetime.strptime(service.checked, "%Y-%m-%d")
-        for domain in service.domains:
+        # A Spanish reader sees the Spanish sentence first and alone, so it says it all.
+        assert "same number" not in (service.spanish or ""), service.name
+        assert service.texts == bool(re.search(r"\btext\b", service.contact or "", re.I)), service.name
+        if service.contact and service.phone:
+            assert service.phone in service.contact, service.name
+        for domain in service.names:
             assert re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", domain), domain
     # An entry this broad would switch the household's rules off for much of the internet.
     broad = {"cloudflare.com", "att.net", "3gppnetwork.org", "vzwwo.com", "va.gov", "nv.gov",
@@ -274,6 +279,66 @@ def test_blocked_and_failed_help_lookups_leave_no_trace_either(
     assert traces(messages.lower().encode()) == []
 
 
+def no_such_name(request):
+    reply = request.reply()
+    reply.header.rcode = RCODE.NXDOMAIN
+    return reply.pack()
+
+
+@pytest.mark.parametrize("why", ["internet down", "danger list", "paused"])
+@pytest.mark.parametrize("ending", [
+    "lan", "home", "local", "localdomain", "home.arpa", "internal", "hub.fritz.box",
+    "attlocal.net", "hsd1.nv.provider.example"])
+def test_the_second_try_under_the_networks_own_ending_is_not_recorded(
+        make_proxy, patched_db, caplog, monkeypatch, why, ending):
+    """A device whose lookup failed asks again with the router's search domain added."""
+    caplog.set_level(logging.DEBUG)
+    add_child(patched_db, internet_enabled=0 if why == "paused" else 1)
+    proxy = make_proxy(threats="988lifeline.org" if why == "danger list" else "",
+                       answer=no_such_name)
+    if why == "internet down":
+        def down(payload):
+            raise OSError("no route")
+        monkeypatch.setattr(proxy, "_forward", down)
+    for name in ("988lifeline.org", f"988lifeline.org.{ending}", f"Chat.988LifeLine.org.{ending}",
+                 f"games.example.{ending}"):
+        assert lookup(proxy, name).header.rcode in (RCODE.NXDOMAIN, RCODE.SERVFAIL)
+    assert proxy.flush_logs()
+    blob = everything_on_disk(patched_db)
+    assert f"games.example.{ending}".encode() in blob
+    assert traces(blob) == []
+    assert traces("\n".join(r.getMessage() for r in caplog.records).lower().encode()) == []
+
+
+def test_the_networks_own_ending_gets_no_exception_from_the_rules(make_proxy, patched_db):
+    add_child(patched_db, internet_enabled=0)
+    proxy = make_proxy()  # would answer anything
+    for name in ("988lifeline.org.lan", "988lifeline.org.example.com"):
+        assert essential.match(name) is None
+        assert lookup(proxy, name).header.rcode == RCODE.NXDOMAIN
+
+
+def test_a_lookalike_that_opens_or_is_dangerous_is_recorded(make_proxy, patched_db):
+    add_child(patched_db)
+    proxy = make_proxy(threats="evil.example")  # answers everything else
+    assert lookup(proxy, "988lifeline.org.fake.example").rr
+    assert lookup(proxy, "988lifeline.org.evil.example").header.rcode == RCODE.NXDOMAIN
+    assert proxy.flush_logs()
+    with get_conn(patched_db) as conn:
+        rows = [tuple(r) for r in conn.execute("SELECT domain, was_blocked FROM traffic_logs")]
+        alerts = [r[0] for r in conn.execute("SELECT title FROM alerts")]
+    assert rows == [("988lifeline.org.fake.example", 0), ("988lifeline.org.evil.example", 1)]
+    assert alerts == ["Blocked a dangerous website: 988lifeline.org.evil.example"]
+
+
+def test_a_site_stopped_for_leading_to_a_help_site_does_not_name_it(make_proxy, patched_db):
+    add_child(patched_db)
+    proxy = make_proxy(threats="rainn.org", answer=alias_to("www.rainn.org"))
+    assert lookup(proxy, "go.example").header.rcode == RCODE.NXDOMAIN
+    assert proxy.flush_logs()
+    assert traces(everything_on_disk(patched_db)) == []
+
+
 def test_udp_any_and_shed_lookups_are_not_recorded(make_proxy, patched_db, fake_socket_factory):
     add_child(patched_db)
     proxy = make_proxy()
@@ -371,6 +436,35 @@ def test_traffic_monitor_skips_the_addresses_of_help_sites(
     assert b"203.0.113.7" not in everything_on_disk(patched_db)
 
 
+def test_the_monitor_knows_help_addresses_before_anyone_visits(
+        make_proxy, patched_db, monkeypatch):
+    """After a restart, or from a phone that uses another DNS service."""
+    from backend import services
+    from backend.monitor import traffic_analyzer
+
+    proxy = make_proxy()
+    monkeypatch.setattr(services, "dns_proxy", proxy)
+    monitor = traffic_analyzer.PassiveTrafficMonitor()
+    monkeypatch.setattr(monitor._stop, "wait", lambda seconds: monitor._stop.set())
+    monitor._learn_help_addresses()
+    assert essential.is_help_address("203.0.113.7")
+    asked = set(proxy.asked)
+    assert {"988lifeline.org", "www.rainn.org", "chat.trvr.org"} <= asked
+    assert not any(essential.group_of(essential.match(n)) == essential.WIFI_CALLING for n in asked)
+    assert "challenges.cloudflare.com" not in asked, "it shares addresses with ordinary sites"
+    assert all(essential.covers(name) for name in asked)
+    assert proxy.flush_logs() and traces(everything_on_disk(patched_db)) == []
+
+
+def test_learning_addresses_survives_no_internet_and_stops_when_told():
+    def offline(name):
+        raise OSError("no route")
+    assert essential.learn_addresses(offline) == 0
+    asked = []
+    essential.learn_addresses(lambda name: asked.append(name) or [], lambda: len(asked) >= 3)
+    assert len(asked) == 3
+
+
 def test_remembered_addresses_expire_and_stay_bounded(monkeypatch):
     clock = [1000.0]
     monkeypatch.setattr(essential.time, "monotonic", lambda: clock[0])
@@ -410,15 +504,56 @@ def test_older_history_of_help_sites_is_forgotten_once(patched_db):
         assert maintenance.forget_help_history(conn) == 0
     blob = everything_on_disk(patched_db)
     assert b"rainn.org" not in blob and b"chat.988lifeline" not in blob
+
+
+def test_history_with_the_home_networks_ending_is_forgotten_too(patched_db):
+    device = add_child(patched_db)
+    kept = [("988lifeline.org.evil.example", "warning"), ("shop.org.example", "none")]
+    gone = [("988lifeline.org.lan", "none"), ("Chat.988lifeline.org.attlocal.net.", "none"),
+            ("rainn.org", "warning")]
+    with get_conn(patched_db) as conn:
+        for domain, level in kept + gone:
+            models.log_traffic(conn, device_id=device, domain=domain, threat_level=level)
+        assert maintenance.forget_help_history(conn) == len(gone)
+        left = [row[0] for row in conn.execute("SELECT domain FROM traffic_logs ORDER BY id")]
+    assert left == [domain for domain, _ in kept]
+
+
+def test_the_history_is_searched_again_only_when_the_list_changes(patched_db, monkeypatch):
+    device = add_child(patched_db)
+
+    def visit_and_forget(domain):
+        with get_conn(patched_db) as conn:
+            models.log_traffic(conn, device_id=device, domain=domain)
+            return maintenance.forget_help_history(conn)
+    assert visit_and_forget("rainn.org") == 1
+    monkeypatch.setattr(essential, "CHECKED", "2031-01-01")
+    assert visit_and_forget("rainn.org") == 0, "checking the list again changes nothing"
+    monkeypatch.setattr(essential, "EDITION", "another list")
+    assert visit_and_forget("911.gov") == 2
+
+
+def test_the_first_backup_after_an_update_holds_no_help_visit(patched_db, tmp_path, monkeypatch):
     import backend.main as main
-    assert "forget_help_history" in main._maintenance_pass.__code__.co_names
+
+    device = add_child(patched_db)
+    with get_conn(patched_db) as conn:
+        for domain in ("chat.988lifeline.org", "games.example"):
+            models.log_traffic(conn, device_id=device, domain=domain)
+    folder = tmp_path / "backups"
+    monkeypatch.setattr(
+        main, "backup_if_due", lambda: maintenance.backup_if_due(str(patched_db), folder))
+    main._maintenance_pass()
+    (backup,) = folder.glob("homeradar-*.db")
+    blob = backup.read_bytes()
+    assert b"games.example" in blob and b"988lifeline" not in blob
 
 
 # --- the API -------------------------------------------------------------------------
 
 def test_the_list_is_open_and_read_only(client, auth_headers, patched_blocklists):
     body = client.get("/dns/always-reachable").json()
-    listed = [d for g in body["groups"] for s in g["services"] for d in s["domains"]]
+    listed = [d for g in body["groups"] for s in g["services"] for d in s["domains"] + s["chat"]]
     assert sorted(listed) == ALL
     assert body["removable"] is False and body["logged"] is False
     assert not any(s["stopped_as_dangerous"] for g in body["groups"] for s in g["services"])
@@ -433,6 +568,46 @@ def test_the_list_says_when_the_danger_list_stops_an_entry(client, monkeypatch, 
     stopped = [d for g in client.get("/dns/always-reachable").json()["groups"]
                for s in g["services"] for d in s["stopped_as_dangerous"]]
     assert stopped == ["rainn.org"]
+
+
+def stopped_names(client):
+    return {s["domains"][0]: s["stopped_as_dangerous"]
+            for g in client.get("/dns/always-reachable").json()["groups"]
+            for s in g["services"] if s["stopped_as_dangerous"]}
+
+
+def test_a_stopped_chat_is_shown_too(client, monkeypatch, make_proxy, patched_db):
+    from backend import services
+
+    proxy = make_proxy(
+        threats="chat.988lifeline.org hotline.rainn.org challenges.cloudflare.com "
+                "thehotline.org a.thehotline.org rainn.org.evil.example notpoison.org "
+                + " ".join(f"p{n}.p3campus.com" for n in range(9)),
+        ads="chat.trvr.org")
+    monkeypatch.setattr(services, "dns_proxy", proxy)
+    assert stopped_names(client) == {
+        "988lifeline.org": ["chat.988lifeline.org", "challenges.cloudflare.com"],
+        "thehotline.org": ["thehotline.org"],                       # covers what is below it
+        "rainn.org": ["hotline.rainn.org"],
+        "safevoicenv.org": [f"p{n}.p3campus.com" for n in range(5)],  # a readable few
+    }
+    for name in ("chat.988lifeline.org", "hotline.rainn.org"):
+        assert lookup(proxy, name).header.rcode == RCODE.NXDOMAIN
+
+    # What the family confirmed despite the warning is open again, and a new list counts at once.
+    monkeypatch.setattr(allowlist, "_cache", [{
+        "id": 1, "domain": "chat.988lifeline.org", "scope": "household", "device_id": None,
+        "expires_at": None, "_expires": None, "threat_confirmed": 1, "note": None,
+        "created_at": "2026-01-01"}])
+    proxy.categories.replace(categories.THREAT, {"chat.988lifeline.org", "911.gov"})
+    assert stopped_names(client) == {"911.gov": ["911.gov"]}
+
+
+def test_nothing_is_stopped_while_home_radar_answers_no_lookups(client, monkeypatch, patched_db):
+    from backend import services
+
+    monkeypatch.setattr(services, "dns_proxy", None)
+    assert stopped_names(client) == {}
 
 
 def test_check_a_website_explains_it(client, patched_db, patched_blocklists):
@@ -468,7 +643,10 @@ def test_a_block_rule_that_would_do_nothing_is_refused(client, auth_headers, pat
     assert save("games.example", "rainn.org").status_code == 200, "an old entry must not lock the form"
     refused = save("games.example", "rainn.org", "www.988lifeline.org")
     assert refused.status_code == 422
-    assert refused.json()["detail"] == "www.988lifeline.org is always reachable, so it can't be blocked."
+    assert refused.json()["detail"] == (
+        "www.988lifeline.org is always reachable, so it can't be blocked. "
+        "Nothing was saved. Remove it, then save again.")
+    assert client.get(url).json()["blocked_domains"] == ["games.example", "rainn.org"]
 
 
 def test_everything_the_list_says_has_a_spanish_wording():
@@ -478,7 +656,7 @@ def test_everything_the_list_says_has_a_spanish_wording():
     spanish = (Path(__file__).parent.parent / "frontend/src/i18n/es/always-reachable.js").read_text("utf-8")
     said = {label for _, label in essential.GROUPS}
     for service in essential.SERVICES:
-        said |= {service.name, service.contact, service.spanish} - {None}
+        said |= {service.name, service.contact, service.spanish, service.note} - {None}
         assert service.contact or service.phone or not service.spanish
     missing = [text for text in sorted(said) if f"{json.dumps(text, ensure_ascii=False)}: " not in spanish]
     assert missing == []
