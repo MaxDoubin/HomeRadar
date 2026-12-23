@@ -70,6 +70,18 @@ def test_setup_and_iso_build_the_dashboard_the_same_way():
     assert not re.search(r"^(nodejs|npm)$", _text("iso/config/package-lists/homeradar.list.chroot"), re.MULTILINE)
 
 
+def test_setup_never_changes_the_data_folder_as_root():
+    """The service owns that folder: as root, a link planted there could overwrite any file."""
+    changing = re.compile(r"^(?:rm|cp|mv|install|mkdir|chown|chmod|find|touch|rsync)\b")
+    code = _text("scripts/setup.sh").replace("\\\n", " ")
+    as_root = [
+        line.strip() for line in code.splitlines()
+        if changing.match(line.strip()) and re.search(r"\$\{(?:data_root\}/|backup_dir|db_copy|copy)", line)
+    ]
+    assert as_root == []
+    assert code.count("as_service ") >= 5
+
+
 def test_scripts_people_run_are_executable():
     tracked = subprocess.run(
         ["git", "ls-files", "-s"], cwd=ROOT, capture_output=True, text=True, check=True,

@@ -77,6 +77,10 @@ switched=false
 db_copy=""
 unit_copies=""
 
+# Everything in the data folder belongs to the service user, so work there as that user: as
+# root, a link planted in the folder could make this script overwrite any file.
+as_service() { runuser -u "${service_user}" -- "$@"; }
+
 health() {
   local port
   port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
@@ -93,11 +97,11 @@ wait_until_healthy() {
 }
 
 restore_database() {
-  rm -f "${data_root}/homeradar.db" "${data_root}/homeradar.db-wal" "${data_root}/homeradar.db-shm"
+  as_service rm -f "${data_root}/homeradar.db" "${data_root}/homeradar.db-wal" "${data_root}/homeradar.db-shm"
   local suffix
   for suffix in "" -wal -shm; do
     if [[ -f "${db_copy}${suffix}" ]]; then
-      cp -p "${db_copy}${suffix}" "${data_root}/homeradar.db${suffix}"
+      as_service cp -p "${db_copy}${suffix}" "${data_root}/homeradar.db${suffix}"
     fi
   done
 }
@@ -202,12 +206,11 @@ systemctl stop homeradar-blocklists.timer homeradar-blocklists.service 2>/dev/nu
 
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
-  install -d -m 0750 -o "${service_user}" -g "${service_group}" "${backup_dir}"
+  as_service mkdir -p -m 0750 "${backup_dir}"
   copy="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
   for suffix in "" -wal -shm; do
     if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
-      install -m 0600 -o "${service_user}" -g "${service_group}" \
-        "${data_root}/homeradar.db${suffix}" "${copy}${suffix}"
+      as_service install -m 0600 "${data_root}/homeradar.db${suffix}" "${copy}${suffix}"
     fi
   done
   db_copy="${copy}"
@@ -251,11 +254,13 @@ systemctl start homeradar-blocklists.timer
 
 switched=false
 rm -rf "${old_root}"
-# The copies made by earlier upgrades would otherwise pile up for ever.
+# These copies hold everything, the access token included, so keep only the newest few.
 if [[ -d "${data_root}/backups" ]]; then
-  find "${data_root}/backups" -maxdepth 1 -name 'pre-upgrade-*.db' -printf '%f\n' | sort -r |
-    tail -n +$((keep_upgrade_copies + 1)) |
-    while IFS= read -r name; do rm -f "${data_root}/backups/${name}"{,-wal,-shm}; done
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  as_service bash -c '
+    cd "$1" && find . -maxdepth 1 -name "pre-upgrade-*.db" | sort -r | tail -n "+$2" |
+      while IFS= read -r old; do rm -f -- "${old}" "${old}-wal" "${old}-shm"; done
+  ' _ "${data_root}/backups" "$((keep_upgrade_copies + 1))"
 fi
 
 # ---------------------------------------------------------------- what to do next
