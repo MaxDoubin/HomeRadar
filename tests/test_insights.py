@@ -482,6 +482,8 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         assert [r[0] for r in recent] == ["Sofia's laptop"]
         kinds = {item["kind"] for item in timeline.get_timeline(conn, limit=100)["items"]}
         assert {"new_device", "approval", "protection_change", "threat_blocked"} <= kinds
+        for item in timeline.get_timeline(conn, limit=100)["items"]:  # each says that it is made up
+            assert item["kind"] == "score_change" or item["meta"].get("simulated") is True, item
 
         assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 288
         assert conn.execute("SELECT COUNT(*) FROM health_samples WHERE dns_ok = 0").fetchone()[0] == 3

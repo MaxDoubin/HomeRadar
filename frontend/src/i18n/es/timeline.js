@@ -61,6 +61,5 @@ export default {
   "How long Home Radar has been looking after your network": "Cuánto tiempo lleva Home Radar cuidando tu red",
   "Home Radar checked {count}\u00a0website lookup in that time.": "Home Radar revisó {count}\u00a0consulta de sitio web en ese tiempo.",
   "Home Radar checked {count}\u00a0website lookups in that time.": "Home Radar revisó {count}\u00a0consultas de sitios web en ese tiempo.",
-  "Your own rules, such as bedtime, blocked {count}\u00a0more.": "Tus propias reglas, como la hora de dormir, bloquearon {count}\u00a0más.",
-  "Your own rules, such as bedtime, blocked another {count}.": "Tus propias reglas, como la hora de dormir, bloquearon otras {count}.",
+  "It also blocked {count} for other reasons, such as bedtime or a way around its protection.": "También bloqueó {count} por otros motivos, como la hora de dormir o un intento de saltarse su protección.",
 };

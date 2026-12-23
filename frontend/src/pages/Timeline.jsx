@@ -3,7 +3,9 @@ import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
 import { parseTimestamp } from "../lib/time";
 import { serverText } from "../lib/serverText";
-import { explainAlert } from "../insights";
+import { SimulatedTag } from "../components/AlertGuide";
+import { entryName, explainAlert } from "../insights";
+import { translateBackend } from "../lib/backendText";
 import { fetchTimeline } from "../lib/timelineApi";
 
 // Filter chips map to the backend's kind groups.
@@ -60,11 +62,19 @@ export function groupByDay(items, now = new Date()) {
   return groups;
 }
 
+// Made up for a demonstration. The tag says so in the reader's language, so the word the
+// appliance puts in front of such an entry is left out.
+const isSimulated = (item) => Boolean(item.meta?.simulated) || (item.kind === "alert_raised" && explainAlert({ description: item.detail }).simulated);
+const plain = (item, text) => (item.meta?.simulated ? String(text || "").replace(/^Simulated: /, "") : text);
+
 // Alert descriptions are written case by case by the backend. When one has no
 // translation, show the plain explanation the Alerts page uses rather than English.
 function detailText(item) {
-  const text = serverText(item.detail);
-  if (text !== item.detail || getLanguage() === "en" || item.kind !== "alert_raised") return text;
+  const sent = plain(item, item.detail);
+  const text = serverText(sent, item.device);
+  if (text !== sent || getLanguage() === "en" || item.kind !== "alert_raised") return text;
+  const translated = translateBackend(sent, item.device);
+  if (translated !== sent) return translated;
   return explainAlert({ title: String(item.title || "").replace(/^New alert: /, "") }).meaning;
 }
 
@@ -139,9 +149,9 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
         {group.items.map(({ item, date }) => <li key={item.id} className={`timeline-item ${item.severity || "info"}`}>
           <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "radar"} /></span>
           <div className="timeline-body">
-            <p className="timeline-title">{serverText(item.title)}</p>
+            <p className="timeline-title">{serverText(plain(item, item.title), item.device)}<SimulatedTag simulated={isSimulated(item)} /></p>
             {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{detailText(item)}</p>}
-            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: item.device_name }) : t("Open device")}</button>}
+            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: entryName({ ...item.device, device_id: item.device_id, name: item.device_name }) }) : t("Open device")}</button>}
           </div>
           {date && <time className="timeline-time" dateTime={date.toISOString()}>{timeOfDay(date)}</time>}
         </li>)}

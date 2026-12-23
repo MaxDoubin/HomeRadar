@@ -268,6 +268,24 @@ describe("Devices search filter", () => {
 
 // ---- alert resolve action ------------------------------------------------
 
+describe("the alert about a lost email password", () => {
+  it("opens Settings at Weekly email", async () => {
+    mocks.api.mockImplementation((path, options) => (path === "/dashboard"
+      ? Promise.resolve({ ...clone(dashboardFixture), alerts: [{ id: 77, device_id: null, severity: "info", title: "Type your email password again", description: "", created_at: "2026-01-04T10:00:00+00:00" }] })
+      : defaultApiImpl(path, options)));
+    await renderApp();
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole("navigation"));
+    await user.click(nav.getByRole("button", { name: /alerts/i }));
+    await user.click(await screen.findByRole("button", { name: "Go to Weekly email" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Weekly email" })).toHaveFocus());
+    // The menu opens Settings at the top again.
+    await user.click(nav.getByRole("button", { name: /alerts/i }));
+    await user.click(nav.getByRole("button", { name: /settings/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toHaveFocus());
+  });
+});
+
 describe("Alerts resolve action", () => {
   it("PATCHes /alerts/{id} with {resolved:true} and reloads the dashboard", async () => {
     await renderApp();

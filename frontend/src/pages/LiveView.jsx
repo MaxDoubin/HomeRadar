@@ -304,7 +304,7 @@ function Timeline({ alerts, deviceCount }) {
     <p className="panel-kicker">{t("Recent detections")}</p>
     {alerts.length ? <ol>{alerts.slice(0, 6).map((alert) => <li key={alert.id}>
       <i className={`sev ${alert.severity}`} aria-hidden="true" />
-      <div><b>{serverText(alert.title)}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? ` · ${t("simulated")}` : ""}</small></div>
+      <div><b>{serverText(alert.title, alert.device)}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? ` · ${t("simulated")}` : ""}</small></div>
     </li>)}</ol> : <p className="subtle">{deviceCount === 1 ? t("Nothing suspicious lately. Home Radar is watching 1\u00a0device.") : t("Nothing suspicious lately. Home Radar is watching {count}\u00a0devices.", { count: deviceCount })}</p>}
   </div>;
 }

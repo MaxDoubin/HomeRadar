@@ -86,6 +86,17 @@ describe("AlertGuide server-provided actions", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it("takes the family to the place where the email password is typed", () => {
+    const onNavigate = vi.fn();
+    const lost = { id: 4, device_id: null, title: "Type your email password again", severity: "info" };
+    const { unmount } = render(<AlertGuide alert={lost} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole("button", { name: "Go to Weekly email" }));
+    expect(onNavigate).toHaveBeenCalledWith("Settings", "email");
+    unmount();
+    render(<AlertGuide alert={quarantine()} onNavigate={onNavigate} />);
+    expect(screen.queryByRole("button", { name: "Go to Weekly email" })).toBeNull();
+  });
+
   it("offers no buttons when the server says the decision was already made", () => {
     render(<AlertGuide alert={{ id: 3, device_id: 5, title: "New device waiting for approval", actions: [] }} onAct={vi.fn()} onResolve={vi.fn()} />);
     expect(screen.getByText("What to do")).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./i18n";
 import { translateBackend as tb } from "./backendText";
@@ -52,7 +53,7 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize; you will only be alerted about new devices from now on."))
       .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas; a partir de ahora solo recibirás avisos de dispositivos nuevos.");
     expect(tb("Espressif iot device joined the network at 192.0.2.137 (24:0A:C4:46:11:02) and looks like a iot device (62% sure). (Simulated for demonstration.)"))
-      .toBe("Espressif iot device se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo IoT (62% de certeza). (Simulado para la demostración.)");
+      .toBe("Espressif iot device se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo inteligente (62% de certeza). (Simulado para la demostración.)");
     expect(tb("Kitchen Pi joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and could not be identified yet. Some free note."))
       .toBe("Kitchen Pi se conectó a la red en 192.168.1.20 (aa:bb:cc:dd:ee:ff) y todavía no se pudo identificar. Some free note.");
     expect(tb("Device (private address) joined the network at 10.0.0.9 (02:11:22:33:44:55) and could not be identified yet. It uses a private (randomized) Wi-Fi address, which phones and laptops do by default. It may be Ana's iPhone reconnecting with a new private address."))
@@ -195,6 +196,32 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Upstream DNS server (1.1.1.1)")).toBe("Servidor DNS externo (1.1.1.1)");
     expect(tb("A normal empty web request. Nothing about your devices.")).toBe("Una solicitud web normal y vacía. Nada sobre tus dispositivos.");
     expect(tb("Weekly email digest")).not.toBe("Weekly email digest");
+  });
+
+  it("reads a list of names one known name at a time", () => {
+    const device = (display_name, over = {}) => ({ custom_name: null, vendor_name: "Espressif", device_type: "iot_device", display_name, ...over });
+    const devices = [device("Lamp, big", { custom_name: "Lamp, big" }), device("Espressif smart device"), device("Lamp", { custom_name: "Lamp" })];
+    expect(tb("3 new devices joined your network: Lamp, big, Espressif smart device, Lamp.", devices))
+      .toBe("Se unieron 3 dispositivos nuevos a tu red: Lamp, big, Dispositivo inteligente Espressif, Lamp.");
+    expect(tb("1 new device joined your network: Someone else.", devices)).toBe("Se unió 1 dispositivo nuevo a tu red: Someone else.");
+  });
+
+  it("calls a kind of device what the rest of the app calls it", () => {
+    const looks = (words) => tb(`Kitchen joined the network at 10.0.0.9 (aa:bb:cc:dd:ee:ff) and looks like ${words}.`);
+    expect(looks("a smart device")).toMatch(/parece ser: dispositivo inteligente\.$/);
+    expect(looks("an access point")).toMatch(/parece ser: punto de acceso\.$/);
+    expect(looks("a camera")).toMatch(/parece ser: cámara\.$/);
+    expect(looks("a TV")).toMatch(/parece ser: TV\.$/);
+    // Every word the appliance has for a kind of device (TYPE_NOUNS in backend/insights/naming.py).
+    const words = [...readFileSync("../backend/insights/naming.py", "utf8").match(/^TYPE_NOUNS = \{([\s\S]*?)^\}/m)[1].matchAll(/: "([^"]+)"/g)].map((m) => m[1]);
+    expect(words.length).toBeGreaterThan(20);
+    const same = new Set(["laptop", "router", "TV", "NAS"]); // Spanish says these the same way
+    for (const word of words.filter((entry) => !same.has(entry))) expect(looks(`a ${word}`), word).not.toMatch(new RegExp(`: ${word}\\.$`));
+  });
+
+  it("explains the lost email password", () => {
+    expect(tb("Backups never contain your email password, so Home Radar lost it when a backup was restored. Type it again in Settings so it can send email. Your weekly email is paused until then."))
+      .toBe("Las copias de seguridad nunca incluyen la contraseña de tu correo, así que se perdió al restaurar una. Escríbela otra vez en Configuración para que Home Radar pueda enviar correos. Tu correo semanal está en pausa hasta entonces.");
   });
 
   it("leaves unknown text and non-strings alone", () => {

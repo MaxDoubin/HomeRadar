@@ -326,11 +326,11 @@ def _last_school_night(conn, starts: str, now: datetime) -> datetime:
     return max(evenings)
 
 
-def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int, int]:
+def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> int:
     """When each device joined, a protection change and a stopped threat.
 
     Every event carries ``meta.simulated`` so re-seeding replaces the set.
-    Returns (events, threat rows)."""
+    Returns the number of threat rows."""
     conn.execute("DELETE FROM events WHERE meta LIKE ?", (_SIMULATED_LIKE,))
     tablet = device_ids["tablet"]
     joined = {spec.key: spec.joined_days_ago for spec in _DEVICES} | {"router": _ROUTER_JOINED_DAYS_AGO}
@@ -359,7 +359,16 @@ def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> tuple[int
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         threat_rows,
     )
-    return len(events) + 2 * len(device_ids), len(threat_rows)
+    return len(threat_rows)
+
+
+def _label_events(conn, after_id: int) -> int:
+    """Mark what the ordinary code recorded while seeding (a changed bedtime) as made up too.
+    Returns how many events the seeding left."""
+    return conn.execute(
+        "UPDATE events SET meta = json_set(COALESCE(meta, '{}'), '$.simulated', json('true')) WHERE id > ?",
+        (after_id,),
+    ).rowcount
 
 
 def _seed_health(conn, network: ipaddress.IPv4Network, now: datetime, rng: random.Random) -> dict:
@@ -437,6 +446,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     network = _household_network(conn)
     seeded: list[dict] = []
     dns_total = tracker_total = 0
+    last_event = conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
     for spec in _DEVICES:
         ip = str(network.network_address + spec.last_octet)
         device_id = models.upsert_device(
@@ -464,7 +474,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     device_ids = {item["key"]: item["device_id"] for item in seeded}
     now = datetime.now(timezone.utc)
     people = _seed_people(conn, device_ids)
-    event_count, threat_count = _seed_timeline(conn, device_ids, now)
+    threat_count = _seed_timeline(conn, device_ids, now)
     dns_total += threat_count
     health = _seed_health(conn, network, now, rng)
 
@@ -492,7 +502,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         "bedtime": {"device_id": tablet_id, "block_start": "21:00", "block_end": "07:00"},
         "kev_sample_added": _seed_kev_sample(conn),
         "people": people,
-        "timeline_events": event_count,
+        "timeline_events": _label_events(conn, last_event),
         "threats_stopped": threat_count,
         "health": health,
         "note": "All data added here is simulated for demonstration.",

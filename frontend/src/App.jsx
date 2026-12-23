@@ -43,6 +43,7 @@ function AppShell() {
   const [language] = useLanguage(); // re-render the whole dashboard when the interface language changes
   const toast = useToast();
   const [page, setPage] = useState("Overview");
+  const [settingsSection, setSettingsSection] = useState("");
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -191,8 +192,10 @@ function AppShell() {
   const demoAvailable = typeof data.status?.demo_mode === "boolean" ? data.status.demo_mode : !demoKnownOff;
   const topbarMessage = demoStory.message || scanMessage;
   const alertCount = data.alerts?.length || 0;
-  const navigate = (next) => {
+  // `section` is a part of the Settings page to open it at, such as "email".
+  const navigate = (next, section = "") => {
     if (page === "Settings" && next !== "Settings") refreshSettings(); // picks up a changed notifications toggle
+    setSettingsSection(section);
     setPage(next);
     if (next !== "Live") setLiveEvent(null);
   };
@@ -225,8 +228,8 @@ function AppShell() {
         {page === "Protection" && <Protection />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
-        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} />}
-        {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
+        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} freshAlertIds={freshAlertIds} onNavigate={navigate} />}
+        {page === "Settings" && <Settings section={settingsSection} onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />

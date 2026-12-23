@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.db import lifetime
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.dns import categories
 from backend.insights.naming import identities
 
@@ -344,11 +345,12 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     """One item per (device, hour). id = smallest traffic row id in the group."""
     if person_id is not None and not has_person:
         return []
-    params: list[Any] = [categories.THREAT]
+    params: list[Any] = [*SIMULATED_REASONS, categories.THREAT]
     sql = (
         "SELECT substr(t.created_at, 1, 13) || ':00:00+00:00' AS ts, MIN(t.id) AS gid, "  # nosec B608: fixed fragments only
         "t.device_id AS device_id, COUNT(*) AS n, COUNT(DISTINCT t.domain) AS domains, "
-        "MIN(t.domain) AS example "
+        "MIN(t.domain) AS example, "
+        f"MIN(COALESCE(t.threat_reason, '') IN ({','.join('?' * len(SIMULATED_REASONS))})) AS simulated "
         "FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id "
         "WHERE t.block_category = ?"
     )
@@ -399,7 +401,8 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             f"Stopped {count} {noun}" + (f" from {who}" if device else ""),
             detail + " It was blocked before it could cause harm.",
             r["device_id"], device,
-            {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
+            {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"],
+             **({"simulated": True} if r["simulated"] else {})},
         ))
     return items
 

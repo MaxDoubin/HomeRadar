@@ -6,6 +6,8 @@ export default {
   // ---- What happened (backend/timeline.py)
   "A device": "Un dispositivo",
   "{who} joined your network": "{who} se unió a tu red",
+  "Safe search was turned on for the kids' devices": "Se activó la búsqueda segura en los dispositivos de los niños",
+  "Leo's school-night bedtime started": "Empezó la hora de dormir de Leo para noches de escuela",
   "A new device showed up. Check that you recognise it.": "Apareció un dispositivo nuevo. Revisa que lo reconozcas.",
   "{who} was approved": "Se aprobó: {who}",
   "You said this device is allowed on your network.": "Indicaste que este dispositivo puede estar en tu red.",

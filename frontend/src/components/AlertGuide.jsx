@@ -3,8 +3,8 @@ import { api } from "../api";
 import { explainAlert } from "../insights";
 import { t } from "../lib/i18n";
 
-export function SimulatedTag({ alert }) {
-  return explainAlert(alert).simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
+export function SimulatedTag({ alert, simulated = explainAlert(alert).simulated }) {
+  return simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
 }
 
 // Server-provided actions are data, not trusted code. Only a write to one numbered device
@@ -66,7 +66,7 @@ function ServerActions({ alert, actions, onResolve }) {
   </>;
 }
 
-export function AlertGuide({ alert, onAct, onResolve }) {
+export function AlertGuide({ alert, onAct, onResolve, onNavigate }) {
   const guide = explainAlert(alert);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -89,6 +89,7 @@ export function AlertGuide({ alert, onAct, onResolve }) {
   return <div className="alert-guide">
     <p><b>{t("What this means")}</b>{guide.meaning}</p>
     <p><b>{t("What to do")}</b>{guide.action}</p>
+    {guide.kind === "setup" && onNavigate && <div className="alert-actions"><button className="primary" onClick={() => onNavigate("Settings", "email")}>{t("Go to Weekly email")}</button></div>}
     {provided.length > 0 && <ServerActions alert={alert} actions={provided} onResolve={onResolve} />}
     {showActions && <div className="alert-actions">
       {guide.canBlock && <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? t("Blocking…") : t("Block this device")}</button>}

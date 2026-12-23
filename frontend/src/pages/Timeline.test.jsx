@@ -74,7 +74,54 @@ describe("Timeline page", () => {
   });
 });
 
+// What the appliance sends with a device nobody named, and with one the family did.
+const plug = { custom_name: null, friendly_name: null, hostname: null, model: null, vendor: "Espressif Inc.", vendor_name: "Espressif", brand: null, device_type: "iot_device", display_name: "Espressif smart device", uses_private_address: false };
+const named = { ...plug, custom_name: "Kitchen smart device", display_name: "Kitchen smart device" };
+const joined = (id, device, over = {}) => item(id, "new_device", `${device.display_name} joined your network`, 0, { device_id: 5, device_name: device.display_name, device, ...over });
+
+describe("a device has one name in What happened too", () => {
+  it("puts our own description in Spanish and leaves a family's name alone", async () => {
+    setLanguage("es");
+    api.mockResolvedValue({ items: [joined("e:1", plug), joined("e:2", named),
+      item("a:3", "alert_raised", "New alert: Unusual activity from Espressif smart device", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "Espressif smart device contacted 203.0.113.9; AbuseIPDB confidence 95%." }),
+      item("e:4", "new_device", "Espressif smart device joined your network", 1)], has_more: false }); // the last from an older Home Radar
+    render(<Timeline onOpenDevice={vi.fn()} />);
+    expect(await screen.findAllByText("Dispositivo inteligente Espressif se unió a tu red")).toHaveLength(2);
+    expect(screen.getByText("Kitchen smart device se unió a tu red")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Abrir Dispositivo inteligente Espressif" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Abrir Kitchen smart device" })).toBeInTheDocument();
+    expect(screen.getByText("Alerta nueva: Actividad inusual de Dispositivo inteligente Espressif")).toBeInTheDocument();
+    expect(screen.getByText("Dispositivo inteligente Espressif contactó con 203.0.113.9; confianza de AbuseIPDB: 95%.")).toBeInTheDocument();
+  });
+
+  it("says so when an entry was made up for a demonstration", async () => {
+    api.mockResolvedValue({ items: [joined("e:1", plug, { meta: { simulated: true } }), joined("e:2", named),
+      item("e:3", "pause", "Simulated: Leo's school-night bedtime started", 0, { detail: "Simulated: Leo's school-night bedtime started", meta: { simulated: true } })], has_more: false });
+    const { unmount } = render(<Timeline />);
+    const row = (text) => screen.getByText(text).closest("li");
+    await screen.findByText("Espressif smart device joined your network");
+    expect(within(row("Espressif smart device joined your network")).getByText("Simulated")).toBeInTheDocument();
+    expect(within(row("Kitchen smart device joined your network")).queryByText("Simulated")).toBeNull();
+    expect(within(row("Leo's school-night bedtime started")).getAllByText(/Simulated/)).toHaveLength(1);
+    unmount();
+    setLanguage("es");
+    render(<Timeline />);
+    expect(await screen.findByText("Empezó la hora de dormir de Leo para noches de escuela")).toBeInTheDocument();
+    expect(screen.getAllByText("Simulada")).toHaveLength(2);
+  });
+});
+
 describe("WeeklySummaryCard", () => {
+  it("speaks Spanish, with each device's usual name", async () => {
+    setLanguage("es");
+    api.mockResolvedValue({ headline: "2 dangerous connections stopped this week, and 2 new devices joined.", counts: { threats_stopped: 2 }, devices: [plug, named],
+      highlights: ["Home Radar stopped 2 dangerous connections. Most came from Espressif smart device.", "2 new devices joined your network: Kitchen smart device, Espressif smart device."] });
+    render(<WeeklySummaryCard />);
+    expect(await screen.findByText("Esta semana se detuvieron 2 conexiones peligrosas y se unieron 2 dispositivos nuevos.")).toBeInTheDocument();
+    expect(screen.getByText("Home Radar detuvo 2 conexiones peligrosas. La mayoría vino de Dispositivo inteligente Espressif.")).toBeInTheDocument();
+    expect(screen.getByText("Se unieron 2 dispositivos nuevos a tu red: Kitchen smart device, Dispositivo inteligente Espressif.")).toBeInTheDocument();
+  });
+
   it("shows non-zero counts, highlights and navigates to the timeline", async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
@@ -120,11 +167,11 @@ describe("ImpactCard", () => {
     expect(screen.getByText("rastreadores bloqueados")).toBeInTheDocument();
   });
 
-  it("adds what it checked and what the family's own rules stopped", async () => {
+  it("adds what it checked and what it blocked for other reasons", async () => {
     api.mockResolvedValue({ threats_stopped: { value: 1 }, lookups_checked: { value: 20500 }, other_blocked: { value: 1 } });
     const { container, unmount } = render(<ImpactCard />);
     const line = async (root) => { await waitFor(() => expect(root.querySelector(".impact-lookups")).not.toBeNull()); return root.querySelector(".impact-lookups"); };
-    expect(await line(container)).toHaveTextContent("Home Radar checked 20,500 website lookups in that time. Your own rules, such as bedtime, blocked 1 more.", { normalizeWhitespace: true });
+    expect(await line(container)).toHaveTextContent("Home Radar checked 20,500 website lookups in that time. It also blocked 1 for other reasons, such as bedtime or a way around its protection.", { normalizeWhitespace: true });
     unmount();
     setLanguage("es");
     api.mockResolvedValue({ lookups_checked: { value: 1 }, other_blocked: { value: 0 } });

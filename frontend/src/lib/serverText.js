@@ -6,6 +6,7 @@
 // against the TEMPLATES below, which are dictionary keys too ("{who} was approved").
 // Anything unrecognised is shown as the backend wrote it, so a new backend sentence
 // degrades to English rather than breaking.
+import { translateName } from "./backendText";
 import { getLanguage, t } from "./i18n";
 
 // Most specific first: the first template that matches wins.
@@ -79,14 +80,15 @@ function translateLength(text) {
   return text.replace(/\b(hours?|minutes?)\b/g, (word) => t(word));
 }
 
-function translateValue(name, value) {
-  if (name === "who") return value === "A device" ? t(value) : value; // never touch a device's own name
-  if (name === "title") return serverText(value);
+function translateValue(name, value, device) {
+  if (name === "who") return translateName(value, device); // a name somebody chose is never touched
+  if (name === "title") return serverText(value, device);
   if (name === "length") return translateLength(value);
   return value;
 }
 
-export function serverText(text) {
+// `device` is the device the sentence is about, when the appliance sent it (see backendText).
+export function serverText(text, device) {
   if (!text || typeof text !== "string" || getLanguage() === "en") return text;
   const exact = t(text);
   if (exact !== text) return exact;
@@ -96,7 +98,7 @@ export function serverText(text) {
     const translated = t(template);
     if (translated === template) return text; // no translation for this language yet
     const vars = {};
-    names.forEach((name, index) => { vars[name] = translateValue(name, match[index + 1]); });
+    names.forEach((name, index) => { vars[name] = translateValue(name, match[index + 1], device); });
     return translated.replace(/\{(\w+)\}/g, (whole, key) => (key in vars ? vars[key] : whole));
   }
   return text;

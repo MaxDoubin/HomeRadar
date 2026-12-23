@@ -8,8 +8,8 @@
 // carry a name, a number or an address: [regex, (match, helpers) => Spanish].
 // A pattern may return null to say "not mine", and the text stays in English.
 // Helpers: tr() translates a nested piece, name() a device name (only the
-// backend's stand-ins such as "Unknown device"; real names are kept), type() a
-// device type, all() a list of pieces (null if any is unknown).
+// backend's stand-ins such as "Unknown device"; real names are kept), names() several
+// of them in a row, type() a device type, all() a list of pieces (null if any is unknown).
 const n = (count, one, many) => `${count} ${Number(count) === 1 ? one : many}`;
 const times = (count) => n(count, "vez", "veces");
 // "around 3 AM" / "around noon" as the backend's habit model words it.
@@ -20,8 +20,10 @@ export default {
   "New device connected": "Se conectó un dispositivo nuevo",
   "New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
   "Type your email password again": "Escribe otra vez la contraseña de tu correo",
-  "Backups never contain the email password, so it is missing since a backup was restored. Weekly emails are paused until you type it again in Settings.":
-    "Las copias de seguridad nunca incluyen la contraseña del correo, así que falta desde que se restauró una copia. Los correos semanales están en pausa hasta que la escribas otra vez en Configuración.",
+  "Backups never contain your email password, so Home Radar lost it when a backup was restored.":
+    "Las copias de seguridad nunca incluyen la contraseña de tu correo, así que se perdió al restaurar una.",
+  "Type it again in Settings so it can send email.": "Escríbela otra vez en Configuración para que Home Radar pueda enviar correos.",
+  "Your weekly email is paused until then.": "Tu correo semanal está en pausa hasta entonces.",
   "Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
   "This device may be using its own encrypted DNS": "Este dispositivo podría estar usando su propio DNS cifrado",
   "This device may be using its own encrypted DNS, which skips Home Radar's protection. To fix it, turn off 'Secure DNS', 'Private DNS' or 'DNS over HTTPS' in the browser or in the device's network settings, or turn on blocking of public encrypted DNS in Home Radar.":
@@ -334,7 +336,7 @@ export const patterns = [
   [/^Home Radar stopped (\d+) dangerous connections?\.$/, (m) => `Home Radar detuvo ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}.`],
   [/^Most came from (.+)\.$/, (m, { name }) => `La mayoría vino de ${name(m[1])}.`],
   [/^(\d+) new devices? joined your network(?:: (.+))?\.$/,
-    (m) => `${Number(m[1]) === 1 ? "Se unió" : "Se unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")} a tu red${m[2] ? `: ${m[2]}` : ""}.`],
+    (m, { names }) => `${Number(m[1]) === 1 ? "Se unió" : "Se unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")} a tu red${m[2] ? `: ${names(m[2])}` : ""}.`],
   [/^(\d+) devices? blocked from your network\.$/, (m) => `${n(m[1], "dispositivo bloqueado", "dispositivos bloqueados")} en tu red.`],
   [/^(\d+) alerts? raised, (?:(\d+) still open|all handled)\.$/,
     (m) => `${n(m[1], "alerta", "alertas")}, ${m[2] ? (Number(m[2]) === 1 ? "1 sigue abierta" : `${m[2]} siguen abiertas`) : "todas atendidas"}.`],

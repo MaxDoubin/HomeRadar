@@ -25,7 +25,7 @@ function lookupLine(impact, format) {
   if (!lookups) return null;
   const checked = t(lookups === 1 ? "Home Radar checked {count}\u00a0website lookup in that time." : "Home Radar checked {count}\u00a0website lookups in that time.", { count: format.format(lookups) });
   if (!other) return checked;
-  return `${checked} ${t(other === 1 ? "Your own rules, such as bedtime, blocked {count}\u00a0more." : "Your own rules, such as bedtime, blocked another {count}.", { count: format.format(other) })}`;
+  return `${checked} ${t("It also blocked {count} for other reasons, such as bedtime or a way around its protection.", { count: format.format(other) })}`;
 }
 
 export function ImpactCard() {
@@ -40,6 +40,7 @@ export function ImpactCard() {
 
   if (failed) return null; // optional extra; the rest of Home stays calm without it
   const format = new Intl.NumberFormat(getLanguage() === "es" ? "es-US" : undefined);
+  const lookups = impact && lookupLine(impact, format);
 
   return <section className="panel impact-card" aria-labelledby="impact-title">
     <header><h2 id="impact-title">{t("Your impact so far")}</h2></header>
@@ -54,6 +55,6 @@ export function ImpactCard() {
         </div>;
       })}
     </dl>}
-    {impact && lookupLine(impact, format) && <p className="subtle impact-lookups">{lookupLine(impact, format)}</p>}
+    {lookups && <p className="subtle impact-lookups">{lookups}</p>}
   </section>;
 }
