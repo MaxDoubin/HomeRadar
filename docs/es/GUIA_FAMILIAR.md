@@ -321,6 +321,18 @@ como servidor DNS, con un botón para copiarla:
   Chromebook y consolas de videojuegos.
 - **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
 
+**Imprime primero la tarjeta de rescate.** Cuando tu router ya usa Home Radar, los sitios
+web dejan de abrirse en casa si esta computadora está apagada. La tarjeta de rescate es una
+página para el refrigerador, en español o en inglés: cómo saber si la causa es Home Radar,
+cómo dejar el router como estaba, y espacio para anotar el DNS anterior y el nombre y el
+teléfono de alguien que pueda ayudar.
+
+**Conserva esta dirección.** El router envía a todos a la dirección de esta computadora, así
+que esa dirección no debe cambiar. La guía te muestra cómo reservarla en tu router y te da
+una marca verde cuando ya es estable. Si cambia de todos modos, recibes una sola alerta con
+la dirección anterior, la nueva y los pasos para arreglarlo.
+[Más sobre esto](SOLUCION_DE_PROBLEMAS.md#la-dirección-de-home-radar-cambió).
+
 **Si tu router no te deja cambiar el DNS (Cox Panoramic y otros equipos del proveedor).**
 Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opciones:
 

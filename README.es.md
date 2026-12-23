@@ -200,7 +200,7 @@ Ten en cuenta:
 - Una pausa o una hora de dormir detiene las búsquedas nuevas. Una app que ya estaba conectada puede seguir un rato, y un teléfono con datos móviles ya no está en tu red.
 - Las apps de escritorio (Windows, Mac) no ofrecen el servicio de DNS a la casa de forma predeterminada. Para proteger a toda la familia, usa la instalación en Linux.
 
-¿Algo no funciona? Consulta la [solución de problemas](docs/TROUBLESHOOTING.md) (en inglés).
+¿Algo no funciona? Consulta la [solución de problemas](docs/es/SOLUCION_DE_PROBLEMAS.md) (más temas [en inglés](docs/TROUBLESHOOTING.md)).
 
 ---
 
@@ -273,7 +273,7 @@ En inglés por ahora:
 
 - [Instalación y cómo revertir el DNS](docs/INSTALL.md)
 - [Guía para laptops viejas](docs/OLD_LAPTOP_GUIDE.md)
-- [Solución de problemas](docs/TROUBLESHOOTING.md)
+- [Solución de problemas](docs/es/SOLUCION_DE_PROBLEMAS.md) ([en inglés](docs/TROUBLESHOOTING.md))
 - [Referencia de configuración](docs/CONFIGURATION.md)
 - [Seguridad: modelo de amenazas y estado](SECURITY.md)
 - [Registro de cambios](CHANGELOG.md)

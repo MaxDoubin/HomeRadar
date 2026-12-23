@@ -36,6 +36,7 @@ COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/homeradar-entrypoint
 
 ENV HOMERADAR_DB_PATH=/data/homeradar.db \
     HOMERADAR_DATA_DIR=/data \
+    HOMERADAR_API_HOST=0.0.0.0 \
     HOMERADAR_DNS_ENABLED=true \
     HOMERADAR_DNS_HOST=0.0.0.0 \
     HOMERADAR_DNS_PORT=53 \

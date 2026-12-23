@@ -1,48 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
+import { CopyValue } from "./CopyValue";
+import { KeepAddress } from "./KeepAddress";
+import { RescueCardButton } from "./RescueCard";
+import { DEVICE_TABS } from "../lib/deviceTabs";
+import { NO_ADDRESS, openedAt } from "../lib/homeAddress";
 import { getProtectionSetup } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
+import { usePrintSheet } from "../hooks/usePrintSheet";
 import { tServer } from "../lib/serverText";
-
-const DEVICE_TABS = [
-  { key: "windows", label: "Windows" },
-  { key: "macos", label: "Mac" },
-  { key: "ios", label: "iPhone / iPad" },
-  { key: "android", label: "Android" },
-  { key: "chromeos", label: "Chromebook" },
-  { key: "game_consoles", label: "Game consoles" },
-];
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function CopyAddress({ address }) {
-  const [state, setState] = useState("idle");
-  const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async () => {
-    setState((await copyText(address)) ? "copied" : "failed");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState("idle"), 2500);
-  };
-  return <div className="dns-address">
-    <code className="dns-address-value" aria-label={t("DNS address {address}", { address })}>{address}</code>
-    <button className="primary" onClick={copy}>{state === "copied" ? t("Copied") : t("Copy address")}</button>
-    <span className="subtle dns-copy-note" role="status">{state === "copied" ? t("Address copied.") : state === "failed" ? t("Couldn't copy. Select the address and copy it by hand.") : ""}</span>
-  </div>;
-}
 
 const PRINT_CLASS = "printing-dns-setup";
 
 // The values the server bakes into its setup sentences, so they can be translated.
-// With no known address the server writes this phrase where the address would go.
-const NO_ADDRESS = "this appliance's IP address";
 const stepVars = (address) => ({ address: address || NO_ADDRESS });
 
 // The one-page sheet that "Print setup instructions" prints. While printing it is mounted
@@ -75,29 +45,13 @@ export function DnsPrintSheet({ address, steps, osSteps, portNote, port }) {
 // Step-by-step guide for pointing a network (or one device) at Home Radar's DNS.
 // Fetches /protection/setup itself unless `setup` is passed in, so the first-run wizard
 // and the Protection page can both render <DnsSetupGuide />.
-export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
+// `onAddressChange` hears when the family says their router keeps the address.
+export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChange }) {
   const [setup, setSetup] = useState(provided || null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("windows");
   const tabRefs = useRef({});
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => {
-    if (!printing) return undefined;
-    const done = () => setPrinting(false);
-    document.body.classList.add(PRINT_CLASS);
-    window.addEventListener("afterprint", done);
-    return () => { document.body.classList.remove(PRINT_CLASS); window.removeEventListener("afterprint", done); };
-  }, [printing]);
-  const printSetup = () => {
-    // The sheet must be in the page before the (blocking) print dialog opens.
-    flushSync(() => setPrinting(true));
-    document.body.classList.add(PRINT_CLASS);
-    try {
-      window.print();
-    } catch {
-      setPrinting(false);
-    }
-  };
+  const [printing, printSetup] = usePrintSheet(PRINT_CLASS);
   const load = useCallback(() => {
     setError("");
     getProtectionSetup().then(setSetup).catch((err) => setError(err.message || "error"));
@@ -110,6 +64,8 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
   if (!setup) return <section className="panel dns-guide" aria-busy="true"><Heading>{t("Set up protection")}</Heading><p className="empty">{t("Loading the setup steps…")}</p></section>;
 
   const address = setup.recommended_dns || setup.lan_ip;
+  const container = setup.address?.state === "unknown";
+  const opened = openedAt();
   const steps = setup.router_steps || [];
   const osSteps = setup.os_steps || {};
   const notes = setup.isp_notes || [];
@@ -132,10 +88,17 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
     <div className="dns-guide-step">
       <Sub>{t("The address to use")}</Sub>
       {address
-        ? <><p>{t("Type this as the DNS server:")}</p><CopyAddress address={address} /></>
+        ? <><p>{t("Type this as the DNS server:")}</p><CopyValue value={address} label={t("DNS address {address}", { address })} /></>
+        : container ? <p>{t("Home Radar runs inside a container (Docker), so it can't see this computer's address. Use the address of the computer that runs Docker. Your router's list of devices shows it.")}{opened && <> {t("You opened this page at {address}, so it's probably that one.", { address: opened })}</>}</p>
         : <p className="subtle">{t("Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.")}</p>}
       {setup.port_note && <div className="notice warn" role="note"><p>{tServer(setup.port_note, { port: setup.dns_port })}</p></div>}
     </div>
+    <KeepAddress address={setup.address} as={Sub} onChange={(next) => { setSetup((current) => ({ ...current, address: next })); onAddressChange?.(next); }} />
+    {setup.undo_steps && <div className="dns-guide-step rescue-offer" data-testid="rescue-offer">
+      <Sub>{t("Before you change anything: the rescue card")}</Sub>
+      <p>{t("If this computer ever stops, websites won't open at home until someone changes the setting back. This one-page card tells anyone in the house what to do. Print it now, while the internet works, and write your old DNS value on it.")}</p>
+      <p><RescueCardButton setup={setup} /></p>
+    </div>}
     <div className="dns-guide-step">
       <Sub>{t("Best way: change your router once")}</Sub>
       <p className="subtle">{t("Every device on your network is covered, including ones you can't change yourself.")}</p>

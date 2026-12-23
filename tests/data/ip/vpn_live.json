@@ -1,0 +1,12 @@
+{
+ "about": "A connected VPN owns the default route",
+ "addr": [
+  {"ifindex": 1, "ifname": "lo", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]},
+  {"ifindex": 3, "ifname": "eth0", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "operstate": "UP", "link_type": "ether", "address": "b8:27:eb:12:34:56", "addr_info": [{"family": "inet", "local": "192.168.1.50", "prefixlen": 24, "broadcast": "192.168.1.255", "scope": "global", "dynamic": true, "label": "eth0", "valid_life_time": 85999, "preferred_life_time": 85999}]},
+  {"ifindex": 4, "ifname": "tun0", "flags": ["POINTOPOINT", "MULTICAST", "NOARP", "UP", "LOWER_UP"], "operstate": "UNKNOWN", "link_type": "none", "linkinfo": {"info_kind": "tun", "info_data": {"type": "tun", "pi": false, "vnet_hdr": false, "multi_queue": false, "persist": false}}, "addr_info": [{"family": "inet", "local": "10.8.0.2", "prefixlen": 24, "scope": "global", "label": "tun0", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]}
+ ],
+ "route": [
+  {"dst": "default", "dev": "tun0", "scope": "link", "metric": 50, "flags": []},
+  {"dst": "default", "gateway": "192.168.1.1", "dev": "eth0", "protocol": "dhcp", "prefsrc": "192.168.1.50", "metric": 100, "flags": []}
+ ]
+}

@@ -48,6 +48,20 @@ def _no_mdns_advertisement(monkeypatch):
     monkeypatch.setattr(config, "MDNS_ADVERTISE", False)
 
 
+@pytest.fixture(autouse=True)
+def _address_check_ignores_this_machine(monkeypatch):
+    """The address check never looks at the machine running the tests: no `ip`, no Docker
+    marker, no resolver files. It then uses ``protection.lan_ipv4()``, which tests replace."""
+    from backend.monitor import address_guard
+
+    monkeypatch.setattr(address_guard, "_ip_json", lambda *args: None)
+    monkeypatch.setattr(address_guard, "_in_container", lambda: False)
+    monkeypatch.setattr(address_guard, "_RESOLVER_FILES", ())
+    address_guard.forget_reading()
+    yield
+    address_guard.forget_reading()
+
+
 _REAL_DB = None
 
 

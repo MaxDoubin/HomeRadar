@@ -31,6 +31,7 @@ export const TEMPLATES = [
   "{who} tried to reach a known-bad website {count} times this hour. Example: {domain}. It was blocked before it could cause harm.",
   "{who} tried to reach a known-bad website 1 time this hour. It was blocked before it could cause harm.",
   "{who} tried to reach a known-bad website {count} times this hour. It was blocked before it could cause harm.",
+  "Home Radar's address was confirmed as {address}",
   // Alert titles
   "Suspicious connection: {address}",
   "Blocked a dangerous website: {domain}",
@@ -110,9 +111,10 @@ export function serverText(text) {
 // text, so tServer() swaps each known value back to a {placeholder} to find the entry
 // ("Enter {address} as the Preferred DNS and save.") and then fills it in again.
 // A sentence with no dictionary entry is returned exactly as the server sent it.
-export function tServer(text, vars) {
+// `translate` is t() unless the text has to appear in another language than the dashboard.
+export function tServer(text, vars, translate = t) {
   if (typeof text !== "string" || !text) return text;
-  if (!vars) return t(text);
+  if (!vars) return translate(text);
   let key = text;
   const used = {};
   for (const [name, value] of Object.entries(vars)) {
@@ -121,9 +123,9 @@ export function tServer(text, vars) {
     const pattern = new RegExp(`(?<![\\w.])${escape(value)}(?![\\w]|\\.\\w)`, "g");
     const next = key.replace(pattern, `{${name}}`);
     // A value can itself be a phrase the server wrote ("this appliance's IP address").
-    if (next !== key) used[name] = typeof value === "string" ? t(value) : value;
+    if (next !== key) used[name] = typeof value === "string" ? translate(value) : value;
     key = next;
   }
   // With no entry for the sentence, t() hands the key back and refills the placeholders.
-  return t(key, used);
+  return translate(key, used);
 }

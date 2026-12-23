@@ -301,6 +301,16 @@ button:
   Chromebook and game consoles.
 - **Print setup instructions** gives you a one-page sheet to take to the router.
 
+**Print the rescue card first.** Once your router uses Home Radar, websites stop opening at
+home if this computer is off. The rescue card is one page for the fridge, in English or
+Spanish: how to tell whether Home Radar is the cause, how to put the router back, and room
+for your old DNS value and the name and phone number of someone who can help.
+
+**Keep this address.** The router sends everyone to this computer's address, so that address
+must not change. The guide shows how to reserve it in your router and gives you a green tick
+when it is steady. If it changes anyway, you get one alert with the old address, the new
+one and the steps to fix it. [More about that](TROUBLESHOOTING.md#home-radars-address-changed-websites-stopped-opening-at-home).
+
 **If your router will not let you change DNS (Cox Panoramic and other ISP gateways).**
 Gateways such as the Cox Panoramic Wifi gateway often lock this setting. You have three
 options:

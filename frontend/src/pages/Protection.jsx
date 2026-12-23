@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { RescueCardButton } from "../components/RescueCard";
 import { Icon } from "../icons";
 import { plural } from "../insights";
-import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
+import { addressMoved, addressWaiting, getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/serverText";
 import { timeAgo } from "../lib/time";
@@ -19,6 +21,17 @@ const COVERAGE = {
   not_covered: { label: "Not yet", tone: "warn", order: 0 },
   unknown: { label: "Not sure yet", tone: "muted", order: 1 },
 };
+
+const WAITING_CHECK_MS = 20_000;
+
+// The answer in a few words: the heading of the page's main panel, also read aloud when it changes.
+export function protectionTitle(status) {
+  const waiting = addressWaiting(status);
+  if (addressMoved(status)) return status.address.other_network ? t("Home Radar is on a different network") : t("Home Radar's address changed");
+  if (waiting) return waiting.overdue ? t("Your devices haven't found the new address yet") : t("Waiting for your devices");
+  if (status.level !== "off" && status.dns?.listening && status.address?.state === "no_network") return t("Home Radar isn't connected to your network");
+  return t((LEVELS[status.level] || LEVELS.off).title);
+}
 
 export function DeviceCoverageList({ devices }) {
   const sorted = [...devices].sort((a, b) => (COVERAGE[a.coverage]?.order ?? 1) - (COVERAGE[b.coverage]?.order ?? 1));
@@ -44,17 +57,49 @@ export function SelfTestResults({ result }) {
   </div>;
 }
 
-export function Protection() {
+// `openAlerts` is the number of open alerts: when it changes, so may the answer on this page.
+export function Protection({ openAlerts = 0 }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
+  const [confirmed, setConfirmed] = useState(null); // { address, reprint } once the family said so
+  const [news, setNews] = useState("");
+  const shown = useRef(null);
+  useEffect(() => { shown.current = status; }, [status]);
   const load = useCallback(() => {
     setError("");
     return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); });
   }, []);
   useEffect(() => { load(); }, [load]);
+  // The page may stay open for days. Look again when an alert came or went, when someone comes
+  // back to this tab, and every few seconds while devices are finding a new address. A failed
+  // look changes nothing on the page; what is new is read aloud.
+  const refresh = useCallback(() => getProtectionStatus().then((next) => {
+    const title = protectionTitle(next);
+    if (shown.current && protectionTitle(shown.current) !== title) setNews(title);
+    setError("");
+    setStatus(next);
+  }).catch(() => {}), []);
+  const firstCount = useRef(openAlerts);
+  useEffect(() => {
+    if (firstCount.current === openAlerts) return;
+    firstCount.current = openAlerts;
+    refresh();
+  }, [openAlerts, refresh]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+  const waiting = addressWaiting(status);
+  const isWaiting = Boolean(waiting);
+  useEffect(() => {
+    if (!isWaiting) return undefined;
+    const timer = setInterval(() => { if (document.visibilityState !== "hidden") refresh(); }, WAITING_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isWaiting, refresh]);
 
   const runTest = async () => {
     setTesting(true);
@@ -70,29 +115,44 @@ export function Protection() {
     }
   };
 
+  const onConfirmed = async (address) => { await load(); setConfirmed({ address: address.address, reprint: true }); };
+  // Choosing between two addresses: a card printed before showed the first one.
+  const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
+
   const level = LEVELS[status?.level] || LEVELS.off;
   const devices = status?.devices || [];
   const total = status?.total_devices ?? devices.length;
   const covered = status?.protected_devices ?? 0;
   const percent = total ? Math.round((covered / total) * 100) : 0;
   const dns = status?.dns;
+  const moved = addressMoved(status);
+  // Also after a reload, for as long as the devices are still looking.
+  const thanks = confirmed || (waiting && { address: status.address.address, reprint: true });
+  const choices = covered > 0 && status.level !== "off" ? status.address?.choices || [] : [];
+  // A new address means new setup steps, so the guide loads them again.
+  const guideKey = `${status?.address?.address}:${status?.address?.expected}`;
 
   return <section className="protection-page" data-testid="protection-page">
+    <p className="sr-only" role="status" data-testid="protection-news">{news}</p>
     <div className="page-heading">
       <div><h1>{t("Am I protected?")}</h1><p className="subtle">{t("Home Radar blocks ads, trackers and dangerous sites for devices that use it for website lookups.")}</p></div>
     </div>
     {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
     {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
-      <div className={`protection-hero ${level.tone}`} data-level={status.level}>
+      {thanks && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
+      {moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : waiting?.overdue ? <AddressNotFound address={status.address} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
-          <h2>{t(level.title)}</h2>
+          <h2>{protectionTitle(status)}</h2>
           {status.headline && <p className="lead">{tServer(status.headline, { total, covered })}</p>}
           {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
+          {status.level === "protected" && <><p className="rescue-hint">{t("If the internet ever stops, this card says what to do.")}</p><div className="hero-actions"><RescueCardButton /></div></>}
         </div>
-      </div>
+      </div>}
+
+      {choices.length > 1 && <AddressChoice choices={choices} onChosen={onChosen} />}
 
       <div className="panel protection-count">
         <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
@@ -114,8 +174,8 @@ export function Protection() {
       </div>
 
       {status.level === "protected"
-        ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide headingLevel={3} /></details>
-        : <DnsSetupGuide />}
+        ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
+        : <DnsSetupGuide key={guideKey} onAddressChange={load} />}
     </>}
   </section>;
 }

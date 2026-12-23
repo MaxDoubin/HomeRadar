@@ -17,6 +17,14 @@ const around = (hour) => (hour === "midnight" ? "sobre la medianoche" : hour ===
 
 export default {
   // Alerts
+  "Home Radar's address changed": "La dirección de Home Radar cambió",
+  "Then turn Wi-Fi off and back on, on all your devices.": "Luego apaga y enciende el Wi-Fi en tus dispositivos.",
+  "When that is done, open Protection in Home Radar and choose \"Yes, I moved it\".": "Cuando termines, abre Protección en Home Radar y elige «Sí, ya lo cambié».",
+  "It is also using a different connection than before (cable or Wi-Fi).": "También usa una conexión distinta a la de antes (cable o Wi-Fi).",
+  "Going back to that one fixes it too.": "Volver a la anterior también lo arregla.",
+  "This is a different network than before.": "Esta es una red distinta a la de antes.",
+  "If this computer is away from home right now, change nothing.": "Si esta computadora está fuera de casa en este momento, no cambies nada.",
+  "If this computer is away from home or using a VPN, change nothing: bring it back home or turn the VPN off.": "Si esta computadora está fuera de casa o usa una VPN, no cambies nada: tráela de vuelta a casa o apaga la VPN.",
   "New device connected": "Se conectó un dispositivo nuevo",
   "New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
   "Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
@@ -278,6 +286,15 @@ const ANOMALY_NOUNS = {
 
 export const patterns = [
   // Alerts
+  [/^This computer was at (\S+) and is now at (\S+)\.$/, (m) => `Esta computadora estaba en ${m[1]} y ahora está en ${m[2]}.`],
+  [/^Any router or device still set to (\S+) can't look up websites, so the internet may seem down at home\.$/,
+    (m) => `Ningún router o dispositivo que siga usando ${m[1]} puede consultar sitios web, así que en casa puede parecer que no hay internet.`],
+  [/^No other device has used Home Radar yet, so this only matters if your router or a device is set to (\S+)\.$/,
+    (m) => `Ningún otro dispositivo ha usado Home Radar todavía, así que esto solo importa si tu router o algún dispositivo usa ${m[1]}.`],
+  [/^If it is at home and you have a new router, set the DNS server in the router's settings to (\S+)\.$/,
+    (m) => `Si está en casa y tienes un router nuevo, pon ${m[1]} como servidor DNS en la configuración del router.`],
+  [/^To fix it, open your router's settings, find the DNS server (\S+) and change it to (\S+)\.$/,
+    (m) => `Para arreglarlo, abre la configuración de tu router, busca el servidor DNS ${m[1]} y cámbialo a ${m[2]}.`],
   [/^Home Radar found (\d+) devices? on your network(\.?)$/, (m) => `Home Radar encontró ${n(m[1], "dispositivo", "dispositivos")} en tu red${m[2]}`],
   [/^Suspicious connection: (.+)$/, (m) => `Conexión sospechosa: ${m[1]}`],
   [/^Blocked a dangerous website: (.+)$/, (m) => `Se bloqueó un sitio web peligroso: ${m[1]}`],
@@ -292,6 +309,8 @@ export const patterns = [
   [/^(\S+) contacted (\S+); (.+) confidence (\d+)%\.$/, (m) => `${m[1]} contactó con ${m[2]}; confianza de ${m[3]}: ${m[4]}%.`],
   [/^Home Radar saw (\d+) Wi-Fi disconnect \(deauthentication\) frames (aimed at many devices or broadcast to all of them|from one source) in a short window \((\d+) in all\)\.$/,
     (m) => `Home Radar vio ${m[1]} órdenes de desconexión de Wi-Fi (desautenticación) ${m[2] === "from one source" ? "desde un mismo origen" : "dirigidas a muchos dispositivos o a todos a la vez"} en poco tiempo (${m[3]} en total).`],
+  [/^(\S+) tried to reach (\S+) (\d+) times? and was stopped each time; demo confidence (\d+)%\.$/,
+    (m) => `${m[1]} intentó conectarse con ${m[2]} ${times(m[3])} y se detuvo cada intento; confianza de demostración: ${m[4]}%.`],
   [/^(.+) tried to reach (\S+), which is on a list of known malware, phishing or scam sites\.$/,
     (m, { name }) => `${name(m[1])} intentó entrar en ${m[2]}, que está en una lista de sitios conocidos de malware, phishing o estafas.`],
   [/^In the last hour this device recorded (\S+) (internet lookups|different websites|bytes of traffic), about (\d+) times its usual (\d+)\.$/,
@@ -356,6 +375,8 @@ export const patterns = [
 
   // Protection
   [/^All (\d+) of your devices are protected\.$/, (m) => (Number(m[1]) === 1 ? "Tu único dispositivo está protegido." : `Tus ${m[1]} dispositivos están protegidos.`)],
+  [/^Home Radar's address changed from (\S+) to (\S+), so devices that still use the old one can't look up websites\.$/,
+    (m) => `La dirección de Home Radar cambió de ${m[1]} a ${m[2]}, así que los dispositivos que todavía usan la anterior no pueden consultar sitios web.`],
   [/^None of your (\d+) devices are using Home Radar's protection yet\.$/, (m) => `Ninguno de tus ${m[1]} dispositivos usa todavía la protección de Home Radar.`],
   [/^(\d+) of your (\d+) devices are protected\.$/, (m) => `${m[1]} de tus ${m[2]} dispositivos ${Number(m[1]) === 1 ? "está protegido" : "están protegidos"}.`],
 

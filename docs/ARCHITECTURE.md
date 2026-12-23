@@ -46,7 +46,7 @@ backend/
 ├── api/                 One APIRouter per domain (below) + websocket.py, hardening.py, deps.py
 ├── dns/                 Proxy and the decision pipeline (below)
 ├── discovery/           LAN discovery, fingerprinting, OUI vendor table (below)
-├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
+├── monitor/             address_guard, internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
@@ -83,7 +83,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `pairing_routes` | `/pair/start`, `/pair/status`, `/pair/claim`, `/pair/local-token`, `/pair/regenerate` |
 | `demo_routes` | `/demo/simulate-attack` |
 | `scores_routes` | `/scores/household` |
-| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test` |
+| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test`, `/protection/address/confirm`, `/protection/address/reserved` |
 | `health_routes` | `/internet-health/status`, `/history`, `/outages`, `/check` |
 | `router_checkup_routes` | `/router-checkup` |
 | `privacy_routes` | `/privacy/connections`, `/privacy/retention`, `/privacy/delete-history/request`, `/privacy/delete-history`, `/privacy/export` (the whole router requires the token) |
@@ -273,13 +273,13 @@ worker thread so the event loop stays free.
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |
-| `_health_loop` | `run_health_check`; sleeps first; only when `HOMERADAR_HEALTH_CHECK_ENABLED` | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
+| `_health_loop` | `address_guard.check` (is this computer still at the address the router uses; contacts nobody), then `run_health_check` when `HOMERADAR_HEALTH_CHECK_ENABLED`; sleeps first | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
 
 Also started there:
 
 - `homeradar-dns` thread: `DNSProxy.serve_forever` (when DNS is enabled).
 - `homeradar-traffic` thread: `PassiveTrafficMonitor.run` (when the traffic monitor is enabled).
-- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance.
+- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance. It is announced again when the address changes.
 
 Shutdown cancels the tasks, stops both threads and removes the advertisement.
 
