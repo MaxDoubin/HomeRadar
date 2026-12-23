@@ -141,6 +141,35 @@ another program on the same port is not the cause. If it keeps failing, open an 
 last part of the log; it can contain names and addresses from your network, so look through it
 first.
 
+## Your Mac is holding Home Radar back
+
+Since macOS 15 a Mac asks the family before an app may talk to devices at home. If somebody
+chose **Don't Allow**, or nobody saw the question, Home Radar can't look for your devices and
+may not be able to answer them. Home and the Protection page then say **Your Mac is holding
+Home Radar back**.
+
+1. Open the Apple menu and choose **System Settings**.
+2. Choose **Privacy & Security**, then **Local Network**.
+3. Turn on Home Radar.
+4. On the Protection page press **Check again**, or just wait: Home Radar looks again every 15
+   seconds, and the message goes away by itself.
+
+- **Home Radar isn't in the list, or the switch is on and nothing changes:** quit Home Radar,
+  open it again, and choose **Allow** when your Mac asks.
+- **Websites don't open at home right now:** set the DNS in your router back to automatic until
+  this is fixed. The rescue card has the steps.
+- **After an update:** the app isn't signed with a paid Apple certificate, so your Mac may ask
+  again. Choose **Allow** again.
+
+**How Home Radar can tell.** macOS doesn't say it. Home Radar sends one empty message to your
+router after each scan. It only speaks up when the Mac refuses that message twice, two seconds
+apart, although the Mac itself knows the router is there. When anything is unclear, for example
+while a VPN is on, it says nothing. If you use a Mac firewall app that blocks Home Radar, the
+message can appear too; then allow Home Radar there.
+
+This never happens on macOS 14 or older, or when Home Radar is started from Terminal or as a
+system service.
+
 ## "Home Radar's address changed": websites stopped opening at home
 
 Your router sends every device to one address: the one this computer had when you set

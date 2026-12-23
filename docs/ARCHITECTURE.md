@@ -49,7 +49,7 @@ backend/
 ├── api/                 One APIRouter per domain (below) + websocket.py, hardening.py, deps.py
 ├── dns/                 Proxy and the decision pipeline (below)
 ├── discovery/           LAN discovery, fingerprinting, OUI vendor table (below)
-├── monitor/             address_guard, internet_health, router_checkup, traffic_analyzer, trust_scoring,
+├── monitor/             address_guard, lan_access, internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
@@ -301,7 +301,7 @@ worker thread so the event loop stays free.
 
 | Loop | Does | Interval |
 | --- | --- | --- |
-| `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
+| `_discovery_loop` | `run_discovery_scan`, then `lan_access.look` (does this Mac let Home Radar talk to the home; one empty datagram to the router, only on macOS 15 and newer). While it does not, it looks every 15 s and scans as soon as it may | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
 | `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), starts within seconds when a choice needs a list that is missing (`services.list_downloads`, `wake.py`), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |

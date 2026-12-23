@@ -39,6 +39,35 @@ otra vez.
 imprímela. Es una sola página, en español o en inglés, con los pasos para el router y para
 cada tipo de dispositivo. Hazlo antes de cambiar el router y anota en ella el DNS anterior.
 
+## Tu Mac no le da permiso a Home Radar
+
+Desde macOS 15, una Mac pregunta antes de dejar que una app se comunique con los dispositivos
+de la casa. Si alguien eligió **No permitir**, o nadie vio la pregunta, Home Radar no puede
+buscar tus dispositivos y quizá tampoco pueda responderles. Entonces Inicio y la página
+Protección dicen **Tu Mac no le da permiso a Home Radar**.
+
+1. Abre el menú Apple y elige **Configuración del Sistema**.
+2. Elige **Privacidad y seguridad** y luego **Red local**.
+3. Activa Home Radar.
+4. En la página Protección presiona **Revisar de nuevo**, o solo espera: Home Radar vuelve a
+   revisar cada 15 segundos y el mensaje desaparece solo.
+
+- **Home Radar no está en la lista, o el interruptor está activado y nada cambia:** cierra Home
+  Radar por completo, vuelve a abrirlo y elige **Permitir** cuando tu Mac te pregunte.
+- **Los sitios web no se abren en casa en este momento:** vuelve a poner el DNS de tu router en
+  automático hasta que esto quede resuelto. La tarjeta de rescate tiene los pasos.
+- **Después de una actualización:** la app no está firmada con un certificado de pago de Apple,
+  así que tu Mac puede volver a preguntar. Elige **Permitir** otra vez.
+
+**Cómo lo sabe Home Radar.** macOS no lo dice. Después de cada escaneo, Home Radar envía un
+mensaje vacío a tu router. Solo avisa cuando la Mac lo rechaza dos veces, con dos segundos de
+diferencia, aunque la propia Mac sabe que el router está ahí. Si algo no está claro, por ejemplo
+mientras usas una VPN, no dice nada. Si usas en tu Mac una app de firewall que bloquea a Home
+Radar, también puede aparecer el mensaje; en ese caso, permite Home Radar en esa app.
+
+Esto nunca pasa con macOS 14 o anterior, ni cuando Home Radar se inicia desde Terminal o como
+servicio del sistema.
+
 ## «La dirección de Home Radar cambió»
 
 Tu router envía todos los dispositivos a una sola dirección: la que tenía esta computadora
