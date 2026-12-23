@@ -5,6 +5,8 @@ export default {
   "Device": "Dispositivo",
   // {Type} is the capitalized device type; Spanish puts it before the maker.
   "{vendor} {type}": "{Type} {vendor}",
+  "{vendor} device": "Dispositivo {vendor}",
+  "Unrecognized device": "Dispositivo no reconocido",
   "Uses a private Wi-Fi address": "Usa una dirección Wi-Fi privada",
   // Renaming a device in its drawer
   "Rename": "Cambiar nombre",

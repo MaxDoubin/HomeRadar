@@ -50,8 +50,7 @@ def _quarantine_decision(device: dict | None, domain: str):
 def _scope_words(scope: str, device: dict | None) -> str:
     if scope != "device":
         return "the whole household"
-    name = (device or {}).get("custom_name") or (device or {}).get("hostname")
-    return name or "one device"
+    return str((device or {}).get("display_name") or "one device")
 
 
 def _record_allowlist_change(detail: str, clean: str, scope: str, device_id: int | None) -> None:

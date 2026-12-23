@@ -7,6 +7,7 @@ from backend import services
 from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns import bypass
+from backend.insights.naming import identity_fields
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -16,7 +17,7 @@ def _devices_detected(conn) -> list[dict]:
         clauses.append("t.domain = ? OR t.domain LIKE ?")
         params += [name, f"%.{name}"]
     rows = conn.execute(
-        f"""SELECT t.device_id, COALESCE(d.hostname, d.ip, d.mac) AS name,
+        f"""SELECT t.device_id,
                    MAX(t.created_at) AS last_seen, t.domain
             FROM traffic_logs t JOIN devices d ON d.id = t.device_id
             WHERE julianday(t.created_at) >= julianday('now', '-7 days')
@@ -25,11 +26,13 @@ def _devices_detected(conn) -> list[dict]:
             ORDER BY last_seen DESC""",  # nosec B608 - clauses are fixed text, values bound
         params,
     ).fetchall()
-    return [
-        {"device_id": r["device_id"], "name": r["name"], "last_seen": r["last_seen"],
-         "domain": r["domain"]}
-        for r in rows
-    ]
+    found = []
+    for r in rows:
+        device = conn.execute("SELECT * FROM devices WHERE id = ?", (r["device_id"],)).fetchone()
+        named = identity_fields(dict(device))
+        found.append({**named, "device_id": r["device_id"], "name": named["display_name"],
+                      "last_seen": r["last_seen"], "domain": r["domain"]})
+    return found
 
 
 def _state() -> dict:

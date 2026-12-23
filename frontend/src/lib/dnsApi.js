@@ -3,8 +3,6 @@
 // isMissing(err) to hide the control instead of showing an error.
 import { api } from "../api";
 import { deviceName } from "../insights";
-import { translateName } from "./backendText";
-import { t } from "./i18n";
 
 export const isMissing = (err) => err?.status === 404;
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -56,10 +54,7 @@ export const DURATIONS = [
   { value: "10080", label: "For 1 week" },
 ];
 
-export function deviceLabel(device) {
-  if (device?.display_name) return translateName(deviceName(device));
-  return translateName(device?.name) || device?.hostname || device?.ip || t("Device {id}", { id: device?.id });
-}
+export const deviceLabel = (device) => (!device?.display_name && device?.name) || deviceName(device);
 
 // Light client-side check; the server does the real validation.
 export function looksLikeDomain(value) {

@@ -134,7 +134,7 @@ export function QuarantineControls() {
         return <li key={device.id}>
           <div className="quarantine-device">
             <b>{name}</b>
-            <small className="subtle">{[maker !== name ? maker : null, device.ip, device.mac].filter(Boolean).join(" · ")}</small>
+            <small className="subtle">{[deviceMaker(device) && !name.includes(deviceMaker(device)) ? deviceMaker(device) : null, device.ip, device.mac].filter(Boolean).join(" · ")}</small>
             <small className={onPass ? "good-text" : "warn-text"}>{onPass ? t("Online with a guest pass: {remaining}", { remaining: formatRemaining(device.guest_pass_remaining_seconds) }) : t("Waiting for approval")}</small>
           </div>
           <div className="quarantine-actions" role="group" aria-label={t("Actions for {name}", { name })}>

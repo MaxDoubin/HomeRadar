@@ -53,6 +53,7 @@ def record_connection(
         threat_reason=reputation.detail if reputation.malicious else None,
     )
     if reputation.malicious:
+        who = device["display_name"] if device else source_ip
         models.create_alert_once(
             conn,
             device_id=device["id"] if device else None,
@@ -60,7 +61,7 @@ def record_connection(
             title=f"Suspicious connection: {destination_ip}",
             alert_key=f"suspicious-connection:{destination_ip}",
             description=(
-                f"{source_ip} contacted {destination_ip}; "
+                f"{who} contacted {destination_ip}; "
                 f"{reputation.source} confidence {reputation.confidence}%."
             ),
         )

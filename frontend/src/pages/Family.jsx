@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import { deviceName as baseName } from "../insights";
-import { translateName } from "../lib/backendText";
+import { deviceName } from "../insights";
 import { friendlyError } from "../lib/format";
 import { t, getLanguage } from "../lib/i18n";
 
@@ -23,7 +22,6 @@ const EMOJI = ["🙂", "👧", "👦", "🧒", "👩", "👨", "👵", "👴", "
 const DEFAULT_EMOJI = { kid: "🧒", teen: "🙂", adult: "👤", guest: "👋" };
 const SCHEDULE_KEYS = ["school_start", "school_end", "weekend_start", "weekend_end"];
 
-const deviceName = (device) => translateName(baseName(device));
 const clock = (value) => (value ? String(value).slice(0, 5) : "");
 const blankDraft = () => ({ id: null, name: "", emoji: "", role: "kid", device_ids: [], school_start: "", school_end: "", weekend_start: "", weekend_end: "" });
 

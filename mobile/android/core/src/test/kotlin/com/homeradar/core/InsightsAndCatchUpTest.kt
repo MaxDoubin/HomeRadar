@@ -2,6 +2,7 @@ package com.homeradar.core
 
 import com.homeradar.core.insights.Severity
 import com.homeradar.core.insights.Tone
+import com.homeradar.core.insights.deviceMaker
 import com.homeradar.core.insights.deviceName
 import com.homeradar.core.insights.explainAlert
 import com.homeradar.core.insights.gradeVerdict
@@ -61,6 +62,13 @@ class InsightsAndCatchUpTest {
         assertEquals("h", deviceName(Device(id = 1, hostname = "h", display_name = "  ")))
         assertEquals("Model X", deviceName(Device(id = 1, hostname = "", model = "Model X", vendor = "V")))
         assertEquals("Unknown device", deviceName(Device(id = 1, hostname = "", vendor = " ")))
+    }
+
+    @Test
+    fun `maker is the everyday name when the appliance sends one`() {
+        assertEquals("Apple", deviceMaker(Device(id = 1, vendor = "Apple, Inc.", vendor_name = "Apple")))
+        assertEquals("Apple, Inc.", deviceMaker(Device(id = 1, vendor = "Apple, Inc.")))
+        assertEquals(null, deviceMaker(Device(id = 1, vendor = " ")))
     }
 
     @Test

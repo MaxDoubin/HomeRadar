@@ -34,9 +34,11 @@ def test_junk_hostnames_fall_through():
 
 def test_private_mac_never_a_name_and_flagged():
     f = device_name_fields({"vendor": PRIV, "mac": "02:11:22:33:44:55"})
-    assert f == {"display_name": "Unknown device", "uses_private_address": True}
-    assert "Private" not in name(vendor=PRIV, device_type="phone")
-    assert name(vendor=PRIV, device_type="phone") == "Phone"
+    assert f == {"display_name": "Device (private address)", "vendor_name": None, "uses_private_address": True}
+    assert "randomized" not in name(vendor=PRIV, device_type="phone")
+    assert name(vendor=PRIV, device_type="phone") == "Phone (private address)"
+    # Who made it is known from something better than the address: say that instead.
+    assert name(brand="Samsung", device_type="phone", mac_randomized=1) == "Samsung phone"
     assert device_name_fields({"vendor": "Acme", "mac": "DA:11:22:33:44:55"})["uses_private_address"]
     assert not device_name_fields({"vendor": "Acme", "mac": "D8:11:22:33:44:55"})["uses_private_address"]
     assert not device_name_fields({"vendor": "Acme"})["uses_private_address"]
@@ -101,7 +103,7 @@ def test_dashboard_devices_have_display_name(client, db_path):
     body = client.get("/dashboard").json()
     devices = body["devices"]
     assert devices and all("display_name" in d for d in devices)
-    assert devices[0]["display_name"] == "Unknown device"
+    assert devices[0]["display_name"] == "Device (private address)"
     assert devices[0]["uses_private_address"] is True
 
 

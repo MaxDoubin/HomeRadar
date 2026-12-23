@@ -5,7 +5,8 @@ Shared design both apps follow. Android = Kotlin (`mobile/android`), iOS = Swift
 ## Backward/forward compatible decoding
 Every field added by other overhaul groups is OPTIONAL and must default gracefully, so the apps work against
 old and new appliances:
-- Device: `display_name` (prefer when non-blank), `trust: {score?, factors?[]}` (factors are free-form: a string,
+- Device: `display_name` (prefer when non-blank), `vendor_name` (the maker as people say it, "Apple"; show it instead of
+  `vendor`, which stays the raw registry text, "Apple, Inc."), `trust: {score?, factors?[]}` (factors are free-form: a string,
   or an object with any of `label|name|reason|text|description` and optionally `delta|points|impact`; render best effort).
   `Device.device_type`, `trust_score`, `is_authorized`, `first_seen`, `last_seen` get defaults
   (`"unknown"`, 50, 0, `""`, `""`) so one odd row never breaks a frame. Blank strings (`""`) for hostname count as null.

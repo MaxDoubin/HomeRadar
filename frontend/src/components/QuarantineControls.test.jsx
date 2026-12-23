@@ -44,6 +44,21 @@ describe("QuarantineControls", () => {
     expect(document.body.textContent).not.toMatch(/quarantine/i);
   });
 
+  it("calls an unnamed device what Devices calls it, in the reader's language", async () => {
+    const unnamed = { ...waiting, hostname: null, custom_name: null, vendor: "Espressif Inc.", vendor_name: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" };
+    const hidden = { ...onPass, hostname: null, custom_name: null, device_type: "phone", display_name: "Phone (private address)", uses_private_address: true };
+    routes["GET /quarantine/devices"] = [unnamed, hidden];
+    const { unmount } = render(<QuarantineControls />);
+    expect(await screen.findByText("Espressif smart device")).toBeInTheDocument();
+    expect(screen.getByText("Phone (private address)")).toBeInTheDocument();
+    expect(screen.queryByText(/Espressif Inc/)).toBeNull();
+    unmount();
+    setLanguage("es");
+    render(<QuarantineControls />);
+    expect(await screen.findByText("Dispositivo IoT Espressif")).toBeInTheDocument();
+    expect(screen.getByText("Teléfono (dirección privada)")).toBeInTheDocument();
+  });
+
   it("ignores a mode it has no words for instead of showing a raw value", async () => {
     routes["GET /settings/quarantine"] = { ...settings("off"), modes: ["off", "block", "guest_limited", "future_mode"] };
     render(<QuarantineControls />);

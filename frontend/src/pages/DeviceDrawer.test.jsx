@@ -84,7 +84,7 @@ describe("DeviceDrawer rename", () => {
     await userEvent.click(rename);
     const input = screen.getByLabelText("Device name");
     expect(input).toHaveFocus();
-    expect(input).toHaveValue("Espressif IoT device");
+    expect(input).toHaveValue("Espressif smart device");
     expect(input).toHaveAttribute("maxlength", "40");
     await userEvent.clear(input);
     await userEvent.type(input, "  Porch plug {Enter}");

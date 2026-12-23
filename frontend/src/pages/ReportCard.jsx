@@ -2,11 +2,11 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import {
-  deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
+  entryName, deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
 } from "../insights";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
-import { translateBackend, translateName } from "../lib/backendText";
+import { translateBackend } from "../lib/backendText";
 import { getLanguage, t } from "../lib/i18n";
 import { sentence } from "../lib/format";
 import { stateLabel, tone } from "../lib/status";
@@ -193,9 +193,9 @@ export function ReportCard({ data, onClose }) {
           {privacyTotals?.dns_queries > 0 && <li>{trackerSummary()}</li>}
           {extras.vulnerabilities?.status === "catalog_empty" && <li>{translateBackend(extras.vulnerabilities.message)}</li>}
           {extras.vulnerabilities?.status === "ok" && <li>{vulnerable.length
-            ? t(vulnerable.length === 1 ? "{count}\u00a0device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date." : "{count}\u00a0devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.", { count: vulnerable.length, names: vulnerable.map((entry) => translateName(entry.name)).join(", ") })
+            ? t(vulnerable.length === 1 ? "{count}\u00a0device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date." : "{count}\u00a0devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.", { count: vulnerable.length, names: vulnerable.map((entry) => entryName(entry)).join(", ") })
             : t("No device matched a maker on CISA's list of actively exploited vulnerabilities.")}</li>}
-          {bedtimes.map((entry) => <li key={entry.device_id}>{formatClock(entry.block_start) && formatClock(entry.block_end) ? t("Bedtime for {name}: every night, {start} to {end}.", { name: translateName(entry.name), start: formatClock(entry.block_start), end: formatClock(entry.block_end) }) : sentence(t("Bedtime for {name}: {summary}", { name: translateName(entry.name), summary: translateBackend(entry.summary) }))}</li>)}
+          {bedtimes.map((entry) => <li key={entry.device_id}>{formatClock(entry.block_start) && formatClock(entry.block_end) ? t("Bedtime for {name}: every night, {start} to {end}.", { name: entryName(entry), start: formatClock(entry.block_start), end: formatClock(entry.block_end) }) : sentence(t("Bedtime for {name}: {summary}", { name: entryName(entry), summary: translateBackend(entry.summary) }))}</li>)}
         </ul>
       </section>}
       <section className="report-section">

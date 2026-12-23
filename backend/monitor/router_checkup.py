@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before parsing
 
 from backend.db import models
+from backend.insights.naming import UNKNOWN_NAME, compute_display_name
 
 logger = logging.getLogger("homeradar.router_checkup")
 
@@ -433,7 +434,8 @@ def run_checkup(conn) -> dict:
         for m in upnp["mappings"]:
             dev = by_ip.get(m["internal_ip"])
             m["device_id"] = dev["id"] if dev else None
-            m["device_label"] = (dev.get("hostname") or dev.get("vendor")) if dev else None
+            label = compute_display_name(dev) if dev else UNKNOWN_NAME
+            m["device_label"] = None if label == UNKNOWN_NAME else label  # the address says more
             m["risk"] = mapping_risk(m, dev, gateway_ip)
         findings = build_findings(admin, upnp, gateway_ip)
         report["admin_page"] = {k: admin[k] for k in ("http", "https", "title")}

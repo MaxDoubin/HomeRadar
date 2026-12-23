@@ -1,5 +1,5 @@
 import { translateBackend } from "./lib/backendText";
-import { t } from "./lib/i18n";
+import { getLanguage, t } from "./lib/i18n";
 
 const GRADE_CUTOFFS = [
   [97, "A+"], [93, "A"], [90, "A-"],
@@ -95,8 +95,10 @@ const PRIVATE_MAC_VENDOR = /private\s*\/\s*randomi[sz]ed|randomi[sz]ed mac/i;
 
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
 
+// `vendor_name` is the maker as people say it ("Apple"); `vendor` is the raw registry
+// text ("Apple, Inc."), used only when an older appliance doesn't send the other.
 function realVendor(device) {
-  const vendor = clean(device?.vendor);
+  const vendor = clean(device?.vendor_name) || clean(device?.vendor);
   return PRIVATE_MAC_VENDOR.test(vendor) ? "" : vendor;
 }
 
@@ -140,37 +142,41 @@ function displayNameKind(device) {
   return maker && clean(device.display_name).toLowerCase().startsWith(maker) ? "description" : "name";
 }
 
-// The short maker name the backend used in its description ("Samsung" out of
-// "Samsung Electronics Co.,Ltd"), else the brand or vendor as given.
-function shortMaker(device) {
-  const vendor = realVendor(device);
-  if (vendor && displayNameKind(device) === "description") {
-    const known = vendor.toLowerCase();
-    const words = [];
-    for (const word of clean(device.display_name).split(/\s+/)) {
-      if (!known.includes(word.toLowerCase())) break;
-      words.push(word);
-    }
-    if (words.length) return words.join(" ");
-  }
-  return clean(device?.brand) || vendor;
+// The backend's made-up description. English readers get it as sent, so every page and
+// the phone apps say the same words; other languages get the same facts re-worded.
+function describedName(device) {
+  const sent = clean(device.display_name);
+  const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
+  if (/\(private address\)$/.test(sent) || (sent === "Unknown device" && usesPrivateAddress(device))) return t("{type} (private address)", { type: type || t("Device") });
+  if (getLanguage() === "en" || sent === "Unknown device") return t(sent);
+  const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && nameKey(sent).startsWith(nameKey(name)));
+  if (!maker) return type || t(sent);
+  return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : t("{vendor} device", { vendor: maker });
 }
 
 // Name order: the family's own name or the name the device announced (the
-// backend's display_name), then friendly name, hostname and model for older
-// payloads, "<Type> (private address)" for unnamed devices that hide their
-// address, maker + type, then "Unknown device".
+// backend's display_name), or the description the backend made up. Payloads
+// without display_name (older appliances): friendly name, hostname and model,
+// "<Type> (private address)" for unnamed devices that hide their address,
+// maker + type, then "Unknown device".
 export function deviceName(device) {
   const kind = displayNameKind(device);
   if (kind === "name") return clean(device.display_name);
+  if (kind === "description") return describedName(device);
   const named = clean(device?.custom_name) || clean(device?.friendly_name) || clean(device?.hostname) || clean(device?.model);
-  if (named && !kind) return named;
+  if (named) return named;
   const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
   // A private address says nothing about the maker, so the type is the honest name.
   if (usesPrivateAddress(device)) return t("{type} (private address)", { type: type || t("Device") });
-  const maker = shortMaker(device);
+  const maker = clean(device?.brand) || realVendor(device);
   if (maker) return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : maker;
   return type || t("Unknown device");
+}
+
+// The name in a report row ({ device_id, name, ...naming fields }) about a device. Lookups
+// that no known device made carry the appliance's own words instead of a device.
+export function entryName(entry) {
+  return clean(entry?.display_name) ? deviceName(entry) : entry?.device_id == null ? t(clean(entry?.name)) : clean(entry.name);
 }
 
 // True when the family chose this device's name themselves.
@@ -297,7 +303,7 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   }
   const vulnerable = (extras.vulnerabilities?.devices || []).find((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
   if (vulnerable) {
-    tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: vulnerable.name, summary: vulnerabilitySummary(vulnerable) }));
+    tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: entryName(vulnerable), summary: vulnerabilitySummary(vulnerable) }));
   }
   if (alerts.some((alert) => /deauth/i.test(alert.title || ""))) {
     tips.push(t("Turn on \"Protected Management Frames\" (PMF) in your router's Wi-Fi settings to stop knock-off-Wi-Fi attacks."));
@@ -312,8 +318,8 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   if (tracked?.tracker_requests > 0) {
     const company = tracked.companies?.[0]?.company;
     tips.push(company
-      ? t("{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests, company })
-      : t("{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.", { name: tracked.name, count: tracked.tracker_requests }));
+      ? t("{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.", { name: entryName(tracked), count: tracked.tracker_requests, company })
+      : t("{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.", { name: entryName(tracked), count: tracked.tracker_requests }));
   }
   const bedtimes = extras.bedtime?.devices;
   if (Array.isArray(bedtimes) && bedtimes.length === 0 && devices.some((device) => ["tablet", "game_console"].includes(device.device_type))) {

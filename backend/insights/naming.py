@@ -1,19 +1,30 @@
-"""Human-friendly device names.
+"""Human-friendly device and maker names, the only place either is worked out.
 
-``display_name`` precedence: custom name, friendly hostname, model string,
-"<Vendor> <device type>", then "Unknown device". A randomized-MAC placeholder
-is never used as a vendor in a name; ``uses_private_address`` tells the UI to
-say "uses a private Wi-Fi address" instead.
+``display_name`` precedence: custom name, friendly hostname, model string, then a
+description Home Radar makes up: "<Maker> <device type>", or "<Type> (private
+address)" when a hidden hardware address leaves the maker unknown, then "Unknown
+device".
+
+Everything that shows a device uses ``compute_display_name`` (or ``display_names``
+for a list of ids), and everything that shows a maker uses ``friendly_vendor``, so
+one device is never called two things. ``devices.vendor`` itself keeps the raw
+registry text, because the classifier and the CISA matching read that.
 """
 from __future__ import annotations
 
 import ipaddress
 import re
 import unicodedata
+from collections.abc import Iterable
+from functools import lru_cache
+
+from backend.discovery.classifier_data import VENDOR_INFO, normalize_vendor
+from backend.discovery.oui_lookup import is_randomized_mac
 
 PRIVATE_VENDOR = "Private / randomized MAC"
 UNKNOWN_NAME = "Unknown device"
 PRIVATE_ADDRESS_PHRASE = "uses a private Wi-Fi address"
+PRIVATE_NAME = "{type} (private address)"
 
 TYPE_NOUNS = {
     "access_point": "access point",
@@ -23,6 +34,7 @@ TYPE_NOUNS = {
     "game_console": "game console",
     "iot_camera": "camera",
     "iot_device": "smart device",
+    "laptop": "laptop",
     "media_server": "media server",
     "nas": "NAS",
     "network_switch": "network switch",
@@ -63,12 +75,39 @@ _APPLE_NAME = re.compile(
     r"^([A-Za-z]+s?)-(iPhone|iPad|iPod|MacBook(?:-(?:Pro|Air))?|iMac|Mac-(?:mini|Pro|Studio)|Apple-Watch|Apple-TV)$"
 )
 _MAC_LIKE = re.compile(r"^([0-9a-f]{2}[:\-.]){5}[0-9a-f]{2}$|^[0-9a-f]{12}$", re.I)
-_VENDOR_NOISE = re.compile(
-    r"[,.]|\b(co|corp|corporation|inc|incorporated|ltd|limited|llc|gmbh|ag|bv|sa|plc|"
-    r"electronics|technologies|technology|labs|international|holdings|group|company|"
-    r"communications|systems)\b",
-    re.I,
-)
+
+# Makers families know that the classifier has no rule for (it only lists makers that
+# hint at a device type). Keys are the first words of the registry name, lowercase.
+_KNOWN_MAKERS = {
+    "asustek": "ASUS", "asus": "ASUS", "avm": "AVM", "blackberry": "BlackBerry",
+    "bskyb": "Sky", "buffalo": "Buffalo", "cisco linksys": "Linksys", "linksys": "Linksys",
+    "d link": "D-Link", "fujitsu": "Fujitsu", "giga byte": "Gigabyte", "gigabyte": "Gigabyte",
+    "h3c": "H3C", "new h3c": "H3C", "hon hai": "Foxconn", "foxconn": "Foxconn",
+    "honor": "Honor", "htc": "HTC", "humax": "Humax", "infinix": "Infinix",
+    "itel": "itel", "lcfc": "Lenovo", "lite on": "Lite-On", "liteon": "Lite-On",
+    "motorola": "Motorola", "nokia": "Nokia", "oneplus": "OnePlus", "oppo": "OPPO",
+    "oracle virtualbox": "VirtualBox", "quanta": "Quanta", "realme": "realme",
+    "rim": "BlackBerry", "routerboard": "MikroTik", "sagemcom": "Sagemcom", "sharp": "Sharp",
+    "silicon laboratories": "Silicon Labs", "skyworth": "Skyworth", "tct mobile": "TCL",
+    "tecno": "Tecno", "texas instruments": "Texas Instruments", "toshiba": "Toshiba",
+    "vivo": "vivo", "zte": "ZTE", "zyxel": "Zyxel",
+}
+_KNOWN_MAKER_ORDER = sorted(_KNOWN_MAKERS, key=len, reverse=True)
+# Registry rows that name no maker at all.
+_NOT_A_MAKER = {"private", "ieee registration authority", "unknown"}
+_PLACES = {
+    "beijing", "chongqing", "dongguan", "fujian", "guangdong", "guangzhou", "hangzhou",
+    "nanjing", "shanghai", "shenzhen", "sichuan", "suzhou", "xiamen", "zhejiang",
+}
+# Company forms and filler that end a registry name ("Co., Ltd", "Technologies Inc.").
+_COMPANY_WORDS = {
+    "a/s", "ab", "ag", "as", "b.v", "bhd", "bv", "co", "company", "corp", "corporate",
+    "corporation", "electronic", "electronics", "gmbh", "group", "holding", "holdings", "inc",
+    "incorporated", "ind", "international", "kg", "l.l.c", "labs", "limited", "llc", "lt", "ltd",
+    "n.v", "nv", "oy", "oyj", "plc", "pte", "pty", "s.a", "s.p.a", "s.r.l", "sa", "sas", "sdn",
+    "spa", "srl", "communication", "communications", "systems", "technologies", "technology", "&",
+}
+MAX_VENDOR_NAME = 40
 
 
 def _s(value) -> str:
@@ -78,10 +117,7 @@ def _s(value) -> str:
 def uses_private_address(device: dict) -> bool:
     if _s(device.get("vendor")) == PRIVATE_VENDOR or device.get("mac_randomized"):
         return True
-    mac = re.sub(r"[^0-9a-fA-F]", "", _s(device.get("mac")))
-    if len(mac) == 12:
-        return int(mac[1], 16) in (2, 6, 10, 14)
-    return False
+    return is_randomized_mac(_s(device.get("mac")))
 
 
 def clean_hostname(value) -> str | None:
@@ -105,12 +141,48 @@ def clean_hostname(value) -> str | None:
     return name[:MAX_PRESENTED_NAME].strip() or None
 
 
-def _vendor_label(vendor) -> str | None:
-    text = _s(vendor)
-    if not text or text == PRIVATE_VENDOR or text.lower() in _JUNK_HOSTNAMES:
+def _starts_with_words(text: str, words: str) -> bool:
+    return text == words or text.startswith(words + " ")
+
+
+@lru_cache(maxsize=2048)
+def _friendly_vendor(text: str) -> str | None:
+    text = clean_custom_name(text.replace("\uff0c", ","))
+    if not text or text == PRIVATE_VENDOR or text.lower() in _JUNK_HOSTNAMES | _NOT_A_MAKER:
         return None
-    label = re.sub(r"\s+", " ", _VENDOR_NOISE.sub(" ", text)).strip()
-    return label or text
+    key = normalize_vendor(text)
+    # "Motorola Mobility LLC, a Lenovo Company" is Motorola; "LCFC(HeFei) ..." is LCFC.
+    core = re.sub(r",\s+an?\s.*$", "", text, flags=re.I)
+    core = re.sub(r"\([^)]*\)?", " ", core).strip() or text
+    words = re.sub(r"[^a-z0-9]+", " ", core.lower()).split()
+    while len(words) > 1 and words[0] in _PLACES:
+        words.pop(0)
+    joined = " ".join(words)
+    for known in _KNOWN_MAKER_ORDER:
+        if _starts_with_words(joined, known):
+            return _KNOWN_MAKERS[known]
+    key = key or normalize_vendor(joined)
+    if key:
+        return VENDOR_INFO[key][0]
+    parts = [part for part in re.split(r"[\s,]+", core) if part.strip(".")]
+    while len(parts) > 1 and parts[-1].lower().strip(".") in _COMPANY_WORDS:
+        parts.pop()
+    while len(parts) > 1 and parts[0].lower() in _PLACES:
+        parts.pop(0)
+    # Registry shouting ("BILIAN") reads as a name; short names (IBM, 3COM) stay as they are.
+    parts = [p.capitalize() if len(p) > 4 and p.isupper() and p.isalpha() else p for p in parts]
+    while len(parts) > 1 and len(" ".join(parts)) > MAX_VENDOR_NAME:
+        parts.pop()
+    return " ".join(parts).rstrip(".,").strip()[:MAX_VENDOR_NAME].strip() or None
+
+
+def friendly_vendor(vendor) -> str | None:
+    """The maker name a person would use ("Apple", not "Apple, Inc."), or None.
+
+    None means nobody knows who made the device: an empty or placeholder value, or a
+    registry row that hides its owner. For showing only; match on the raw value.
+    """
+    return _friendly_vendor(_s(vendor)[:200])
 
 
 def _is_chip_maker(vendor) -> bool:
@@ -119,17 +191,20 @@ def _is_chip_maker(vendor) -> bool:
     return is_chip_maker(vendor)
 
 
-def _vendor_type_name(device: dict) -> str | None:
-    vendor = _vendor_label(device.get("vendor"))
+def _description(device: dict) -> str:
+    """What to call a device that has no name of its own."""
     noun = TYPE_NOUNS.get(_s(device.get("device_type")).lower())
-    if vendor and noun:
-        return vendor if noun.lower() in vendor.lower() else f"{vendor} {noun}"
-    if vendor and not _is_chip_maker(device.get("vendor")):
-        # "Unnamed" says this is our description, not a name somebody gave it.
-        return f"Unnamed {vendor} device"
-    if noun:
-        return noun[0].upper() + noun[1:]
-    return None
+    # The brand is what the classifier recognised (a Shelly plug), the vendor only who
+    # made its network chip (Espressif), so the brand wins when there is one.
+    maker = clean_custom_name(_s(device.get("brand")))[:MAX_VENDOR_NAME] or friendly_vendor(device.get("vendor"))
+    if maker and noun:
+        return maker if noun.lower() in maker.lower() else f"{maker} {noun}"
+    if maker and not _is_chip_maker(maker):
+        return f"{maker} device"
+    if uses_private_address(device):
+        kind = noun or "device"
+        return PRIVATE_NAME.format(type=kind[0].upper() + kind[1:])
+    return noun[0].upper() + noun[1:] if noun else UNKNOWN_NAME
 
 
 # Characters that render as blank but are not whitespace or control characters.
@@ -163,12 +238,45 @@ def compute_display_name(device: dict) -> str:
     model = clean_hostname(device.get("model"))
     if model:
         return model
-    return _vendor_type_name(device) or UNKNOWN_NAME
+    return _description(device)
 
 
 def device_name_fields(device: dict) -> dict:
-    """Return ``display_name`` and ``uses_private_address`` for a device dict."""
+    """The computed naming fields every device payload carries."""
     return {
         "display_name": compute_display_name(device),
+        "vendor_name": friendly_vendor(device.get("vendor")),
         "uses_private_address": uses_private_address(device),
     }
+
+
+# What a client needs to say a made-up description ("Espressif smart device") in the
+# reader's own language: the same sources compute_display_name reads.
+_IDENTITY_KEYS = ("custom_name", "friendly_name", "hostname", "model", "vendor", "brand", "device_type")
+
+
+def identity_fields(device: dict) -> dict:
+    """Naming fields for payloads that list devices without being device payloads."""
+    return {**{key: device.get(key) for key in _IDENTITY_KEYS}, **device_name_fields(device)}
+
+
+def identities(conn, device_ids: Iterable[int | None]) -> dict[int, dict]:
+    """``{device id: naming fields}`` for the given ids; unknown ids are left out.
+
+    Sent beside a sentence that names a device ("Espressif smart device joined your
+    network"), so the dashboard knows whose words the name is: a description of ours it
+    may put in the reader's language, or a name it must leave alone.
+    """
+    wanted = sorted({int(i) for i in device_ids if i is not None})
+    found: dict[int, dict] = {}
+    for start in range(0, len(wanted), 500):
+        chunk = wanted[start:start + 500]
+        marks = ",".join("?" * len(chunk))
+        for row in conn.execute(f"SELECT * FROM devices WHERE id IN ({marks})", chunk):  # nosec B608 - placeholders only
+            found[row["id"]] = identity_fields(dict(row))
+    return found
+
+
+def display_names(conn, device_ids: Iterable[int | None]) -> dict[int, str]:
+    """``{device id: display name}`` for the given ids; unknown ids are left out."""
+    return {device_id: named["display_name"] for device_id, named in identities(conn, device_ids).items()}

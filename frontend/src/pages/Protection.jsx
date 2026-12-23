@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { Icon } from "../icons";
-import { plural } from "../insights";
+import { entryName, plural } from "../insights";
 import { getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
-import { tServer, translateName } from "../lib/backendText";
+import { tServer } from "../lib/backendText";
 import { timeAgo } from "../lib/time";
 
 // One calm description per level. "off" never claims anything is protected.
@@ -25,7 +25,7 @@ export function DeviceCoverageList({ devices }) {
   return <ul className="coverage-list">{sorted.map((device) => {
     const info = COVERAGE[device.coverage] || COVERAGE.unknown;
     return <li key={device.device_id}>
-      <span><strong>{translateName(device.name)}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? t("last website lookup {when}", { when: timeAgo(device.last_query_at) }) : t("no website lookups seen yet")}</small></span>
+      <span><strong>{entryName(device)}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? t("last website lookup {when}", { when: timeAgo(device.last_query_at) }) : t("no website lookups seen yet")}</small></span>
       <span className={`coverage-pill ${info.tone}`}>{t(info.label)}</span>
     </li>;
   })}</ul>;

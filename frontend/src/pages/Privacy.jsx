@@ -2,9 +2,9 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { YourData } from "../components/YourData";
-import { plural } from "../insights";
+import { entryName, plural } from "../insights";
 import { t } from "../lib/i18n";
-import { translateBackend, translateName } from "../lib/backendText";
+import { translateBackend } from "../lib/backendText";
 
 const PERIODS = [{ hours: 24, label: "Last 24 hours" }, { hours: 168, label: "Last 7 days" }];
 
@@ -58,7 +58,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
               return <button className="privacy-device" key={device.device_id} onClick={() => onOpenDevice?.(device.device_id)}>
                 <span className="device-avatar"><DeviceIcon type={device.device_type} /></span>
                 <span>
-                  <strong>{translateName(device.name)}</strong>
+                  <strong>{entryName(device)}</strong>
                   <small>{t("{trackers} of {lookups} lookups ({share}%) went to trackers", { trackers: Number(device.tracker_requests).toLocaleString(), lookups: Number(device.dns_queries).toLocaleString(), share })}</small>
                   <small className="company-chips">{(device.companies || []).slice(0, 3).map((company) => <span key={company.company}>{company.company}</span>)}</small>
                 </span>
