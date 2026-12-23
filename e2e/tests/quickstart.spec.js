@@ -97,7 +97,7 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
   await test.step("5: a kind of website, and a real test", async () => {
     await open(/^Protection/);
     if (hasWhatToBlock) {
-      const social = main.getByRole("region", { name: "What to block" }).getByRole("switch", { name: /Social media/ });
+      const social = main.getByRole("region", { name: "What to block" }).getByRole("switch", { name: "Block social media" });
       await social.click();
       await expect(social).toBeChecked();
     }
