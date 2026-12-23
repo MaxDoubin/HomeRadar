@@ -93,7 +93,7 @@ export default {
 
   // ---- Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.": "Home Radar puede hacer {total} tipos de conexión externa. Activas en este momento: {enabled}.",
-  "Ad and tracker blocklist ({host})": "Lista de bloqueo de anuncios y rastreadores ({host})",
+  "Ads & trackers list": "Lista de anuncios y rastreadores",
   "Downloads a public list of dangerous websites so Home Radar can block them.": "Descarga una lista pública de sitios web peligrosos para que Home Radar pueda bloquearlos.",
   "Downloads a public list of this kind of website, only while you block it somewhere at home.": "Descarga una lista pública de este tipo de sitios web, solo mientras lo bloqueas para alguien en casa.",
   "This list keeps your family safe from dangerous websites, so it has no off switch. Set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once.": "Esta lista protege a tu familia de sitios web peligrosos, así que no se puede apagar. Pon HOMERADAR_BLOCKLIST_AUTO_UPDATE=false para descargarla una sola vez.",

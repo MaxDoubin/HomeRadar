@@ -196,7 +196,7 @@ describe("translateBackend in Spanish", () => {
   it("translates the list of outside connections", () => {
     expect(tb("Home Radar can make 6 kinds of outside connection; 2 are switched on right now."))
       .toBe("Home Radar puede hacer 6 tipos de conexión externa. Activas en este momento: 2.");
-    expect(tb("Ad and tracker blocklist (raw.githubusercontent.com)")).toBe("Lista de bloqueo de anuncios y rastreadores (raw.githubusercontent.com)");
+    expect(tb("Ads & trackers list")).toBe("Lista de anuncios y rastreadores");
     expect(tb("Upstream DNS server (1.1.1.1)")).toBe("Servidor DNS externo (1.1.1.1)");
     expect(tb("A normal empty web request. Nothing about your devices.")).toBe("Una solicitud web normal y vacía. Nada sobre tus dispositivos.");
     expect(tb("Weekly email digest")).not.toBe("Weekly email digest");

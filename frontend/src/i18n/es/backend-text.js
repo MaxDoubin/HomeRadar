@@ -225,6 +225,7 @@ export default {
   "Websites and most apps stop working on it while it uses Home Radar.": "Los sitios web y la mayoría de las apps dejan de funcionar en él mientras use Home Radar.",
   "Bedtime isn't working: the times aren't valid": "La hora de dormir no funciona: las horas no son válidas",
   "Bedtime isn't working: the start and end times are the same": "La hora de dormir no funciona: empieza y termina a la misma hora",
+  "Ads & trackers list": "Lista de anuncios y rastreadores",
 };
 
 // The backend's stand-ins for a device with no name of its own.
@@ -389,6 +390,5 @@ export const patterns = [
   // Outside connections (backend/privacy.py)
   tpl("Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
     "Home Radar puede hacer {total} tipos de conexión externa. Activas en este momento: {enabled}."),
-  tpl("Ad and tracker blocklist ({host})", "Lista de bloqueo de anuncios y rastreadores ({host})"),
   tpl("Upstream DNS server ({host})", "Servidor DNS externo ({host})"),
 ];

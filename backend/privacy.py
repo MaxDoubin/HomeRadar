@@ -73,10 +73,6 @@ def safe_url(url: str) -> str:
     return f"{parts.scheme}://{host}{parts.path}" if parts.scheme else host
 
 
-def _host(url: str) -> str:
-    return urlsplit(url).hostname or url
-
-
 # ---------------------------------------------------------------- connections
 def _scalar(conn, sql: str, params=()):
     try:
@@ -105,17 +101,22 @@ def build_connections(conn) -> dict:
             return OFF
         return DOWNLOADED if downloaded and not keep_fresh else IN_USE
 
-    for index, url in enumerate(config.BLOCKLIST_URLS):
-        shown = safe_url(url)
+    def last_download(urls) -> str | None:
+        stamps = (blocklist_stamps.get(url) or blocklist_stamps.get(safe_url(url)) for url in urls)
+        return max((stamp for stamp in stamps if stamp), default=None)
+
+    if config.BLOCKLIST_URLS:
+        addresses = [safe_url(url) for url in config.BLOCKLIST_URLS]
         items.append(
             {
-                "id": f"blocklist-{index + 1}",
-                "name": f"Ad and tracker blocklist ({_host(url)})",
+                "id": "blocklists",
+                "name": "Ads & trackers list",
                 "kind": "blocklist_download",
-                "destination": shown,
+                "destination": addresses[0],
+                "destinations": addresses,
                 "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
                 "state": list_state(True, services.blocklists.count > 0),
-                "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
+                "last_used_at": last_download(config.BLOCKLIST_URLS),
                 "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
                 "how_to_disable": (
                     "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular "
@@ -128,14 +129,6 @@ def build_connections(conn) -> dict:
         if not sources:
             continue
         always = category == cat.THREAT
-        stamps = [
-            stamp
-            for source in sources
-            if (
-                stamp := blocklist_stamps.get(source.url)
-                or blocklist_stamps.get(safe_url(source.url))
-            )
-        ]
         addresses = [safe_url(source.url) for source in sources]
         items.append(
             {
@@ -152,7 +145,7 @@ def build_connections(conn) -> dict:
                 "state": list_state(
                     category in wanted, services.categories.downloaded_count(category) > 0
                 ),
-                "last_used_at": max(stamps, default=None),
+                "last_used_at": last_download(source.url for source in sources),
                 "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
                 "how_to_disable": (
                     "This list keeps your family safe from dangerous websites, so it has no off switch. Set "

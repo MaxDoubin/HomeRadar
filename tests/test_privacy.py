@@ -65,7 +65,7 @@ def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     monkeypatch.setattr(config, "BLOCKLIST_AUTO_UPDATE", False)
     # Off means off only once the list is here: a missing one is always fetched once.
     monkeypatch.setattr(services.blocklists, "_domains", {"ads.example"})
-    monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://user:pw@lists.example/a.txt?token=abc"])
+    monkeypatch.setattr(config, "BLOCKLIST_URLS", ["https://user:pw@lists.example/a.txt?token=abc", "https://more.example/b.txt"])
     monkeypatch.setattr(config, "ABUSEIPDB_API_KEY", "")
     monkeypatch.setattr(config, "SMTP_HOST", "")
     monkeypatch.setattr(config, "HEALTH_HTTPS_PROBE_ENABLED", False)
@@ -73,10 +73,10 @@ def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     data = client.get("/privacy/connections", headers=auth_headers).json()
     by_id = {c["id"]: c for c in data["connections"]}
     # Not fetched any more, but in use: "off" would read as protection being off.
-    assert (
-        by_id["blocklist-1"]["enabled"] is False and by_id["blocklist-1"]["state"] == "downloaded"
-    )
-    assert by_id["blocklist-1"]["destination"] == "https://lists.example/a.txt"
+    lists = by_id["blocklists"]
+    assert lists["enabled"] is False and lists["state"] == "downloaded"
+    # One entry, every address, and no names or passwords from the settings.
+    assert lists["destinations"] == ["https://lists.example/a.txt", "https://more.example/b.txt"]
     assert by_id["abuseipdb"]["enabled"] is False
     assert by_id["smtp-digest"]["enabled"] is False
     assert by_id["health-https-probe"]["enabled"] is False
@@ -107,7 +107,7 @@ def test_connections_enabled_and_last_used(client, auth_headers, monkeypatch, db
         models.set_settings(conn, {"dns_upstream": "1.0.0.1"})
     data = client.get("/privacy/connections", headers=auth_headers).json()
     by_id = {c["id"]: c for c in data["connections"]}
-    assert by_id["blocklist-1"]["enabled"] and by_id["blocklist-1"]["last_used_at"].startswith("2026-01-01")
+    assert by_id["blocklists"]["enabled"] and by_id["blocklists"]["last_used_at"].startswith("2026-01-01")
     assert by_id["abuseipdb"]["enabled"] and by_id["abuseipdb"]["last_used_at"].startswith("2026-02-02")
     assert by_id["smtp-digest"]["destination"] == "mail.example:2525"
     assert "dns-upstream-2" not in by_id and by_id["dns-upstream-1"]["destination"].startswith("1.0.0.1")

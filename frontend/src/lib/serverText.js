@@ -55,7 +55,6 @@ export const TEMPLATES = [
   "{address} advertises an Internet Gateway Device",
   // Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
-  "Ad and tracker blocklist ({host})",
   "Upstream DNS server ({host})",
 ];
 
