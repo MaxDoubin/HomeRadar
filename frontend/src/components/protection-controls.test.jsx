@@ -118,7 +118,7 @@ describe("Settings controls", () => {
     routes["PUT /dns/bypass"] = (p, o) => ({ block_canaries: false, block_public_doh: true, detect_encrypted_dns: true, devices_detected: [], ...JSON.parse(o.body) });
     render(<BypassSettings />);
     expect(await screen.findByText(/VPNs that use those services may stop working/)).toBeInTheDocument();
-    expect(screen.getByText("iPad")).toBeInTheDocument();
+    expect(await screen.findByText("iPad")).toBeInTheDocument();
     const box = screen.getByRole("checkbox", { name: /Block outside private DNS services/ });
     await userEvent.click(box);
     await waitFor(() => expect(JSON.parse(calls("PUT /dns/bypass")[0][1].body)).toEqual({ block_public_doh: true }));
