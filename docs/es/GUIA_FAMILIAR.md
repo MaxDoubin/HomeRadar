@@ -171,7 +171,9 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 - **Hora de dormir en noches de escuela y de fin de semana**: cada persona puede tener dos
   horarios. Las noches de escuela son las de domingo a jueves; las de fin de semana son
   viernes y sábado. Una noche lleva el nombre del día en que empieza, así que las 2 AM del
-  sábado todavía son parte de la noche del viernes. Cada horario necesita inicio y fin.
+  sábado todavía son parte de la noche del viernes, y una hora de dormir de fin de semana a
+  las 12:30 AM vale para la noche del viernes y la del sábado. Cada horario necesita inicio
+  y fin.
 - Pausar a una persona, o cambiar sus horas de dormir, se copia a todos sus dispositivos y
   queda anotado en el registro de actividad de la casa.
 - Las horas de dormir y las pausas siguen el reloj del hogar. Pon tu zona horaria en "Reloj
@@ -185,6 +187,14 @@ nada nuevo, esté permitido o no, salvo la [ayuda siempre disponible](#ayuda-sie
 **Límites, con honestidad.** Una pausa o una hora de dormir detiene las búsquedas nuevas de sitios. Una app que
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
 teléfono que cambia a datos móviles ya no está en tu red.
+
+**Teléfonos con plan de datos.** De vez en cuando, un teléfono prueba si tu Wi-Fi funciona, y
+puede usar los datos móviles si cree que el Wi-Fi falla. Por eso una pausa o la hora de dormir
+no toca dos nombres: el que usan los iPhone para esa prueba (`captive.apple.com`) y el primero
+de los dos que usa Android (`connectivitycheck.gstatic.com`). No abren nada más. La segunda
+prueba de Android va al sitio de Google, que la pausa sí cierra, así que un teléfono Android
+puede cambiar de todos modos. Si el teléfono de tu hijo o hija tiene plan de datos, pon límites
+también en el teléfono: Tiempo en pantalla en un iPhone, Family Link en un Android.
 
 ## Ayuda siempre disponible
 

@@ -86,13 +86,15 @@ the finding in that record that the change addresses.
   plus Wi-Fi calling, work on a paused, sleeping or filtered device and are never written
   down. The full list is in Settings and cannot be shortened. Lookups of these sites that an
   earlier version recorded are removed.
+- A pause or bedtime no longer stops the tiny test a phone uses to find out whether the Wi-Fi
+  works. Without it an iPhone could take your Wi-Fi for broken and use mobile data instead.
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
 - What to block per person, applied to all their devices, with age starting points (kid,
   teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
-- Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
-  bedtime still works unchanged.
+- Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes, also ones that begin after
+  midnight; the original single bedtime still works unchanged.
 - Approve-before-access quarantine (`off`, `block` or `guest_limited`; off by default) and
   guest passes that expire back to quarantine, with controls in Settings and Approve and
   Block buttons on the new-device alert.
