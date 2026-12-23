@@ -72,6 +72,8 @@ the backend serve the built dashboard from the same origin (its default behavior
 - `docs/CONFIGURATION.md` is generated from `backend/config.py`. After adding or changing a
   `HOMERADAR_*` variable, add its meaning to `MEANINGS` in `scripts/gen_config_docs.py`, run
   `python3 scripts/gen_config_docs.py`, and commit both.
+- A new part of Home Radar is a few new files, not edits all over: see
+  [ADDING_A_FEATURE.md](ADDING_A_FEATURE.md), whose example a test runs.
 - `docs/API.md` is generated from the routes with `python scripts/gen_api_docs.py`, which
   needs the backend's packages. Run it after adding or changing an endpoint. For both,
   `--check` exits non-zero if the file is stale, and the test suite runs the same check.

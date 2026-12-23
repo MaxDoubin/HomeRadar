@@ -353,7 +353,8 @@ direcciones que usan las apps de YouTube, además del sitio web.
 Cuando un sitio no abre, ve a **Tráfico** y usa **Revisar un sitio web**. Escribe la
 dirección y Home Radar te dice qué haría y por qué: qué regla coincidió, si está en tu
 lista de siempre permitidos, o que nada en Home Radar lo detiene (en ese caso el problema
-probablemente es el sitio o tu conexión).
+probablemente es el sitio o tu conexión). **Mostrar cómo se decidió** muestra cada pregunta que
+se hizo Home Radar, también para [otra hora del día](guide/engine-frame.md).
 
 Si está bloqueado, **Permitir este sitio web** lo agrega a tu lista de siempre permitidos:
 

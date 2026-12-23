@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -5,8 +6,10 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
 import { api } from "../api";
-import { setLanguage } from "../lib/i18n";
-import { DecisionSteps } from "./DecisionSteps";
+import { atTime } from "../lib/bedtime";
+import { clockTime } from "../lib/clock";
+import { setLanguage, t } from "../lib/i18n";
+import { DecisionSteps, FEATURES } from "./DecisionSteps";
 import { WebsiteCheck } from "./WebsiteCheck";
 
 const step = (stage, outcome = "passed", code = null, vars = {}) => ({ stage, outcome, code, vars });
@@ -154,6 +157,19 @@ describe("Show how this was decided", () => {
     render(<DecisionSteps result={said([one], { blocked })} />);
     await open();
     expect(lines()[0]).toMatch(/^¿.*\? (Sí|No)/);
+  });
+
+  it("takes the words of a feature, as docs/ADDING_A_FEATURE.md shows it", async () => {
+    const page = readFileSync("../docs/ADDING_A_FEATURE.md", "utf8");
+    const code = page.match(/^```js\n([^]*?)^```$/m)[1].replace(/^import .*$/gm, "").replace("export default", "return");
+    FEATURES.dinner = new Function("t", "atTime", "clockTime", code)(t, atTime, clockTime);
+    try {
+      render(<DecisionSteps result={said([step("dinner"), step("dinner", "decided", "dinner", { ends: "19:00" })], { blocked: true })} />);
+      await open();
+      expect(lines()).toEqual(["Is it dinner time? No", "Is it dinner time? Yes, until 7:00 PM, so it stops hereThis settled it"]);
+    } finally {
+      delete FEATURES.dinner;
+    }
   });
 
   it("reads well in Spanish", async () => {

@@ -59,6 +59,8 @@ the finding in that record that the change addresses.
 
 - One ordered decision pipeline (`backend/dns/decision.py`): every lookup returns an
   action, category, reason, source and matched rule.
+- "Show how this was decided" under Check a website: every question Home Radar asked, in
+  the real order, and what it would answer at another time of today.
 - `block_category` recorded for every blocked lookup (additive migration for existing
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
@@ -204,7 +206,18 @@ the finding in that record that the change addresses.
 - Browser tests run an accessibility checker on every page, the main dialogs and every setup step in both
   themes, and on the wall display.
 
+**For developers**
+
+- New parts are added as files of their own in `backend/features/`: tables, addresses with
+  the role that may use them, DNS rules, background jobs and dashboard facts.
+  [docs/ADDING_A_FEATURE.md](docs/ADDING_A_FEATURE.md) has an example that a test runs.
+
 ### Changed
+
+- A device that looked for its own encrypted DNS and was stopped is now reported as "tried
+  to use", no longer as "may be using".
+- SafeSearch choices are kept in memory with the other rules, so a search no longer opens
+  the database.
 
 - Only threat blocks raise alerts (one per device and dangerous site per day, in plain
   English) and set a warning threat level. Tracker and policy blocks are silent.
@@ -346,6 +359,9 @@ the finding in that record that the change addresses.
 
 ### Security
 
+- Every address of the API has a declared role, and one that nobody declared needs the
+  token. Names of websites no longer reach the program's log, also not in the address of a
+  request or in an error.
 - Desktop shell: origin-exact allow lists for navigation, redirects and opened windows,
   all permission requests denied, a Content Security Policy, URLs carrying credentials
   refused, and only allow-listed environment variables passed on (`SHIP-03`, `SHIP-05`).

@@ -50,7 +50,7 @@ The rules live in `backend/security.py` (HTTP), `backend/api/websocket.py` (`/ws
 
 **Host allow-list.** Every HTTP request and WebSocket handshake must address the appliance by a name it owns: `localhost`, loopback, `homeradar.local`, the machine's hostname (also with `.local`), its own interface addresses, the host in `HOMERADAR_PUBLIC_URL`, anything listed in `HOMERADAR_ALLOWED_HOSTS`, or a literal private, loopback or link-local IP address. The value must be a plain name or address with an optional numeric port. Anything else is answered with HTTP 421 (WebSocket: close code 4403). This is the defence against DNS rebinding. The check is skipped in demo mode, where the public hostname is not known in advance.
 
-**What needs the management token.**
+**What needs the management token.** Every address has a role, declared in `backend/features/`: `public`, `home` (a device at home without a token: private addresses only, never through a reverse proxy or from another website's page, JSON only, and limited per device), `viewer` or `parent`. An address without a declared role needs the token, and so does everything if the table cannot be built.
 
 | Request | The appliance's own screen | Any other device |
 |---|---|---|

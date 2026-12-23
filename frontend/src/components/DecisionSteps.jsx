@@ -13,7 +13,7 @@ import { Notice } from "./Notice";
 // A feature with a rule of its own brings its words in src/decisionSteps/<stage>.js:
 //   export default ({ outcome, code, vars, blocked }) => ({ question: t("..."), answer: t("...") });
 // `answer` may be left out for a plain "No" or "Yes, so it stops here".
-const FEATURES = Object.fromEntries(Object.entries(import.meta.glob("../decisionSteps/*.js", { eager: true }))
+export const FEATURES = Object.fromEntries(Object.entries(import.meta.glob("../decisionSteps/*.js", { eager: true }))
   .map(([path, module]) => [path.split("/").pop().replace(".js", ""), module.default]));
 
 // Rules a single device has; an answer about any device has nothing to say on them.

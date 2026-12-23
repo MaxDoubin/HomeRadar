@@ -54,6 +54,8 @@ other. So there is one function, `decide()`, with the rules in a fixed order.
 
 - [`backend/dns/decision.py`](../backend/dns/decision.py): read `decide()` from top to bottom.
   It returns not just yes or no but also the reason, which is what the dashboard shows.
+- [`frontend/src/components/DecisionSteps.jsx`](../frontend/src/components/DecisionSteps.jsx):
+  the same rules as questions a family can read, under **Traffic**, Check a website.
 - [`tests/test_decision_matrix.py`](../tests/test_decision_matrix.py): the combinations,
   written as tests.
 
@@ -238,6 +240,7 @@ the test pass. Restart the demo with `--rebuild` to see your sentence in both la
 
 ## Where to go from here
 
+- [Adding a feature](ADDING_A_FEATURE.md) builds a small one, dinner time, in four short files.
 - Write a bug hunter: [`tests/fuzz/README.md`](../tests/fuzz/README.md) describes the programs
   that found most of the fixed problems in [`SECURITY.md`](../SECURITY.md#fixed).
 - See the live updates arrive: [`backend/api/websocket.py`](../backend/api/websocket.py) sends,

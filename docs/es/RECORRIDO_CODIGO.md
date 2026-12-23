@@ -55,6 +55,8 @@ dirían cosas distintas. Por eso hay una sola función, `decide()`, con las regl
 
 - [`backend/dns/decision.py`](../../backend/dns/decision.py): lee `decide()` de arriba abajo. No
   solo devuelve sí o no, también el motivo, y eso es lo que muestra el panel.
+- [`frontend/src/components/DecisionSteps.jsx`](../../frontend/src/components/DecisionSteps.jsx):
+  las mismas reglas como preguntas que una familia puede leer, en **Tráfico**, Revisar un sitio web.
 - [`tests/test_decision_matrix.py`](../../tests/test_decision_matrix.py): las combinaciones,
   escritas como pruebas.
 
@@ -241,6 +243,7 @@ prueba pase. Reinicia la demostración con `--rebuild` para ver tu frase en los 
 
 ## A dónde ir después
 
+- [Agregar una función](../ADDING_A_FEATURE.md) (en inglés) construye una pequeña, la hora de la cena, en cuatro archivos cortos.
 - Escribe un cazador de errores: [`tests/fuzz/README.md`](../../tests/fuzz/README.md) describe los
   programas que encontraron la mayoría de los problemas corregidos en
   [`SECURITY.md`](../../SECURITY.md#fixed) (en inglés).
