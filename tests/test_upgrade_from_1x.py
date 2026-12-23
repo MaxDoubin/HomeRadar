@@ -38,7 +38,7 @@ SETTINGS = {
     "digest_email": "parent@example.com",
     "dns_upstream": "9.9.9.9,1.1.1.1",
     "notifications_enabled": "true",
-    "custom_dns_records": '{"printer.home": "192.0.2.20"}',
+    "custom_dns_records": '{"printer.home": "198.51.100.20"}',
     "setup_complete": "true",
     "household_timezone": "America/Los_Angeles",
     "pairing_token": TOKEN,
@@ -72,12 +72,12 @@ def _insert(conn, table: str, **row) -> None:
 
 # mac, ip, hostname, vendor, model, type, confidence, ports, 1.x score, authorization
 DEVICES = [
-    ("A0:40:A0:4C:21:01", "192.0.2.1", "router", "NETGEAR", None, "router", 0.9, [53, 80, 443], 88, 1),
-    ("8C:79:F5:5E:71:20", "192.0.2.60", "Living-Room-TV", "Samsung Electronics Co.,Ltd", "QN65", "smart_tv", 0.8, [8001], 95, 1),
-    ("FC:A1:83:2B:9C:41", "192.0.2.61", "Kids' tablet", "Amazon Technologies Inc.", None, "tablet", 0.7, [], 60, 1),
-    ("00:17:88:01:02:03", "192.0.2.62", None, "Philips Lighting BV", None, "iot", 0.6, [80], 71, 0),
-    ("DA:A1:19:00:00:01", "192.0.2.63", None, "Private / randomized MAC", None, "unknown", 0.0, [], 43, 0),
-    ("44:19:B6:00:00:09", "192.0.2.64", "cámara-patio", "Hikvision", None, "camera", 0.8, [554, 80], 31, 2),
+    ("A0:40:A0:4C:21:01", "198.51.100.1", "router", "NETGEAR", None, "router", 0.9, [53, 80, 443], 88, 1),
+    ("8C:79:F5:5E:71:20", "198.51.100.60", "Living-Room-TV", "Samsung Electronics Co.,Ltd", "QN65", "smart_tv", 0.8, [8001], 95, 1),
+    ("FC:A1:83:2B:9C:41", "198.51.100.61", "Kids' tablet", "Amazon Technologies Inc.", None, "tablet", 0.7, [], 60, 1),
+    ("00:17:88:01:02:03", "198.51.100.62", None, "Philips Lighting BV", None, "iot", 0.6, [80], 71, 0),
+    ("DA:A1:19:00:00:01", "198.51.100.63", None, "Private / randomized MAC", None, "unknown", 0.0, [], 43, 0),
+    ("44:19:B6:00:00:09", "198.51.100.64", "cámara-patio", "Hikvision", None, "camera", 0.8, [554, 80], 31, 2),
 ]
 
 
@@ -107,7 +107,7 @@ def build_1x_database(path: Path) -> None:
                         samples=40, updated_at=_ago(hours=1))
             _insert(conn, "device_habits", device_id=number, last_bucket=_ago(hours=2), last_scored_at=_ago(hours=1),
                     last_score=0.4, last_explanation="Nothing out of the ordinary in the hour checked.")
-        _insert(conn, "events", device_id=2, event_type="ip_changed", detail="192.0.2.9 -> 192.0.2.60",
+        _insert(conn, "events", device_id=2, event_type="ip_changed", detail="198.51.100.9 -> 198.51.100.60",
                 created_at=_ago(days=3))
         for i in range(1200):
             blocked = i % 6 == 0
@@ -122,9 +122,9 @@ def build_1x_database(path: Path) -> None:
         # 1.x opened one of these for every blocked advert, tracker or threat.
         for i in range(40):
             _insert(conn, "alerts", device_id=2, severity="warning", title=f"Blocked DNS request: ad{i}.example",
-                    description=f"192.0.2.60 requested ad{i}.example", created_at=_ago(hours=3 * i + 1))
+                    description=f"198.51.100.60 requested ad{i}.example", created_at=_ago(hours=3 * i + 1))
         _insert(conn, "alerts", device_id=6, severity="critical", title="Suspicious connection: 203.0.113.9",
-                description="192.0.2.64 contacted 203.0.113.9; confidence 98%.", created_at=_ago(days=1))
+                description="198.51.100.64 contacted 203.0.113.9; confidence 98%.", created_at=_ago(days=1))
         _insert(conn, "alerts", device_id=5, severity="warning", title="New device connected",
                 description="A device joined the network.", is_resolved=1, created_at=_ago(days=4))
         _insert(conn, "device_policies", device_id=3, internet_enabled=1, block_start="21:00", block_end="07:00",
@@ -183,7 +183,9 @@ class Running:
             "HOMERADAR_MDNS_ADVERTISE": "false",
             "HOMERADAR_HEALTH_CHECK_ENABLED": "false",
             "HOMERADAR_BLOCKLIST_URLS": "",
-            "HOMERADAR_LAN_SUBNET": "192.0.2.0/30",
+            # Two addresses to scan, in a range no computer that runs this is really in: a device
+            # that answers at an address of the test home would rightly take it over.
+            "HOMERADAR_LAN_SUBNET": "198.51.100.0/30",
             "HOMERADAR_PORT_SCAN": "false",
         }
         self._log = open(self.log_path, "w", encoding="utf-8")
@@ -303,7 +305,7 @@ def test_the_household_is_still_itself(upgraded):
 def test_a_phone_paired_with_1x_stays_paired(upgraded):
     _data, _before, running = upgraded
     # A forwarded request is never trusted as the appliance itself, so only the token counts.
-    remote = {"X-Forwarded-For": "192.0.2.77"}
+    remote = {"X-Forwarded-For": "198.51.100.77"}
     assert running.http.get("/devices", headers={**remote, "X-HomeRadar-Token": TOKEN}).status_code == 200
     assert running.http.get("/devices", headers={**remote, "X-HomeRadar-Token": "wrong"}).status_code == 401
     assert "PAIRING CODE" not in running.log()
@@ -392,7 +394,7 @@ def test_a_1x_backup_restored_into_2x_keeps_everything_but_the_pairing(tmp_path,
         log = running.log()
         code = re.search(r"HOME RADAR PAIRING CODE: (\d{6})", log)
         assert code, "a restored box without a screen must offer a way back in:\n" + log
-        remote = {"X-Forwarded-For": "192.0.2.77"}
+        remote = {"X-Forwarded-For": "198.51.100.77"}
         old = running.http.get("/devices", headers={**remote, "X-HomeRadar-Token": TOKEN})
         assert old.status_code == 401
         claimed = running.http.post("/pair/claim", json={"code": code[1]}, headers=remote)
