@@ -17,13 +17,17 @@ def trigger_scan():
     """Manually trigger a discovery pass (ARP scan + fingerprinting).
 
     In a demo with the sample household nothing is scanned and ``simulated`` is true.
+    ``lan_access`` is ``held_back`` when this Mac kept the scan from seeing the home.
     """
     try:
         with get_conn() as conn:
             found = run_discovery_scan(conn, wait=False)
-            lan_access.look(conn)
+            access = lan_access.look(conn)
     except ScanBusyError as exc:
         raise HTTPException(
             status_code=409, detail="A scan is already running. Try again in a minute."
         ) from exc
-    return {"devices_found": len(found), "devices": found, "simulated": config.simulated_home()}
+    return {
+        "devices_found": len(found), "devices": found, "simulated": config.simulated_home(),
+        "lan_access": access,
+    }

@@ -12,14 +12,19 @@ import socket
 import subprocess
 import threading
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from dnslib import DNSRecord
 
 import backend.main as main
 from backend import config, protection
 from backend.alerts import email_digest
 from backend.db import models
+from backend.dns import proxy as proxy_module
+from backend.dns.blocklists import BlocklistManager
+from backend.dns.proxy import DNSProxy
 from backend.monitor import address_guard, household_grade, lan_access
 from backend.monitor.lan_access import HELD_BACK, NO_NETWORK, OK, UNKNOWN
 from backend.timeline import get_timeline, weekly_summary
@@ -190,10 +195,13 @@ def test_a_router_that_is_not_in_the_neighbor_table_may_simply_be_gone(mac):
 
 @pytest.mark.parametrize("change", [
     {"route": ROUTE_VPN},                                   # a VPN took the default route
-    {"route": ROUTE.format(gateway="10.8.0.1")},            # the gateway is in another network
-    {"route": ROUTE.format(gateway=MAC_ADDRESS)},           # this Mac is its own gateway
-    {"route": ROUTE.format(gateway="203.0.113.1"),
-     "ifconfig": IFCONFIG.format(address="203.0.113.9")},   # straight on the internet: no home
+    # The Mac knows each of these gateways, so that alone never makes them unclear.
+    {"route": ROUTE.format(gateway="10.8.0.1"),             # the gateway is in another network
+     "arp": ARP.format(gateway="10.8.0.1")},
+    {"route": ROUTE.format(gateway=MAC_ADDRESS),            # this Mac is its own gateway
+     "arp": ARP.format(gateway=MAC_ADDRESS)},
+    {"route": ROUTE.format(gateway="8.8.4.1"),              # straight on the internet: no home
+     "ifconfig": IFCONFIG.format(address="8.8.4.9"), "arp": ARP.format(gateway="8.8.4.1")},
     {"route": None}, {"ifconfig": None},                    # the commands can't be run
 ])
 def test_everything_unclear_is_unknown(mac, change):
@@ -288,6 +296,43 @@ def test_opening_the_app_again_does_not_begin_the_story_again(mac, conn):
     assert lines(conn) == [lan_access.BEGAN]
 
 
+def test_a_look_weeks_ago_does_not_date_the_line_back(mac, conn):
+    # The question was on the screen, and Home Radar was closed before anybody answered it.
+    mac.switch(on=False)
+    lan_access.look(conn, T0)
+    lan_access.forget()
+    later = T0 + timedelta(days=40)
+    lan_access.look(conn, later)
+    lan_access.look(conn, later + timedelta(seconds=30))
+    assert lines(conn) == []
+    lan_access.look(conn, later + timedelta(seconds=45))
+    lan_access.look(conn, later + timedelta(days=9))
+    assert lines(conn) == [lan_access.BEGAN]
+    assert conn.execute("SELECT created_at FROM events WHERE event_type = 'lan_access'").fetchone()[0] == later.isoformat()
+
+
+def test_a_look_on_another_connection_sees_that_the_line_is_written(mac, db_path):
+    mac.switch(on=False)
+    with models.get_conn(db_path) as scan, models.get_conn(db_path) as button:
+        button.execute("PRAGMA busy_timeout = 100")
+        lan_access.look(scan, T0)
+        lan_access.look(scan, T0 + timedelta(minutes=1))
+        lan_access.look(button, T0 + timedelta(minutes=2))
+        assert lines(button) == [lan_access.BEGAN]
+
+
+def test_the_line_leads_to_the_steps_only_while_there_is_something_to_fix(mac, conn):
+    def shown():
+        return {item["title"]: item["detail"] for item in get_timeline(conn)["items"]}
+    mac.switch(on=False)
+    for minute in (0, 1):
+        lan_access.look(conn, T0 + timedelta(minutes=minute))
+    assert shown() == {lan_access.BEGAN: "Open Protection to see how to fix it."}
+    mac.switch(on=True)
+    lan_access.look(conn, T0 + timedelta(minutes=2))
+    assert shown() == {lan_access.BEGAN: lan_access.BEGAN, lan_access.ENDED: lan_access.ENDED}
+
+
 def test_a_trip_without_network_neither_ends_nor_begins_it(mac, conn):
     mac.switch(on=False)
     lan_access.look(conn, T0)
@@ -364,6 +409,9 @@ def test_the_grade_and_the_weekly_email_do_not_count_it(mac, conn, monkeypatch):
 class Listening:
     failure = None
 
+    def strangers_asked_lately(self, *_own):
+        return False
+
 
 @pytest.fixture
 def served(mac, client, patched_db, auth_headers, monkeypatch):
@@ -399,7 +447,7 @@ def test_nobody_is_called_protected_while_the_mac_holds_us_back_and_it_ends_by_i
     main._run_lan_access()  # what the scan loop does once a minute
     held = ask(served)
     assert held["lan_access"] == {"state": "held_back", "in_use": True}
-    assert (held["level"], held["headline"]) == ("unprotected", protection.HELD_BACK_HEADLINE)
+    assert (held["level"], held["headline"]) == ("unprotected", protection.HELD_BACK_IN_USE_HEADLINE)
     assert held["protected_devices"] == 0 and held["devices"][0]["coverage"] == "unknown"
     served.mac.switch(on=True)
     main._run_lan_access()
@@ -444,6 +492,27 @@ def test_the_router_is_only_mentioned_when_another_device_uses_this_mac(served, 
     assert check_again(served) == {"state": "held_back", "in_use": in_use}
 
 
+@pytest.mark.parametrize("asking, in_use", [
+    ("192.168.1.60", True),     # the usual case on such a Mac: it asks, but was never found
+    (MAC_ADDRESS, False),       # only this Mac itself, at its own address
+    ("127.0.0.1", False),       # or from inside
+])
+def test_a_device_that_was_never_found_counts_as_somebody_who_asks(served, monkeypatch, asking, in_use):
+    proxy = DNSProxy(BlocklistManager(Path(served.db).with_name("none.txt")), dynamic_upstream=False)
+    proxy._udp_state = "listening"
+    monkeypatch.setattr(proxy, "_learn_now", lambda _address: None)
+    monkeypatch.setattr(proxy, "_forward", lambda _payload: b"")
+    monkeypatch.setattr("backend.services.dns_proxy", proxy)
+    served.mac.switch(on=False)
+    assert check_again(served) == {"state": "held_back", "in_use": False}  # nobody asked yet
+    proxy._handle(DNSRecord.question("example.com").pack(), (asking, 5353))
+    assert check_again(served) == {"state": "held_back", "in_use": in_use}
+    # A day later the router has been put back, or the device is gone.
+    tomorrow = proxy_module.time.monotonic() + 25 * 3600
+    monkeypatch.setattr(proxy_module, "time", SimpleNamespace(monotonic=lambda: tomorrow))
+    assert check_again(served) == {"state": "held_back", "in_use": False}
+
+
 def test_checking_again_needs_a_paired_device(served):
     served.mac.switch(on=False)
     assert served.post("/protection/lan-access/check").status_code == 401
@@ -453,7 +522,9 @@ def test_checking_again_needs_a_paired_device(served):
 def test_a_scan_somebody_starts_looks_at_the_mac_too(served, monkeypatch):
     monkeypatch.setattr("backend.api.scan_routes.run_discovery_scan", lambda conn, wait: [])
     served.mac.switch(on=False)
-    assert served.post("/scan", headers=served.token).status_code == 200
+    answer = served.post("/scan", headers=served.token)
+    # The number alone would say that this is the whole home.
+    assert (answer.status_code, answer.json()["devices_found"], answer.json()["lan_access"]) == (200, 0, "held_back")
     assert ask(served)["lan_access"]["state"] == "held_back"
 
 
@@ -477,6 +548,7 @@ def test_the_grade_never_sends_a_family_to_the_router_while_the_mac_holds_us_bac
         after = household_grade.household_grade(c)
     assert after["score"] == before["score"]
     actions = {a["id"]: a for a in after["actions"]}
+    assert actions["free-mac-then-point-dns"]["title"] == "Let Home Radar through on your Mac, then send your devices through it"
     assert "point-dns" not in actions and actions["free-mac-then-point-dns"]["target"]["screen"] == "dns"
     part = next(p for p in after["components"] if p["key"] == "dns_filtering")
     assert part["reason"] == protection.HELD_BACK_HEADLINE

@@ -170,6 +170,7 @@ NO_NETWORK_HEADLINE = (
 )
 WAITING_HEADLINE = "Waiting for your devices to find the new address. This can take a few minutes."
 HELD_BACK_HEADLINE = "Your Mac is holding Home Radar back. It won't let Home Radar talk to the devices in your home."
+HELD_BACK_IN_USE_HEADLINE = "Your Mac is holding Home Radar back, so websites may not open at home."
 OVERDUE_HEADLINE = "None of your devices has asked Home Radar at its new address yet, so check your router's settings again."
 
 
@@ -232,7 +233,7 @@ def protection_status(conn, proxy, now: datetime | None = None, *, past_the_mac:
     if access["state"] == lan_access.HELD_BACK and not past_the_mac:
         # Comes before everything else. Questions still arrive, but the answers may not get
         # out, so nobody can say who is protected.
-        headline = HELD_BACK_HEADLINE
+        headline = HELD_BACK_IN_USE_HEADLINE if access["in_use"] else HELD_BACK_HEADLINE
         level = "off" if level == "off" else "unprotected"
         for d in devices:
             if d["coverage"] == "covered":

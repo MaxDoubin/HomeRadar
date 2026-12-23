@@ -46,14 +46,16 @@ de la casa. Si alguien eligió **No permitir**, o nadie vio la pregunta, Home Ra
 buscar tus dispositivos y quizá tampoco pueda responderles. Entonces Inicio y la página
 Protección dicen **Tu Mac no le da permiso a Home Radar**.
 
-1. Abre el menú Apple y elige **Configuración del Sistema**.
+1. En la Mac donde funciona Home Radar, abre el menú Apple y elige **Configuración del Sistema**.
 2. Elige **Privacidad y seguridad** y luego **Red local**.
 3. Activa Home Radar.
 4. En la página Protección presiona **Revisar de nuevo**, o solo espera: Home Radar vuelve a
    revisar cada 15 segundos y el mensaje desaparece solo.
 
 - **Home Radar no está en la lista, o el interruptor está activado y nada cambia:** cierra Home
-  Radar por completo, vuelve a abrirlo y elige **Permitir** cuando tu Mac te pregunte.
+  Radar por completo, vuelve a abrirlo y elige **Permitir** cuando tu Mac te pregunte. No basta
+  con cerrar la ventana: con Home Radar al frente, mantén presionada la tecla Comando (⌘) y
+  presiona **Q**.
 - **Los sitios web no se abren en casa en este momento:** vuelve a poner el DNS de tu router en
   automático hasta que esto quede resuelto. La tarjeta de rescate tiene los pasos.
 - **Después de una actualización:** la app no está firmada con un certificado de pago de Apple,

@@ -148,14 +148,15 @@ chose **Don't Allow**, or nobody saw the question, Home Radar can't look for you
 may not be able to answer them. Home and the Protection page then say **Your Mac is holding
 Home Radar back**.
 
-1. Open the Apple menu and choose **System Settings**.
+1. On the Mac that runs Home Radar, open the Apple menu and choose **System Settings**.
 2. Choose **Privacy & Security**, then **Local Network**.
 3. Turn on Home Radar.
 4. On the Protection page press **Check again**, or just wait: Home Radar looks again every 15
    seconds, and the message goes away by itself.
 
 - **Home Radar isn't in the list, or the switch is on and nothing changes:** quit Home Radar,
-  open it again, and choose **Allow** when your Mac asks.
+  open it again, and choose **Allow** when your Mac asks. Closing the window isn't enough: with
+  Home Radar in front, hold down the Command key (⌘) and press **Q**.
 - **Websites don't open at home right now:** set the DNS in your router back to automatic until
   this is fixed. The rescue card has the steps.
 - **After an update:** the app isn't signed with a paid Apple certificate, so your Mac may ask

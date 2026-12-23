@@ -13,13 +13,15 @@ const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const WORDS = {
   en: {
     nav: "Protection", title: "Your Mac is holding Home Radar back", check: "Check again", rescue: "Open the rescue card", fix: "See how to fix it",
-    path: ["System Settings", "Privacy & Security", "Local Network", "choose Allow"],
-    still: "Your Mac still isn't letting Home Radar through.", thanks: "Your Mac lets Home Radar through again.",
+    path: ["On the Mac that runs Home Radar", "websites may not open on them", "press Q", "System Settings", "Privacy & Security", "Local Network", "choose Allow"],
+    list: "Devices", missing: "Your Mac is holding Home Radar back, so this scan couldn't find most of your devices.", devices: "so most of your devices may be missing here.",
+    still: "Your Mac still isn't letting Home Radar through.", thanks: "Your Mac lets Home Radar through now.",
     allow: "If your Mac asks whether Home Radar may find devices on your network, choose Allow.",
   },
   es: {
     nav: "Protección", title: "Tu Mac no le da permiso a Home Radar", check: "Revisar de nuevo", rescue: "Abrir la tarjeta de rescate", fix: "Ver cómo arreglarlo",
-    path: ["Configuración del Sistema", "Privacidad y seguridad", "Red local", "elige Permitir"],
+    path: ["En la Mac donde funciona Home Radar", "no se les abran los sitios web", "presiona Q", "Configuración del Sistema", "Privacidad y seguridad", "Red local", "elige Permitir"],
+    list: "Dispositivos", missing: "Tu Mac no le da permiso a Home Radar, así que este escaneo no pudo encontrar la mayoría de tus dispositivos.", devices: "puede que aquí falte la mayoría de tus dispositivos.",
     still: "Tu Mac sigue sin darle permiso a Home Radar.", thanks: "Tu Mac ya le dio permiso a Home Radar.",
     allow: "Si tu Mac pregunta si Home Radar puede buscar dispositivos en tu red, elige Permitir.",
   },
@@ -49,6 +51,12 @@ async function madeUpMac(page, { language, theme, setUp = true }) {
       : { ...real, lan_access: access() } });
   });
   await page.route((url) => url.pathname === "/protection/lan-access/check", (route) => route.fulfill({ json: access() }));
+  // What the live data and a scan say on such a Mac.
+  await page.route((url) => url.pathname === "/dashboard", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...real, status: { ...real.status, lan_access: access().state } } });
+  });
+  await page.route((url) => url.pathname === "/scan", (route) => route.fulfill({ json: { devices_found: 1, devices: [], lan_access: access().state } }));
   await page.goto("/");
   return mac;
 }
@@ -108,6 +116,29 @@ for (const language of ["en", "es"]) {
     });
   }
 
+  test(`a scan and the list of devices say what the Mac keeps from them (${language}, 320px)`, async ({ page }) => {
+    const words = WORDS[language];
+    // Live data from the real appliance would say again that no Mac is in the way.
+    await page.routeWebSocket(/\/ws/, () => {});
+    await madeUpMac(page, { language, theme: "light" });
+    await expect(page.getByTestId("protection-banner")).toContainText(words.title);
+    await page.locator(".scan-mini").click();
+    const toast = page.locator(".toast");
+    await expect(toast).toContainText(words.missing);
+    expect(await noSidewaysScrolling(page)).toBe(true);
+    await noAccessibilityProblems(page, ".toast");
+    await toast.getByRole("button", { name: words.fix }).click();
+    await expect(page.getByTestId("mac-holds-back")).toBeVisible();
+
+    await page.locator("nav").getByRole("button", { name: words.list }).click();
+    const line = page.getByTestId("mac-hides-devices");
+    await expect(line).toContainText(words.devices);
+    expect(await noSidewaysScrolling(page)).toBe(true);
+    await noAccessibilityProblems(page, "[data-testid=mac-hides-devices]");
+    await line.getByRole("button", { name: words.fix }).click();
+    await expect(page.getByTestId("mac-holds-back")).toBeVisible();
+  });
+
   test(`the first step of setup says to choose Allow (${language})`, async ({ page }) => {
     await madeUpMac(page, { language, theme: "light", setUp: false });
     await expect(page.getByRole("dialog").getByText(WORDS[language].allow)).toBeVisible();
@@ -115,13 +146,17 @@ for (const language of ["en", "es"]) {
   });
 }
 
-test("the notice goes away by itself, without a reload", async ({ page }) => {
+test("the notice goes away by itself, without a reload, and takes the keyboard along", async ({ page }) => {
   await page.clock.install();
   const mac = await madeUpMac(page, { language: "en", theme: "light" });
   await page.getByTestId("protection-banner").getByRole("button", { name: WORDS.en.fix }).click();
   await expect(page.getByTestId("mac-holds-back")).toBeVisible();
+  await page.getByRole("button", { name: WORDS.en.check }).focus();
   mac.heldBack = false;
   await page.clock.runFor(21_000);
   await expect(page.getByTestId("mac-holds-back")).toBeHidden();
   await expect(page.getByTestId("mac-lets-go")).toContainText(WORDS.en.thanks);
+  await expect(page.getByTestId("mac-lets-go")).toBeFocused();
+  await page.clock.runFor(3 * 60_000 + 1_000);
+  await expect(page.getByTestId("mac-lets-go")).toBeHidden();
 });

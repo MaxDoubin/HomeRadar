@@ -445,7 +445,8 @@ def _address(_conn) -> Iterator[str]:
     for changes in ({}, {"other_connection": True}, {"other_network": True}, {"used": False}):
         yield address_guard.alert_text(old, new, **changes)
     yield protection.moved_headline({"expected": old, "address": new})
-    yield from (lan_access.BEGAN, lan_access.ENDED, protection.HELD_BACK_HEADLINE)
+    yield from (lan_access.BEGAN, lan_access.HOW_TO_END_IT, lan_access.ENDED)
+    yield from (protection.HELD_BACK_HEADLINE, protection.HELD_BACK_IN_USE_HEADLINE)
     yield from (protection.NO_NETWORK_HEADLINE, protection.WAITING_HEADLINE, protection.OVERDUE_HEADLINE)
 
 

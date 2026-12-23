@@ -933,6 +933,12 @@ class DNSProxy:
             target=self._learn_now, args=(client_ip,), daemon=True, name="dns-neighbours"
         ).start()
 
+    def strangers_asked_lately(self, *own: str | None) -> bool:
+        """Has an address no device is known at asked within a day, other than ``own``?"""
+        since = time.monotonic() - 86_400.0
+        with self._learn_lock:
+            return any(tried > since and ip not in own for ip, tried in self._learn_tried.items())
+
     def _learn_now(self, client_ip: str) -> None:
         self._stop.wait(0.5)  # our answer to the client is what puts it in the table
         try:

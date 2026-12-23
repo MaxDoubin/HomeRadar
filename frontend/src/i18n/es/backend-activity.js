@@ -78,6 +78,7 @@ export default {
   "To fix it, open your router's settings, find the DNS server {old} and change it to {new}.":
     "Para arreglarlo, abre la configuración de tu router, busca el servidor DNS {old} y cámbialo a {new}.",
   "Your Mac is holding Home Radar back, so it can't look for the devices in your home": "Tu Mac no le da permiso a Home Radar para buscar los dispositivos de tu casa",
+  "Open Protection to see how to fix it.": "Abre Protección para ver cómo arreglarlo.",
   "Your Mac lets Home Radar look for your devices again": "Tu Mac ya le dio permiso a Home Radar para buscar tus dispositivos",
   "Home Radar's address was confirmed as {address}": "Se confirmó que la dirección de Home Radar es {address}",
 

@@ -30,6 +30,7 @@ from backend.db import lifetime
 from backend.db.blockstats import SIMULATED_REASONS
 from backend.dns import categories
 from backend.insights.naming import identities
+from backend.monitor import lan_access
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -264,6 +265,8 @@ def _event_item(row, device: dict | None) -> dict[str, Any]:
         title = "A protection setting changed"
         detail = raw or "A protection setting was changed."
         severity = "notice"
+    elif raw == lan_access.BEGAN and lan_access.held_back():
+        title, detail = raw, lan_access.HOW_TO_END_IT  # only while there is something to fix
     elif raw and (note := _device_note(row["event_type"], who, raw, meta)):
         title, detail = note
     else:  # pause and anything another track records

@@ -46,7 +46,8 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const watching = deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device.", { count: 1 }) : t("Home Radar is watching {count}\u00a0devices.", { count: deviceCount });
   // Only say websites are being checked when every device really uses Home Radar. When some
   // or none do, the banner right above says so, and once is enough.
-  const lead = held ? t("Home Radar looks for your devices again as soon as your Mac lets it.") : !cover.known || cover.level !== "protected" ? watching
+  // With alerts in the headline this line would read as the answer to them.
+  const lead = held && headline.held ? t("Home Radar looks for your devices again as soon as your Mac lets it.") : !cover.known || cover.level !== "protected" ? watching
     : deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking the websites it looks up.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking the websites they look up.", { count: deviceCount });
   const allCovered = cover.known && cover.level === "protected";
   // Anything that changes the grade should refresh the steps for raising it.
@@ -118,7 +119,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     <article className="panel devices-panel">
       <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{devices.length > HOME_DEVICES ? t("See all {count}", { count: devices.length }) : t("See all")}</button></header>
       {devices.slice(0, HOME_DEVICES).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
-      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find the devices on your network.")}</p>}
+      {!devices.length && <p className="empty">{held ? t("No devices found yet. They'll appear here once your Mac lets Home Radar through.") : t("No devices yet. Run a scan to find the devices on your network.")}</p>}
     </article>
   </div>;
 }

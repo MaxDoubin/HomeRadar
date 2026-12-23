@@ -25,6 +25,18 @@ const COVERAGE = {
 };
 
 const WAITING_CHECK_MS = 20_000;
+const GOOD_NEWS_MS = 3 * 60_000; // by then the devices that can be found are in the list
+
+// "Your Mac lets Home Radar through now" only stands above a page with nothing else to say.
+const goodNewsFits = (status) => status.lan_access?.state === "ok" && !addressMoved(status) && !addressWaiting(status)
+  && status.address?.state !== "no_network" && !(status.address?.choices?.length > 1);
+
+const focusOn = (node) => {
+  if (!node) return;
+  node.tabIndex = -1;
+  node.scrollIntoView?.({ block: "start" });
+  node.focus({ preventScroll: true });
+};
 
 // The answer in a few words: the heading of the page's main panel, also read aloud when it changes.
 export function protectionTitle(status) {
@@ -69,10 +81,24 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
   const [confirmed, setConfirmed] = useState(null); // { address, reprint } once the family said so
-  const [freed, setFreed] = useState(null); // { pressed } once the Mac let Home Radar through again
+  const [freed, setFreed] = useState(false); // the Mac just let Home Radar through again
   const [news, setNews] = useState("");
   const shown = useRef(null);
-  useEffect(() => { shown.current = status; }, [status]);
+  const page = useRef(null);
+  // Whoever had the focus in a notice that goes away continues at what takes its place.
+  const focusLost = useRef(false);
+  const focusIn = (id) => Boolean(document.activeElement?.closest(`[data-testid=${id}]`));
+  useEffect(() => {
+    shown.current = status;
+    if (!focusLost.current) return;
+    focusLost.current = false;
+    focusOn(page.current?.querySelector("[data-testid=mac-lets-go], .protection-hero h2"));
+  }, [status, freed]);
+  useEffect(() => {
+    if (!freed) return undefined;
+    const timer = setTimeout(() => { focusLost.current = focusIn("mac-lets-go"); setFreed(false); }, GOOD_NEWS_MS);
+    return () => clearTimeout(timer);
+  }, [freed]);
   const load = useCallback(() => {
     setError("");
     return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); });
@@ -83,11 +109,16 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   // holds Home Radar back. A failed look changes nothing on the page; what is new is read aloud.
   const refresh = useCallback((pressed = false) => getProtectionStatus().then((next) => {
     const title = protectionTitle(next);
-    const free = macHoldsBack(shown.current) && next.lan_access?.state === "ok";
-    if (free) setNews(pressed ? "" : macLetsGoText());
+    const over = macHoldsBack(shown.current) && !macHoldsBack(next);
+    const free = over && goodNewsFits(next);
+    if (over) focusLost.current = pressed || focusIn("mac-holds-back");
+    // What gets the focus is read anyway.
+    if (over && focusLost.current) setNews("");
+    else if (free) setNews(macLetsGoText());
     else if (shown.current && protectionTitle(shown.current) !== title) setNews(title);
-    if (free) setFreed({ pressed });
-    else if (macHoldsBack(next)) setFreed(null);
+    if (free) setFreed(true);
+    else if (!goodNewsFits(next)) setFreed(false);
+    if (macHoldsBack(next)) setConfirmed(null); // an older thank-you must not come back later and take the focus
     setError("");
     setStatus(next);
   }).catch(() => {}), []);
@@ -130,15 +161,12 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   // Choosing between two addresses: a card printed before showed the first one.
   const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
 
-  const page = useRef(null);
   const goToSetup = () => {
     const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
     if (!heading) return;
     const folded = heading.closest("details");
     if (folded) folded.open = true;
-    heading.tabIndex = -1;
-    heading.scrollIntoView?.({ block: "start" });
-    heading.focus({ preventScroll: true });
+    focusOn(heading);
   };
 
   const level = LEVELS[status?.level] || LEVELS.off;
@@ -149,6 +177,7 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   const dns = status?.dns;
   const moved = addressMoved(status);
   // Also after a reload, for as long as the devices are still looking.
+  const goodNews = freed && goodNewsFits(status);
   const thanks = confirmed || (waiting && { address: status.address.address, reprint: true });
   const choices = !held && covered > 0 && status.level !== "off" ? status.address?.choices || [] : [];
   // A new address means new setup steps, so the guide loads them again.
@@ -162,8 +191,8 @@ export function Protection({ openAlerts = 0, lanAccess }) {
     {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
     {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
-      {freed && !held && <MacLetsGo focus={freed.pressed} />}
-      {thanks && !held && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
+      {goodNews && <MacLetsGo />}
+      {thanks && !goodNews && !held && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
       {held ? <MacHoldsBack access={status.lan_access} onChange={() => refresh(true)} /> : moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : waiting?.overdue ? <AddressNotFound address={status.address} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>

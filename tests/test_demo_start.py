@@ -333,7 +333,7 @@ def test_the_demo_leaves_the_network_it_runs_on_alone(demo, tmp_path):
     allowed = [upstream, ["www.gstatic.com", 443]]
     assert [item for item in seen["tried"] if item not in allowed] == []
     assert upstream in seen["tried"]  # the test does see traffic when there is any
-    assert seen["answers"]["scan"] == {"devices_found": 0, "devices": [], "simulated": True}
+    assert seen["answers"]["scan"] == {"devices_found": 0, "devices": [], "simulated": True, "lan_access": "unknown"}
     assert seen["answers"]["health"]["gateway"] == {"ip": None, "ok": None, "ms": None}
     assert "your real router was not checked" in seen["answers"]["router"]["summary"]
     assert seen["answers"]["router"]["all_clear"] is False

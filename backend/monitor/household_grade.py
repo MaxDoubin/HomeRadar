@@ -474,7 +474,7 @@ def _actions(pending, attention, base_points, dev_points, crit_alerts, warn_aler
             MAX_POINTS["dns_filtering"] - dns_points, "dns")
     elif dns_points < MAX_POINTS["dns_filtering"] and lan_access.held_back():
         # A router pointed at a Mac that can't answer would leave the home without websites.
-        add("free-mac-then-point-dns", "Let Home Radar through on your Mac, then point your devices at it",
+        add("free-mac-then-point-dns", "Let Home Radar through on your Mac, then send your devices through it",
             "Your Mac is holding Home Radar back. Follow the steps on the Protection page before you change your router.",
             MAX_POINTS["dns_filtering"] - dns_points, "dns")
     elif dns_points < MAX_POINTS["dns_filtering"]:

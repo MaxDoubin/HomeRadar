@@ -11,6 +11,7 @@ import { gradeActions } from "./GradeActions";
 import { DnsSetupGuide } from "./DnsSetupGuide";
 import { overviewHeadline } from "../insights";
 import { Protection } from "../pages/Protection";
+import { Devices } from "../pages/Devices";
 import { Overview } from "../pages/Overview";
 import { SetupWizard } from "../pages/SetupWizard";
 import { setLanguage } from "../lib/i18n";
@@ -54,13 +55,14 @@ describe("Your Mac is holding Home Radar back", () => {
     const notice = await card();
     expect(within(notice).getByRole("heading", { level: 2, name: TITLE })).toBeInTheDocument();
     expect(within(notice).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Open the Apple menu and choose System Settings.",
+      "On the Mac that runs Home Radar, open the Apple menu and choose System Settings.",
       "Choose Privacy & Security, then Local Network.",
       "Turn on Home Radar.",
       "Come back here and press Check again.",
     ]);
     expect(notice).toHaveTextContent("Home Radar isn't in the list? Quit it, open it again, and choose Allow when your Mac asks.");
-    expect(notice).not.toHaveTextContent(/router/);
+    expect(notice).toHaveTextContent("closing its window isn't enough: with Home Radar in front, hold down the Command key (⌘) and press Q.");
+    expect(notice).not.toHaveTextContent(/router|websites/);
     expect(within(notice).queryByRole("button", { name: "Open the rescue card" })).toBeNull();
   });
 
@@ -68,7 +70,7 @@ describe("Your Mac is holding Home Radar back", () => {
     setLanguage("es");
     render(<Protection />);
     const notice = await card();
-    for (const name of ["Configuración del Sistema", "Privacidad y seguridad", "Red local", "elige Permitir"]) expect(notice).toHaveTextContent(name);
+    for (const name of ["Configuración del Sistema", "Privacidad y seguridad", "Red local", "elige Permitir", "la tecla Comando (⌘) y presiona Q"]) expect(notice).toHaveTextContent(name);
     expect(within(notice).getByRole("button", { name: "Revisar de nuevo" })).toBeInTheDocument();
   });
 
@@ -76,6 +78,7 @@ describe("Your Mac is holding Home Radar back", () => {
     answer = held({ lan_access: { state: "held_back", in_use: true } });
     render(<Protection />);
     const notice = await card();
+    expect(notice).toHaveTextContent("so websites may not open on them."); // what the family notices, said first
     expect(notice).toHaveTextContent("Do websites not open at home right now? Set your router's DNS back to automatic until this is fixed.");
     expect(within(notice).getByRole("button", { name: "Open the rescue card" })).toBeInTheDocument();
   });
@@ -129,7 +132,7 @@ describe("Check again", () => {
     checked = async () => { answer = free(); return { state: "ok", in_use: false }; };
     await userEvent.click(button);
     const thanks = await screen.findByTestId("mac-lets-go");
-    expect(thanks).toHaveTextContent("Your Mac lets Home Radar through again. Your devices will appear here in a minute or two.");
+    expect(thanks).toHaveTextContent("Your Mac lets Home Radar through now. Home Radar is looking for your devices again, which can take a minute or two.");
     expect(thanks).toHaveFocus();
     expect(screen.queryByTestId("mac-holds-back")).toBeNull();
     expect(screen.getByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
@@ -142,6 +145,7 @@ describe("Check again", () => {
     await userEvent.click(button);
     await waitFor(() => expect(screen.queryByTestId("mac-holds-back")).toBeNull());
     expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your devices are protected" })).toHaveFocus();
   });
 
   it("says why when Home Radar doesn't answer", async () => {
@@ -161,7 +165,7 @@ describe("following the switch by itself", () => {
     rerender(<Protection lanAccess="ok" />);
     const thanks = await screen.findByTestId("mac-lets-go");
     expect(thanks).not.toHaveFocus();
-    expect(screen.getByTestId("protection-news")).toHaveTextContent("Your Mac lets Home Radar through again.");
+    expect(screen.getByTestId("protection-news")).toHaveTextContent("Your Mac lets Home Radar through now.");
     answer = held();
     rerender(<Protection lanAccess="held_back" />);
     await card();
@@ -180,6 +184,69 @@ describe("following the switch by itself", () => {
     const before = statusCalls();
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
     expect(statusCalls()).toBe(before);
+  });
+});
+
+describe("the good news afterwards", () => {
+  const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const letGo = async (over) => {
+    vi.useFakeTimers();
+    const view = render(<Protection lanAccess="held_back" />);
+    await wait(0);
+    answer = free(over);
+    view.rerender(<Protection lanAccess="ok" />);
+    await wait(0);
+    expect(screen.queryByTestId("mac-holds-back")).toBeNull();
+    return view;
+  };
+
+  it("continues there when the focus was on Check again, although nobody pressed it", async () => {
+    vi.useFakeTimers();
+    render(<Protection />);
+    await wait(0);
+    screen.getByRole("button", { name: "Check again" }).focus();
+    answer = free();
+    await wait(20_000);
+    expect(screen.getByTestId("mac-lets-go")).toHaveFocus();
+    expect(screen.getByTestId("protection-news")).toBeEmptyDOMElement(); // the focus reads it already
+    await wait(3 * 60_000);
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your devices are protected" })).toHaveFocus();
+  });
+
+  it("leaves after a few minutes, and the focus alone when it is somewhere else", async () => {
+    await letGo();
+    const test = screen.getByRole("button", { name: "Test my protection" });
+    test.focus();
+    await wait(2 * 60_000);
+    expect(screen.getByTestId("mac-lets-go")).toBeInTheDocument();
+    await wait(60_000);
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+    expect(test).toHaveFocus();
+  });
+
+  it("doesn't stay above a network that is gone, and doesn't come back with it", async () => {
+    const { rerender } = await letGo();
+    expect(screen.getByTestId("mac-lets-go")).toBeInTheDocument();
+    answer = free({ level: "unprotected", lan_access: { state: "no_network", in_use: false }, address: address({ state: "no_network" }) });
+    rerender(<Protection lanAccess="no_network" />);
+    await wait(0);
+    expect(screen.getByRole("heading", { name: "Home Radar isn't connected to your network" })).toBeInTheDocument();
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+    answer = free();
+    rerender(<Protection lanAccess="ok" />);
+    await wait(0);
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+  });
+
+  it.each([
+    ["a changed address", { address: address({ state: "moved", address: "192.168.1.73" }) }, "address-moved"],
+    ["devices that look for a new address", { address: address({ waiting: { old: "192.168.1.40", since: "2026-01-01T12:00:00Z", overdue: false } }) }, "address-confirmed"],
+    ["the question which address the router has", { address: address({ choices: ["192.168.1.50", "192.168.1.73"] }) }, "address-choice"],
+  ])("leaves the place to %s", async (_name, over, notice) => {
+    await letGo(over);
+    expect(screen.getByTestId(notice)).toBeInTheDocument();
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
   });
 });
 
@@ -207,8 +274,39 @@ describe("the other places", () => {
     expect(screen.queryByText("Home Radar needs a quick fix.")).toBeNull();
   });
 
-  it("a real threat still comes first on Home", () => {
-    expect(overviewHeadline({ alerts: [{ id: 1, severity: "critical", title: "x" }], held: true }).tone).toBe("danger");
+  it("a real threat still comes first on Home, and the line about the Mac doesn't answer it", async () => {
+    const alerts = [{ id: 1, severity: "critical", title: "x" }];
+    expect(overviewHeadline({ alerts, held: true }).tone).toBe("danger");
+    render(<Overview data={{ status: { device_count: 2, open_alert_count: 1, security_score: 80, dns_enabled: true, lan_access: "held_back" }, devices: [], alerts, traffic: {} }} onNavigate={() => {}} onSelect={() => {}} />);
+    expect(await screen.findByTestId("protection-banner")).toHaveTextContent(HEADLINE);
+    expect(screen.getByText("Home Radar is watching 2\u00a0devices.", { normalizer: (text) => text })).toBeInTheDocument();
+    expect(screen.queryByText(/as soon as your Mac lets it/)).toBeNull();
+  });
+
+  it("an empty list on Home waits for the Mac, not for another scan", async () => {
+    render(<Overview data={{ status: { device_count: 0, open_alert_count: 0, security_score: 100, dns_enabled: true, lan_access: "held_back" }, devices: [], alerts: [], traffic: {} }} onNavigate={() => {}} onSelect={() => {}} />);
+    expect(await screen.findByText("No devices found yet. They'll appear here once your Mac lets Home Radar through.")).toBeInTheDocument();
+    expect(screen.queryByText(/Run a scan to find/)).toBeNull();
+  });
+
+  it("Devices says that its list isn't complete and leads to the steps", async () => {
+    const go = vi.fn();
+    const { rerender } = render(<Devices devices={[]} onSelect={() => {}} heldBack onNavigate={go} />);
+    const line = screen.getByTestId("mac-hides-devices");
+    expect(line).toHaveTextContent("Your Mac is holding Home Radar back, so most of your devices may be missing here.");
+    await userEvent.click(within(line).getByRole("button", { name: "See how to fix it" }));
+    expect(go).toHaveBeenCalledWith("Protection");
+    rerender(<Devices devices={[]} onSelect={() => {}} />);
+    expect(screen.queryByTestId("mac-hides-devices")).toBeNull();
+  });
+
+  it("the Protection page warns before the router steps while it is held back", async () => {
+    const { rerender } = render(<Protection lanAccess="held_back" />);
+    await card();
+    expect(await screen.findByText(/Let Home Radar through on your Mac first, with the steps at the top of this page/)).toBeInTheDocument();
+    answer = free();
+    rerender(<Protection lanAccess="ok" />);
+    await waitFor(() => expect(screen.queryByText(/Let Home Radar through on your Mac first/)).toBeNull());
   });
 
   it("the setup guide says to fix the Mac before the router", async () => {
@@ -220,7 +318,7 @@ describe("the other places", () => {
 
   it("the grade doesn't send anyone to the router first", () => {
     const [step] = gradeActions({ actions: [{ id: "free-mac-then-point-dns", title: "x", detail: "y", points_gain: 4, target: { screen: "dns", device_id: null } }] });
-    expect(step.title).toBe("Let Home Radar through on your Mac first");
+    expect(step.title).toBe("Let Home Radar through on your Mac, then send your devices through it");
     expect(step.go.page).toBe("Protection");
   });
 

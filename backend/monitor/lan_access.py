@@ -50,6 +50,7 @@ STATE_KEY = "lan_access"
 # Not "protection_changed": nobody changed a setting, and the weekly email counts those.
 EVENT_TYPE = "lan_access"
 BEGAN = "Your Mac is holding Home Radar back, so it can't look for the devices in your home"
+HOW_TO_END_IT = "Open Protection to see how to fix it."
 ENDED = "Your Mac lets Home Radar look for your devices again"
 
 FIRST_DARWIN_THAT_ASKS = 24  # macOS 15
@@ -58,6 +59,9 @@ COMMAND_TIMEOUT_SECONDS = 3
 DISCARD_PORT = 9
 # While the Mac's question is still on the screen it refuses too. That is no story to tell.
 WORTH_A_LINE_AFTER = timedelta(seconds=45)
+# Looks come every few seconds while it is held back. After a longer pause (the app was closed,
+# the Mac slept) nobody knows what happened in between, so the time starts again.
+LONGEST_PAUSE = timedelta(minutes=5)
 IN_USE_WINDOW = timedelta(hours=24)
 
 _REFUSED = "refused"
@@ -214,12 +218,15 @@ def _write_down(conn, found: str, now: datetime) -> None:
     before = _load(conn)
     after = dict(before)
     if found == HELD_BACK:
-        after.setdefault("since", now.isoformat())
-        if not after.get("told") and after["since"] <= (now - WORTH_A_LINE_AFTER).isoformat():
-            after["told"] = True
-            record_event(conn, EVENT_TYPE, BEGAN, created_at=after["since"])
-            logger.warning("This Mac does not let Home Radar talk to the devices at home "
-                           "(System Settings, Privacy & Security, Local Network)")
+        if not after.get("told"):
+            if after.get("last", "") < (now - LONGEST_PAUSE).isoformat():
+                after["since"] = now.isoformat()
+            after["last"] = now.isoformat()
+            if after["since"] <= (now - WORTH_A_LINE_AFTER).isoformat():
+                record_event(conn, EVENT_TYPE, BEGAN, created_at=after["since"])
+                after = {"told": True}
+                logger.warning("This Mac does not let Home Radar talk to the devices at home "
+                               "(System Settings, Privacy & Security, Local Network)")
     else:
         if after.get("told"):
             record_event(conn, EVENT_TYPE, ENDED, created_at=now.isoformat())
@@ -234,9 +241,15 @@ def _write_down(conn, found: str, now: datetime) -> None:
 
 def _in_use(conn, own_address: str | None, now: datetime) -> bool:
     """Has another device asked Home Radar for a website lately? Its questions still arrive
-    while the answers may be held back."""
+    while the answers may be held back. The history knows the devices that were found before.
+    A home that was never seen has none, so the filter says whether anybody else asked."""
     if not config.DNS_ENABLED:
         return False
+    from backend import services  # imported late: it loads the block lists
+
+    proxy = services.dns_proxy
+    if proxy is not None and proxy.strangers_asked_lately(own_address):
+        return True
     row = conn.execute(
         """SELECT 1 FROM traffic_logs t JOIN devices d ON d.id = t.device_id
            WHERE t.domain IS NOT NULL AND t.created_at >= ? AND COALESCE(d.ip, '') NOT IN (?, '127.0.0.1') LIMIT 1""",

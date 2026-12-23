@@ -5,6 +5,8 @@
 .step-count { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--muted); }
 .setup h1 { font-size: 26px; }
 .setup > .subtle { margin-bottom: 22px; font-size: 16px; }
+/* It belongs to the text above it, not to the question below. */
+.setup > .setup-mac { margin: 0 0 22px; }
 .setup-checks { margin: 14px 0 18px; padding-left: 20px; color: var(--text-2); }
 .setup-checks li { margin: 8px 0; }
 .setup footer { display: flex; justify-content: space-between; margin-top: 24px; }

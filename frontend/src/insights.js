@@ -350,7 +350,7 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
       ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
       : t("Home Radar caught something. {count}\u00a0alerts need you.", { count: open }) };
   }
-  if (held) return { tone: "warn", text: t("Home Radar needs a quick fix.") };
+  if (held) return { tone: "warn", held, text: t("Home Radar needs a quick fix.") };
   if (moved) return { tone: "warn", text: onOtherNetwork(moved) ? t("Home Radar is on a different network.") : t("Home Radar needs a quick fix.") };
   if (open) {
     return { tone: "warn", text: `${lead} ${open === 1 ? t("{count}\u00a0alert needs your review.", { count: open }) : t("{count}\u00a0alerts need your review.", { count: open })}` };
