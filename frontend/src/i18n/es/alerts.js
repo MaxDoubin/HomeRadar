@@ -48,4 +48,9 @@ export default {
   "Block this device": "Bloquear este dispositivo",
   "Saving…": "Guardando…",
   "It's mine, trust it": "Es mío, confiar en él",
+  // Said by screen readers and in browser notifications (hooks/useAlertTracking.js)
+  "{count} new alerts: {titles}": "{count} alertas nuevas: {titles}",
+  "{count} new alerts: {titles}, and more": "{count} alertas nuevas: {titles} y más",
+  "Home Radar: {count} new alerts": "Home Radar: {count} alertas nuevas",
+  "Open the dashboard for details.": "Abre el panel para ver los detalles.",
 };

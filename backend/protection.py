@@ -24,6 +24,7 @@ from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config
 from backend.dns.proxy import BLOCK_SOA_NAME
+from backend.insights.naming import identity_fields
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -86,10 +87,6 @@ def _parse(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def device_name(row) -> str:
-    return row["hostname"] or " ".join(p for p in (row["vendor"], row["model"]) if p) or row["ip"] or "Unknown device"
-
-
 def compute_devices(conn, now: datetime | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(minutes=COVERAGE_WINDOW_MINUTES)).isoformat()
@@ -114,9 +111,11 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
             coverage = "unknown"
         else:
             coverage = "not_covered"
+        named = identity_fields(dict(row))
         result.append({
+            **named,
             "device_id": row["id"],
-            "name": device_name(row),
+            "name": named["display_name"],
             "ip": row["ip"],
             "coverage": coverage,
             "last_query_at": last_at,
@@ -176,11 +175,15 @@ def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
         return "unprotected", "Web filtering is switched on but isn't running right now, so your devices are not protected."
     if total == 0:
         return "unprotected", "No devices have been found on your network yet, so nothing is protected yet."
+    if total == 1:  # "All 1 of your devices are protected" is no way to say it
+        if covered:
+            return "protected", "Your only device so far is protected."
+        return "unprotected", "Your only device so far isn't using Home Radar's protection yet."
     if covered == total:
         return "protected", f"All {total} of your devices are protected."
     if covered == 0:
         return "unprotected", f"None of your {total} devices are using Home Radar's protection yet."
-    return "partial", f"{covered} of your {total} devices are protected. The rest still need to be pointed at Home Radar."
+    return "partial", f"{covered} of your {total} devices {'is' if covered == 1 else 'are'} protected. The rest still need to be pointed at Home Radar."
 
 
 def protection_status(conn, proxy, now: datetime | None = None) -> dict:

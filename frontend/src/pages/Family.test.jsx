@@ -47,7 +47,7 @@ describe("Family page", () => {
     expect(within(mia).getByText("👧")).toBeInTheDocument();
     expect(within(mia).getByText("Kid")).toBeInTheDocument();
     expect(within(mia).getByText("Mia's tablet")).toBeInTheDocument();
-    expect(within(mia).getByText(/School nights 21:00–07:00/)).toBeInTheDocument();
+    expect(within(mia).getByText(/School nights, 9:00 PM to 7:00 AM/)).toBeInTheDocument();
     expect(within(mia).getByRole("button", { name: "Pause internet" })).toBeInTheDocument();
     const leo = screen.getByRole("listitem", { name: "Leo" });
     expect(within(leo).getByText("Teen")).toBeInTheDocument();

@@ -1,6 +1,7 @@
 """Digest email: SMTP settings API, test-send, scheduler, and a real stub server."""
 from __future__ import annotations
 
+import smtplib
 import base64
 import logging
 import socket
@@ -547,3 +548,13 @@ def test_send_digest_uses_saved_settings_end_to_end(db_path, smtp_stub):
         )
         result = send_digest(conn)
     assert result["sent"] is True and len(smtp_stub.messages) == 1
+
+
+def test_an_error_from_the_mail_server_is_not_called_a_connection_problem():
+    """SMTPException is a kind of OSError, which has its own message."""
+    from backend.alerts.email_digest import friendly_error
+    from backend.alerts.smtp_settings import SmtpSettings
+
+    cfg = SmtpSettings(host="mail.example.com", port=587)
+    assert friendly_error(smtplib.SMTPDataError(554, b"rejected"), cfg) == "The mail server returned an error"
+    assert friendly_error(ConnectionRefusedError(), cfg) == "Couldn't connect to mail.example.com:587"

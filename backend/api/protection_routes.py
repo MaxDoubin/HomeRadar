@@ -106,9 +106,8 @@ def _quarantine_decision(device: dict | None, domain: str):
 
 def _scope_words(scope: str, device: dict | None) -> str:
     if scope != "device":
-        return "the whole household"
-    name = (device or {}).get("custom_name") or (device or {}).get("hostname")
-    return name or "one device"
+        return "for the whole household"
+    return f"on {(device or {}).get('display_name') or 'one device'}"
 
 
 def _record_allowlist_change(detail: str, clean: str, scope: str, device_id: int | None) -> None:
@@ -249,9 +248,9 @@ def allow_domain(body: AllowRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     _evict(clean)
-    how_long = "for a while" if body.minutes else "always"
+    how = "allowed for a while" if body.minutes else "always allowed"
     _record_allowlist_change(
-        f"{clean} is now {how_long} allowed for {_scope_words(body.scope, device)}",
+        f"{clean} is now {how} {_scope_words(body.scope, device)}",
         clean, body.scope, body.device_id,
     )
     logger.info("Allowlist: %s allowed for %s", clean, body.scope)

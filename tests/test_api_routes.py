@@ -528,7 +528,7 @@ def test_digest_send_success(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
         digest_routes,
         "send_digest",
-        lambda conn, recipient=None: {"sent": True, "recipient": recipient, "subject": "s"},
+        lambda conn, recipient=None, language=None: {"sent": True, "recipient": recipient, "subject": "s"},
     )
     response = client.post("/digest/send", headers=auth_headers)
     assert response.status_code == 200
@@ -811,7 +811,7 @@ def auth_matrix_context(client, db_path, patched_backups, patched_blocklists, mo
     monkeypatch.setattr(
         digest_routes,
         "send_digest",
-        lambda conn, recipient=None: {"sent": True, "recipient": recipient, "subject": "x"},
+        lambda conn, recipient=None, language=None: {"sent": True, "recipient": recipient, "subject": "x"},
     )
     monkeypatch.setattr(patched_blocklists, "update", lambda *a, **k: [])
     monkeypatch.setattr(services, "dns_proxy", _FakeDNSProxy())

@@ -14,6 +14,7 @@ from backend.db import get_conn, models
 from backend.dns import category_lists
 from backend.dns.policy import is_valid_clock
 from backend.protection import is_blocking
+from backend.timeline import PAUSE_WORDS
 
 router = APIRouter(tags=["Family"])
 
@@ -247,7 +248,7 @@ def pause_person(person_id: PathId, body: PauseRequest):
         record_event(
             conn,
             "person_paused",
-            f"Paused internet for {person['name']} ({body.duration})",
+            f"Paused internet for {person['name']} {PAUSE_WORDS[body.duration]}",
             meta={"person_id": person_id, "duration": body.duration, "paused_until": until},
         )
         return _person_response(conn, person_id)
@@ -385,7 +386,7 @@ def pause_device(device_id: PathId, body: PauseRequest):
         record_event(
             conn,
             "device_paused",
-            f"Paused internet for a device ({body.duration})",
+            f"Paused {PAUSE_WORDS[body.duration]}",  # the timeline adds the device's name
             device_id=device_id,
             meta={"duration": body.duration, "paused_until": until},
         )
@@ -402,7 +403,7 @@ def resume_device(device_id: PathId):
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
         family.resume_device(conn, device_id)
-        record_event(conn, "device_resumed", "Resumed internet for a device", device_id=device_id)
+        record_event(conn, "device_resumed", "Internet turned back on", device_id=device_id)
         return _device_pause_response(conn, device_id)
 
 

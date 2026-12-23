@@ -1,9 +1,10 @@
 // "What to block": the kinds of websites Home Radar can block, in plain words, and the
 // calls that read and save the choice for the home, a person or one device.
 import { api } from "../api";
-import { friendlyError } from "./format";
+import { entryName } from "../insights";
+import { translateBackend } from "./backendText";
+import { friendlyError, rawMessage } from "./format";
 import { getLanguage, t } from "./i18n";
-import { serverText } from "./serverText";
 
 // `label` names a row, `inline` is the same thing inside a sentence ("Blocks social media"),
 // and `block` names the home switch by what turning it on does.
@@ -43,6 +44,9 @@ export function wordList(words) {
   }
 }
 
+// The device a choice or a difference is about; "" when the reply doesn't name it.
+export const choiceDevice = ({ device, device_id, device_name }) => (device_name ? entryName({ ...device, device_id, name: device_name }) : "");
+
 // Is this kind of website blocked here? `follow` is what applies without an own choice.
 export const isBlocked = (row, follow = row.household_enabled) => row.always_on || (row.mode === "inherit" ? follow : row.mode === "on");
 
@@ -50,9 +54,8 @@ export const isBlocked = (row, follow = row.household_enabled) => row.always_on 
 // English, so one without a translation is left out ("") instead of mixing two languages.
 // `fallback` is what to say when the failure itself says nothing.
 export function reasonFor(err, fallback) {
-  const reason = friendlyError(err, fallback);
-  const translated = serverText(reason);
-  return getLanguage() !== "en" && reason === err?.message && translated === reason ? "" : translated;
+  const reason = translateBackend(friendlyError(err, fallback));
+  return getLanguage() !== "en" && reason === rawMessage(err) ? "" : reason;
 }
 export function saveError(err) {
   const reason = reasonFor(err);

@@ -82,14 +82,15 @@ def score_device(conn, device: dict) -> TrustResult:
             + _plural(blocked, "time", "times"),
             min(25, blocked * 3),
             f"In the last 24 hours this device tried to reach known malicious sites {blocked} "
-            + _plural(blocked, "time", "times") + "; Home Radar stopped each attempt.",
+            + _plural(blocked, "time; Home Radar stopped it.", "times; Home Radar stopped each attempt."),
             "Check what is running on this device and scan it for malware.",
         )
     if hits:
         deduct(
             f"Contacted flagged sites {hits} " + _plural(hits, "time", "times"),
             min(35, hits * 7),
-            f"Threat intelligence flagged {hits} lookups from this device in the last 24 hours.",
+            f"Threat intelligence flagged {hits} " + _plural(hits, "lookup", "lookups")
+            + " from this device in the last 24 hours.",
             "Check recent activity on this device and consider blocking it until it is clean.",
         )
     if variance > 150:
@@ -135,8 +136,11 @@ def score_device(conn, device: dict) -> TrustResult:
     if findings:
         penalty = sum(12 if f["severity"] == "critical" else 5 for f in findings)
         titles = [f["title"] for f in findings]
+        first = titles[0]
+        if first[1:2].islower():  # "Telnet ..." reads on in lower case; "SMB ..." stays
+            first = first[:1].lower() + first[1:]
         deduct(
-            f"Network exposure: {titles[0][:1].lower() + titles[0][1:]}"
+            f"Network exposure: {first}"
             if len(findings) == 1 else f"Network exposure: {len(findings)} open issues",
             min(25, penalty),
             "; ".join(titles) + ".",

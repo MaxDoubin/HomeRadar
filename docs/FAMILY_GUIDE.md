@@ -276,7 +276,8 @@ a moment for devices to notice.
 A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.
 Set it up in **Settings** under "Weekly email":
 
-1. Enter the address under "Send the summary to" and save. With no address the email stays
+1. Enter the address under "Send the summary to", choose the language of the email (English
+   or Spanish), and save. With no address the email stays
    off.
 2. Home Radar sends through your own mail provider, so it needs that provider's server
    details. Fill in "Email server" in the same section (your provider's help pages list the

@@ -108,7 +108,7 @@ def record_choice(
     conn, category_ids: Sequence[str], who: str, mode: str | None, *,
     device_id: int | None = None, person_id: int | None = None,
 ) -> None:
-    """One plain timeline line. The dashboard translates these (lib/serverText.js)."""
+    """One plain timeline line. The dashboard translates these (lib/backendText.js)."""
     if len(category_ids) == 1:
         name = lists.INFO[category_ids[0]]["name"]
         detail = {

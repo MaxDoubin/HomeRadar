@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
+import { translateBackend } from "../lib/backendText";
 import { t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
 
 // Runs one save at a time. Spread `button` on the buttons: while a save runs they stay
 // focusable (aria-disabled, and a second press does nothing), so nobody using a keyboard
@@ -17,7 +17,7 @@ export function useSaving() {
     try {
       await action();
     } catch (err) {
-      setError(tServer(err.message) || t("That didn't work. Try again."));
+      setError(translateBackend(err.message) || t("That didn't work. Try again."));
     } finally {
       running.current = false;
       setBusy(false);

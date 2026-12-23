@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { plural } from "../insights";
 import { t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 import {
   confirmDeleteHistory, downloadExport, getPrivacyConnections, getRetention, requestDeleteHistory, saveRetention,
 } from "../lib/protectionApi";
@@ -20,23 +20,23 @@ export function Connections() {
   if (!data) return <p className="empty">{t("Loading…")}</p>;
   const connections = data.connections || [];
   return <>
-    {data.summary?.text && <p className="lead-small">{serverText(data.summary.text)}</p>}
+    {data.summary?.text && <p className="lead-small">{translateBackend(data.summary.text)}</p>}
     <ul className="connection-list">{connections.map((c) => <li key={c.id} className={c.enabled ? "on" : "off"}>
       <div className="connection-head">
-        <strong>{serverText(c.name)}</strong>
+        <strong>{translateBackend(c.name)}</strong>
         <span className={`coverage-pill ${c.enabled ? "warn" : "good"}`}>{c.enabled ? t("In use") : t("Off")}</span>
       </div>
-      <p>{serverText(c.purpose)}</p>
+      <p>{translateBackend(c.purpose)}</p>
       <dl>
-        {c.destination && <><dt>{t("Talks to")}</dt><dd>{serverText(c.destination)}</dd></>}
-        <dt>{t("What it sends")}</dt><dd>{serverText(c.data_sent)}</dd>
+        {c.destination && <><dt>{t("Talks to")}</dt><dd>{translateBackend(c.destination)}</dd></>}
+        <dt>{t("What it sends")}</dt><dd>{translateBackend(c.data_sent)}</dd>
         {c.enabled && <><dt>{t("Last used")}</dt><dd>{c.last_used_at ? timeAgo(c.last_used_at) : t("Not yet")}</dd></>}
       </dl>
-      {c.how_to_disable && <details><summary>{t("How to turn it off")}</summary><p>{serverText(c.how_to_disable)}</p></details>}
+      {c.how_to_disable && <details><summary>{t("How to turn it off")}</summary><p>{translateBackend(c.how_to_disable)}</p></details>}
     </li>)}</ul>
     {data.never_sent?.length > 0 && <div className="never-sent">
       <h4>{t("Home Radar never sends")}</h4>
-      <ul>{data.never_sent.map((item, i) => <li key={i}><Icon name="check" />{serverText(item)}</li>)}</ul>
+      <ul>{data.never_sent.map((item, i) => <li key={i}><Icon name="check" />{translateBackend(item)}</li>)}</ul>
     </div>}
   </>;
 }

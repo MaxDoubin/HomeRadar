@@ -57,6 +57,26 @@ describe("Settings in Spanish", () => {
     expect(screen.getByText(/libreta de direcciones de Internet/)).toBeInTheDocument();
   });
 
+  it("offers the email in Spanish to a new family, and the language in use to one that has it", async () => {
+    const { unmount } = render(<Settings demoStory={{}} />);
+    await screen.findByDisplayValue("Test Home");
+    expect(screen.getByLabelText("Idioma del correo")).toHaveValue("es");
+    unmount();
+    mocks.api.mockImplementation((path, options) => (path === "/settings" ? Promise.resolve({ ...settingsFixture, digest_email: "mom@example.com", digest_language: "" }) : impl(path, options)));
+    render(<Settings demoStory={{}} />);
+    await screen.findByDisplayValue("mom@example.com");
+    expect(screen.getByLabelText("Idioma del correo")).toHaveValue("en");
+  });
+
+  it("gives the server's reason for an unsent email in Spanish, with a next step", async () => {
+    mocks.api.mockImplementation((path, options) => (path.startsWith("/digest/send") ? Promise.reject(new Error("Couldn't connect to 127.0.0.1:9")) : impl(path, options)));
+    const user = userEvent.setup();
+    render(<Settings demoStory={{}} />);
+    await screen.findByDisplayValue("Test Home");
+    await user.click(screen.getByRole("button", { name: "Enviar ahora" }));
+    expect(await screen.findByText("No se pudo conectar con 127.0.0.1:9. Revisa la dirección y el puerto del servidor más abajo.")).toBeInTheDocument();
+  });
+
   it("asks for confirmation in Spanish before signing out every phone", async () => {
     const user = userEvent.setup();
     render(<Settings demoStory={{}} />);

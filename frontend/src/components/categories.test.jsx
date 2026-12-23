@@ -14,7 +14,7 @@ import { blockedLine, differsLine, Family } from "../pages/Family";
 import { LIST_REFRESH_MS } from "../hooks/useListRefresh";
 import { CATEGORIES, PRESETS } from "../lib/categories";
 import { setLanguage, t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 
 const IDS = ["threat", "ads_trackers", "adult", "gambling", "social", "gaming", "streaming"];
 const homeRow = (id, over = {}) => ({
@@ -550,8 +550,21 @@ describe("in Spanish", () => {
     unmount();
     show(<PersonCategories person={mia} onClose={() => {}} />);
     expect(await screen.findByRole("button", { name: /^Niño o niña/ })).toHaveTextContent("Bloquea anuncios y rastreadores, contenido para adultos, apuestas y redes sociales.");
-    expect(serverText("Social media is now blocked for everyone at home")).toBe("Redes sociales: bloqueo activado para todos en casa");
-    expect(serverText("Gaming is now allowed for Mia")).toBe("Videojuegos: bloqueo desactivado para Mia");
+    expect(translateBackend("Social media is now blocked for everyone at home")).toBe("Redes sociales: bloqueo activado para todos en casa");
+    expect(translateBackend("Gaming is now allowed for Mia")).toBe("Videojuegos: bloqueo desactivado para Mia");
+  });
+
+  it("describes an unnamed device in Spanish and never touches a chosen name", async () => {
+    setLanguage("es");
+    const plug = { display_name: "Espressif smart device", vendor: "Espressif", vendor_name: "Espressif", device_type: "iot_device" };
+    const tablet = { display_name: "Kids smart device", custom_name: "Kids smart device", device_type: "tablet" };
+    const choice = (device_id, device) => ({ device_id, device_name: device.display_name, device, category: "social", mode: "on" });
+    expect(differsLine({ differing_devices: [choice(1, plug)] })).toBe("Dispositivo IoT Espressif tiene otras opciones.");
+    expect(differsLine({ differing_devices: [choice(2, tablet)] })).toContain("Kids smart device");
+    route({ "GET /people/5/categories": personReply({}, { device_choices: [choice(1, plug), choice(2, tablet)] }) });
+    show(<PersonCategories person={mia} onClose={() => {}} />);
+    expect(await screen.findByText(/^Dispositivo IoT Espressif: /)).toBeInTheDocument();
+    expect(screen.getByText(/^Kids smart device: /)).toBeInTheDocument();
   });
 
   it("never ends a Spanish error in English", async () => {

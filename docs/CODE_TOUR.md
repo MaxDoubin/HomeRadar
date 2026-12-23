@@ -226,7 +226,7 @@ missing, the English shows, and nothing breaks.
 - [`frontend/src/lib/i18n.js`](../frontend/src/lib/i18n.js): `t()` is only a few lines. `tc()` is for
   words that need two different translations.
 - [`frontend/src/i18n/es/`](../frontend/src/i18n/es/): the dictionaries.
-- [`frontend/src/lib/serverText.js`](../frontend/src/lib/serverText.js): sentences that the
+- [`frontend/src/lib/backendText.js`](../frontend/src/lib/backendText.js): sentences that the
   Python side writes, with names and numbers inside, are recognized by their pattern.
 - [`frontend/src/i18n/dictionaries.test.js`](../frontend/src/i18n/dictionaries.test.js) reads
   the program itself and fails when a sentence has no translation.

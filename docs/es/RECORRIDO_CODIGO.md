@@ -229,7 +229,7 @@ traducción, se ve el inglés y nada se rompe.
 - [`frontend/src/lib/i18n.js`](../../frontend/src/lib/i18n.js): `t()` son solo unas líneas. `tc()`
   es para palabras que necesitan dos traducciones distintas.
 - [`frontend/src/i18n/es/`](../../frontend/src/i18n/es/): los diccionarios.
-- [`frontend/src/lib/serverText.js`](../../frontend/src/lib/serverText.js): las frases que escribe
+- [`frontend/src/lib/backendText.js`](../../frontend/src/lib/backendText.js): las frases que escribe
   la parte de Python, con nombres y números adentro, se reconocen por su forma.
 - [`frontend/src/i18n/dictionaries.test.js`](../../frontend/src/i18n/dictionaries.test.js) lee el
   propio programa y falla cuando una frase no tiene traducción.

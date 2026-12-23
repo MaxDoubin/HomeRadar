@@ -10,7 +10,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.alerts import digest_scheduler, smtp_settings
-from backend.alerts.email_digest import EmailSendError, build_message, deliver
+from backend.alerts.digest_spanish import to_spanish
+from backend.alerts.email_digest import EmailSendError, build_message, deliver, digest_language
 from backend.dns.policy import is_valid_clock
 from backend.api.deps import require_token
 from backend.db import get_conn
@@ -112,6 +113,7 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
     """Send a test email with saved settings, plus any unsaved overrides."""
     with get_conn() as conn:
         cfg = smtp_settings.load(conn)
+        spanish = digest_language(conn) == "es"
     if override is not None:
         changes = {k: v for k, v in override.updates().items() if v is not None}
         if override.password is None and smtp_settings.needs_password_again(cfg, changes):
@@ -122,13 +124,12 @@ def send_test_email(override: EmailSettingsUpdate | None = None):
     problem = cfg.missing()
     if problem:
         return {"ok": False, "message": problem}
+    subject = "Home Radar test email"
+    body = "This is a test email from Home Radar. Your email settings work."
+    if spanish:
+        subject, body = to_spanish(subject), to_spanish(body)
     try:
-        message = build_message(
-            cfg,
-            cfg.to,
-            "Home Radar test email",
-            "This is a test email from Home Radar. Your email settings work.",
-        )
+        message = build_message(cfg, cfg.to, subject, body)
     except ValueError:
         # Group F: control characters (CR/LF) in an address are refused, not a 500.
         return {"ok": False, "message": "Email addresses can't contain line breaks or control characters."}

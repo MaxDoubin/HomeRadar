@@ -21,6 +21,7 @@ from collections.abc import Collection, Iterable, Mapping
 from backend.db import models
 from backend.dns import categories as cat
 from backend.dns import category_lists as lists
+from backend.insights.naming import identity_fields
 
 # What a parent can choose. Malware and phishing is always on and never listed here.
 CHOICES = tuple(c for c in lists.ORDER if not lists.INFO[c]["always_on"])
@@ -60,15 +61,20 @@ def own_modes(conn, device_id: int) -> dict[str, str]:
 
 
 def own_choices_on_devices_of(conn, person_id: int) -> list[dict]:
-    """The person's devices that have a choice of their own, for "these are different"."""
+    """The person's devices that have a choice of their own, for "these are different".
+
+    ``device`` holds the naming fields, so the dashboard can say a description of ours
+    ("Espressif smart device") in the reader's language.
+    """
     out = []
     for row in conn.execute("SELECT id FROM devices WHERE person_id = ? ORDER BY id", (person_id,)):
         modes = own_modes(conn, row["id"])
         if not modes:
             continue
-        name = (models.get_device(conn, row["id"]) or {}).get("display_name")
+        device = identity_fields(models.get_device(conn, row["id"]) or {})
         out += [
-            {"device_id": row["id"], "device_name": name, "category": c, "mode": modes[c]}
+            {"device_id": row["id"], "device_name": device["display_name"], "device": device,
+             "category": c, "mode": modes[c]}
             for c in CHOICES if c in modes
         ]
     return out
@@ -84,12 +90,12 @@ def differing_devices(
 ) -> list[dict]:
     """The person's devices where something else is blocked than their profile says."""
     blocked = blocked_for_person(household, modes)
-    names = {
-        choice["device_id"]: choice["device_name"]
+    different = {
+        choice["device_id"]: {key: choice[key] for key in ("device_id", "device_name", "device")}
         for choice in own_choices_on_devices_of(conn, person_id)
         if (choice["mode"] == "on") != (choice["category"] in blocked)
     }
-    return [{"device_id": device_id, "device_name": name} for device_id, name in names.items()]
+    return list(different.values())
 
 
 def overview(conn) -> tuple[dict[str, int], dict[str, list[dict]]]:

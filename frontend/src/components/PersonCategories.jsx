@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useChoiceSaves } from "../hooks/useChoiceSaves";
 import { useListRefresh, withListStates } from "../hooks/useListRefresh";
-import { categoryLabel, categoryList, getPersonCategories, isBlocked, isBroad, PRESETS, saveError, setDeviceCategory, setPersonCategories } from "../lib/categories";
+import { categoryLabel, categoryList, choiceDevice, getPersonCategories, isBlocked, isBroad, PRESETS, saveError, setDeviceCategory, setPersonCategories } from "../lib/categories";
 import { t } from "../lib/i18n";
 import { CategoryPicker, listsMessage, LoadFailed, ProtectionOff, sameAsHome } from "./CategoryPicker";
 import { Modal } from "./Modal";
@@ -133,7 +133,7 @@ export function PersonCategories({ person, onSaved, onClose, onSetUp }) {
         } catch { // saved, but the fresh picture did not arrive: take the line away ourselves
           setData((current) => ({ ...current, device_choices: current.device_choices.filter((item) => item !== choice) }));
         }
-        setMessage([t("{device} now follows {name}'s choice.", { device: choice.device_name || t("One device"), name })]);
+        setMessage([t("{device} now follows {name}'s choice.", { device: choiceDevice(choice) || t("One device"), name })]);
       } catch (err) {
         setProblem(saveError(err));
       }
@@ -183,7 +183,7 @@ export function PersonCategories({ person, onSaved, onClose, onSetUp }) {
           <h3>{t("Devices with their own choice")}</h3>
           <ul className="category-exceptions">
             {data.device_choices.map((choice, index) => {
-              const vars = { device: choice.device_name || t("One device"), category: categoryLabel(choice.category) };
+              const vars = { device: choiceDevice(choice) || t("One device"), category: categoryLabel(choice.category) };
               return <li key={`${choice.device_id}-${choice.category}`}>
                 <span>{choice.mode === "on" ? t("{device}: {category} is blocked", vars) : t("{device}: {category} is allowed", vars)}</span>
                 <button type="button" aria-disabled={working ? "true" : undefined} onClick={(event) => followPerson(event, choice, index)} aria-label={t("Use {name}'s choice for {category} on {device}", { ...vars, name })}>{t("Use {name}'s choice", { name })}</button>

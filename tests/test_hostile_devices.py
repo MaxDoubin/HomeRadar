@@ -346,7 +346,7 @@ def test_same_name_hint_only_when_the_known_phone_is_away(lan, away, hinted):
         conn.execute("UPDATE devices SET last_seen = ?",
                      ((datetime.now(timezone.utc) - away).isoformat(),))
     text = _new_phone_alert(lan)["description"]
-    assert ("It uses the same name as Moms iPhone. Names can be copied" in text) is hinted
+    assert ("It uses the same name as Moms iPhone, but names can be copied" in text) is hinted
     assert "It may be" not in text
 
 

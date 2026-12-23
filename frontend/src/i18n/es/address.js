@@ -2,7 +2,6 @@
 // step and the rescue card (components/AddressMoved, KeepAddress and RescueCard).
 export default {
   // The address changed
-  "Home Radar's address changed": "La dirección de Home Radar cambió",
   "Home Radar's address changed, so websites may not open at home.": "La dirección de Home Radar cambió, así que quizá no se abran los sitios web en casa.",
   "See how to fix it": "Ver cómo arreglarlo",
   "This computer's address changed. If your router sends devices to Home Radar, it needs the new address, and until then websites may not open at home.": "La dirección de esta computadora cambió. Si tu router envía los dispositivos a Home Radar, necesita la dirección nueva, y hasta entonces quizá no se abran los sitios web en casa.",

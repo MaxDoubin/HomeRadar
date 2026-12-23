@@ -1,13 +1,14 @@
 """The setup steps the server writes must all have a Spanish dictionary entry.
 
 The dashboard translates server-written sentences by looking them up by their
-English text (frontend/src/lib/serverText.js). A sentence reworded here without
-its entry in frontend/src/i18n/es/protection-server.js would silently show in
+English text (frontend/src/lib/backendText.js). A sentence reworded here without
+its entry in frontend/src/i18n/es/backend-protection.js would silently show in
 English on the Spanish page and on the printed setup sheet.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -16,11 +17,15 @@ from backend import config, protection
 from backend.db import models
 from backend.monitor import address_guard
 
-DICTIONARY = Path(__file__).resolve().parents[1] / "frontend/src/i18n/es/protection-server.js"
+DICTIONARY = Path(__file__).resolve().parents[1] / "frontend/src/i18n/es/backend-protection.js"
 
 
 def _has_entry(source: str, sentence: str) -> bool:
-    return f"  {json.dumps(sentence, ensure_ascii=False)}: " in source
+    if f"  {json.dumps(sentence, ensure_ascii=False)}: " in source:
+        return True
+    # Sentences glued together are translated one by one.
+    parts = re.split(r"(?<=\.) (?=[A-Z])", sentence)
+    return len(parts) > 1 and all(_has_entry(source, part) for part in parts)
 
 
 def _setup_sentences(monkeypatch) -> list[str]:

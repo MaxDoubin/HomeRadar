@@ -50,7 +50,7 @@ backend/
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
-├── alerts/              email_digest, smtp_settings, digest_scheduler
+├── alerts/              email_digest, digest_spanish, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
 ```
@@ -269,7 +269,8 @@ endpoint requires the token.
 
 ### Weekly digest (`alerts/`)
 
-`email_digest.py` builds the message, `smtp_settings.py` stores mail settings, and
+`email_digest.py` builds the message in English, `digest_spanish.py` puts it into Spanish
+when the family chose that (`digest_language`), `smtp_settings.py` stores mail settings, and
 `digest_scheduler.py` decides when to send. Delivery is at-most-once per scheduled
 moment: the moment is claimed in `settings` before sending. A failed send releases the
 claim, records `digest_last_error`, and retries no sooner than one hour later.
@@ -379,7 +380,7 @@ hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on
                     useHouseholdChecks (bedtime and vulnerability data for Home),
                     useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
-lib/                i18n, serverText and backendText (Spanish for sentences the backend
+lib/                i18n, backendText (Spanish for every sentence the backend
                     writes), nav, format, time, status, theme, grade, blockStats, glossary,
                     and API wrappers dnsApi, protectionApi, timelineApi
 styles/             CSS partials
@@ -407,6 +408,13 @@ context. English has no dictionary. Spanish lives in one file per area under
 (the last file wins on a duplicate key, so a key is never redefined with another meaning).
 The language comes from `localStorage` (`homeradar-language`), then the browser language;
 `useLanguage()` in the shell re-renders the app when it changes.
+
+Text written by the backend goes through one more function, `translateBackend(text)` in
+`lib/backendText.js` (or `tServer(text, vars)` when the caller knows the values inside it).
+It recognises the backend's sentences from the `backend-*.js` dictionaries, where a
+`{placeholder}` stands for a number, an address or a device name. Text it does not know
+comes back unchanged, and names the family chose are never translated.
+`i18n/backend-sentences.json` lists a sample of every sentence, for the tests.
 
 **Content Security Policy.** The backend sends `script-src 'self'`, so the dashboard and
 the kiosk page use no inline scripts.

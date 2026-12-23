@@ -42,7 +42,7 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
 def test_digest_never_names_a_device_by_its_address(db_path):
     """A device that announces nothing used to appear in the summary under its IP address."""
     with models.get_conn(db_path) as conn:
-        silent = models.upsert_device(conn, "02:00:00:DD:EE:02", "192.168.77.2", None, None)
+        silent = models.upsert_device(conn, "00:00:5E:DD:EE:02", "192.168.77.2", None, None)
         named = models.upsert_device(conn, "02:00:00:DD:EE:03", "192.168.77.3", "sm-t510", None)
         models.set_device_custom_name(conn, named, "Emma's tablet")
         for device_id, times in ((silent, 3), (named, 1)):
@@ -57,8 +57,10 @@ def test_digest_never_names_a_device_by_its_address(db_path):
                                block_category="threat")
         _, later = build_digest(conn)
         assert "Most came from Emma's tablet." in later
-    for text in (body, later):
-        assert "192.168." not in text and "02:00:00" not in text and "sm-t510" not in text
+        spanish = build_digest(conn, "es")
+    spanish_text = " ".join(spanish)
+    for text in (body, later, spanish_text):
+        assert "192.168." not in text and "DD:EE" not in text and "sm-t510" not in text
 
 
 def test_digest_lists_a_limited_number_of_new_devices(db_path):
@@ -66,7 +68,7 @@ def test_digest_lists_a_limited_number_of_new_devices(db_path):
         for i in range(45):
             models.upsert_device(conn, f"02:00:00:00:00:{i:02X}", f"192.168.1.{i}", f"d{i}", None)
         _, body = build_digest(conn)
-    assert body.count("(unknown)") == 20 and "- and 25 more" in body
+    assert body.count("\n- d") == 20 and "- and 25 more" in body
 
 
 def test_build_digest_with_nothing_seeded_uses_fallback_text(db_path):
@@ -206,3 +208,47 @@ def test_send_digest_explicit_recipient_overrides_config(monkeypatch, db_path, s
         result = send_digest(conn, recipient="explicit@example.com")
 
     assert result["recipient"] == "explicit@example.com"
+
+
+def test_digest_counts_agree_with_the_weekly_summary_and_the_words_used(db_path):
+    """One email said "New devices: 1" on top and another number below, and called bedtime
+    blocks "threats and trackers"."""
+    from backend import timeline
+    from backend.dns import categories
+
+    with models.get_conn(db_path) as conn:
+        tv = models.upsert_device(conn, "AA:BB:CC:DD:EE:01", "192.168.1.20", "tv", "Acme", device_type="smart_tv")
+        gone = models.upsert_device(conn, "AA:BB:CC:DD:EE:02", "192.168.1.21", "gone", "Acme")
+        models.record_event(conn, "new_device", "seen again", device_id=tv)  # same device, twice
+        conn.execute("UPDATE events SET device_id = NULL WHERE device_id = ?", (gone,))
+        conn.execute("DELETE FROM trust_scores WHERE device_id = ?", (gone,))
+        conn.execute("DELETE FROM devices WHERE id = ?", (gone,))
+        for category, times in ((categories.THREAT, 1), (categories.ADS_TRACKERS, 2), (categories.POLICY, 4)):
+            for _ in range(times):
+                models.log_traffic(conn, device_id=tv, domain="x.example", was_blocked=True,
+                                   threat_level="warning", block_category=category)
+        # A connection the traffic monitor saw is not a website lookup.
+        models.log_traffic(conn, device_id=tv, dest_ip="203.0.113.9", bytes_sent=10)
+        summary = models.traffic_summary(conn, hours=24)
+        assert (summary["queries"], summary["lookups"]) == (8, 7)
+        week = timeline.weekly_summary(conn)["counts"]
+        _, body = build_digest(conn)
+
+    assert week["new_devices"] == 2
+    assert "New devices: 2" in body and "- Others were removed from your list since" in body
+    assert body.count("\n- tv\n") == 1 and "smart_tv" not in body
+    assert "Dangerous connections stopped: 1\n" in body and "Ads and trackers blocked: 2\n" in body
+    assert "Website lookups checked: 7\n" in body
+    assert (week["threats_stopped"], week["trackers_blocked"]) == (1, 2)
+
+
+def test_blocking_one_device_twice_is_one_blocked_device(db_path):
+    from backend import timeline
+
+    with models.get_conn(db_path) as conn:
+        tv = models.upsert_device(conn, "AA:BB:CC:DD:EE:01", "192.168.1.20", "tv", "Acme")
+        for state in (1, 2, 1, 2):
+            models.set_device_authorization(conn, tv, state)
+        summary = timeline.weekly_summary(conn)
+    assert (summary["counts"]["approvals"], summary["counts"]["blocks"]) == (1, 1)
+    assert "1 device blocked from your network." in summary["highlights"]

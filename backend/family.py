@@ -17,6 +17,7 @@ from backend import category_choices
 from backend.db import models
 from backend.dns import category_lists
 from backend.dns.policy import PAUSE_FOREVER, household_now, parse_instant, pause_active
+from backend.insights.naming import identity_fields
 
 ROLES = ("kid", "teen", "adult", "guest")
 DURATIONS = ("15m", "1h", "tomorrow", "until_resumed")
@@ -288,9 +289,11 @@ def person_summary(conn, person_id: int, now: datetime | None = None) -> dict:
     ).astimezone(timezone.utc)
     devices = [
         dict(r) for r in conn.execute(
-            "SELECT id, hostname, vendor, device_type, ip, last_seen FROM devices WHERE person_id = ? ORDER BY id",
-            (person_id,),
+            "SELECT * FROM devices WHERE person_id = ? ORDER BY id", (person_id,),
         )
+    ]
+    devices = [
+        {"id": d["id"], "ip": d["ip"], "last_seen": d["last_seen"], **identity_fields(d)} for d in devices
     ]
     ids = [d["id"] for d in devices]
     online_cutoff = now.astimezone(timezone.utc) - timedelta(minutes=ONLINE_WINDOW_MINUTES)

@@ -22,10 +22,10 @@ from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import STATE_RANK
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
+from backend.insights.naming import compute_display_name, device_type_words, with_article
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
-from backend.insights.naming import clean_announced
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -503,12 +503,7 @@ def run_discovery_scan(conn, *, force_full: bool = False, wait: bool = True) -> 
                 create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
 
         if flooded:
-            held = quarantine.get_mode(conn) == "block"
-            models.create_alert_once(
-                conn, None, "warning", FLOOD_TITLE,
-                f"{FLOOD_DESCRIPTION} {FLOOD_HOLD_NOTE}" if held else FLOOD_DESCRIPTION,
-                alert_key="new-device-flood",
-            )
+            create_flood_alert(conn)
 
         # Commit before the scan lock is released: under WAL a waiting scan on
         # another connection reads the last *committed* state, so without this it
@@ -539,29 +534,23 @@ def _find_rotation_candidate(conn, info: dict) -> str | None:
         seconds=ROTATION_AWAY_SCANS * config.ARP_SCAN_INTERVAL_SECONDS
     )
     row = conn.execute(
-        """SELECT COALESCE(friendly_name, hostname, model) AS label FROM devices
+        """SELECT * FROM devices
            WHERE mac != ? AND mac_randomized = 1 AND last_seen < ?
              AND (friendly_name = ? OR hostname = ?)
            ORDER BY last_seen DESC LIMIT 1""",
         (info["mac"], away_since.isoformat(), name, name),
     ).fetchone()
-    return clean_announced(row["label"]) or None if row else None
+    return compute_display_name(dict(row)) if row else None
 
 
-def device_label(info: dict) -> str:
-    """Human label for alerts; never a placeholder vendor string."""
-    for key in ("friendly_name", "hostname", "model"):
-        label = clean_announced(info.get(key))
-        if label:
-            return label
-    vendor = info.get("vendor")
-    if vendor and not is_placeholder_vendor(vendor):
-        kind = str(info.get("device_type") or "device")
-        return f"{vendor} {kind.replace('_', ' ')}" if kind != "unknown" else str(vendor)
-    if info.get("mac_randomized"):
-        kind = str(info.get("device_type") or "unknown")
-        return "Device (private address)" if kind == "unknown" else f"{kind.replace('_', ' ').title()} (private address)"
-    return "Unknown device"
+def create_flood_alert(conn) -> None:
+    """One open alert for the whole flood, not one per scan."""
+    sentences = [FLOOD_DESCRIPTION]
+    if quarantine.get_mode(conn) == "block":
+        sentences.append(FLOOD_HOLD_NOTE)
+    models.create_alert_once(
+        conn, None, "warning", FLOOD_TITLE, " ".join(sentences), alert_key="new-device-flood"
+    )
 
 
 def create_first_scan_summary(conn, devices: list[dict]) -> int:
@@ -583,12 +572,12 @@ def create_first_scan_summary(conn, devices: list[dict]) -> int:
 def create_new_device_alert(
     conn, device_id: int, info: dict, note: str = "", rotation_hint: str | None = None
 ) -> int:
-    label = device_label(info)
+    label = compute_display_name(info)
     kind = info.get("device_type") or "unknown"
     if kind == "unknown":
         classified = "and could not be identified yet"
     else:
-        classified = f"and looks like a {str(kind).replace('_', ' ')}"
+        classified = f"and looks like {with_article(device_type_words(kind))}"
         if info.get("confidence"):
             classified += f" ({round(info['confidence'] * 100)}% sure)"
     description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."
@@ -598,7 +587,7 @@ def create_new_device_alert(
         description += " It uses a private (randomized) Wi-Fi address, which phones and laptops do by default."
         if rotation_hint:
             description += (
-                f" It uses the same name as {rotation_hint}. Names can be copied, so check that "
+                f" It uses the same name as {rotation_hint}, but names can be copied, so check that "
                 "device before you approve this one."
             )
     title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family

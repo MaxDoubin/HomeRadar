@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { vulnerabilitySummary } from "../insights";
 import { t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 import { catalogDate } from "../lib/format";
 
 export function DeviceVulnerabilities({ deviceId }) {
@@ -18,7 +18,7 @@ export function DeviceVulnerabilities({ deviceId }) {
     <h3>{t("Known vulnerabilities")}</h3>
     {!result && <p className="subtle">{t("Checking…")}</p>}
     {result?.status === "error" && <p className="subtle">{t("Couldn't run this check right now.")}</p>}
-    {result?.status === "catalog_empty" && <p className="subtle">{serverText(result.message)}</p>}
+    {result?.status === "catalog_empty" && <p className="subtle">{translateBackend(result.message)}</p>}
     {entry && <>
       <p className={entry.kev_count ? "warn-text" : "subtle"}>{vulnerabilitySummary(entry)}</p>
       {entry.kev_count > 0 && <p className="subtle small-note">{t("That doesn't mean this device is affected. Keeping its software up to date is the fix.")}</p>}

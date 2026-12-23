@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from backend.activity import record_event
 from backend.dns import categories
 from backend.dns.policy import PolicyDecision, evaluate_policy
+from backend.insights.naming import identity_fields
 
 MODES = ("off", "block", "guest_limited")
 MODE_KEY = "quarantine_mode"
@@ -314,14 +315,16 @@ def end_guest_pass(conn, device_id: int, now: datetime | None = None) -> bool:
     return True
 
 
+_WAITING_KEYS = ("id", "mac", "ip", "first_seen", "is_authorized", "quarantined_at", "guest_pass_until")
+
+
 def list_waiting(conn, now: datetime | None = None) -> list[dict]:
     """Devices waiting for approval or on a guest pass, with remaining pass time."""
     stamp = _now(now)
     expire_guest_passes(conn, stamp)
     items = []
     rows = conn.execute(
-        """SELECT d.id, d.mac, d.ip, d.hostname, d.vendor, d.device_type, d.first_seen,
-                  d.is_authorized, q.quarantined_at, q.guest_pass_until
+        """SELECT d.*, q.quarantined_at, q.guest_pass_until
            FROM device_quarantine q JOIN devices d ON d.id = q.device_id
            WHERE q.quarantined = 1 AND d.is_authorized != 2
            ORDER BY q.quarantined_at DESC"""
@@ -329,7 +332,8 @@ def list_waiting(conn, now: datetime | None = None) -> list[dict]:
     for row in rows:
         until = _parse(row["guest_pass_until"])
         active = bool(until and until > stamp)
-        item = dict(row)
+        item = {key: row[key] for key in _WAITING_KEYS}
+        item.update(identity_fields(dict(row)))
         item["status"] = "guest_pass" if active else "waiting"
         item["guest_pass_remaining_seconds"] = int((until - stamp).total_seconds()) if until and active else None
         items.append(item)
