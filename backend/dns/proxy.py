@@ -179,7 +179,7 @@ _EDE_FILTERED = 17  # RFC 8914 "Filtered"
 # Signs Home Radar's own "blocked" answers, so the self-test can tell one from an
 # upstream "no such domain".
 BLOCK_SOA_NAME = "blocked.homeradar.invalid."
-_MAX_ALIASES = 16   # CNAME targets checked per answer; real chains are 1-4 long
+_MAX_ALIASES = 16   # alias targets checked per answer; real chains are 1-4 long
 
 
 class UpstreamError(Exception):
@@ -1123,7 +1123,7 @@ class DNSProxy:
         return response
 
     def _screen_upstream_answer(self, pending: _Pending, response: bytes) -> tuple[Decision, bytes]:
-        """Check a freshly resolved answer for CNAMEs to blocked names."""
+        """Check a freshly resolved answer for CNAMEs or DNAMEs to blocked names."""
         if not response or not may_have_aliases(response):
             return pending.decision, response  # plain A/AAAA answer: nothing to parse
         try:

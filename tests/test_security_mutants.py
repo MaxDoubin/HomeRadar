@@ -290,8 +290,8 @@ def test_demo_mode_remote_visitor_gets_access_without_token(stub_app, monkeypatc
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     c = _remote(stub_app)
     assert c.get("/devices").status_code == 200
-    # treated like the appliance screen, which must still send the local marker header
-    assert c.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"}).status_code == 200
+    # ...except for the token itself, with or without the appliance's marker header
+    assert c.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"}).status_code == 403
     assert c.get("/pair/local-token").status_code == 403
     assert c.get("/settings").status_code == 200
 

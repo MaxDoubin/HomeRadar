@@ -44,7 +44,9 @@ lower the grade, and block counts are never read.
 component formulas, so applying every action reaches 100. At most 8 are
 returned; if more apply, the smallest are merged into one "more improvements"
 entry (always last), so the gains still add up. Each carries ``target.screen`` and, when it
-concerns a single device, ``target.device_id``.
+concerns a single device, ``target.device_id``. A screen names the subject, and the place is
+where it is dealt with: ``dns`` is the Protection page (why filtering is off, router steps),
+``blocklists`` is Settings (the "Update now" button).
 
 State and letter: ``getting_started`` (letter None) while no device has been
 reviewed and there are no open threat alerts or findings; otherwise ``graded``
@@ -462,7 +464,7 @@ def _actions(pending, attention, base_points, dev_points, crit_alerts, warn_aler
 
     if not config.DNS_ENABLED:
         add("enable-dns", "Turn on DNS filtering", "Enable DNS filtering so bad domains are blocked.",
-            MAX_POINTS["dns_filtering"] - dns_points, "settings")
+            MAX_POINTS["dns_filtering"] - dns_points, "dns")
     elif dns_points < MAX_POINTS["dns_filtering"]:
         add("point-dns", "Point your devices at Home Radar",
             "Some devices aren't using DNS filtering yet; set your router's DNS to this appliance.",

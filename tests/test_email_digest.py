@@ -197,6 +197,7 @@ def test_digest_counts_agree_with_the_weekly_summary_and_the_words_used(db_path)
         models.log_traffic(conn, device_id=tv, dest_ip="203.0.113.9", bytes_sent=10)
         summary = models.traffic_summary(conn, hours=24)
         assert (summary["queries"], summary["lookups"]) == (8, 7)
+        assert timeline.impact_summary(conn)["lookups_checked"]["value"] == 7
         week = timeline.weekly_summary(conn)["counts"]
         _, body = build_digest(conn)
 

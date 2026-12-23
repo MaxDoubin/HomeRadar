@@ -26,6 +26,8 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from backend.db import lifetime
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.dns import categories
 from backend.insights.naming import identities
 
@@ -421,11 +423,12 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     """One item per (device, hour). id = smallest traffic row id in the group."""
     if person_id is not None and not has_person:
         return []
-    params: list[Any] = [categories.THREAT]
+    params: list[Any] = [*SIMULATED_REASONS, categories.THREAT]
     sql = (
         "SELECT substr(t.created_at, 1, 13) || ':00:00+00:00' AS ts, MIN(t.id) AS gid, "  # nosec B608: fixed fragments only
         "t.device_id AS device_id, COUNT(*) AS n, COUNT(DISTINCT t.domain) AS domains, "
-        "MIN(t.domain) AS example "
+        "MIN(t.domain) AS example, "
+        f"MIN(COALESCE(t.threat_reason, '') IN ({','.join('?' * len(SIMULATED_REASONS))})) AS simulated "
         "FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id "
         "WHERE t.block_category = ?"
     )
@@ -476,7 +479,8 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             f"Stopped {count} {noun}" + (f" from {who}" if device else ""),
             detail + " It was blocked before it could cause harm.",
             r["device_id"], device,
-            {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
+            {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"],
+             **({"simulated": True} if r["simulated"] else {})},
         ))
     return items
 
@@ -748,18 +752,9 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _parse(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-
-
 def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
-    """Lifetime numbers. Counts use the (block_category, created_at) index.
+    """What Home Radar has done since the start, past the point where old lookups are
+    cleared out (see ``backend.db.lifetime``).
 
     ``days_protected``: whole days from the earliest sign Home Radar was running
     (oldest of: first device seen, first activity event, first DNS lookup, setup
@@ -769,23 +764,9 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     if now_dt.tzinfo is None:
         now_dt = now_dt.replace(tzinfo=timezone.utc)
 
-    def count(category: str) -> int:
-        return conn.execute(
-            "SELECT COUNT(*) FROM traffic_logs WHERE block_category = ?", (category,)
-        ).fetchone()[0]
-
-    threats, trackers = count(categories.THREAT), count(categories.ADS_TRACKERS)
+    total = lifetime.totals(conn)
+    threats, trackers, first = total["threats"], total["trackers"], total["first_at"]
     devices = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-
-    setup = conn.execute("SELECT updated_at FROM settings WHERE key = 'setup_complete'").fetchone()
-    raw = [
-        conn.execute("SELECT MIN(first_seen) FROM devices").fetchone()[0],
-        conn.execute("SELECT MIN(created_at) FROM events").fetchone()[0],
-        conn.execute("SELECT MIN(created_at) FROM traffic_logs").fetchone()[0],
-        setup[0] if setup else None,
-    ]
-    parsed = [p for p in (_parse(v) for v in raw) if p is not None]
-    first = min(parsed) if parsed else None
     days = 0 if first is None else max(1, (now_dt - first).days)
 
     return {
@@ -796,6 +777,14 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
         "trackers_blocked": {
             "value": trackers,
             "label": f"{_plural(trackers, 'ad and tracking request')} blocked to protect your privacy",
+        },
+        "other_blocked": {
+            "value": total["other_blocked"],
+            "label": f"{_plural(total['other_blocked'], 'request')} blocked for other reasons, such as bedtime or a way around protection",
+        },
+        "lookups_checked": {
+            "value": total["lookups"],
+            "label": f"{_plural(total['lookups'], 'website lookup')} checked",
         },
         "devices_protected": {
             "value": devices,

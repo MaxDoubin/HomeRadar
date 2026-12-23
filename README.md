@@ -295,7 +295,7 @@ Home Radar is a security appliance, so its management interface is deliberately 
 3. Every read of household data from another device, and every change from anywhere, requires the long random pairing token. An unpaired device can only see that the appliance is alive.
 4. The appliance only answers to its own names and addresses (HTTP 421 otherwise), which stops a malicious web page from reaching it through DNS rebinding. The live WebSocket checks the page's origin and allows at most 50 connections.
 5. Request bodies are limited to 256 KB, the token is kept out of the logs, and the interactive API documentation endpoints are switched off.
-6. Database upgrades are versioned and save a copy first. Backups are verified before they appear, never contain the pairing token, and can be restored with `scripts/restore_backup.py`.
+6. Database upgrades are versioned, and one that could lose anything saves a copy first. Backups are verified before they appear, never contain the pairing token or the email password, and can be restored with `scripts/restore_backup.py`.
 7. The Docker deployment drops all capabilities except raw-network discovery and binding the DNS port, uses a read-only filesystem, and persists only `/data`.
 
 Home Radar does not attempt passwords, exploit devices, or perform invasive vulnerability scans. Service exposure findings are based on deliberately limited, common home-network ports.

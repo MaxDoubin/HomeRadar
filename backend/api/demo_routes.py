@@ -10,8 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend import config
 from backend.api.deps import require_token
 from backend.db import get_conn, models
+from backend.db.blockstats import SIMULATED_REASONS
 from backend.discovery.scan_runner import create_new_device_alert
 from backend.dns import categories
+from backend.insights.demo_household import label_events, last_event_id
 from backend.insights.naming import display_names
 from backend.monitor import habits
 from backend.monitor.traffic_analyzer import deauth_description
@@ -47,6 +49,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
         ).fetchone()
         device_id = device["id"] if device else None
         habits_payload = None
+        before = last_event_id(conn)
         alert_id: int | None
 
         if request.kind == "new_device":
@@ -72,7 +75,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
                     dest_ip=fake_ip,
                     was_blocked=True,
                     threat_level="critical",
-                    threat_reason="Simulated for demonstration",
+                    threat_reason=SIMULATED_REASONS[1],
                     query_type="A",
                     block_category=categories.THREAT,
                 )
@@ -106,6 +109,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
             # Same scorer as a real detection. Simulated alerts never count against a
             # device, but the stopped connections logged above do.
             refresh_device_trust(conn, device_id)
+        label_events(conn, before)
         alert = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         return {
             "alert_id": alert_id,

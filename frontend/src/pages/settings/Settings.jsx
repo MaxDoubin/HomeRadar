@@ -19,17 +19,22 @@ const SECTIONS = [
   { id: "presentation", label: "Presentation mode" },
 ];
 
-function jumpTo(event, id) {
-  event.preventDefault();
+function showSection(id) {
   const heading = document.getElementById(`settings-${id}-title`);
   const section = document.getElementById(`settings-${id}`);
   section?.scrollIntoView?.({ block: "start" });
   heading?.focus({ preventScroll: true });
 }
 
+function jumpTo(event, id) {
+  event.preventDefault();
+  showSection(id);
+}
+
 // The Settings page: one component per section, in page order. Settings, health, backups
 // and blocklists are loaded here because several sections share (and refresh) them.
-export function Settings({ onNavigate, onRefreshDashboard, onPlayDemoStory, demoStory = {} }) {
+// `section` opens the page at one of them, for a link from another page.
+export function Settings({ section = "", onNavigate, onRefreshDashboard, onPlayDemoStory, demoStory = {} }) {
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState("");
   const [health, setHealth] = useState(null);
@@ -44,6 +49,10 @@ export function Settings({ onNavigate, onRefreshDashboard, onPlayDemoStory, demo
     refreshSystem();
     api("/settings").then(setSettings).catch(() => setSettingsError(t("Couldn't load your saved settings. What you see below may not be up to date.")));
   }, []);
+
+  // Once the settings are there: the sections above it have grown to their full height.
+  const loaded = Boolean(settings || settingsError);
+  useEffect(() => { if (section && loaded) showSection(section); }, [section, loaded]);
 
   return <section className="settings">
     <div className="page-heading"><div><h1>{t("Settings")}</h1><p className="subtle">{t("Your household, protection, and this computer.")}</p></div></div>

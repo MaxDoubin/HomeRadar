@@ -197,12 +197,14 @@ def test_randomized_device_alert_is_info_and_never_uses_magic_label(monkeypatch,
 
 
 @pytest.mark.parametrize("dtype,vendor,rand,label,looks_like", [
-    ("iot_device", "Espressif", False, "Espressif smart device", "looks like an IoT device"),
-    ("smart_tv", "Samsung", False, "Samsung TV", "looks like a smart TV"),
+    ("iot_device", "Espressif", False, "Espressif smart device", "looks like a smart device"),
+    ("smart_tv", "Samsung", False, "Samsung TV", "looks like a TV"),
     ("nas", "Synology", False, "Synology NAS", "looks like a NAS"),
     ("access_point", None, True, "Access point (private address)", "looks like an access point"),
-    ("smart_tv", None, True, "TV (private address)", "looks like a smart TV"),
+    ("smart_tv", None, True, "TV (private address)", "looks like a TV"),
     ("phone", None, False, "Phone (private address)", "looks like a phone"),
+    ("iot_camera", None, False, "Camera (private address)", "looks like a camera"),
+    ("new_kind", None, True, "Device (private address)", "looks like a new kind"),
 ])
 def test_alert_calls_the_device_what_every_page_calls_it(
     monkeypatch, patched_db, db_path, dtype, vendor, rand, label, looks_like

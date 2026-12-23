@@ -55,7 +55,7 @@ describe("QuarantineControls", () => {
     unmount();
     setLanguage("es");
     render(<QuarantineControls />);
-    expect(await screen.findByText("Dispositivo IoT Espressif")).toBeInTheDocument();
+    expect(await screen.findByText("Dispositivo inteligente Espressif")).toBeInTheDocument();
     expect(screen.getByText("Teléfono (dirección privada)")).toBeInTheDocument();
   });
 

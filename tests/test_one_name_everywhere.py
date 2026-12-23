@@ -81,6 +81,7 @@ def test_weekly_highlights_name_the_new_devices(client, home):
     week = client.get("/timeline/weekly-summary").json()
     joined = next(line for line in week["highlights"] if "joined your network" in line)
     assert all(name in joined for name in EXPECTED)
+    assert {device["display_name"] for device in week["devices"]} == EXPECTED
 
 
 def test_the_weekly_summary_and_email_use_the_family_name(client, home, auth_headers):
@@ -89,6 +90,26 @@ def test_the_weekly_summary_and_email_use_the_family_name(client, home, auth_hea
     joined = next(line for line in week["highlights"] if "joined your network" in line)
     assert "Lamp" in joined and "Lamp" in {device["display_name"] for device in week["devices"]}
     assert "- Lamp" in client.get("/digest/preview?language=es").json()["body"]
+
+
+def test_sentences_come_with_the_device_they_name(client, home):
+    """So a client can say our own "Espressif smart device" in the reader's language."""
+    plug = home[PLUG["mac"]]
+    items = client.get(f"/timeline?device_id={plug}").json()["items"]
+    alerts = [a for a in client.get("/alerts").json() if a["device_id"] == plug]
+    assert items and alerts
+    for device in [entry["device"] for entry in items + alerts]:
+        assert device["display_name"] == "Espressif smart device" and device["custom_name"] is None
+        assert device["vendor"] == PLUG["vendor"] and device["device_type"] == "iot_device"
+
+
+def test_vendor_is_the_registry_text_in_every_answer(client, home, db_path):
+    with models.get_conn(db_path) as conn:
+        conn.execute("INSERT INTO cisa_kev (cve_id, vendor_project, product, vulnerability_name, date_added, updated_at) "
+                     "VALUES ('CVE-2024-0001', 'Netgear', 'R7000', 'A flaw', '2024-01-01', '2024-01-01')")
+    for path in ("/vulnerabilities", "/privacy/report"):
+        plug = next(d for d in client.get(path).json()["devices"] if d["device_id"] == home[PLUG["mac"]])
+        assert (plug["vendor"], plug["vendor_name"]) == ("Espressif Inc.", "Espressif"), path
 
 
 def test_suspicious_connection_alert_names_the_device(client, home, db_path):
@@ -114,7 +135,9 @@ def test_suspicious_connection_alert_names_the_device(client, home, db_path):
     ("Motorola Mobility LLC, a Lenovo Company", "Motorola"),
     ("SHENZHEN BILIAN ELECTRONIC CO.\uff0cLTD", "Bilian"),
     ("GUANGDONG OPPO MOBILE TELECOMMUNICATIONS CORP.,LTD", "OPPO"),
-    ("Integrated Device Technology (Malaysia) Sdn. Bhd.", "Integrated Device"),
+    ("Integrated Device Technology (Malaysia) Sdn. Bhd.", "Integrated Device Technology"),
+    ("China Mobile Group Device Co.,Ltd.", "China Mobile"),
+    ("Analog Devices, Inc.", "Analog Devices"),
     ("Palo Alto Networks", "Palo Alto Networks"),
     ("IBM", "IBM"),
     ("Technology", "Technology"),  # never trimmed to nothing
@@ -154,6 +177,15 @@ def test_inventory_counts_one_maker_once(client, db_path):
 def test_brand_beats_the_chip_inside():
     assert compute_display_name({"vendor": "Espressif Inc.", "brand": "Shelly", "device_type": "smart_plug"}) == "Shelly smart plug"
     assert compute_display_name({"vendor": "Espressif Inc.", "brand": "Espressif", "device_type": "unknown"}) == "Unknown device"
+
+
+@pytest.mark.parametrize("maker, shown", [
+    ("Analog Devices, Inc.", "Analog Devices"),
+    ("China Mobile Group Device Co.,Ltd.", "China Mobile device"),
+    ("Some Device", "Some device"),
+])
+def test_device_is_not_said_twice(maker, shown):
+    assert compute_display_name({"vendor": maker, "device_type": "unknown"}) == shown
 
 
 def test_display_names_skips_unknown_ids(db_path, home):

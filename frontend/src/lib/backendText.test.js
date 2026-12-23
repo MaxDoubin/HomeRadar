@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLanguage, translateTo } from "./i18n";
 import { deviceLabel } from "./dnsApi";
@@ -58,7 +59,7 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize; you will only be alerted about new devices from now on."))
       .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas; a partir de ahora solo recibirás avisos de dispositivos nuevos.");
     expect(tb("Espressif iot device joined the network at 192.0.2.137 (24:0A:C4:46:11:02) and looks like a iot device (62% sure). (Simulated for demonstration.)", PLUG))
-      .toBe("Dispositivo IoT Espressif se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo IoT (62% de certeza). (Simulado para la demostración.)");
+      .toBe("Dispositivo inteligente Espressif se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo inteligente (62% de certeza). (Simulado para la demostración.)");
     expect(tb("Kitchen Pi joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and could not be identified yet. Some free note."))
       .toBe("Kitchen Pi se conectó a la red en 192.168.1.20 (aa:bb:cc:dd:ee:ff) y todavía no se pudo identificar. Some free note.");
     expect(tb("Device (private address) joined the network at 10.0.0.9 (02:11:22:33:44:55) and could not be identified yet. It uses a private (randomized) Wi-Fi address, which phones and laptops do by default. It may be Ana's iPhone reconnecting with a new private address.", { ...HIDDEN, device_type: "unknown", display_name: "Device (private address)" }))
@@ -172,7 +173,7 @@ describe("translateBackend in Spanish", () => {
       .toBe("Home Radar detuvo 4 conexiones peligrosas. La mayoría vino de Kids' tablet.");
     // Descriptions of ours are translated; real names stay as they are.
     expect(tb("9 new devices joined your network: Espressif smart device ×2, Kids device, and 6 more.", [PLUG, named("Kids device")]))
-      .toBe("Se conectaron 9 dispositivos nuevos a tu red: Dispositivo IoT Espressif ×2, Kids device y 6 más.");
+      .toBe("Se conectaron 9 dispositivos nuevos a tu red: Dispositivo inteligente Espressif ×2, Kids device y 6 más.");
     expect(tb("1 ad or tracking request was blocked.")).toBe("Se bloqueó 1 solicitud de anuncios o rastreo.");
     expect(tb("3 alerts raised, 3 still open.")).toBe("3 alertas, 3 siguen abiertas.");
     expect(tb("2 alerts raised, all handled.")).toBe("2 alertas, todas atendidas.");
@@ -210,6 +211,37 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Upstream DNS server (1.1.1.1)")).toBe("Servidor DNS externo (1.1.1.1)");
     expect(tb("A normal empty web request. Nothing about your devices.")).toBe("Una solicitud web normal y vacía. Nada sobre tus dispositivos.");
     expect(tb("Weekly email digest")).not.toBe("Weekly email digest");
+  });
+
+  it("reads a list of names one known name at a time", () => {
+    const device = (display_name, over = {}) => ({ custom_name: null, vendor_name: "Espressif", device_type: "iot_device", display_name, ...over });
+    const devices = [device("Lamp, big", { custom_name: "Lamp, big" }), device("Espressif smart device"), device("Lamp", { custom_name: "Lamp" })];
+    expect(tb("3 new devices joined your network: Lamp, big, Espressif smart device, Lamp.", devices))
+      .toBe("Se conectaron 3 dispositivos nuevos a tu red: Lamp, big, Dispositivo inteligente Espressif, Lamp.");
+    expect(tb("1 new device joined your network: Someone else.", devices)).toBe("Se conectó 1 dispositivo nuevo a tu red: Someone else.");
+  });
+
+  it("calls a kind of device what the rest of the app calls it", () => {
+    const looks = (words) => tb(`Kitchen joined the network at 10.0.0.9 (aa:bb:cc:dd:ee:ff) and looks like ${words}.`);
+    expect(looks("a smart device")).toMatch(/parece ser: dispositivo inteligente\.$/);
+    expect(looks("an access point")).toMatch(/parece ser: punto de acceso\.$/);
+    expect(looks("a camera")).toMatch(/parece ser: cámara\.$/);
+    expect(looks("a TV")).toMatch(/parece ser: TV\.$/);
+    // Every word the appliance has for a kind of device (TYPE_NOUNS in backend/insights/naming.py).
+    const words = [...readFileSync("../backend/insights/naming.py", "utf8").match(/^TYPE_NOUNS = \{([\s\S]*?)^\}/m)[1].matchAll(/: "([^"]+)"/g)].map((m) => m[1]);
+    expect(words.length).toBeGreaterThan(20);
+    const same = new Set(["laptop", "router", "TV", "NAS"]); // Spanish says these the same way
+    for (const word of words.filter((entry) => !same.has(entry))) expect(looks(`a ${word}`), word).not.toMatch(new RegExp(`: ${word}\\.$`));
+  });
+
+  it("translates the simulated malware alert", () => {
+    expect(tb("Wi-Fi router tried to reach 203.0.113.22 3 times and was stopped each time; demo confidence 98%."))
+      .toBe("Wi-Fi router intentó llegar a 203.0.113.22 3 veces y se detuvo cada intento; certeza de la demostración: 98%.");
+  });
+
+  it("explains the lost email password", () => {
+    expect(tb("Backups never contain your email password, so Home Radar lost it when a backup was restored. Type it again in Settings so it can send email. Your weekly email is paused until then."))
+      .toBe("Las copias de seguridad nunca incluyen la contraseña de tu correo, así que se perdió al restaurar una. Escríbela otra vez en Configuración para que Home Radar pueda enviar correos. Tu correo semanal está en pausa hasta entonces.");
   });
 
   it("leaves unknown text and non-strings alone", () => {
@@ -371,7 +403,7 @@ describe("what makes a sentence Spanish and a name not", () => {
   });
 
   it("names the device type in alerts written before and after the wording was fixed", () => {
-    const spanish = "Dispositivo IoT Espressif se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: dispositivo IoT (62% de certeza).";
+    const spanish = "Dispositivo inteligente Espressif se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: dispositivo inteligente (62% de certeza).";
     expect(tb("Espressif iot device joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like a iot device (62% sure).", PLUG)).toBe(spanish);
     expect(tb("Espressif IoT device joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like an IoT device (62% sure).", PLUG)).toBe(spanish);
     expect(tb("NAS joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like a NAS.")).toBe("NAS se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: NAS.");
@@ -406,11 +438,11 @@ describe("whose words a name is", () => {
   });
 
   it("gives the description its article where Spanish needs one", () => {
-    expect(tb("Stopped 4 dangerous connections from Espressif smart device", PLUG)).toBe("Se detuvieron 4 conexiones peligrosas del dispositivo IoT Espressif");
+    expect(tb("Stopped 4 dangerous connections from Espressif smart device", PLUG)).toBe("Se detuvieron 4 conexiones peligrosas del dispositivo inteligente Espressif");
     expect(tb("HP printer's safety score dropped to 60", PRINTER)).toBe("La puntuación de seguridad de la impresora HP bajó a 60");
     expect(tb("Paused the internet on Nintendo game console for 15 minutes", CONSOLE)).toBe("Se pausó el internet en la consola de videojuegos Nintendo por 15 minutos");
-    expect(tb("example.com is now allowed for a while on Espressif smart device", PLUG)).toBe("example.com está permitido por un tiempo en el dispositivo IoT Espressif");
-    expect(tb("Espressif smart device's guest pass was ended early", PLUG)).toBe("Se terminó antes de tiempo el pase de invitado: dispositivo IoT Espressif");
+    expect(tb("example.com is now allowed for a while on Espressif smart device", PLUG)).toBe("example.com está permitido por un tiempo en el dispositivo inteligente Espressif");
+    expect(tb("Espressif smart device's guest pass was ended early", PLUG)).toBe("Se terminó antes de tiempo el pase de invitado: dispositivo inteligente Espressif");
     expect(tb("Unusual activity from Unknown device")).toBe("Actividad inusual del dispositivo desconocido");
     expect(tb("Stopped 4 dangerous connections from Kids' tablet", named("Kids' tablet"))).toBe("Se detuvieron 4 conexiones peligrosas de Kids' tablet");
   });
@@ -437,7 +469,7 @@ describe("whose words a name is", () => {
 describe("device names on lists and menus", () => {
   it("words the backend's own descriptions in Spanish and keeps real names", () => {
     setLanguage("es");
-    expect(deviceLabel({ id: 1, custom_name: null, vendor: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" })).toBe("Dispositivo IoT Espressif");
+    expect(deviceLabel({ id: 1, custom_name: null, vendor: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" })).toBe("Dispositivo inteligente Espressif");
     expect(deviceLabel({ id: 1, vendor: "Acme", device_type: "unknown", display_name: "Acme device" })).toBe("Dispositivo Acme");
     expect(deviceLabel({ id: 1, custom_name: "Kids' tablet", display_name: "Kids' tablet" })).toBe("Kids' tablet");
     expect(deviceLabel({ id: 9 })).toBe("Dispositivo desconocido");

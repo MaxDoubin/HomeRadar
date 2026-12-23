@@ -20,6 +20,7 @@ const PLAIN = {
   "SMTP host is not set": "Add your mail server's address first.",
   "Sender address is not set": "Add the address the email is sent from first.",
   "No recipient address is set": "Add the address the summary goes to first, in the box above.",
+  "The email password has to be typed again": "Type your email password again first.",
   "Login was rejected": "The mail server didn't accept that username and password.",
   "TLS handshake failed": "Couldn't set up a secure connection. Try a different connection security or port.",
   "Input should be less than or equal to 65535": "Use a port between 1 and 65535.",
@@ -94,6 +95,7 @@ export function EmailSettings({ recipient }) {
   const [form, setForm] = useState(EMPTY);
   const [password, setPassword] = useState("");
   const [passwordSet, setPasswordSet] = useState(false);
+  const [passwordNeeded, setPasswordNeeded] = useState(false); // lost when a backup was restored
   const [to, setTo] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(null); // "save" | "test" | "clear" | "schedule"
@@ -106,6 +108,7 @@ export function EmailSettings({ recipient }) {
   const applyView = (view) => {
     setForm(toForm(view || {}));
     setPasswordSet(Boolean(view?.password_set));
+    setPasswordNeeded(Boolean(view?.password_needed));
     setTo(view?.to || "");
     setPassword("");
   };
@@ -170,6 +173,7 @@ export function EmailSettings({ recipient }) {
     try {
       const view = await api("/settings/email", { method: "PUT", body: JSON.stringify({ password: "" }) });
       setPasswordSet(Boolean(view?.password_set));
+      setPasswordNeeded(Boolean(view?.password_needed));
       setPassword("");
       setNotice({ tone: "good", text: t("Saved password removed.") });
     } catch (err) {
@@ -208,12 +212,13 @@ export function EmailSettings({ recipient }) {
   };
 
   const error = (key, id) => fieldErrors[key] && <small id={id} className="field-error">{serverMessage(fieldErrors[key], form, to)}</small>;
-  const invalid = (key, id) => ({ "aria-invalid": !!fieldErrors[key], "aria-describedby": fieldErrors[key] ? id : undefined });
+  const invalid = (key, id, hint) => ({ "aria-invalid": !!fieldErrors[key], "aria-describedby": [hint, fieldErrors[key] && id].filter(Boolean).join(" ") || undefined });
 
   return <div className="email-settings">
     <form className="settings-form" onSubmit={save} aria-label={t("Email server")}>
       <div><b>{t("Email server")}</b><p className="subtle">{t("Home Radar sends email through your own mail provider (SMTP). Your provider's help pages list these details.")}</p>
         <p className="subtle" data-testid="email-recipient">{to ? t("Emails go to {address}.", { address: to }) : t("No address to send to yet. Add one in the box above.")}</p></div>
+      {passwordNeeded && <Notice tone="warn" text={`${t("Backups never contain your email password, so Home Radar lost it when a backup was restored.")} ${t("Type it again below so it can send email.")}${schedule?.enabled ? ` ${t("Your weekly email is paused until then.")}` : ""}`} />}
       <label className="field"><span>{t("Server address")}</span><input type="text" autoComplete="off" spellCheck={false} placeholder="smtp.example.com" value={form.host} onChange={(e) => setField("host", e.target.value)} {...invalid("host", "smtp-host-error")} />{error("host", "smtp-host-error")}</label>
       <label className="field"><span>{t("Port")}</span><input type="number" min="1" max="65535" inputMode="numeric" value={form.port} onChange={(e) => setField("port", e.target.value)} {...invalid("port", "smtp-port-error")} />{error("port", "smtp-port-error")}</label>
       <label className="field"><span>{t("Connection security")}</span><select value={form.tls_mode} onChange={(e) => setField("tls_mode", e.target.value)} {...invalid("tls_mode", "smtp-tls-error")}>
@@ -222,7 +227,8 @@ export function EmailSettings({ recipient }) {
         <option value="ssl">SSL/TLS</option>
       </select>{error("tls_mode", "smtp-tls-error")}</label>
       <label className="field"><span>{t("Username")}</span><input type="text" autoComplete="off" spellCheck={false} value={form.username} onChange={(e) => setField("username", e.target.value)} {...invalid("username", "smtp-username-error")} />{error("username", "smtp-username-error")}</label>
-      <label className="field"><span>{t("Password")}</span><input type="password" autoComplete="new-password" value={password} placeholder={passwordSet ? t("Leave blank to keep the saved password") : ""} onChange={(e) => setPassword(e.target.value)} {...invalid("password", "smtp-password-error")} />
+      <label className="field"><span>{t("Password")}</span><input type="password" autoComplete="new-password" value={password} placeholder={passwordSet ? t("Leave blank to keep the saved password") : ""} onChange={(e) => setPassword(e.target.value)} {...invalid("password", "smtp-password-error", passwordNeeded && "smtp-password-hint")} />
+        {passwordNeeded && <small id="smtp-password-hint" className="warn-text">{t("Type it again here, then save.")}</small>}
         {passwordSet && <small className="subtle" data-testid="password-saved">{t("A password is saved. It is never shown here.")}</small>}
         {error("password", "smtp-password-error")}</label>
       {passwordSet && <div><button type="button" className="link-button" onClick={clearPassword} disabled={!!busy}>{t("Remove saved password")}</button></div>}

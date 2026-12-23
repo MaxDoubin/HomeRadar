@@ -559,11 +559,11 @@ describe("in Spanish", () => {
     const plug = { display_name: "Espressif smart device", vendor: "Espressif", vendor_name: "Espressif", device_type: "iot_device" };
     const tablet = { display_name: "Kids smart device", custom_name: "Kids smart device", device_type: "tablet" };
     const choice = (device_id, device) => ({ device_id, device_name: device.display_name, device, category: "social", mode: "on" });
-    expect(differsLine({ differing_devices: [choice(1, plug)] })).toBe("Dispositivo IoT Espressif tiene otras opciones.");
+    expect(differsLine({ differing_devices: [choice(1, plug)] })).toBe("Dispositivo inteligente Espressif tiene otras opciones.");
     expect(differsLine({ differing_devices: [choice(2, tablet)] })).toContain("Kids smart device");
     route({ "GET /people/5/categories": personReply({}, { device_choices: [choice(1, plug), choice(2, tablet)] }) });
     show(<PersonCategories person={mia} onClose={() => {}} />);
-    expect(await screen.findByText(/^Dispositivo IoT Espressif: /)).toBeInTheDocument();
+    expect(await screen.findByText(/^Dispositivo inteligente Espressif: /)).toBeInTheDocument();
     expect(screen.getByText(/^Kids smart device: /)).toBeInTheDocument();
   });
 

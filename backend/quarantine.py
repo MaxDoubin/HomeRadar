@@ -41,6 +41,7 @@ _MODE_CHANGE_DETAIL = {
     "guest_limited": "Quarantine was set to guest mode: new devices get limited access until you approve them",
 }
 ALERT_TITLE = "New device waiting for approval"
+NEW_DEVICE_TITLE = "New device connected"
 MAX_GUEST_HOURS = 168
 
 
@@ -91,6 +92,12 @@ def set_mode(conn, mode: str, now: datetime | None = None) -> dict:
     if previous == "off" and mode != "off":
         values[ACTIVATED_KEY] = _now(now).isoformat()
     models.set_settings(conn, values)
+    if "off" in (previous, mode):
+        # Off releases everyone for good, as EXPLANATION promises: turning it on again holds
+        # devices that join from then on, never one that was let in meanwhile. Also done when
+        # turning it on, for devices an older version left marked while it was off.
+        conn.execute("UPDATE device_quarantine SET quarantined = 0, guest_pass_until = NULL")
+        _settle_alerts(conn, "title = ?", (ALERT_TITLE,))
     if mode != previous:
         record_event(
             conn, "protection_changed", _MODE_CHANGE_DETAIL[mode],
@@ -167,7 +174,10 @@ def on_new_device(conn, device_id: int, ip: str | None, device_type: str | None 
 
 def on_authorization_changed(conn, device_id: int, state: int, now: datetime | None = None) -> None:
     """Approving (state 1) lifts quarantine. Pending/blocked leave it untouched:
-    a blocked device stays blocked through ``is_authorized == 2``."""
+    a blocked device stays blocked through ``is_authorized == 2``. Either answer
+    also settles the open "is this yours?" alerts, wherever it was given."""
+    if state in (1, 2):
+        _settle_alerts(conn, "device_id = ? AND title IN (?, ?)", (device_id, ALERT_TITLE, NEW_DEVICE_TITLE))
     if state != 1:
         return
     cur = conn.execute(
@@ -177,6 +187,15 @@ def on_authorization_changed(conn, device_id: int, state: int, now: datetime | N
     )
     if cur.rowcount:
         _record_event(conn, device_id, "device_approved", "quarantine lifted", _now(now))
+
+
+def _settle_alerts(conn, where: str, params: tuple) -> None:
+    """Mark open alerts handled once nothing is left to decide about them."""
+    from backend.db import models
+
+    sql = f"SELECT id FROM alerts WHERE is_resolved = 0 AND {where}"  # nosec B608: fixed fragments, values are bound
+    for row in conn.execute(sql, params).fetchall():
+        models.resolve_alert(conn, row["id"])
 
 
 def _row(conn, device_id: int):
@@ -296,7 +315,7 @@ def dns_decision(conn, device_id: int | None, domain: str, now: datetime | None 
 def new_device_alert_text(conn, device_id: int, label: str, default: str) -> tuple[str, str]:
     """(title, description) for a new-device alert, explaining quarantine if it applies."""
     if not is_quarantined(conn, device_id):
-        return "New device connected", default
+        return NEW_DEVICE_TITLE, default
     access = (
         "it has limited guest access until you approve it"
         if get_mode(conn) == "guest_limited"
@@ -305,10 +324,30 @@ def new_device_alert_text(conn, device_id: int, label: str, default: str) -> tup
     return ALERT_TITLE, f"{label} joined your network and is waiting for approval; {access}."
 
 
+def _undecided_devices(conn) -> set[int]:
+    """Devices still held for approval, a running guest pass included (it ends)."""
+    if get_mode(conn) == "off":
+        return set()
+    return {
+        row["device_id"]
+        for row in conn.execute(
+            """SELECT q.device_id FROM device_quarantine q JOIN devices d ON d.id = q.device_id
+               WHERE q.quarantined = 1 AND d.is_authorized != 2"""
+        )
+    }
+
+
 def decorate_alerts(conn, alerts: list[dict]) -> list[dict]:
-    """Add Approve/Block ``actions`` (additive field) to quarantine alerts."""
+    """Add ``actions`` (additive field) to quarantine alerts: Approve and Block while
+    the device waits, an empty list once it was approved, blocked or released."""
+    undecided: set[int] | None = None
     for alert in alerts:
-        if alert.get("title") != ALERT_TITLE or alert.get("device_id") is None:
+        if alert.get("title") != ALERT_TITLE:
+            continue
+        if undecided is None:
+            undecided = _undecided_devices(conn)
+        if alert.get("is_resolved") or alert.get("device_id") not in undecided:
+            alert["actions"] = []
             continue
         path = f"/devices/{alert['device_id']}/authorization"
         alert["actions"] = [

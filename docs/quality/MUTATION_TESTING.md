@@ -29,7 +29,7 @@ Raw survivor diffs: `docs/quality/raw/{before,after}/`.
 ## Changes made when merging into the 2.0 overhaul
 The scores above and the raw files were measured on this branch's own base, before the security and DNS hardening landed. The tests were then brought in line with the hardened code, so the numbers have not been re-measured against it:
 - Pairing: lockout state lives in process memory with a per-client-IP budget (5) and a global cap (20), and a redeem attempt while no code is pending is refused without being counted. The lockout tests assert those rules (plus per-IP isolation and the global cap) instead of the old settings-table counters.
-- Security middleware: `/pair/local-token` also needs the `X-HomeRadar-Local: 1` header, on the appliance and in demo mode; remote test clients address the appliance by a LAN Host.
+- Security middleware: `/pair/local-token` also needs the `X-HomeRadar-Local: 1` header, and is always refused to remote demo visitors; remote test clients address the appliance by a LAN Host.
 - Blocklists: downloads are faked at `backend.dns.blocklists._open_once`; reads are chunked and an oversize body is refused, not truncated; lines of several words that are not a hosts entry, and option-limited adblock rules, are ignored; IDN entries are stored as punycode.
 - DNS cache: the key also carries the EDNS, DO, CD and RD bits.
 

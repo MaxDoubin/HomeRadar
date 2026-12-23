@@ -83,6 +83,13 @@ export default {
   "(Simulated for demonstration.)": "(Simulado para la demostración.)",
   "(Simulated for demonstration -- no real threat-intel lookup was performed.)": "(Simulado para la demostración: no se consultó ninguna lista de amenazas real.)",
 
+  // ---- After a restored backup (backend/alerts/smtp_settings.py)
+  "Type your email password again": "Escribe otra vez la contraseña de tu correo",
+  "Backups never contain your email password, so Home Radar lost it when a backup was restored.":
+    "Las copias de seguridad nunca incluyen la contraseña de tu correo, así que se perdió al restaurar una.",
+  "Type it again in Settings so it can send email.": "Escríbela otra vez en Configuración para que Home Radar pueda enviar correos.",
+  "Your weekly email is paused until then.": "Tu correo semanal está en pausa hasta entonces.",
+
   // ---- Trust score reasons (backend/monitor/trust_scoring.py)
   "Every device starts at full health; points come off only for specific, fixable problems.":
     "Todos los dispositivos empiezan con la puntuación máxima; solo se restan puntos por problemas concretos que se pueden arreglar.",

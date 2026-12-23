@@ -16,7 +16,7 @@ const devices = [
   { id: 7, hostname: "Hall camera", is_authorized: 1 },
 ];
 const typical = grade([
-  action("enable-dns", "Turn on DNS filtering", "Enable DNS filtering so bad domains are blocked.", 12, "settings"),
+  action("enable-dns", "Turn on DNS filtering", "Enable DNS filtering so bad domains are blocked.", 12, "dns"),
   action("review-device-1", "Review Unknown device", "Authorize it if it's yours, or block it if you don't recognize it.", 8, "devices", 1),
   action("resolve-critical-alerts", "Resolve 2 critical alerts", "Suspicious connection: investigate, then mark it resolved.", 6, "alerts"),
   action("update-blocklists", "Update blocklists", "The blocklist is over 14 days old.", 4, "blocklists"),
@@ -122,6 +122,8 @@ describe("gradeActions", () => {
       action("update-device-7", "Update Hall camera", "…", 3, "vulnerabilities", 7),
       action("update-cisa-catalog", "Refresh the CISA catalog", "…", 2, "vulnerabilities"),
       action("point-dns", "Point your devices at Home Radar", "…", 4, "dns"),
+      action("enable-dns", "Turn on DNS filtering", "…", 12, "dns"),
+      action("enable-dns", "Turn on DNS filtering", "…", 12, "settings"), // an older appliance
       action("download-blocklists", "Download blocklists", "…", 8, "blocklists"),
       action("more-improvements", "3 more improvements", "Smaller fixes: …", 5, "devices"),
     ]), devices);
@@ -132,6 +134,8 @@ describe("gradeActions", () => {
       ["Update Hall camera", 3, "device"],
       ["Refresh the list of known security holes", 2, null],
       ["Send your devices through Home Radar", 4, "Protection"],
+      ["Turn on website protection", 12, "Protection"],
+      ["Turn on website protection", 12, "Protection"],
       ["Download the blocklists", 8, "Settings"],
       ["3\u00a0more small improvements", 5, null],
     ]);

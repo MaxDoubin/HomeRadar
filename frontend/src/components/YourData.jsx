@@ -170,7 +170,7 @@ export function DeleteHistory() {
   const counts = pending ? Object.entries(pending.will_delete || {}) : [];
   const totalCount = counts.reduce((a, [, n]) => a + Number(n || 0), 0);
   return <div>
-    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.")}</p>
+    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.")} {t("So are the totals on Home, which are only numbers and name no website or device.")}</p>
     {!pending && <>
       <fieldset className="scope-picker"><legend>{t("What should be deleted?")}</legend>
         {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{t(s.label)}</b><small>{t(s.hint)}</small></span></label>)}

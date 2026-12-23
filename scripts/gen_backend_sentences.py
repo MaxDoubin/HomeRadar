@@ -151,7 +151,8 @@ def _timeline(conn) -> Iterator[str]:
                          " VALUES (?, ?, 1, ?, ?)", (device_id, SITE, categories.THREAT, hour.isoformat()))
     for label in _PROTECTION_SETTINGS.values():
         yield from (label("true"), label("false"))
-    phones = {"laptop": named, "tablet": waiting}
+    # Devices of their own: the demo gives its devices a past and replaces what was noted about them.
+    phones = {"laptop": _device(conn, 5), "tablet": _device(conn, 6, CAMERA)}
     demo_household._seed_timeline(conn, phones, NOW)
     for item in timeline.get_timeline(conn, limit=timeline.MAX_LIMIT)["items"]:
         yield from (item["title"], item["detail"])
@@ -476,7 +477,8 @@ def _email(_conn) -> Iterator[str]:
     for problem in problems:
         yield friendly_error(problem, ready)
         yield f"Weekly digest could not be sent: {friendly_error(problem, ready)}"
-    for settings in (SmtpSettings(), SmtpSettings(host="h"), SmtpSettings(host="h", from_addr="a@b.c")):
+    restored = SmtpSettings(host="h", from_addr="a@b.c", to="a@b.c", username="ana", password_lost=True)
+    for settings in (SmtpSettings(), SmtpSettings(host="h"), SmtpSettings(host="h", from_addr="a@b.c"), restored):
         yield settings.missing() or ""
 
 
@@ -753,7 +755,7 @@ def _shown_by(node: ast.AST) -> list[ast.expr]:
 
 
 # Events whose note is only a marker: the timeline says it in its own words, collected in _timeline().
-REWORDED = ("device_paused", "device_resumed")
+REWORDED = ("authorization_changed", "device_paused", "device_resumed")
 
 
 def _never_on_the_timeline() -> tuple[str, ...]:

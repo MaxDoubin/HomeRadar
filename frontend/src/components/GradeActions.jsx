@@ -51,6 +51,7 @@ function destination(action, device) {
   if (screen === "devices" || screen === "findings") return { page: "Devices", label: t("Go to Devices") };
   if (screen === "alerts") return { page: "Alerts", label: t("Go to Alerts") };
   // Protection is where a household sees why filtering is off and finds the router steps.
+  // (Appliances before 2.0 sent "settings" for enable-dns.)
   if (screen === "dns" || action.id === "enable-dns") return { page: "Protection", label: t("Go to Protection") };
   if (screen === "blocklists" || screen === "settings") return { page: "Settings", label: t("Go to Settings") };
   return null; // e.g. refreshing the vulnerability list, which is done on Home itself

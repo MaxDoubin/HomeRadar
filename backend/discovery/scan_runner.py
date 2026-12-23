@@ -18,11 +18,10 @@ from backend.discovery.device_fingerprint import fingerprint_device
 from backend.discovery.mdns_scanner import discover as mdns_discover
 from backend.discovery.neighbor_scanner import STATE_RANK
 from backend.discovery.neighbor_scanner import scan as neighbor_scan
-from backend.insights.naming import device_type_words, with_article
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
-from backend.insights.naming import compute_display_name
+from backend.insights.naming import compute_display_name, type_words, with_article
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -423,7 +422,7 @@ def create_new_device_alert(
     if kind == "unknown":
         classified = "and could not be identified yet"
     else:
-        classified = f"and looks like {with_article(device_type_words(kind))}"
+        classified = f"and looks like {with_article(type_words(kind))}"
         if info.get("confidence"):
             classified += f" ({round(info['confidence'] * 100)}% sure)"
     description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."
@@ -434,7 +433,7 @@ def create_new_device_alert(
         if rotation_hint:
             description += f" It may be {rotation_hint} reconnecting with a new private address."
     title, description = quarantine.new_device_alert_text(conn, device_id, label, description)  # Group C: family
-    if title != "New device connected":
+    if title != quarantine.NEW_DEVICE_TITLE:
         severity = "warning"  # a device held for approval always needs the household's attention
     return models.create_alert(
         conn,

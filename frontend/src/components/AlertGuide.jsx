@@ -3,8 +3,8 @@ import { api } from "../api";
 import { explainAlert } from "../insights";
 import { t } from "../lib/i18n";
 
-export function SimulatedTag({ alert }) {
-  return explainAlert(alert).simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
+export function SimulatedTag({ alert, simulated = explainAlert(alert).simulated }) {
+  return simulated ? <em className="sim-tag" title={t("Created by demo mode, not a real detection")}>{t("Simulated")}</em> : null;
 }
 
 // Server-provided actions are data, not trusted code. Only a write to one numbered device
@@ -82,12 +82,15 @@ export function AlertGuide({ alert, onAct, onResolve, onNavigate }) {
     }
   };
   const provided = serverActions(alert);
-  // Server-provided actions replace the generic buttons so a device never shows two ways to block it.
-  const showActions = provided.length === 0 && onAct && (guide.canBlock || guide.canTrust);
+  // Server-provided actions replace the generic buttons so a device never shows two ways to
+  // block it. An empty list means the decision was already made somewhere else: no buttons.
+  const decided = Array.isArray(alert?.actions) && alert.actions.length === 0;
+  const showActions = provided.length === 0 && !decided && onAct && (guide.canBlock || guide.canTrust);
   return <div className="alert-guide">
     <p><b>{t("What this means")}</b>{guide.meaning}</p>
     <p><b>{t("What to do")}</b>{guide.action}</p>
     {guide.page && onNavigate && <div className="alert-actions"><button className="primary" onClick={() => onNavigate(guide.page)}>{t("See how to fix it")}</button></div>}
+    {guide.kind === "setup" && onNavigate && <div className="alert-actions"><button className="primary" onClick={() => onNavigate("Settings", "email")}>{t("Go to Weekly email")}</button></div>}
     {provided.length > 0 && <ServerActions alert={alert} actions={provided} onResolve={onResolve} />}
     {showActions && <div className="alert-actions">
       {guide.canBlock && <button className="danger-button" onClick={() => act(2)} disabled={!!busy}>{busy === "block" ? t("Blocking…") : t("Block this device")}</button>}

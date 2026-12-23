@@ -1,6 +1,9 @@
 """Thin SQLite data-access layer. No ORM by design -- Home Radar's DB is meant
 to stay a single portable file a family never has to think about."""
+import contextlib
 import json
+import logging
+import os
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -12,6 +15,8 @@ from backend.db import migrations
 from backend.db.blockstats import classify_block
 from backend.db.timeutil import cutoff_iso
 from backend.activity import record_event
+
+logger = logging.getLogger("homeradar.db")
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -61,6 +66,9 @@ _HABIT_COLUMNS = {
     "timezone": "TEXT",
 }
 
+# How long a start may spend labelling old rows; the maintenance loop does the rest.
+START_BACKFILL_SECONDS = 1.0
+
 _JSON_DEVICE_FIELDS = ("open_ports", "services", "discovery_sources", "fingerprint")
 
 
@@ -71,6 +79,8 @@ def _now() -> str:
 def init_db(db_path: str = config.DB_PATH) -> None:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
+        with contextlib.suppress(OSError):  # it holds the pairing token: owner only
+            os.chmod(db_path, 0o600)
         if conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
             # Group F: only a brand-new file can switch auto_vacuum (it must be
             # set before the first table). Existing databases are left alone.
@@ -149,6 +159,10 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         bypass.seed_defaults(conn)
         conn.commit()
         migrations.apply_migrations(conn, db_path)  # Group F: PRAGMA user_version scaffolding
+        try:
+            migrations.continue_backfills(conn, budget_seconds=START_BACKFILL_SECONDS)
+        except sqlite3.Error:  # labels are not worth a home without its DNS filter
+            logger.warning("Could not label old lookups yet; the maintenance pass tries again", exc_info=True)
 
 
 _FAMILY_SCHEMA = """
@@ -756,6 +770,10 @@ def get_setting(conn, key: str, default: str | None = None) -> str | None:
 
 def set_settings(conn, settings: dict[str, str]) -> None:
     now = _now()
+    if any("password" in key or "token" in key for key in settings):
+        # Zero the bytes of the value being replaced: SQLite would leave them in the
+        # file, and every later copy of it would carry them along.
+        conn.execute("PRAGMA secure_delete = ON").fetchone()
     conn.executemany(
         """INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value,

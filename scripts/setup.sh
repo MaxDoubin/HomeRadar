@@ -77,11 +77,14 @@ if [[ "${was_active}" == true ]]; then
 fi
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
-  install -d -m 0750 -o "${service_user}" -g "${service_group}" "${backup_dir}"
+  install -d -m 0700 -o "${service_user}" -g "${service_group}" "${backup_dir}"
   backup_file="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
-  cp -p "${data_root}/homeradar.db" "${backup_file}"
-  for suffix in -wal -shm; do
-    [[ -f "${data_root}/homeradar.db${suffix}" ]] && cp -p "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}"
+  # A complete copy, passwords included, so nobody else may read it, however loose the
+  # mode of the database was. The app takes the passwords out after a day.
+  for suffix in "" -wal -shm; do
+    if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
+      (umask 077 && cp --preserve=timestamps "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}")
+    fi
   done
   chown "${service_user}:${service_group}" "${backup_file}"*
   echo "Database backed up to ${backup_file}"

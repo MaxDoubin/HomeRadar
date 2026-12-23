@@ -471,9 +471,21 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         assert body["bedtime"] == {"device_id": leo["device_ids"][0], "block_start": "20:30", "block_end": "07:00"}
 
         events = conn.execute("SELECT * FROM events WHERE meta LIKE '%\"simulated\"%'").fetchall()
-        assert len(events) == body["timeline_events"] == 4
+        # Each of the five devices joined and was approved, plus two settings events.
+        assert len(events) == body["timeline_events"] == 12
+        # The family's history fits its home: one laptop is new this week, not all of it.
+        week = timeline.weekly_summary(conn)
+        assert week["counts"]["new_devices"] == week["counts"]["approvals"] == 1
+        assert any("Sofia's laptop" in line for line in week["highlights"])
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE event_type = 'new_device'").fetchone()[0] == 5
+        assert timeline.impact_summary(conn)["devices_protected"]["value"] == 5
+        recent = conn.execute(
+            "SELECT hostname FROM devices WHERE julianday(first_seen) > julianday('now', '-7 days')").fetchall()
+        assert [r[0] for r in recent] == ["Sofia's laptop"]
         kinds = {item["kind"] for item in timeline.get_timeline(conn, limit=100)["items"]}
         assert {"new_device", "approval", "protection_change", "threat_blocked"} <= kinds
+        for item in timeline.get_timeline(conn, limit=100)["items"]:  # each says that it is made up
+            assert item["kind"] == "score_change" or item["meta"].get("simulated") is True, item
 
         assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 288
         assert conn.execute("SELECT COUNT(*) FROM health_samples WHERE dns_ok = 0").fetchone()[0] == 3
@@ -484,6 +496,39 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         assert allow[0]["note"].startswith("Simulated")
 
 
+def test_household_demo_has_a_past(insights_client, auth_headers, monkeypatch, patched_db, db_path):
+    """"Since Home Radar started" must be more than this week, and the week more than today."""
+    from backend import timeline
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    insights_client.post("/demo/household-activity", headers=auth_headers)
+    with models.get_conn(db_path) as conn:
+        today = models.traffic_summary(conn, hours=24)["trackers_blocked"]
+        week = timeline.weekly_summary(conn)["counts"]["trackers_blocked"]
+        ever = timeline.impact_summary(conn)["trackers_blocked"]["value"]
+        assert 0 < today < week < ever
+        laptop = conn.execute(
+            """SELECT MIN(t.created_at) >= MIN(d.first_seen) FROM traffic_logs t JOIN devices d ON d.id = t.device_id
+               WHERE d.hostname = 'Sofia''s laptop'""").fetchone()[0]
+        assert laptop == 1  # nothing before a device joined
+
+
+@pytest.mark.parametrize("now, evening", [
+    ("2026-06-10T23:00:00", "2026-06-10T20:30:00"),  # Wednesday night
+    ("2026-06-10T12:00:00", "2026-06-09T20:30:00"),  # Wednesday noon: last night
+    ("2026-06-14T12:00:00", "2026-06-11T20:30:00"),  # Sunday noon: Friday and Saturday aren't school nights
+])
+def test_household_demo_bedtime_is_when_bedtime_is(db_path, now, evening):
+    from backend.insights import demo_household
+
+    zone = ZoneInfo("America/New_York")
+    with models.get_conn(db_path) as conn:
+        models.set_settings(conn, {"household_timezone": "America/New_York"})
+        started = demo_household._last_school_night(
+            conn, "20:30", datetime.fromisoformat(now).replace(tzinfo=zone).astimezone(timezone.utc))
+    assert started == datetime.fromisoformat(evening).replace(tzinfo=zone)
+
+
 def test_household_demo_scores_come_from_the_real_scorer(
     insights_client, auth_headers, monkeypatch, patched_db, db_path
 ):
@@ -492,8 +537,8 @@ def test_household_demo_scores_come_from_the_real_scorer(
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
     again = insights_client.post("/demo/household-activity", headers=auth_headers).json()
-    # Seeding twice does not stack the evidence (the router is only listed when added).
-    assert again["devices"] == body["devices"][:4]
+    # Seeding twice does not stack the evidence, and lists the same simulated home.
+    assert again["devices"] == body["devices"]
     scores = {item["name"]: item["trust_score"] for item in body["devices"]}
     # Three stopped malware lookups (3 points each) and one open file-sharing port (5).
     assert scores == {

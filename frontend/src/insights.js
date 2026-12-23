@@ -67,6 +67,12 @@ const ALERT_GUIDES = [
     action: "Often harmless, like a big update or a new app. If it keeps happening or you don't recognize the device, block it.",
   },
   {
+    kind: "setup",
+    match: /email password/i,
+    meaning: "Home Radar was restored from a backup, and backups never contain your email password. It can't send email until you type it again.",
+    action: "Open Settings, find Weekly email, and type the password of your email account again.",
+  },
+  {
     kind: "exposure",
     match: /expos|open port|port scan/i,
     meaning: "A device on your network is reachable in a way that's riskier than it needs to be.",
@@ -107,7 +113,12 @@ export function explainAlert(alert) {
   };
 }
 
+// Types whose words need more than capitals. The appliance's names use the same words
+// ("Espressif smart device"), so a device and its type never disagree.
+const TYPE_LABELS = { iot_device: "Smart device", iot_camera: "Camera" };
+
 export function deviceTypeLabel(type) {
+  if (Object.hasOwn(TYPE_LABELS, type || "")) return t(TYPE_LABELS[type]);
   const words = (type || "unknown").split("_").map((word) => ({ iot: "IoT", tv: "TV", nas: "NAS" }[word] || word));
   const label = words.join(" ");
   return t(label.charAt(0).toUpperCase() + label.slice(1));
@@ -134,7 +145,7 @@ export function usesPrivateAddress(device) {
 
 const hasKnownType = (device) => Boolean(device?.device_type) && device.device_type !== "unknown";
 
-// "Phone" -> "phone", but "IoT camera" and "TV" keep their capitals.
+// "Phone" -> "phone", but "NAS" and "TV" keep their capitals.
 const midSentence = (label) => (/^[A-Z][a-z]+(\s|$)/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label);
 
 // The maker to show for a device: the recognized brand (plus product family
@@ -344,7 +355,7 @@ export { clockTime as formatClock } from "./lib/clock";
 export function vulnerabilitySummary(entry) {
   if (!entry) return "";
   if (entry.status === "catalog_matches" && entry.kev_count > 0) {
-    const maker = entry.brand || entry.vendor;
+    const maker = entry.brand || entry.vendor_name || entry.vendor;
     return entry.kev_count === 1
       ? t("{count} known exploited vulnerability affects products from {maker}.", { count: entry.kev_count, maker })
       : t("{count} known exploited vulnerabilities affect products from {maker}.", { count: entry.kev_count, maker });

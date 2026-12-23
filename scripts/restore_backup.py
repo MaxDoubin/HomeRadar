@@ -11,6 +11,7 @@ the current database is copied to ``pre-restore/`` before it is replaced.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -46,12 +47,17 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     try:
         result = restore_backup(args.backup, args.db)
-    except (RestoreError, OSError) as exc:
+    except (RuntimeError, OSError, sqlite3.Error) as exc:
         print(f"Restore failed: {exc}", file=sys.stderr)
         return 3
     print(f"Restored to {result['restored_to']}.")
     if result["pre_restore_copy"]:
         print(f"Previous database saved at {result['pre_restore_copy']}.")
+    if result["email_password_needed"]:
+        print(
+            "Backups never contain your email password. Type it again in the dashboard "
+            "(Settings, Weekly email) so Home Radar can send email."
+        )
     return 0
 
 
