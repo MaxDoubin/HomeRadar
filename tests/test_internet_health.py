@@ -178,7 +178,9 @@ def test_endpoints(client, auth_headers, db_path, monkeypatch):
 
     monkeypatch.setattr(ih, "default_probes", lambda: probes(gw=False, dns=False, https=False))
     r = client.post("/internet-health/check", headers=auth_headers)
-    assert r.status_code == 200 and r.json()["status"] == "degraded"
+    # The very first check: nothing ever worked, so this is no "brief hiccup".
+    assert r.status_code == 200 and r.json()["status"] == "offline"
+    assert "hasn't reached the internet yet" in r.json()["headline"] and r.json()["open_outage"] is None
     r = client.post("/internet-health/check", headers=auth_headers).json()
     assert r["status"] == "offline" and r["open_outage"]["cause"] == "gateway"
     assert "router" in r["headline"]
@@ -210,3 +212,15 @@ def test_probe_crash_or_no_upstreams_is_not_an_outage(conn):
         ih.run_health_check(conn, bad, now=T0 + timedelta(minutes=i))
     assert outages(conn) == []
     assert ih.current_status(conn)["status"] == "online"
+
+
+def test_one_failed_check_after_good_ones_is_a_hiccup(conn):
+    step(conn, 0)
+    step(conn, 1, dns=False, https=False)
+    status = ih.current_status(conn)
+    assert status["status"] == "degraded" and "brief hiccup" in status["headline"]
+
+
+def test_a_new_install_whose_lookups_fail_but_web_works_is_not_called_offline(conn):
+    step(conn, 0, dns=False, https=True)
+    assert ih.current_status(conn)["status"] == "degraded"

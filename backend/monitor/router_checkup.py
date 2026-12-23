@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before parsing
 
 from backend.db import models
+from backend.monitor.internet_health import probe_gateway
 
 logger = logging.getLogger("homeradar.router_checkup")
 
@@ -435,6 +436,13 @@ def run_checkup(conn) -> dict:
             m["device_id"] = dev["id"] if dev else None
             m["device_label"] = (dev.get("hostname") or dev.get("vendor")) if dev else None
             m["risk"] = mapping_risk(m, dev, gateway_ip)
+        if not (admin["http"] or admin["https"] or upnp["enabled"] or probe_gateway(gateway_ip)[0]):
+            # Nothing was seen, so say so, and leave earlier findings untouched.
+            report["summary"] = (
+                "Your router didn't answer, so it couldn't be checked. Make sure it is on, then try again."
+            )
+            models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
+            return report
         findings = build_findings(admin, upnp, gateway_ip)
         report["admin_page"] = {k: admin[k] for k in ("http", "https", "title")}
         report["admin_page"]["http_redirects_to_https"] = admin["http_redirects_to_https"]

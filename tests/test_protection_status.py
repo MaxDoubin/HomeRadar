@@ -215,6 +215,22 @@ def test_self_test_timeout(client, auth_headers, monkeypatch):
     assert "in time" in body["allowed_test"]["detail"] and "in time" in body["blocked_test"]["detail"]
 
 
+def test_self_test_on_a_new_install_without_internet_names_the_internet(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(services, "blocklists", FakeBlocklist(set()))
+
+    def no_answer(name):
+        raise TimeoutError
+
+    _patch_dns(monkeypatch, no_answer)
+    monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": None})())
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "running" in summary and "Check your internet connection" in summary
+    # A filter that is not running is still called that.
+    monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": "port taken"})())
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "isn't answering as expected" in summary
+
+
 def test_self_test_garbage_reply(client, auth_headers, monkeypatch):
     monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
     _patch_dns(monkeypatch, lambda n: b"junk")

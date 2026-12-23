@@ -244,6 +244,12 @@ def query_dns(name: str) -> tuple[int, int, int]:
     return reply.header.rcode, answers, len(reply.auth)
 
 
+def _filter_is_running() -> bool:
+    from backend import services
+
+    return services.dns_proxy is not None and not getattr(services.dns_proxy, "failure", None)
+
+
 BLOCKED_CANDIDATES = 3
 _self_test_lock = threading.Lock()
 
@@ -324,6 +330,11 @@ def _run_self_test(blocklist) -> dict:
     ok = allowed["passed"] and blocked["passed"]
     if ok:
         summary = "Filtering works: normal sites load and known bad sites are blocked."
+    elif not allowed["passed"] and not blocked_names and _filter_is_running():
+        summary = (
+            "Home Radar is running, but it can't look up websites right now. "
+            "Check your internet connection, then test again."
+        )
     elif not allowed["passed"] and not blocked["passed"]:
         summary = "Home Radar's filter isn't answering as expected. Make sure it is running and listening."
     elif not allowed["passed"]:

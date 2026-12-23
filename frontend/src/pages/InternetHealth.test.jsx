@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
@@ -79,6 +79,18 @@ describe("InternetHealth", () => {
     route({ ...base(), "GET /internet-health/outages?limit=50": [] });
     render(<InternetHealth />);
     expect(await screen.findByText(/Your connection has been steady/)).toBeInTheDocument();
+  });
+
+  it("does not call a connection steady that has never worked, and shows a manual check in the history", async () => {
+    const offline = { ...online, status: "offline", headline: "This computer hasn't reached the internet yet. Check that your router is on and that this computer is connected to it." };
+    route({ ...base(), "GET /internet-health/status": offline, "POST /internet-health/check": offline, "GET /internet-health/outages?limit=50": [] });
+    render(<InternetHealth />);
+    expect(await screen.findByText("No outages or slowdowns recorded yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/has been steady/)).not.toBeInTheDocument();
+    const loads = () => mocks.api.mock.calls.filter(([path]) => path.startsWith("/internet-health/history")).length;
+    await waitFor(() => expect(loads()).toBe(1));
+    await userEvent.click(screen.getByRole("button", { name: "Check now" }));
+    await waitFor(() => expect(loads()).toBe(2));
   });
 
   it("shows router checkup findings with how to fix, and runs it again", async () => {

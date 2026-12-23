@@ -56,6 +56,7 @@ export default {
   "Outages and slowdowns": "Cortes y lentitud",
   "event": "evento",
   "events": "eventos",
+  "No outages or slowdowns recorded yet.": "Todavía no se han registrado cortes ni lentitud.",
   "No outages or slowdowns recorded. Your connection has been steady.": "No se registraron cortes ni lentitud. Tu conexión ha estado estable.",
   "Happening now": "Ocurre ahora",
   "Slowdown": "Lentitud",

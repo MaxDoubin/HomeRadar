@@ -15,6 +15,7 @@ export default {
   "Web filtering is turned off, so there is nothing to test. Turn it on first.": "El filtrado web está desactivado, así que no hay nada que probar. Actívalo primero.",
   "Filtering works: normal sites load and known bad sites are blocked.": "El filtrado funciona: los sitios normales cargan y los sitios peligrosos conocidos se bloquean.",
   "Home Radar's filter isn't answering as expected. Make sure it is running and listening.": "El filtro de Home Radar no responde como debería. Revisa que esté funcionando.",
+  "Home Radar is running, but it can't look up websites right now. Check your internet connection, then test again.": "Home Radar está funcionando, pero ahora mismo no puede consultar sitios web. Revisa tu conexión a internet y vuelve a hacer la prueba.",
   "Blocking looks fine, but normal websites didn't load through the filter.": "El bloqueo parece estar bien, pero los sitios web normales no cargaron a través del filtro.",
   "Normal websites load, but the blocking check didn't pass.": "Los sitios web normales cargan, pero la prueba de bloqueo no pasó.",
   "A normal website looked up fine.": "Un sitio web normal se consultó sin problemas.",

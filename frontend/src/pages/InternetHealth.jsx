@@ -113,8 +113,9 @@ export function HealthChecks({ status }) {
   </ul>;
 }
 
-export function OutageList({ outages }) {
-  if (!outages.length) return <p className="subtle">{t("No outages or slowdowns recorded. Your connection has been steady.")}</p>;
+export function OutageList({ outages, steady = true }) {
+  // Without a single good check there is nothing to call steady.
+  if (!outages.length) return <p className="subtle">{steady ? t("No outages or slowdowns recorded. Your connection has been steady.") : t("No outages or slowdowns recorded yet.")}</p>;
   return <ol className="outage-list">{outages.map((o) => <li key={o.id} className={o.ongoing ? "ongoing" : ""}>
     <span className={`coverage-pill ${o.kind === "slowdown" ? "warn" : "bad"}`}>{o.ongoing ? t("Happening now") : o.kind === "slowdown" ? t("Slowdown") : t("Outage")}</span>
     <span>
@@ -180,6 +181,7 @@ export function InternetHealth() {
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState(false);
   const [outages, setOutages] = useState(null);
+  const [checks, setChecks] = useState(0); // each manual check adds a point to the history
 
   const loadStatus = useCallback(() => {
     setStatusError(false);
@@ -192,7 +194,7 @@ export function InternetHealth() {
     setHistoryError(false);
     getHealthHistory(range).then((r) => { if (!cancelled) setHistory(r); }).catch(() => { if (!cancelled) setHistoryError(true); });
     return () => { cancelled = true; };
-  }, [range]);
+  }, [range, checks]);
 
   const checkNow = async () => {
     setChecking(true);
@@ -201,6 +203,7 @@ export function InternetHealth() {
       setStatus(await runHealthCheck());
       setStatusError(false);
       setCheckedNote(t("Checked just now."));
+      setChecks((n) => n + 1);
       getOutages().then(setOutages).catch(() => {});
     } catch {
       setCheckedNote(t("The check couldn't run. Try again in a moment."));
@@ -237,7 +240,7 @@ export function InternetHealth() {
     </article>
     <article className="panel">
       <header><h2>{t("Outages and slowdowns")}</h2>{outages?.length > 0 && <span className="subtle">{plural(outages.length, "event")}</span>}</header>
-      {outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} />}
+      {outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} steady={status?.status === "online"} />}
     </article>
     <RouterCheckupCard />
   </section>;

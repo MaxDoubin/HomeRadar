@@ -356,6 +356,13 @@ def current_status(conn, now: datetime | None = None) -> dict:
             "isp": "Your internet is down. Your router is fine, so your internet provider may have a problem.",
             "dns": "Websites are failing to look up addresses. Try switching your upstream DNS server.",
         }.get(outage["cause"], "Your internet is down.")
+    elif _is_bad(latest) and latest["https_ok"] != 1 and not _ever_online(conn):
+        # A new install without internet: nothing that worked has stopped working.
+        status = "offline"
+        headline = (
+            "This computer hasn't reached the internet yet. "
+            "Check that your router is on and that this computer is connected to it."
+        )
     elif _is_bad(latest) or slow:
         status = "degraded"
         headline = (
@@ -374,6 +381,10 @@ def current_status(conn, now: datetime | None = None) -> dict:
         "https": {"ok": _b(latest["https_ok"]), "ms": latest["https_ms"]} if latest else None,
         "open_outage": _outage_dict(open_row, now) if open_row else None,
     }
+
+
+def _ever_online(conn) -> bool:
+    return conn.execute("SELECT 1 FROM health_samples WHERE dns_ok = 1 LIMIT 1").fetchone() is not None
 
 
 def _b(value):

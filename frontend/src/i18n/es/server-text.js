@@ -57,8 +57,12 @@ export default {
   "minutes": "minutos",
   "less than a minute": "menos de un minuto",
 
+  // ---- Blocklist update (backend/dns/blocklists.py)
+  "The blocklists couldn't be downloaded. Check that this computer is online. Home Radar keeps trying by itself.": "No se pudieron descargar las listas de bloqueo. Revisa que esta computadora tenga internet. Home Radar lo sigue intentando por su cuenta.",
+
   // ---- Internet health (backend/monitor/internet_health.py)
   "No internet checks have run yet.": "Todavía no se ha hecho ninguna revisión del internet.",
+  "This computer hasn't reached the internet yet. Check that your router is on and that this computer is connected to it.": "Esta computadora todavía no ha podido conectarse a internet. Revisa que tu router esté encendido y que esta computadora esté conectada a él.",
   "Your internet is working normally.": "Tu internet funciona con normalidad.",
   "Your internet is down.": "Tu internet está caído.",
   "Your internet is down. Your router can't be reached, so check its power and Wi-Fi.": "Tu internet está caído. No se puede llegar a tu router, así que revisa que esté encendido y su Wi-Fi.",
@@ -76,6 +80,7 @@ export default {
   // ---- Router checkup (backend/monitor/router_checkup.py)
   "Home Radar could not work out which device is your router, so nothing was checked.": "Home Radar no pudo saber cuál de los dispositivos es tu router, así que no se revisó nada.",
   "Your router looks fine: its admin page is protected and no apps have opened ports to the internet.": "Tu router se ve bien: su página de administración está protegida y ninguna app ha abierto puertos hacia internet.",
+  "Your router didn't answer, so it couldn't be checked. Make sure it is on, then try again.": "Tu router no respondió, así que no se pudo revisar. Asegúrate de que esté encendido e inténtalo de nuevo.",
   "Found {count} thing(s) to look at on your router.": "Cosas por revisar en tu router: {count}.",
   "Found {count} thing(s) to look at on your router, including {opened} port(s) open to the internet.": "Cosas por revisar en tu router: {count}. Puertos abiertos hacia internet: {opened}.",
   "Needs attention soon: Found {count} thing(s) to look at on your router.": "Requiere atención pronto. Cosas por revisar en tu router: {count}.",
