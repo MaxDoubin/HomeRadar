@@ -109,7 +109,7 @@ Home Radar builds are currently open-source community builds and are not yet sig
 
 - **macOS:** Open the DMG, drag Home Radar to Applications, then right-click the app and choose **Open**. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**.
 - **Windows:** Microsoft SmartScreen may show an unrecognized-app warning. Verify the checksum, choose **More info**, then **Run anyway**.
-- **Linux AppImage:** Run `chmod +x HomeRadar-Linux-x86_64.AppImage`, then open it.
+- **Linux AppImage:** Run `chmod +x HomeRadar-Linux-x86_64.AppImage`, then open it. On Ubuntu 23.10 and later the system does not let an AppImage use the browser sandbox, so the app starts without that extra layer. It only ever shows your own local dashboard. The `.deb` package sets up the permission it needs; prefer it on Ubuntu and Debian.
 - **Android:** Enable installation from the browser or file manager you used to download the APK. The companion app must be paired with a Home Radar appliance.
 
 ---
@@ -229,7 +229,7 @@ Every device has a health score that starts at 100 and drops only for evidence: 
 
 ### Keep control inside the home
 
-Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional. The Privacy page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
+Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional, and `HOMERADAR_LIST_DOWNLOADS=false` stops all automatic list downloads. The Privacy page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
 
 ---
 
@@ -279,7 +279,7 @@ Home Radar is a security appliance, so its management interface is deliberately 
 3. Every read of household data from another device, and every change from anywhere, requires the long random pairing token. An unpaired device can only see that the appliance is alive.
 4. The appliance only answers to its own names and addresses (HTTP 421 otherwise), which stops a malicious web page from reaching it through DNS rebinding. The live WebSocket checks the page's origin and allows at most 50 connections.
 5. Request bodies are limited to 256 KB, the token is kept out of the logs, and the interactive API documentation endpoints are switched off.
-6. Database upgrades are versioned and save a copy first. Backups are verified before they appear, never contain the pairing token, and can be restored with `scripts/restore_backup.py`.
+6. Database upgrades are versioned and save a copy first. Backups are verified before they appear, never contain the pairing token or the mail password, and can be restored with `scripts/restore_backup.py`.
 7. The Docker deployment drops all capabilities except raw-network discovery and binding the DNS port, uses a read-only filesystem, and persists only `/data`.
 
 Home Radar does not attempt passwords, exploit devices, or perform invasive vulnerability scans. Service exposure findings are based on deliberately limited, common home-network ports.

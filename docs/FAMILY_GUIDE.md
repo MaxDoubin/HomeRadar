@@ -105,12 +105,16 @@ Things to know:
 - It is **off by default**, because a device that suddenly has no internet can lock a
   family out of smart-home or work equipment.
 - Turning it on only affects devices first seen **after** you turn it on. Devices already
-  on your network, the Home Radar computer and your router are never held.
+  on your network, the Home Radar computer and your router are never held. An extra access
+  point or mesh unit counts as a new device, so approve it once.
 - Marking a device as trusted releases it. Turning the mode back to `off` releases every
   held device at once.
 - A **guest pass** lets a waiting device online for a set time, from 1 hour up to 168 hours
   (7 days). When it runs out, the device goes back to waiting. You can end a pass early.
 - You get a "New device waiting for approval" alert.
+- Home Radar recognises a device by its network (MAC) address, which can be copied.
+  Approval stops ordinary guests, not a determined person. If you are unsure, change the
+  Wi-Fi password.
 
 **Where to find it:** **Settings**, in the Protection section, under "New device
 approval". The three choices appear as "Let new devices online right away" (`off`), "Hold
@@ -338,11 +342,13 @@ and how many of those requests Home Radar blocked.
 - **How long to keep history**: website lookups (30 days by default), alerts (180 days)
   and internet checks (14 days). Change the number of days or choose "Use recommended".
   Older history is cleared automatically.
-- **Download my data**: a copy of everything stored (devices, alerts, website lookups and
-  settings) as JSON or as spreadsheets in a ZIP. Passwords and keys are never included.
-- **Delete history**: choose what to delete (website lookups, alerts, device events,
-  internet checks), review, then confirm. The confirmation expires, and an expired one
-  deletes nothing. Your devices and settings are not touched.
+- **Download my data**: a copy of everything stored (devices, family members and rules, alerts,
+  website lookups and settings) as JSON or as spreadsheets in a ZIP. Passwords and keys are never included.
+- **Delete history**: choose what to delete (website lookups, alerts, the "What happened"
+  activity, internet checks), review, then confirm. The confirmation expires, and an
+  expired one deletes nothing. Leave the box for older backups ticked so the history
+  disappears from them too; copies you saved elsewhere are yours to delete. Your devices
+  and settings are not touched.
 
 A note for families: the lookup history shows which sites each device visited. That is
 worth talking about openly with older kids, and shortening the history is a reasonable

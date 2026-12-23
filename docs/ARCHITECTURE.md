@@ -183,11 +183,12 @@ writer thread after the response is chosen; a failed or dropped write never chan
 delays the answer. A change made through the API invalidates the policy snapshot, so it
 applies to the next lookup.
 
-Known gaps, tracked by strict-xfail tests in `tests/fuzz/test_dns_fuzz_regressions.py`:
-names inside a reply are not checked, so a CNAME to a blocked name passes (DNS-FZ-13);
-cached replies keep the first asker's letter case (DNS-FZ-15); stored per-device rules in
-wildcard or leading-dot form never match (DNS-FZ-03); a small EDNS query can get a 4 KB UDP
-reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
+Record counts are checked before a packet is parsed, because parsing a hostile one can take
+half a second. When several devices are stored with one address, it belongs to the one seen
+there last; a lookup from an unknown address triggers one background read of the neighbour
+table (`_learn_address`). Names that only exist in a home (`is_home_name`) are not forwarded
+unless every upstream is a private address, and `upstream_query` forwards only the question
+and the EDNS size and DNSSEC flag. Upstream forwarding is plain DNS on port 53.
 
 ### Discovery (`backend/discovery/`)
 
@@ -215,7 +216,8 @@ reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
   policy compares at decision time, so expiry needs no background job.
 - **`quarantine.py`**: household setting `quarantine_mode` = `off` | `block` |
   `guest_limited`, default `off`. It only affects devices first seen after it is turned
-  on; known devices, the appliance and the gateway are never quarantined, and switching
+  on; known devices, the appliance and the gateway (by its address in the routing table, not
+  by its device type) are never quarantined, and switching
   back to `off` releases everything. An unexpired guest pass lifts quarantine temporarily.
 - **`activity.py`**: `record_event()` inserts into `events` with a plain-English
   `detail` and optional JSON `meta`. Family, quarantine and other features log through it.
@@ -322,7 +324,7 @@ main.jsx            Mounts <App>, imports styles/index.css and accessibility.css
                     initialises the theme, registers the service worker (public/sw.js)
 App.jsx             App shell: /dashboard load + live socket, page switching, demo story,
                     alert notifications, sidebar/top bar, device drawer, report, setup
-api.js              fetch wrapper, token storage and cookie, pairing, dashboard socket
+api.js              fetch wrapper, token storage (never a cookie), pairing, dashboard socket
 insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
