@@ -142,8 +142,12 @@ jobs:
           distribution: temurin
           java-version: "21"
           # Without this every run downloads everything again and Maven answers
-          # "too many requests".
+          # "too many requests". The workflow file is part of the key, so that this job has
+          # its own store: the one of the lint job in deep-audit.yml lacks the test packages.
           cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle*
+            .github/workflows/tests.yml
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           # The v3 default also installs the long-removed "tools" package, which
