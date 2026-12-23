@@ -24,6 +24,7 @@ from ipaddress import IPv4Address, ip_address
 from urllib.parse import urlsplit
 from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before parsing
 
+from backend import config
 from backend.db import models
 from backend.lan_http import lan_request
 
@@ -431,7 +432,8 @@ def run_checkup(conn) -> dict:
 
 def _run_checkup(conn) -> dict:
     now = datetime.now(timezone.utc).isoformat()
-    gateway_ip = find_gateway_ip()
+    simulated = config.simulated_home()
+    gateway_ip = None if simulated else find_gateway_ip()
     devices = models.list_devices(conn)
     report: dict = {
         "checked_at": now, "gateway_ip": gateway_ip, "gateway_device_id": None,
@@ -464,7 +466,10 @@ def _run_checkup(conn) -> dict:
             _store(conn, -1, [], now)  # resolve any leftovers; nothing to store
     # No gateway: nothing was checked, so earlier findings are left untouched.
     report["all_clear"] = bool(gateway_ip) and not report["findings"]
-    report["summary"] = _summary(report["findings"], gateway_ip, report["upnp"])
+    report["summary"] = (
+        "This is a demo with a simulated home, so your real router was not checked."
+        if simulated else _summary(report["findings"], gateway_ip, report["upnp"])
+    )
     models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
     return report
 

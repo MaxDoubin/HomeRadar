@@ -1,7 +1,14 @@
 # Troubleshooting
 
-Start with the health endpoint. It is public and tells you whether the database, disk, DNS
-proxy and blocklist are healthy:
+[Los problemas más comunes, en español](es/SOLUCION_DE_PROBLEMAS.md)
+
+**Start in the dashboard.** The **Protection** page has a **Test my protection** button: it
+looks up one normal website and one that should be blocked, and says which of the two went
+wrong. If a single website does not open, go to **Traffic** and use **Check a website**.
+
+If the dashboard itself does not open, ask the health address on the appliance. It needs no
+sign-in and says whether the database, disk, DNS and block lists are fine (`"degraded"`
+means one of them needs attention):
 
 ```bash
 curl http://127.0.0.1:8000/health
@@ -55,7 +62,11 @@ see the container's own Docker network, so you will see few or no household devi
 is a Docker limitation, not a bug. For full LAN discovery use a Linux machine with host
 networking, or use the desktop app for a quick look. Port 53 may also be taken by the host
 (Windows "Internet Connection Sharing", macOS mDNS helpers); map a different host port, for
-example `-p 5353:53/udp -p 5353:53/tcp`.
+example `-p 5353:53/udp -p 5353:53/tcp`. That is fine for a test, but routers and phones only
+use port 53.
+
+In bridge mode every visitor looks like it comes from Docker, so even a browser on the same
+computer has to enter the pairing code from `docker logs homeradar`.
 
 ## Port 8000 is already in use
 
@@ -67,9 +78,18 @@ lsof -i :8000                      # macOS
 netstat -ano | findstr :8000       # Windows
 ```
 
-Stop the other program, or move Home Radar: set `HOMERADAR_API_PORT=8080` (native or
-desktop-style runs), or for Docker with bridge networking publish `-p 8080:8000`. Remember
-to use the new port in the dashboard address and in the phone app.
+Stop the other program, or move Home Radar:
+
+- **Native install:** set `HOMERADAR_API_PORT=8080` in `/etc/homeradar/homeradar.env`, then
+  `sudo systemctl restart homeradar`.
+- **Docker Compose:** set `HOMERADAR_API_PORT=8080` in `.env` and run the `up -d` command again.
+- **`docker run` with host networking:** add `-e HOMERADAR_API_PORT=8080`.
+- **Docker with published ports:** publish `-p 8080:8000`.
+
+Use the new port in the dashboard address and in the phone app; an app that finds Home Radar by
+itself gets the new port too, except with published ports. If `HOMERADAR_PUBLIC_URL` is set in
+your environment file, it is the address in the weekly email: change the port there or leave it
+empty.
 
 ## I lost the pairing code
 
@@ -78,21 +98,22 @@ for the headless first-run code). Repeated wrong guesses lock pairing temporaril
 few minutes before retrying.
 
 - **You can open the appliance's own screen:** browse to `http://127.0.0.1:8000` directly on
-  the appliance. A browser on the appliance itself can bootstrap access without a code, then
-  open **Settings, Device pairing** to generate a fresh code for your phone or laptop.
+  the appliance. A browser on the appliance itself gets in without a code. Then open
+  **Settings → Phones & tablets** and click **Generate pairing code** for your phone or laptop.
+- **Another browser is still signed in:** make the code there, in the same place.
 - **Headless appliance:** read the code from the logs. A new first-run code is generated on
   every restart until setup is completed.
   ```bash
   docker logs homeradar 2>&1 | grep "PAIRING CODE"            # Docker
   sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"  # native install
   ```
-- **A paired device was lost:** rotate the access token from Settings so the old token stops
-  working.
+- **A paired device was lost:** use **Sign out every phone** in the same place. The old
+  secret key stops working, and every other phone has to pair again.
 
-## Desktop app says "Home Radar could not start" (backend couldn't start)
+## Desktop app says "Home Radar couldn't start"
 
-The desktop app launches a bundled backend and waits for it. The error dialog prints the
-log path; the log is `backend.log` in the app's data folder:
+The desktop app launches a bundled backend and waits for it. The error page shows where the
+log is; it is `backend.log` in the app's data folder:
 
 | OS | Typical location |
 |---|---|
@@ -111,7 +132,81 @@ app creates a new one, and daily backups live in the `backups` folder next to it
 desktop app picks a free port automatically, so a port conflict is not the usual cause. If
 it keeps failing, open an issue and attach the last startup block of `backend.log`.
 
+## "Home Radar's address changed": websites stopped opening at home
+
+Your router sends every device to one address: the one this computer had when you set
+things up. Routers often lend addresses only for a while, so after a power cut or a new
+router the computer can come back with another one. Devices then keep asking the old
+address and no website opens, although the internet itself works.
+
+Home Radar checks its own address about once a minute. After two readings that agree it
+raises one critical alert, **Home Radar's address changed**, and the Protection page shows
+the old address, the new one and what to do:
+
+1. Open your router's settings page and sign in.
+2. Find the DNS server with the old address and change it to the new one. If you set the
+   DNS on single devices instead, change it on each of them.
+3. Save, then turn Wi-Fi off and back on, on all your devices.
+4. On the Protection page, press **Yes, I moved it**. The alert closes, and the page says
+   **Waiting for your devices** until the first one asks at the new address. If none has
+   after ten minutes, it shows the router steps again.
+5. Print the rescue card again: the one on the fridge has the old address.
+
+If the computer goes back to the old address, the alert closes by itself. **Test my
+protection** does not close it: the test runs inside the computer, so it can pass while the
+router still points somewhere else.
+
+Can't open the dashboard at the old address? Try the new one (your router's list of
+devices shows it), or use a screen connected to the Home Radar computer.
+
+**Stop it from happening again.** Open Protection, then **Set up protection**, then **Keep
+this address**:
+
+- In the router, look for "Address reservation", "DHCP reservation" or "Static lease".
+  Pick the Home Radar computer, or type the hardware address (MAC) shown in the guide, and
+  save. Then press **I've reserved it**. Home Radar can't see a reservation, so it takes
+  your word for it and takes the green tick away if the address changes anyway.
+- If the router can't do that, set a fixed address in the computer's own network settings,
+  with the address, subnet mask and router address shown in the guide. Home Radar can't
+  change its own address.
+
+**When there is no alert, and why.** A VPN, or a cable plugged in next to the Wi-Fi, is not
+a change as long as the computer still has its old address. Sleeping, no network, or a
+router that is restarting is not one either. If the computer is on another network, for
+example a laptop away from home, the message says to change nothing and keeps the router
+steps closed. A friend's home can use the same range of addresses as yours, and then Home
+Radar can't tell the difference. If the laptop is away, change nothing there either.
+
+**Cable and Wi-Fi at the same time.** The computer then has two addresses, and Home Radar
+can't see which one your router has. The Protection page asks. Look at the DNS server in
+your router and choose the same one, and the check watches that address.
+
+**Where the check is limited.**
+
+- *Docker in bridge mode* (also Docker Desktop on Mac and Windows): the container can't see
+  the computer's address, and the page says so. Reserve the address of the computer that
+  runs Docker. With host networking on Linux the check works normally. Docker Desktop runs
+  containers in a virtual machine of its own, so there host networking doesn't help.
+- *Windows and Mac*: Home Radar can see the address, but not whether it is fixed or what
+  the hardware address is, so it always suggests a reservation.
+- *Demo mode*: nothing is checked, and the addresses shown are made up.
+
+## Some devices skip Home Radar over IPv6
+
+Some routers also give devices a name server over IPv6, a newer kind of internet address
+written with colons (such as `fe80::1`). A device that uses it can look up websites without
+asking Home Radar. If the appliance was given such a server itself, **Keep this address**
+mentions it. It is a possibility, not a finding.
+
+- **How to tell:** after you change the router, a device stays on "Not yet" on the
+  Protection page, and its Wi-Fi details list a DNS address with colons.
+- **What to do:** in the router, look for "IPv6 DNS", "DNSv6" or "RDNSS" and turn it off. If
+  there is no such setting, turning IPv6 off in the router works in most homes.
+
 ## The appliance died and the household has no DNS (rollback)
+
+The **rescue card** (Protection, then **Open the rescue card**) has these steps on one page
+in English or Spanish, for anyone in the house. Print it before you change the router.
 
 Home Radar sits beside your router, not inline, so the internet itself keeps working. Only
 name resolution is affected if the router hands out the appliance as its DNS server.
@@ -129,21 +224,21 @@ Fastest recovery, no matter what failed:
 Then restart the appliance and check `curl http://127.0.0.1:8000/health`. Only switch the
 router back after the check passes and a test client resolves normally.
 
-## The blocklist is empty or shows "Loading blocklists"
+## Home says "Blocklists not downloaded yet" or "Blocklist update failed"
 
-DNS blocking needs a downloaded list at `HOMERADAR_BLOCKLIST_PATH` (default
-`<data dir>/blocklist.txt`).
+Ads, trackers and dangerous websites are only blocked once the lists have been downloaded. A
+new installation does that by itself shortly after the first start; give it a few minutes.
 
+- **Try again now.** Open **Settings → Protection → Dangerous website blocklists** and click
+  **Update now**. If it fails, the message says which address could not be reached.
 - **No internet from the appliance, or the source is unreachable.** Check
-  `curl -I https://big.oisd.nl/domainswild2` from the appliance. The proxy keeps serving the
-  previous list if a refresh fails, but on a first run there is nothing to keep.
-- **Auto-update is off.** `HOMERADAR_BLOCKLIST_AUTO_UPDATE` defaults to `false` for native
-  and desktop runs (the Docker image turns it on). Use the blocklist update button in
-  Settings, or enable the variable.
-- **Native or ISO installs.** The `homeradar-blocklists` systemd timer downloads the list in
-  a separate process, and the running service may not pick it up until it restarts. After
-  an update, run `sudo systemctl restart homeradar`. Check the timer with
-  `systemctl list-timers homeradar-blocklists.timer`.
+  `curl -I https://big.oisd.nl/domainswild2` on the appliance. The previous list stays in use
+  if a refresh fails, but on a first run there is nothing to keep.
+- **The list gets old.** A missing list is always downloaded, but regular refreshes depend on
+  how you installed: the Docker image refreshes by itself, a native install has a systemd
+  timer (`systemctl list-timers homeradar-blocklists.timer`), and everything else needs
+  `HOMERADAR_BLOCKLIST_AUTO_UPDATE=true` or the **Update now** button. The running service
+  notices a new list on its own; no restart is needed.
 - **Demo mode.** The public demo turns the manual blocklist update off for remote visitors,
   and has no household DNS traffic, so an empty blocklist there is expected.
 - **Custom sources.** Check `HOMERADAR_BLOCKLIST_URLS` for typos; entries are comma
@@ -151,12 +246,15 @@ DNS blocking needs a downloaded list at `HOMERADAR_BLOCKLIST_PATH` (default
 
 ## Quiet hours or bedtimes fire at the wrong time
 
-Containers usually run in UTC. Set your timezone: `-e TZ=America/Los_Angeles` on
-`docker run`, `TZ` in your compose environment, or `HOMERADAR_TIMEZONE`, or choose a
-household timezone in the dashboard.
+Containers usually run in UTC. The easiest fix is in the dashboard: **Settings → Household
+clock → Time zone**. It wins over everything else. Without it Home Radar follows
+`HOMERADAR_TIMEZONE`, then the computer's own clock (`TZ` for a container, as in
+`-e TZ=America/Los_Angeles`).
 
 ## The demo is slow to open on Render
 
-The free Render plan sleeps after about 15 minutes idle; the first request can take around a
-minute while the container starts. Open the link once ahead of a presentation. Demo data
-resets whenever the instance restarts.
+This only matters if you host the demo from `render.yaml` yourself. The free Render plan
+sleeps after about 15 minutes idle; the first request can take around a minute while the
+container starts. Open the link once ahead of a presentation. Demo data resets whenever the
+instance restarts. The [one-command demo](EVALUATOR_QUICKSTART.md) on your own computer has
+no such wait.

@@ -154,7 +154,7 @@ def test_shipped_installs_use_the_entry_point_that_ignores_forwarded_headers():
     start = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
     assert "backend.main" in command and "backend.main" in start
     assert "uvicorn" not in command and "uvicorn" not in start
-    assert "HOMERADAR_API_HOST=0.0.0.0" in command and "HOMERADAR_API_HOST=0.0.0.0" in unit
+    assert "HOMERADAR_API_HOST=0.0.0.0" in docker and "HOMERADAR_API_HOST=0.0.0.0" in unit
 
 
 def test_container_logs_are_capped():

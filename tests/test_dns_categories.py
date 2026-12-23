@@ -304,7 +304,8 @@ def test_device_override_endpoints(client, wired, auth_headers, patched_db):
     body = client.get(url).json()
     gaming = next(c for c in body["categories"] if c["id"] == "gaming")
     assert gaming == {"id": "gaming", "name": "Gaming", "always_on": False,
-                      "household_enabled": False, "mode": "on", "effective_enabled": True}
+                      "household_enabled": False, "mode": "on", "effective_enabled": True,
+                      "list_state": "built_in"}
     by_id = {c["id"]: c for c in client.get("/dns/categories").json()["categories"]}
     assert by_id["gaming"]["device_overrides_count"] == 1
     assert client.put(f"{url}/gaming", json={"mode": "maybe"},

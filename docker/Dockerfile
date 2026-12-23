@@ -30,10 +30,13 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY --chown=homeradar:homeradar backend backend
 COPY --chown=homeradar:homeradar kiosk kiosk
 COPY --chown=homeradar:homeradar --from=dashboard /src/frontend/dist frontend/dist
+# So a backup can be restored without a checkout (docs/INSTALL.md, "Restoring a backup").
+COPY --chown=homeradar:homeradar scripts/restore_backup.py scripts/restore_backup.py
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/homeradar-entrypoint
 
 ENV HOMERADAR_DB_PATH=/data/homeradar.db \
     HOMERADAR_DATA_DIR=/data \
+    HOMERADAR_API_HOST=0.0.0.0 \
     HOMERADAR_DNS_ENABLED=true \
     HOMERADAR_DNS_HOST=0.0.0.0 \
     HOMERADAR_DNS_PORT=53 \
@@ -42,8 +45,9 @@ ENV HOMERADAR_DB_PATH=/data/homeradar.db \
     PYTHONDONTWRITEBYTECODE=1
 
 VOLUME ["/data"]
-# The web server listens on $PORT (default 8000), which keeps platforms such as
-# Render working without overrides.
+# The web server listens on $HOMERADAR_API_PORT, else on $PORT, which keeps platforms
+# such as Render working without overrides. The app is told the same number: it announces
+# the port to the phone apps and puts it in the weekly email's link.
 ENV PORT=8000
 EXPOSE 53/udp 53/tcp 8000/tcp
 # No USER here on purpose: the entrypoint starts as root only to drop to the
@@ -52,9 +56,9 @@ EXPOSE 53/udp 53/tcp 8000/tcp
 
 # hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD curl --fail "http://127.0.0.1:${PORT:-8000}/health" || exit 1
+    CMD curl --fail "http://127.0.0.1:${HOMERADAR_API_PORT:-${PORT:-8000}}/health" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/homeradar-entrypoint"]
 # backend.main starts the web server itself, so every install gets the same settings:
 # forwarded headers are ignored unless HOMERADAR_TRUST_PROXY is set.
-CMD ["sh", "-c", "HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=\"${PORT:-8000}\" exec python3 -m backend.main"]
+CMD ["sh", "-c", "export HOMERADAR_API_PORT=\"${HOMERADAR_API_PORT:-${PORT:-8000}}\"; exec python3 -m backend.main"]

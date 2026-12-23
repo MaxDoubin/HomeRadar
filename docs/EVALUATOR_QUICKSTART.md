@@ -1,79 +1,126 @@
-# Evaluator quick start (5 minutes)
+# See Home Radar in five minutes
 
-For judges and reviewers who want to see Home Radar working without setting up a network.
+[En español](es/RECORRIDO_RAPIDO.md)
 
-## 1. Open a demo (pick one)
+For judges, teachers and reviewers. You need a computer, not a network to test on.
 
-**A. Hosted demo.** [`render.yaml`](../render.yaml) deploys the real appliance in demo mode on
-Render's free tier (service name `homeradar-demo`). Live URL: <!-- LEAD: insert the live Render demo URL --> (Render assigns it
-when you deploy the blueprint; it is not recorded in this repository). The free plan sleeps when idle, so the **first load can take about
-a minute**; wait for the page rather than refreshing repeatedly. Demo data resets when the
-instance restarts.
+## Start it
 
-**B. Docker, one command** (any OS with Docker; the image is `ghcr.io/maxdoubin/homeradar`,
-published by `.github/workflows/desktop.yml`):
+You need Python 3.11 or newer and, the first time, [Node.js](https://nodejs.org/en/download)
+20 or newer to build the dashboard.
 
 ```bash
-docker run --rm -p 8000:8000 \
-  -e HOMERADAR_DEMO_MODE=true \
-  -e HOMERADAR_DNS_ENABLED=false \
-  -e TZ=America/Los_Angeles \
-  ghcr.io/maxdoubin/homeradar:latest
+git clone https://github.com/MaxDoubin/HomeRadar.git
+cd HomeRadar
+python3 scripts/demo.py
 ```
 
-Set `TZ` to your own timezone. Then open <http://127.0.0.1:8000>. In demo mode a browser needs no
-pairing code.
+(On Windows: `python scripts/demo.py`.) The first start installs what it needs inside the
+project folder and can take a few minutes; start it before your audience arrives. After that
+it takes seconds. Your browser opens on a pretend household of five devices.
 
-**C. Desktop app.** Download your platform's installer from the
-[latest release](https://github.com/MaxDoubin/HomeRadar/releases/tag/latest) (Windows `.exe`,
-macOS `.dmg`, Linux AppImage or `.deb`). Builds are unsigned, so see "First launch notes" in
-the [README](../README.md) for the SmartScreen/Gatekeeper steps. The desktop app scans your
-real network without elevated privileges, so it finds fewer devices than the appliance.
-Verify downloads against `SHA256SUMS.txt`.
+This is the real program, not a mock-up. The household in it is simulated, and a line above
+every page says so. Only this computer can open the page. Your own network is left alone: no
+scan, no question to your router. From the internet the demo fetches the public block lists and
+the US government's list of known security flaws, and checks that the connection works.
+**Ctrl+C** in the terminal deletes everything it stored.
 
-## 2. What to click
+You can start it long before you present. The pretend family keeps using the internet while it
+runs, so an hour later the numbers are still from today.
 
-1. **Home**: the household report card (letter grade), open alerts and protected devices.
-2. **Settings, Presentation mode, Demo scenarios**: click **Play demo story** (opens Live
-   view: a new device joins, contacts a malware server, then a Wi-Fi attack starts). Click
-   **Load sample household activity** to give a smart TV and a kid's tablet a day of DNS
-   lookups, a bedtime and tracker traffic. Or fire **Simulate Wi-Fi deauth attack** /
-   **Simulate malicious connection** individually.
-3. **Alerts**: the simulated alert appears, labelled *Simulated*, with a plain-English
-   explanation.
-4. **Devices**: open a device and read **Why this trust score**. The math is in
-   [TRUST_SCORE.md](TRUST_SCORE.md).
-5. **Privacy**: which tracking companies each device talked to, from its DNS lookups.
-6. **Live view** and **Traffic**: activity as it arrives.
+![Home page of the demo household: grade A with a score of 94 of 100, 4 of 5 devices protected, 3 threats stopped today, and a list of steps that would raise the grade.](images/home-en-light.webp)
 
-## 3. What is real and what is simulated
+## Five minutes of clicking
 
-| Real (same code as a home install) | Simulated (demo mode only, always labelled) |
+| | Do this | What it proves |
+|---|---|---|
+| **1** | Stay on **Home**. Scroll to the grade if it is not at the top. Read it and "How to raise your grade". | A family gets one letter and the exact steps, with points, that would improve it. |
+| **2** | Open **Devices**, then **Kids' tablet**. Read "Why this trust score". | Every score starts at 100 and every lost point has a reason and a next step. [The rules are written down](TRUST_SCORE.md). |
+| **3** | Open **Traffic**. Under "Check a website" try `doubleclick.net`, then `wikipedia.org`. | One is blocked and one is not, with the reason in plain words. The answer comes from the same code that decides about real lookups. |
+| **4** | Open **Family**. On Leo's card choose **Pause internet**, then **1 hour**. Go back to **Traffic**, check `khanacademy.org`, and choose "Kids' tablet" under "Check it for". | A rule for a person reaches all of that person's devices at once. |
+| **5** | Open **Protection**. Under "What to block" switch on **Social media**. On the same page click **Test my protection**. | The test is real: Home Radar asks its own DNS server for a normal website and for one on a downloaded block list, and checks both answers. |
+| **6** | Open **Settings**, then **Presentation mode**, and click **Play demo story**. Watch Live view, then open **Alerts**. | An unknown device joins, contacts a malware server, then a Wi-Fi attack starts. The attack is made up and labeled *Simulated*. The alerts, scores and explanations are produced by the normal code. |
+| **7** | Open **Privacy**. Look at "Who's tracking you?", then "Outside connections". | Which companies the devices talk to, and every outside service Home Radar itself uses, with how to turn it off. |
+| **8** | At the bottom of the side menu choose **Dark**, then **Español**. Make the window as narrow as a phone. | Menus, buttons and explanations are translated and work on a phone. Names a family types stay as typed. |
+
+If step 5 says that no block list is loaded yet, wait half a minute and test again: the demo
+downloads the public lists when it starts. Without internet that step cannot pass, and the
+page says so.
+
+![Live view during the demo story: a map of the home with a new, unknown device marked "Needs review", and next to it what Home Radar found out about it. A label says the events are simulated.](images/live-en-light.webp)
+
+**For a class that knows a terminal:** while the demo runs, ask its DNS server directly, as a
+phone would. The first name does not exist, says Home Radar; the second gets its address.
+(`dig` is in the `dnsutils` package. If the port is taken, the demo picks another one; the
+Protection page shows it.)
+
+```bash
+dig -p 5354 @127.0.0.1 doubleclick.net
+dig -p 5354 @127.0.0.1 wikipedia.org
+```
+
+## Other ways to open it
+
+- **Docker.** One command, but a visitor can only look: pausing, switching and the self-test
+  are turned off, and there is no DNS server, so steps 3 to 5 do not apply.
+
+  ```bash
+  docker run --rm -p 127.0.0.1:8000:8000 \
+    -e HOMERADAR_DEMO_MODE=true \
+    -e HOMERADAR_DEMO_SEED=true \
+    -e HOMERADAR_DNS_ENABLED=false \
+    ghcr.io/maxdoubin/homeradar:latest
+  ```
+
+  The published image has the pretend household from version 2.0 on. Until 2.0 is released,
+  build the image from this folder first (`docker build -t homeradar -f docker/Dockerfile .`)
+  and put `homeradar` in place of the last line.
+
+  Then open <http://127.0.0.1:8000>.
+- **A public link.** [`render.yaml`](../render.yaml) puts the same look-only demo on Render's
+  free tier under your own account. It sleeps when nobody uses it, so open it a minute before
+  you present.
+- **Your own home.** The desktop apps on the
+  [download page](https://github.com/MaxDoubin/HomeRadar/releases/tag/latest) look at your
+  real network and have no pretend household. They are not signed; the
+  [README](../README.md#first-launch-notes) says what your computer will ask.
+
+## What is real and what is simulated
+
+| Real, the same code as in a home | Simulated, only in the demo |
 |---|---|
-| Dashboard, alerts, trust scoring, grade, pairing, backups | The household's devices and DNS traffic seeded by the demo button |
-| Alert creation, deduplication and explanations | The attack events (they go through the real `create_alert` and logging paths, but nobody is attacking) |
-| Device fingerprinting, DNS proxy, blocklists, Isolation Forest habit model (on a real network) | Anything the hosted demo "sees" on its network: a cloud container has no home LAN, so discovery and DNS find nothing |
-| Tracker and CISA-KEV matching logic | The bundled CISA excerpt, used only if the real catalog was never downloaded |
+| The dashboard, scores, grade, alerts and their explanations | The five devices, the three people and a day of their website lookups |
+| The DNS server, block lists, "Check a website" and "Test my protection" | The attacks. Nobody is attacking, and no attack traffic is sent |
+| Family rules, pauses, bedtimes, privacy page, history, export and deletion | One internet outage and the internet-health history |
+| The outside connections: public block lists are really downloaded, and the internet check asks the real internet | A short excerpt of the government's vulnerability catalog, until the real one is downloaded |
 
-Demo mode also lets remote visitors in without pairing and disables backups, settings
-changes, pairing changes and outbound fetches for them. A real appliance must never enable
-it.
+Demo mode lets visitors in without a pairing code. It is off by default and must never be
+used in a real home.
 
-## 4. Tests and where to find them
+## What this does not show
 
-- Backend: `tests/` (pytest). Run with:
+Honest limits, so nobody has to find them out by asking:
+
+- A demo cannot show device discovery, because it leaves your network alone. The code is in
+  `backend/discovery/`, and [Device fingerprinting](DEVICE_FINGERPRINTING.md) explains it.
+- Blocking works for devices that use Home Radar to look up websites. A phone on mobile data
+  or a VPN is outside its reach.
+- What has been tested, and what has not (a week in a real home, for example), is in
+  [the results summary](overhaul/RESULTS.md) and in the README's
+  [project status](../README.md#project-status).
+
+## Look inside
+
+- [Code tour](CODE_TOUR.md): ten stops through the code, each with a small exercise.
+- [Architecture](ARCHITECTURE.md) and [Security policy](../SECURITY.md).
+- Run the tests yourself:
+
   ```bash
   python3 -m venv .venv
   .venv/bin/pip install -r backend/requirements-dev.txt
   .venv/bin/python -m pytest tests/
+  cd frontend && npm ci && npm test
   ```
-- Frontend: `frontend/` (`npm ci && npm test`, Vitest).
-- CI results: the badges at the top of the [README](../README.md), and the workflows in
-  `.github/workflows/` (tests, security/quality audit, desktop packaging).
-- Version consistency: `python3 scripts/check_version.py`.
 
-## 5. More
-
-[Architecture](ARCHITECTURE.md) · [Security pipeline](SECURITY_PIPELINE.md) ·
-[Trust score](TRUST_SCORE.md) · [Configuration](CONFIGURATION.md) ·
-[Troubleshooting](TROUBLESHOOTING.md)
+  Every change also runs them on GitHub; the badge at the top of the [README](../README.md)
+  links to the results.

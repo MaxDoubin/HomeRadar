@@ -51,5 +51,7 @@ compare it with the one beside the code on the appliance. `POST /pair/start` ret
   last_device_seen, last_blocklist_update, backup_count, warnings[]).
 - `GET /protection/status` (needs the pairing token; real shape: level `protected|partial|unprotected|off`, headline,
   protected_devices, total_devices, dns_filtering_enabled, dns{listening,listen,answering}, lan_ip,
-  devices[{device_id,name,ip,coverage,last_query_at}]). The Overview's Protection card models only level, headline and
+  devices[{device_id,name,ip,coverage,last_query_at}], address{state `steady|may_change|moved|no_network|unknown`,address,expected,...}).
+  While `address.state` is `moved` the level is never `protected` and the headline names both addresses. Nor is it
+  `protected` while the state is `no_network`, or after a confirmed move until each device has asked again. The Overview's Protection card models only level, headline and
   the two counts. A 404 (older appliance) hides the card.

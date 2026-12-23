@@ -4,7 +4,8 @@ import { explainAlert, overviewHeadline } from "../insights";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
 import { t, tc } from "../lib/i18n";
-import { severityInfo } from "../lib/status";
+import { serverText } from "../lib/serverText";
+import { alertInfo } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { useHouseholdChecks } from "../hooks/useHouseholdChecks";
 import { useProtectionStatus } from "../hooks/useProtectionStatus";
@@ -23,7 +24,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const { status = {}, devices = [], traffic = {} } = data;
   const checks = useHouseholdChecks(devices.length);
   // One answer about protection feeds the banner, the headline and the "protected" tile.
-  const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}`);
+  const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}:${status.open_alert_count}`);
   if (loadState !== "ready") return loadState === "loading"
     ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>{t("Checking your home…")}</h1><p>{t("Home Radar is gathering the latest from your network.")}</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
     : <div className="overview-state" data-testid="overview-unreachable"><h1>{t("Can't reach Home Radar")}</h1><p>{t("This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.")}</p>{onRetry && <button className="primary" onClick={onRetry}>{t("Try again")}</button>}</div>;
@@ -85,10 +86,10 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       <article className="panel attention">
         <header><h2>{t("Needs your attention")}</h2>{alerts.length > 0 && <button className="text-button" onClick={() => onNavigate("Alerts")}>{t("See all")}</button>}</header>
         {alerts.slice(0, 3).map((alert) => {
-          const severity = severityInfo(alert.severity);
+          const severity = alertInfo(alert);
           return <button key={alert.id} className={`attention-row${freshAlertIds.has(alert.id) ? " alert-new" : ""}`} onClick={() => onNavigate("Alerts")}>
             <i className={`sev ${severity.tone}`} aria-hidden="true" />
-            <span><strong>{alert.title}</strong><SimulatedTag alert={alert} /><small>{explainAlert(alert).meaning}</small></span>
+            <span><strong>{serverText(alert.title)}</strong><SimulatedTag alert={alert} /><small>{explainAlert(alert).meaning}</small></span>
             <time>{timeAgo(alert.created_at)}</time>
           </button>;
         })}

@@ -178,9 +178,10 @@ if [[ -d "${data_root}/backups" ]]; then
     done' _ "${data_root}/backups"
 fi
 
+port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
 appliance_ip="$(hostname -I | awk '{print $1}')"
 echo
-echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:8000"
+echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:${port:-8000}"
 echo "Retrieve the temporary first-run code with:"
 echo "  sudo journalctl -u homeradar --no-pager | grep 'PAIRING CODE'"
 echo

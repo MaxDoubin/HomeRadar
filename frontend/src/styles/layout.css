@@ -20,6 +20,9 @@ nav button b { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius
 
 .shell > main { min-width: 0; }
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; height: 60px; padding: 0 32px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); }
+/* Demo only: stays in view above the top bar, so nobody takes the numbers for a real home. */
+.demo-band { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: center; height: 30px; margin: 0; padding: 0 12px; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 600; background: var(--warn-soft); color: var(--warn); }
+.demo-band + .topbar { top: 30px; }
 .topbar-brand { display: none; align-items: center; gap: 8px; margin-right: auto; font-weight: 650; }
 .topbar-brand .brand-mark { width: 26px; height: 26px; border-radius: 7px; }
 .topbar-brand .brand-mark .icon { width: 17px; height: 17px; }

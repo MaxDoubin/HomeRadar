@@ -52,7 +52,7 @@ def test_upgrade_copies_the_database_and_keeps_the_newest_three(tmp_path):
     daily.write_text("daily")
     helper = _part("as_service() {", "if [[ -f")
     _run(helper + _part('if [[ -f "${data_root}/homeradar.db" ]]', "\nrsync -a"), data, tmp_path)
-    _run(helper + _part('if [[ -d "${data_root}/backups" ]]', "\nappliance_ip="), data, tmp_path)
+    _run(helper + _part('if [[ -d "${data_root}/backups" ]]', "\nport="), data, tmp_path)
     left = sorted(p.name for p in (data / "backups").iterdir())
     new = [n for n in left if n.startswith("pre-upgrade-2")]
     assert len(new) == 2 and new[1] == new[0] + "-wal"

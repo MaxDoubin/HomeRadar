@@ -21,6 +21,9 @@ the finding in that record that the change addresses.
   why, keep an always-allowed list, block by category (adult, gambling, social, gaming,
   streaming), turn on SafeSearch and YouTube Restricted Mode, and see when a device tries
   to get around the filter.
+- **Never lose the internet because of Home Radar.** It notices when its own address
+  changes, says once and plainly what to change in the router, and helps you keep the
+  address. A one-page rescue card for the fridge explains how to undo everything.
 - **Built for families.** A Family page with people (kid, teen, adult, guest) who own
   devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
 - **New devices can wait for approval.** Optional quarantine mode holds unknown devices
@@ -43,8 +46,11 @@ the finding in that record that the change addresses.
 - **Safer to install and ship.** Hardened desktop app, installer, Docker image and USB
   appliance, and releases are only published after tests pass.
 - **Home Radar itself was attacked and hardened.** Two fuzzing harnesses (API and DNS) and
-  a route-by-route review of who can read what. Every API finding is fixed; four DNS
-  findings are still tracked and listed in [SECURITY.md](SECURITY.md).
+  a route-by-route review of who can read what. Every finding of both is fixed; what is
+  open by design is listed in [SECURITY.md](SECURITY.md).
+- **Guides that match the app.** Every guide was checked against the finished code, in
+  English and Spanish, and `python3 scripts/demo.py` shows the whole product with a
+  simulated home on your own computer.
 
 ### Added
 
@@ -56,10 +62,13 @@ the finding in that record that the change addresses.
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
-  (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Each category has a small built-in
-  list and, where a freely licensed one exists, a downloaded list. The category switches
-  have no dashboard screen yet.
+  (off by default), each set for the household, a person or one device
+  (`/dns/categories`, `/people/{id}/categories`, `/devices/{id}/dns/categories`). Adult,
+  gambling and social media have a small built-in list plus a downloaded one; gaming and
+  streaming have only the built-in list; malware & phishing and ads & trackers are downloaded.
+- "What to block", the screen for those categories: for the home on the Protection page,
+  for one device in its panel under Rules, and for a person's devices on the Family page.
+  The website check names the category and whose choice it was.
 - Household and per-device allow lists that actually unblock sites. A site on the malware
   list needs an explicit confirmation, and a confirmed household entry applies even when a
   device also lists the site.
@@ -74,6 +83,8 @@ the finding in that record that the change addresses.
 
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
+- What to block per person, applied to all their devices, with age starting points (kid,
+  teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
 - Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
   bedtime still works unchanged.
@@ -159,8 +170,7 @@ the finding in that record that the change addresses.
 - API fuzzing and attack harness (`tests/fuzz_api/`) with one regression test per finding
   (FZ-01 to FZ-08). All eight are fixed and run as ordinary tests.
 - DNS fuzz harness (`tests/fuzz/`) with one regression test per finding (DNS-FZ-01 to
-  DNS-FZ-21). Seventeen are fixed; DNS-FZ-03, -13, -15 and -20 are still open and marked
-  `xfail(strict=True)`.
+  DNS-FZ-24). All are fixed and run as ordinary tests.
 - `tests/test_trust_boundary_review.py` enumerates every API route and fails if one is not
   behind the pairing boundary.
 - Mutation testing of the security, pairing and DNS policy modules with new tests for the
@@ -222,6 +232,20 @@ the finding in that record that the change addresses.
 
 ### Fixed
 
+- **Test my protection** can pass: it took Home Radar's own "blocked" answer for a foreign
+  one and reported a problem in every home.
+- A demo household leaves the network it runs on alone: no scan, no router check, no
+  announcement. It stays current when it runs for hours, and a line above every page says
+  that the data is simulated.
+- The Privacy page no longer shows the ad and tracker lists as "Off" although a missing list
+  is always downloaded.
+- Visitors of a demo appliance no longer get stuck in the first-run setup, which demo mode
+  does not let them finish.
+- `HOMERADAR_API_PORT` works for the native Debian service and in `.env` for Docker Compose,
+  and the phone apps' automatic search, the weekly email's link and the installer's last
+  message use it too (they always said 8000).
+- The Docker image contains the restore script, so a backup can be restored there too.
+- Printing the setup sheet from inside the first-run wizard gave a blank page.
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).
@@ -247,7 +271,7 @@ the finding in that record that the change addresses.
 - Internet health: a restart after a power cut no longer turns one bad sample into a long
   false outage, and a crashing probe records "unknown" instead of a failure.
 - Protection self-test no longer reports a false positive when the upstream resolver
-  answers NXDOMAIN.
+  answers NXDOMAIN, and recognises Home Radar's own blocked answer by its signature.
 - The desktop app stops its backend when it quits, including on Windows, and the backend
   exits if its parent disappears (`SHIP-02`).
 - Desktop startup failures show one error page with retry and open-log actions instead of
@@ -299,6 +323,17 @@ the finding in that record that the change addresses.
   secrets; `scripts/restore_backup.py` validates and restores one (`REL-10`).
 - Upstream DNS replies are validated (source, transaction ID, question) before being
   relayed or cached (`DNS-03`).
+- Names hidden behind other names (CNAME cloaking) are checked: if a site's answer points
+  at a name that is blocked for that device, the site is blocked too. A site the family
+  allowed keeps working, unless it points at a dangerous name (`DNS-FZ-13`).
+- UDP answers are at most 1232 bytes (512 without EDNS), longer ones move to TCP, and `ANY`
+  gets one small local record, so the DNS port cannot be used to flood another host
+  (`DNS-FZ-20`).
+- Replies copy the question exactly as asked (`DNS-FZ-15`); older per-device rules written
+  as `*.site.com` work again (`DNS-FZ-03`); stray response packets are never answered
+  (`DNS-FZ-22`); list lines that look like broken IP addresses are not stored
+  (`DNS-FZ-23`); a damaged rule list no longer lets a device's lookups through unchecked
+  (`DNS-FZ-24`).
 - A second review of the finished code: hostile DNS packets, devices that stall or flood
   discovery, reused addresses, names that skip approval or rename a device, the disk
   filling up, leftovers of deleted history and of the access token in files, the mail
@@ -309,8 +344,9 @@ the finding in that record that the change addresses.
   every download. `HOMERADAR_LIST_DOWNLOADS=false` stops them all.
 - "Delete history" also cleans the disk and, if you want, replaces older backups. A device
   can be forgotten from its details.
-- All DNS fuzzing findings (DNS-FZ-01 to -24) are fixed. Upstream DNS is still plaintext,
-  and the phone apps cannot yet tell the appliance from another machine at its address.
+- Upstream DNS is still plaintext, the dashboard is plain HTTP on the home network, and the
+  phone apps cannot yet tell the appliance from another machine at its address. See
+  [SECURITY.md](SECURITY.md).
 
 ### Docs
 
@@ -329,10 +365,20 @@ the finding in that record that the change addresses.
 - `docs/TROUBLESHOOTING.md`: port 53 and systemd-resolved, Docker Desktop bridge mode, port
   8000 conflicts, lost pairing codes, desktop startup failures, DNS rollback, empty
   blocklists.
-- `docs/EVALUATOR_QUICKSTART.md`, a five-minute path for judges and reviewers.
-- README "Try it in 60 seconds (demo mode)" section; feature list, security wording,
-  install commands and the CI description corrected; `docker run` examples set `TZ`; the
-  Android download is noted as a debug build.
+- `docs/EVALUATOR_QUICKSTART.md`, a five-minute path for judges, teachers and reviewers, and
+  `scripts/demo.py`, the one command it starts with: the real appliance with a simulated
+  household, on this computer only, gone when it stops. `HOMERADAR_DEMO_SEED` does the same
+  for a hosted demo.
+- `docs/CODE_TOUR.md`, ten stops through the code for students, each with a small exercise.
+- Pictures of Home, a device, What to block, Family, Privacy and Live view, taken from the
+  demo household by `e2e/scripts/screenshots.mjs`, in English and Spanish, light and dark.
+- `scripts/check_docs.py`, part of the test suite: broken links, missing files, unknown
+  settings and unused pictures in the documentation.
+- README "Try it" section; feature list, security wording, install commands and the CI
+  description corrected; `docker run` examples set `TZ`; the Android download is noted as a
+  debug build.
+- Install, upgrade and restore steps followed literally on Debian 13 and with Docker, and
+  corrected where they did not work.
 - Old-laptop guide rewritten around Debian netinst plus `setup.sh` or Docker, with the
   limits of the USB image documented (`SHIP-24`).
 - `docs/SECURITY_PIPELINE.md` now describes the Isolation Forest habit model honestly,

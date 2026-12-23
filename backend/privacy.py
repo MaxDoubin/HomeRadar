@@ -138,7 +138,9 @@ def build_connections(conn) -> dict:
         "destination": safe_url(config.CISA_KEV_URL),
         "purpose": "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.",
         "enabled": bool(config.LIST_DOWNLOADS and config.CISA_KEV_URL),
-        "last_used_at": _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
+        # The demo's excerpt came with the program; nobody was asked for it.
+        "last_used_at": None if models.get_setting(conn, "cisa_kev_catalog_is_sample") == "true"
+        else _scalar(conn, "SELECT MAX(updated_at) FROM cisa_kev"),
         "data_sent": "Nothing about you or your devices. It is a plain download, checked by itself about once a week.",
         "how_to_disable": "Set HOMERADAR_LIST_DOWNLOADS=false, or set HOMERADAR_CISA_KEV_URL to an empty value.",
     })
@@ -313,7 +315,7 @@ _EXPORT_TABLES = (
     "devices", "people", "alerts", "events", "traffic_logs", "seen_domains", "exposure_findings",
     "health_samples", "health_outages", "trust_scores", "behavior_baselines", "device_habits",
     "habit_flagged_hours", "device_policies", "device_quarantine", "device_category_overrides",
-    "device_safesearch_overrides", "dns_allowlist",
+    "device_safesearch_overrides", "dns_allowlist", "person_category_choices", "device_category_person",
 )
 # Tables that say nothing about the household: public lists and the database's own notes.
 EXPORT_SKIPPED = ("blocklist_metadata", "cisa_kev", "threat_cache", "schema_version")

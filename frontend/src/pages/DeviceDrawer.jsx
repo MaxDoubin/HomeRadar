@@ -12,6 +12,7 @@ import { DeviceVulnerabilities } from "../components/DeviceVulnerabilities";
 import { HabitProfile } from "../components/HabitProfile";
 import { Modal } from "../components/Modal";
 import { TrustBand } from "../components/TrustBand";
+import { DeviceCategories } from "../components/DeviceCategories";
 import { DeviceProtection } from "../components/DeviceProtection";
 
 // Loads one per-device resource. The drawer body is keyed by device id, so state never
@@ -146,7 +147,7 @@ function ForgetDevice({ device, onForget }) {
   </section>;
 }
 
-function DrawerBody({ device, onClose, onUpdate, onForget }) {
+function DrawerBody({ device, onClose, onUpdate, onForget, onNavigate }) {
   const [trust, trustStatus] = useDeviceResource(device.id, "trust");
   const [traffic, trafficStatus] = useDeviceResource(device.id, "traffic?limit=30");
   const [findings, findingsStatus] = useDeviceResource(device.id, "findings");
@@ -241,7 +242,7 @@ function DrawerBody({ device, onClose, onUpdate, onForget }) {
       {policyStatus === "loading" && <p className="subtle">{t("Loading rules…")}</p>}
       {policyStatus === "error" && loadError(t("Couldn't load this device's rules right now."))}
       {policy && <>
-        <DeviceBedtime device={device} policy={policy} onPolicySaved={setPolicy} /><DeviceProtection deviceId={device.id} />
+        <DeviceBedtime device={device} policy={policy} onPolicySaved={setPolicy} /><DeviceCategories deviceId={device.id} onSetUp={onNavigate && (() => { onClose(); onNavigate("Protection"); })} /><DeviceProtection deviceId={device.id} />
         <section><h4>{t("Internet access")}</h4>
           <label className="toggle-row"><span><b>{t("Allow internet")}</b><small>{t("Turn off to pause this device's internet lookups.")}</small></span><input type="checkbox" checked={policy.internet_enabled} onChange={(e) => setPolicy({ ...policy, internet_enabled: e.target.checked })} /></label>
           <label className="field"><span>{t("Blocked websites, separated by commas")}</span><input value={(policy.blocked_domains || []).join(", ")} onChange={(e) => setPolicy({ ...policy, blocked_domains: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })} placeholder={t("example.com, social.example")} /></label>
@@ -270,10 +271,10 @@ function DrawerBody({ device, onClose, onUpdate, onForget }) {
   </>;
 }
 
-export function DeviceDrawer({ device, onClose, onUpdate, onForget }) {
+export function DeviceDrawer({ device, onClose, onUpdate, onForget, onNavigate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
   return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
-    <DrawerBody key={device.id} device={device} onClose={onClose} onUpdate={onUpdate} onForget={onForget} />
+    <DrawerBody key={device.id} device={device} onClose={onClose} onUpdate={onUpdate} onForget={onForget} onNavigate={onNavigate} />
   </Modal>;
 }

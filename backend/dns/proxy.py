@@ -182,6 +182,9 @@ _STALE_ERROR_LOG_SECONDS = 10.0
 _UPSTREAM_RECOVERY_SECONDS = 30.0
 _EDE_BLOCKED = 15   # RFC 8914 "Blocked"
 _EDE_FILTERED = 17  # RFC 8914 "Filtered"
+# Signs Home Radar's own "blocked" answers, so the self-test can tell one from an
+# upstream "no such domain".
+BLOCK_SOA_NAME = "blocked.homeradar.invalid."
 _MAX_ALIASES = 16   # CNAME targets checked per answer; real chains are 1-4 long
 
 
@@ -328,7 +331,7 @@ def _blocked_reply(request: DNSRecord, decision: Decision) -> bytes:
     reply.header.aa = 0
     reply.add_auth(RR(
         question.qname, QTYPE.SOA, rclass=question.qclass if question.qclass else 1, ttl=30,
-        rdata=SOA("blocked.homeradar.invalid.", "hostmaster.homeradar.invalid.",
+        rdata=SOA(BLOCK_SOA_NAME, "hostmaster.homeradar.invalid.",
                   (1, 3600, 600, 86400, 30)),
     ))
     opt = next((r for r in request.ar if r.rtype == QTYPE.OPT), None)

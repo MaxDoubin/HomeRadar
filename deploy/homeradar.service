@@ -11,7 +11,7 @@ Type=simple
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
-# Reachable from the home network; homeradar.env can override both.
+# Reachable from the home network; homeradar.env can change both.
 Environment=HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=8000
 EnvironmentFile=-/etc/homeradar/homeradar.env
 # backend.main ignores forwarded headers unless HOMERADAR_TRUST_PROXY is set.

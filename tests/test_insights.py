@@ -466,7 +466,9 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         ).fetchone()
         assert (policy["school_start"], policy["weekend_start"]) == ("20:30", "21:30")
         assert policy["schedule_source"] == "person"
-        assert policy["block_start"] == "21:00"  # legacy bedtime kept
+        # One bedtime, Leo's: a second one on the tablet itself showed two different times.
+        assert policy["block_start"] is None
+        assert body["bedtime"] == {"device_id": leo["device_ids"][0], "block_start": "20:30", "block_end": "07:00"}
 
         events = conn.execute("SELECT * FROM events WHERE meta LIKE '%\"simulated\"%'").fetchall()
         assert len(events) == body["timeline_events"] == 4

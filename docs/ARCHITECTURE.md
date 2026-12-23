@@ -7,9 +7,10 @@ family's LAN. The same process serves the REST API, the live WebSocket, the buil
 dashboard, the kiosk page, and (in a background thread) the DNS proxy. State lives in a
 single SQLite file.
 
-It never sits inline between devices and the router. It discovers devices passively and
-actively, and it answers DNS for the LAN, but the internet keeps working if Home Radar
-is unplugged.
+It never sits inline between devices and the router: no web page, video or file passes
+through it. It discovers devices passively and actively, and it answers DNS for the LAN. If
+it is switched off, connections that are already open carry on, but devices that use only
+Home Radar for DNS cannot look up new names until it is back or their DNS setting is changed.
 
 ```
 backend/      FastAPI app, DNS proxy, discovery, monitors, SQLite data layer
@@ -45,10 +46,10 @@ backend/
 ├── api/                 One APIRouter per domain (below) + websocket.py, hardening.py, deps.py
 ├── dns/                 Proxy and the decision pipeline (below)
 ├── discovery/           LAN discovery, fingerprinting, OUI vendor table (below)
-├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
+├── monitor/             address_guard, internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
-├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
+├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
 ├── alerts/              email_digest, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
@@ -82,7 +83,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `pairing_routes` | `/pair/start`, `/pair/status`, `/pair/claim`, `/pair/local-token`, `/pair/regenerate` |
 | `demo_routes` | `/demo/simulate-attack` |
 | `scores_routes` | `/scores/household` |
-| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test` |
+| `protection_status_routes` | `/protection/status`, `/protection/setup`, `/protection/self-test`, `/protection/address/confirm`, `/protection/address/reserved` |
 | `health_routes` | `/internet-health/status`, `/history`, `/outages`, `/check` |
 | `router_checkup_routes` | `/router-checkup` |
 | `privacy_routes` | `/privacy/connections`, `/privacy/retention`, `/privacy/delete-history/request`, `/privacy/delete-history`, `/privacy/export` (the whole router requires the token) |
@@ -93,7 +94,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
 | `timeline_routes` | `/timeline`, `/timeline/weekly-summary`, `/impact` |
 | `quarantine_routes` | `/settings/quarantine`, `/quarantine/devices`, `/devices/{id}/guest-pass` |
-| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule), `/devices/{id}/pause` |
+| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule, categories), `/devices/{id}/pause` |
 
 Two routers are mounted directly by `main.py`: `insights_routes` (`/bedtime`,
 `/privacy/report`, `/devices/{id}/privacy`, `/vulnerabilities`,
@@ -152,7 +153,7 @@ counted or described as a threat. Allowed lookups store `NULL`.
 flowchart TD
     C[Device on the LAN] -->|UDP or TCP query| P[DNSProxy: rate limit, bounded queue]
     P --> L{Client on a local network?}
-    L -- no --> R1[REFUSED]
+    L -- no --> R1[Dropped, no answer]
     L -- yes --> Q[Parse: one question, a query, opcode QUERY]
     Q -- malformed --> R2[FORMERR or NOTIMP]
     Q --> CTX[Policy snapshot: device by IP, device policy,<br/>settings, quarantine.dns_decision]
@@ -166,10 +167,12 @@ flowchart TD
     SS -- cannot answer --> CU
     CU -- yes --> CR[Answer from custom_dns_records]
     CU -- no --> CA{Cache hit?}
-    CA -- yes --> RESP[Response]
-    CA -- no --> UP[Forward to upstream resolvers, validate the reply,<br/>cache the answer]
+    CA -- yes --> AL{Does the answer point at another name<br/>that is blocked for this device?}
+    CA -- no --> UP[Forward to upstream resolvers, validate the reply,<br/>cache the answer and the names it points at]
     UP -- all upstreams failed --> R4[SERVFAIL]
-    UP --> RESP
+    UP --> AL
+    AL -- yes --> NX
+    AL -- no --> RESP[Response: question copied as asked,<br/>over UDP at most 1232 bytes]
     CR --> RESP
     SS --> RESP
     NX --> REC
@@ -183,12 +186,28 @@ writer thread after the response is chosen; a failed or dropped write never chan
 delays the answer. A change made through the API invalidates the policy snapshot, so it
 applies to the next lookup.
 
+**Names inside an answer.** `cache.alias_targets` collects the CNAME (and alias-mode
+SVCB/HTTPS) targets of an answer, and `DNSProxy._alias_decision` runs up to 16 of them
+through the same `decide()` for the device that asked. The targets are stored next to the
+cached answer, so a cache hit costs no extra parsing and one device's rules never leak into
+another's answer. For a site the family allowed, only a dangerous (`threat`) target still
+blocks. The blocked reply and the log entry are the usual ones, with the reason ending in
+`(alias of <name>)`.
+
+**Size of an answer.** Over UDP at most 1232 bytes, or 512 without EDNS; anything longer
+becomes an empty truncated reply, so the client retries over TCP. `ANY` over UDP is answered
+locally with one small HINFO record (RFC 8482).
+
 Record counts are checked before a packet is parsed, because parsing a hostile one can take
 half a second. When several devices are stored with one address, it belongs to the one seen
 there last; a lookup from an unknown address triggers one background read of the neighbour
 table (`_learn_address`). Names that only exist in a home (`is_home_name`) are not forwarded
 unless every upstream is a private address, and `upstream_query` forwards only the question
-and the EDNS size and DNSSEC flag. Upstream forwarding is plain DNS on port 53.
+and the EDNS size and DNSSEC flag.
+
+Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all fixed, are in
+[SECURITY.md](../SECURITY.md#fixed), and each has a regression test in
+`tests/fuzz/test_dns_fuzz_regressions.py`.
 
 ### Discovery (`backend/discovery/`)
 
@@ -210,6 +229,14 @@ and the EDNS size and DNSSEC flag. Upstream forwarding is plain DNS on port 53.
 
 ### Family, quarantine, timeline, activity
 
+- **`category_choices.py`**: what to block for a person and who decided it. The DNS proxy
+  only reads `device_category_overrides`, which it keeps in its policy snapshot, so a
+  person's choice is written there for each of their devices and lookups cost nothing
+  extra. `device_category_person` marks the rows a profile wrote and keeps the device's
+  own earlier choice, which comes back when the device leaves the person. The later choice
+  wins: changing a category for the person replaces a device's own choice, and a choice
+  made on the device afterwards stays until the person's is changed again. Age presets
+  live here too.
 - **`family.py`**: a person owns devices (`devices.person_id`). Everything a person
   does to their devices goes through `apply_person_settings_to_devices`, which writes the
   existing `device_policies` rows. Timed pauses store a UTC `paused_until` that the DNS
@@ -258,19 +285,27 @@ worker thread so the event loop stays free.
 | --- | --- | --- |
 | `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
-| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), starts within seconds when a choice needs a list that is missing (`services.list_downloads`, `wake.py`), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |
-| `_health_loop` | `run_health_check`; sleeps first; only when `HOMERADAR_HEALTH_CHECK_ENABLED` | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
+| `_health_loop` | `address_guard.check` (is this computer still at the address the router uses; contacts nobody), then `run_health_check` when `HOMERADAR_HEALTH_CHECK_ENABLED`; sleeps first | `HOMERADAR_HEALTH_CHECK_INTERVAL`, default 60 s, minimum 10 s |
 
 Also started there:
 
 - `homeradar-dns` thread: `DNSProxy.serve_forever` (when DNS is enabled).
 - `homeradar-traffic` thread: `PassiveTrafficMonitor.run` (when the traffic monitor is enabled).
-- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance.
+- An mDNS `_http._tcp` advertisement, "HomeRadar on <host>", so the phone apps can find the appliance. It is announced again when the address changes.
 
 Shutdown cancels the tasks, stops both threads and removes the advertisement.
+
+With `HOMERADAR_DEMO_MODE` and `HOMERADAR_DEMO_SEED` both on, the lifespan handler first fills
+the database with the simulated household (`insights/demo_household.py`) and marks setup as
+done. `config.simulated_home()` is then true, and discovery, the router probe and checkup, the
+traffic monitor and the mDNS advertisement stay off, so a demo leaves the network it runs on
+alone. `_demo_loop` lets the simulated devices look up a website now and then
+(`insights/demo_activity.py`, decided by the same `decide()` as real lookups) and fills a fresh
+day every 24 hours. `scripts/demo.py` starts the appliance that way in a throwaway folder.
 
 Static mounts: `/kiosk` if the directory exists, and `/` for `frontend/dist`. CORS is
 off unless `HOMERADAR_CORS_ORIGINS` is set.
@@ -305,7 +340,9 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `events.meta` | `models.py` | Optional JSON for structured activity fields |
 | `device_safesearch_overrides` | `schema.sql` | Per-device SafeSearch / YouTube override; `NULL` follows the household |
 | `dns_allowlist` | `schema.sql` | Household or device allow entries with `expires_at` and `threat_confirmed` |
-| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category; no row follows the household |
+| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category, chosen for the device or written by its owner's profile; no row follows the household |
+| `person_category_choices` | `models.py` | `on`/`off` per person and block category; no row follows the household |
+| `device_category_person` | `models.py` | Marks the overrides a person's profile wrote, with the device's own choice that was set aside (`own_mode`) |
 | `schema_version` | `schema.sql` | Applied migration versions |
 | Trust columns on `devices` | `models.py` | `trust_factors` (the stored breakdown), `trust_computed_at`, `trust_status` |
 | Discovery columns on `devices` | `models.py` | `friendly_name`, `name_source`, `mac_randomized`, `brand`, `product_family`, `last_fingerprinted_at` |
@@ -329,20 +366,22 @@ insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
                     ReportCard, SetupWizard
-pages/settings/     Settings.jsx plus its sections (Household, Phones, Presentation,
-                    Protection, ProtectionControls, DnsSettings, CustomDnsEditor,
-                    ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
+pages/settings/     Settings.jsx plus its sections (Household, HouseholdClock, Phones,
+                    Presentation, Protection, ProtectionControls, DnsSettings,
+                    CustomDnsEditor, ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
                     useSettingsForm.js, customDns.js
 components/         Shared pieces: Modal, Toast, Notice, InfoTip, MoreMenu, ThemeToggle,
-                    LanguagePicker, DeviceRow, GradeMark, charts, and the device, bedtime,
-                    privacy, protection and summary cards
-                    plus ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
+                    LanguagePicker, DeviceRow, GradeMark, GradeActions, AlertGuide, charts,
+                    the device, bedtime, privacy, protection and summary cards, WebsiteCheck,
+                    ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
 hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on 4401),
                     useAlertTracking (fresh-alert highlight, aria-live text, notifications),
                     useHouseholdChecks (bedtime and vulnerability data for Home),
+                    useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
-lib/                i18n, nav, format, time, status, theme, glossary, and API wrappers
-                    dnsApi, protectionApi, timelineApi
+lib/                i18n, serverText and backendText (Spanish for sentences the backend
+                    writes), nav, format, time, status, theme, grade, blockStats, glossary,
+                    and API wrappers dnsApi, protectionApi, timelineApi
 styles/             CSS partials
 i18n/es/            Spanish dictionaries
 ```
@@ -376,7 +415,10 @@ the kiosk page use no inline scripts.
 
 Bridge or router mode would give deeper visibility, but any Home Radar crash would then
 take the family's internet down. Passive discovery plus being the LAN's DNS server gives
-most of the same visibility (every device, every lookup) with a mild failure mode: if
-the proxy dies, clients fall back to another DNS server after a timeout and nothing else
-breaks. The same principle applies inside the proxy: a bug in a decision stage fails
-open to plain resolution and is logged.
+most of the same visibility (every device, every lookup) with a milder and easily undone
+failure mode: the network itself keeps working, and changing one DNS setting on the router
+brings names back. It is not free of failure. Families are told to leave the router's second
+DNS box empty, because a second server lets devices skip Home Radar, so while the appliance
+is off new names do not resolve ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) has the
+two-minute way back). The listeners are supervised and restarted for the same reason, and a
+bug in a decision stage fails open to plain resolution and is logged.

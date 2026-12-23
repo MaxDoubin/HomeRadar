@@ -198,6 +198,27 @@ describe("App navigation", () => {
   });
 });
 
+describe("Demo label", () => {
+  const withStatus = (extra) => mocks.api.mockImplementation((path, options) => (path === "/dashboard"
+    ? Promise.resolve({ ...clone(dashboardFixture), status: { ...statusFixture, ...extra } })
+    : defaultApiImpl(path, options)));
+
+  it("stays on every page while the household is simulated", async () => {
+    withStatus({ demo_mode: true, simulated_household: true });
+    await renderApp();
+    expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
+    await userEvent.setup().click(within(screen.getByRole("navigation")).getByRole("button", { name: /traffic/i }));
+    await screen.findByRole("heading", { name: /^traffic$/i });
+    expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
+  });
+
+  it("never appears over a real home, not even with the demo buttons on", async () => {
+    withStatus({ demo_mode: true, simulated_household: false });
+    await renderApp();
+    expect(screen.queryByText(/simulated data/)).toBeNull();
+  });
+});
+
 // ---- run scan feedback ------------------------------------------------
 // Regression guard: POST /scan used to be fired-and-forgotten with no catch
 // block at all, so a network/desktop-app scan that found 0 devices (or that
@@ -229,6 +250,16 @@ describe("Run scan feedback", () => {
     await user.click(screen.getByRole("button", { name: /^run scan$/i }));
 
     await screen.findByText(/scan complete.*no devices responded/i);
+  });
+
+  it("says a demo does not scan, instead of blaming the Wi-Fi", async () => {
+    mocks.api.mockImplementation((path, options) => (path === "/scan"
+      ? Promise.resolve({ devices_found: 0, devices: [], simulated: true })
+      : defaultApiImpl(path, options)));
+    await renderApp();
+    await userEvent.setup().click(screen.getByRole("button", { name: /^run scan$/i }));
+    expect((await screen.findAllByText("This demo doesn't scan. The network around it is left alone.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no devices/i)).toBeNull();
   });
 
   it("surfaces a scan failure instead of swallowing it silently", async () => {

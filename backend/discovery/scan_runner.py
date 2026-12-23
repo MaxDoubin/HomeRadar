@@ -429,9 +429,12 @@ def run_discovery_scan(conn, *, force_full: bool = False, wait: bool = True) -> 
     Scans are serialized; with ``wait=False`` a caller waits only briefly for a running
     scan and gets ``ScanBusyError`` instead of queueing without limit. Known devices get a cheap presence refresh; port
     scanning runs only for new/moved devices or when the slow fingerprint
-    interval has elapsed (or ``force_full``).
+    interval has elapsed (or ``force_full``). In a demo with the sample household it
+    does nothing: the network around the demo belongs to someone else.
     """
     global _scan_counter, _quiet_since
+    if config.simulated_home():
+        return []
     with _exclusive_scan(wait):
         _scan_counter += 1
         known_count = conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0]

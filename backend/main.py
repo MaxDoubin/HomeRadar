@@ -7,7 +7,7 @@ import logging
 import os
 import socket
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -26,6 +26,7 @@ from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
 from backend.protection import dashboard_address, lan_ipv4 as _lan_ipv4
+from backend.monitor import address_guard
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -104,10 +105,25 @@ def _run_health() -> None:
         run_health_check(conn)
 
 
+def _run_address_check() -> None:
+    """Is this computer still where the router sends everyone? Contacts nobody."""
+    with get_conn() as conn:
+        address = address_guard.check(conn)
+    _announce_address(address)
+
+
 async def _health_loop():
     # Sleep first so short-lived app startups (and tests) never probe the network.
     while True:
         await asyncio.sleep(max(10, config.HEALTH_CHECK_INTERVAL_SECONDS))
+        try:
+            await asyncio.to_thread(_run_address_check)
+            _record_loop("address")
+        except Exception as exc:
+            logger.exception("Address check failed")
+            _record_loop("address", exc)
+        if not config.HEALTH_CHECK_ENABLED:  # that switch is about contacting the internet
+            continue
         try:
             await asyncio.to_thread(_run_health)
             _record_loop("health")
@@ -156,11 +172,13 @@ async def _blocklist_loop():
     First download shortly after start when a list is missing (even with auto-update
     off); refreshes only with auto-update on; failures retry with backoff (30 s up to
     1 h); a file rewritten by another process is picked up by the managers themselves.
+    Blocking a kind of website whose list is missing starts its download within seconds.
     """
     failures = 0
     delay: float = blocklist_schedule.STARTUP_DELAY_SECONDS
     while True:
-        await asyncio.sleep(delay)
+        if await services.list_downloads.sleep(delay):
+            await asyncio.sleep(blocklist_schedule.WAKE_SETTLE_SECONDS)
         try:
             outcome = await asyncio.to_thread(_blocklist_refresh_sync)
             await asyncio.to_thread(services.categories.reload_if_changed)
@@ -230,6 +248,56 @@ async def _maintenance_loop():
         await asyncio.sleep(max(300, config.MAINTENANCE_INTERVAL_SECONDS))
 
 
+def _seed_demo_household() -> None:
+    """Fill a demo with the labelled sample household and skip first-run setup.
+
+    Only with HOMERADAR_DEMO_MODE *and* HOMERADAR_DEMO_SEED: a real home must never
+    find simulated devices in its list.
+    """
+    from backend.insights.demo_household import seed_household_activity, seed_household_allowlist
+
+    with get_conn() as conn:
+        if models.get_setting(conn, "setup_complete", "false") != "true":
+            models.set_settings(conn, {"household_name": "Demo household", "setup_complete": "true"})
+        seed_household_activity(conn)
+    seed_household_allowlist()  # opens its own connection, so after the commit
+    logger.info("Demo mode: loaded the simulated sample household")
+
+
+DEMO_REFRESH_SECONDS = 60
+DEMO_RESEED_AFTER = timedelta(hours=24)
+
+
+def _keep_demo_current(seeded_at: datetime, now: datetime | None = None) -> datetime:
+    """One pass of the demo loop; returns when the household was last filled."""
+    from backend.api.protection_routes import check_domain
+    from backend.insights.demo_activity import add_recent_activity
+
+    now = now or datetime.now(timezone.utc)
+    if now - seeded_at >= DEMO_RESEED_AFTER:
+        _seed_demo_household()
+        return now
+    with get_conn() as conn:
+        add_recent_activity(conn, check_domain, now)
+    return seeded_at
+
+
+async def _demo_loop():
+    """Keep the sample household looking lived in. A device counts as protected only while
+    it keeps asking for websites, so without this a demo opened an hour after it started
+    would show a home that nothing protects. Once a day it is filled again from the start.
+    """
+    seeded_at = datetime.now(timezone.utc)
+    while True:
+        try:
+            seeded_at = await asyncio.to_thread(_keep_demo_current, seeded_at)
+            _record_loop("demo")
+        except Exception as exc:
+            logger.exception("Could not refresh the demo household")
+            _record_loop("demo", exc)
+        await asyncio.sleep(DEMO_REFRESH_SECONDS)
+
+
 def _prepare_first_run_pairing() -> None:
     """Create a temporary code for headless first-run installations.
 
@@ -254,12 +322,12 @@ def _prepare_first_run_pairing() -> None:
     logger.warning("=" * 72)
 
 
-def _start_mdns_advertisement():
+def _start_mdns_advertisement(address: str | None = None):
     """Advertise `_http._tcp` as "HomeRadar on <host>" so the phone apps can find this appliance."""
     try:
         from zeroconf import ServiceInfo, Zeroconf
 
-        address = _lan_ipv4()
+        address = address or _lan_ipv4()
         if address is None:
             logger.info("mDNS advertisement skipped: no LAN address")
             return None
@@ -299,6 +367,47 @@ def _stop_mdns_advertisement(advertisement) -> None:
         zeroconf.close()
 
 
+class _Announcement:
+    """What the phone apps are told right now, and at which address."""
+
+    lock = threading.Lock()
+    active = False
+    current = None  # (zeroconf, info)
+    address: str | None = None
+
+
+def _begin_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = True
+        _Announcement.current = _start_mdns_advertisement()
+        info = _Announcement.current[1] if _Announcement.current else None
+        packed = getattr(info, "addresses", None)
+        _Announcement.address = socket.inet_ntoa(packed[0]) if packed else None
+
+
+def _announce_address(address: str | None) -> None:
+    """Announce again when the address changed, or when there was no network at start.
+
+    The old announcement is closed first: its sockets belong to the old address.
+    """
+    with _Announcement.lock:
+        if not _Announcement.active or address is None or address == _Announcement.address:
+            return
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = _start_mdns_advertisement(address)
+        _Announcement.address = address  # also after a failure, so it isn't retried every minute
+
+
+def _stop_announcing() -> None:
+    with _Announcement.lock:
+        _Announcement.active = False
+        if _Announcement.current:
+            _stop_mdns_advertisement(_Announcement.current)
+        _Announcement.current = None
+        _Announcement.address = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # uvicorn's dictConfig runs after this module is imported and resets the
@@ -309,6 +418,11 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(_backfill_trust)  # Group F: scoring stays off the event loop
     except Exception:
         logger.exception("Trust backfill failed")
+    if config.simulated_home():
+        try:
+            await asyncio.to_thread(_seed_demo_household)
+        except Exception:
+            logger.exception("Could not load the demo household")
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),
@@ -317,9 +431,10 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_maintenance_loop()),
         asyncio.create_task(_kev_loop()),
         asyncio.create_task(_digest_loop()),
+        asyncio.create_task(_health_loop()),
     ]
-    if config.HEALTH_CHECK_ENABLED:
-        tasks.append(asyncio.create_task(_health_loop()))
+    if config.simulated_home():
+        tasks.append(asyncio.create_task(_demo_loop()))
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None
     traffic_monitor: PassiveTrafficMonitor | None = None
@@ -334,7 +449,7 @@ async def lifespan(app: FastAPI):
             name="homeradar-dns",
         )
         dns_thread.start()
-    if config.TRAFFIC_MONITOR_ENABLED:
+    if config.TRAFFIC_MONITOR_ENABLED and not config.simulated_home():
         traffic_monitor = PassiveTrafficMonitor()
         traffic_thread = threading.Thread(
             target=traffic_monitor.run,
@@ -342,12 +457,12 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
-    mdns = await asyncio.to_thread(_start_mdns_advertisement) if config.MDNS_ADVERTISE else None
+    if config.MDNS_ADVERTISE and not config.simulated_home():
+        await asyncio.to_thread(_begin_announcing)
     try:
         yield
     finally:
-        if mdns:
-            await asyncio.to_thread(_stop_mdns_advertisement, mdns)
+        await asyncio.to_thread(_stop_announcing)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
