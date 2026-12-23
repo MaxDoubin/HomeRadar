@@ -134,13 +134,13 @@ def _start_name_lookup() -> None:
     takes ten seconds and more, just when a family opens Home Radar to see what is wrong.
     """
     global _name_lookup
-    first = _name_lookup is None
-    if not first and _name_lookup.is_alive():
+    earlier = _name_lookup
+    if earlier is not None and earlier.is_alive():
         return
-    _name_lookup = threading.Thread(target=_look_up_own_name, daemon=True, name="homeradar-own-name")
-    _name_lookup.start()
-    if first:
-        _name_lookup.join(NAME_LOOKUP_GRACE_SECONDS)  # normally it is there at once
+    lookup = _name_lookup = threading.Thread(target=_look_up_own_name, daemon=True, name="homeradar-own-name")
+    lookup.start()
+    if earlier is None:
+        lookup.join(NAME_LOOKUP_GRACE_SECONDS)  # normally it is there at once
 
 
 def _interface_addresses() -> set[str]:
