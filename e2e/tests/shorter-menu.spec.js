@@ -80,7 +80,7 @@ for (const [language, words] of Object.entries(WORDS)) {
       await fits(page, name);
 
       if (!tab) continue;
-      const chosen = page.getByRole("tab", { selected: true });
+      const chosen = page.getByRole("tablist").first().getByRole("tab", { selected: true }); // the setup steps have tabs too
       await walkTo(page, chosen, "Shift+Tab");
       await page.keyboard.press("ArrowRight");
       await expect(page.getByRole("tab", { name: tab[0] })).toBeFocused();

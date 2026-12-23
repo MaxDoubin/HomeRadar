@@ -97,7 +97,7 @@ const EVERY_PAGE = [/^Home/, /^Family/, /^Devices/, /^Alerts/, /^Protection/, /^
 
 // Opens every other tab of the page that is open, one after the other.
 async function eachTab(page, look) {
-  const tabs = page.getByRole("main").getByRole("tab");
+  const tabs = page.getByRole("tablist").first().getByRole("tab"); // a guide on the page may have its own
   for (let index = 1; index < await tabs.count(); index += 1) {
     await tabs.nth(index).click();
     await page.waitForLoadState("networkidle");
