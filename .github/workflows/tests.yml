@@ -158,9 +158,9 @@ jobs:
 
   ios:
     name: iOS companion app
-    # The Intel image has the same Xcode and simulators. GitHub often has no free Apple
-    # silicon machine, and then cancels the job after 15 minutes of waiting.
-    runs-on: macos-15-intel
+    # GitHub has few Apple silicon machines left for older macOS images: a job that waits
+    # 15 minutes for one is cancelled.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -170,6 +170,26 @@ jobs:
       - name: Generate Xcode project
         working-directory: mobile/ios/HomeRadar
         run: xcodegen generate
+      - name: Choose an iPhone simulator
+        # Each machine image brings other iPhone models, and right after start the list can
+        # still be empty. Prefer the iOS version this Xcode builds for.
+        run: |
+          WANT="iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)"
+          export WANT
+          pick='[.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))]
+            | map(select(.key | endswith(env.WANT))) + .
+            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid // empty'
+          for _ in $(seq 1 18); do
+            simulator=$(xcrun simctl list devices available --json | jq -r "$pick")
+            [ -n "$simulator" ] && break
+            sleep 10
+          done
+          xcrun simctl list devices available
+          if [ -z "$simulator" ]; then
+            echo "::error::This machine has no iPhone simulator."
+            exit 1
+          fi
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
       - name: Run XCTest on simulator
         working-directory: mobile/ios/HomeRadar
         shell: bash
@@ -180,7 +200,7 @@ jobs:
             -scheme HomeRadar \
             -configuration Debug \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
             CODE_SIGNING_ALLOWED=NO \
             test 2>&1 | tee xcodebuild.log
       - name: Preserve Xcode build log

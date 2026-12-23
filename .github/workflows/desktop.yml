@@ -67,7 +67,7 @@ jobs:
             label: macOS Intel
             target: mac-intel
             arch: x64
-          - os: macos-15
+          - os: macos-26
             label: macOS Apple Silicon
             target: mac-arm
             arch: arm64
