@@ -3,7 +3,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { PAGE_TEXT, pickLanguage } = require("../page-text");
+const vm = require("node:vm");
+const { PROBLEMS, startupError } = require("../lib");
+const { PAGE_TEXT, fillPage, pickLanguage } = require("../page-text");
 
 const read = (name) => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
 const shape = (value) =>
@@ -30,10 +32,36 @@ test("every marked element has words", () => {
   }
 });
 
-test("every problem the app reports has a sentence", () => {
-  const source = read("main.js") + read("lib.js");
-  const problems = new Set([...source.matchAll(/startupError\("([^"]+)"/g), ...source.matchAll(/return "([a-z]+-[a-z]+)";/g)].map((m) => m[1]));
-  assert.deepEqual([...problems].sort(), Object.keys(PAGE_TEXT.en.problems).sort());
+test("every problem the app reports has its words", () => {
+  assert.deepEqual(Object.keys(PAGE_TEXT.en.problems).sort(), [...PROBLEMS].sort());
+  assert.throws(() => startupError("no-such-problem", "x"), TypeError);
+});
+
+// The page as a browser would build it, without a browser: its own script, a tiny document.
+function openErrorPage(language, problem) {
+  const elements = {};
+  const element = (id) => (elements[id] ??= { id, hidden: false, children: [], appendChild(child) { this.children.push(child); return child; } });
+  const document = { documentElement: {}, querySelectorAll: () => [], getElementById: element, createElement: () => ({}) };
+  const [, script] = read("error.html").match(/<script>([\s\S]*?)<\/script>/);
+  vm.runInNewContext(script, {
+    URLSearchParams, Object, document, fillPage,
+    navigator: { language }, window: { location: { search: `?problem=${problem}&details=x&logPath=/x` } },
+  });
+  return elements;
+}
+
+test("each problem offers what can help, and nothing that cannot", () => {
+  for (const [language, words] of Object.entries(PAGE_TEXT)) {
+    for (const problem of PROBLEMS) {
+      const page = openErrorPage(language, problem);
+      const reinstall = problem === "missing" || problem === "newer-data";
+      assert.equal(page.retry.hidden, reinstall, `${language} ${problem}`);
+      assert.equal(page.download.hidden, !reinstall, `${language} ${problem}`);
+      const said = [page.message.textContent, ...page.steps.children.map((step) => step.textContent)];
+      assert.ok(said.length >= 2 && said.every((line) => line?.length > 20), said.join("|"));
+      assert.equal(said.some((line) => line.includes(words.retry)), problem === "crashed" || problem === "disk-full");
+    }
+  }
 });
 
 test("everything the app loads is packed into it", () => {

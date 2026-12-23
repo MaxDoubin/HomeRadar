@@ -41,7 +41,8 @@
     <h2 data-t="thingsToTry">Things to try</h2>
     <ol id="steps"></ol>
     <p class="actions">
-      <a class="button" href="homeradar-action://retry" data-t="retry">Try again</a>
+      <a class="button" href="homeradar-action://retry" id="retry" data-t="retry">Try again</a>
+      <a class="button" href="https://github.com/MaxDoubin/HomeRadar/releases/tag/latest" target="_blank" id="download" data-t="download" hidden>Download Home Radar</a>
       <a class="button secondary" href="homeradar-action://open-log" id="open-log" data-t="openLog">Open log folder</a>
     </p>
     <details>
@@ -58,8 +59,12 @@
     if (problem === "crashed") {
       document.title = document.getElementById("title").textContent = text.crashedTitle;
     }
-    document.getElementById("message").textContent = text.problems[problem];
-    for (const step of text.steps) {
+    const { message, steps = text.steps, needsDownload = false } = text.problems[problem];
+    document.getElementById("message").textContent = message;
+    // Trying again cannot bring back a missing part or open newer data; installing can.
+    document.getElementById("retry").hidden = needsDownload;
+    document.getElementById("download").hidden = !needsDownload;
+    for (const step of steps) {
       document.getElementById("steps").appendChild(document.createElement("li")).textContent = step;
     }
     document.getElementById("details").textContent = params.get("details") || text.noDetails;

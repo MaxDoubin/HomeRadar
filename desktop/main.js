@@ -46,7 +46,7 @@ async function showStartupError(error) {
     details: getBackendDiagnosticText(error),
     logPath: backendLogPath || "",
   };
-  await mainWindow.loadFile(path.join(__dirname, "error.html"), { query });
+  await mainWindow.loadFile(LOCAL_PAGES[1], { query });
   mainWindow?.show();
 }
 
@@ -144,6 +144,9 @@ async function startBackend() {
   // Reopening the window right after closing it (macOS): let the old backend release its
   // port and the database first.
   await backendStopping;
+  // An earlier attempt must not explain this one.
+  backendOutput = [];
+  backendExitDescription = "";
 
   const backendPath = getBackendExecutablePath();
   if (!fs.existsSync(backendPath)) {
@@ -162,8 +165,6 @@ async function startBackend() {
   // A full disk must not take the whole app down with an unhandled stream error.
   backendLogStream.on("error", (error) => console.error("Could not write the backend log", error.message));
   backendLogStream.write(`\n\n=== Home Radar startup ${new Date().toISOString()} ===\n`);
-  backendOutput = [];
-  backendExitDescription = "";
 
   const environment = lib.buildBackendEnv(process.env, {
     HOMERADAR_PARENT_PID: String(process.pid),
@@ -239,11 +240,11 @@ async function startBackendOnAFreePort() {
 }
 
 // Show the loading page, start the backend if it is not running, then open the dashboard.
-// `returnTo` is the page to go back to after a restart.
+// `returnTo` is the page to go back to after a crash; the loading page then says what happened.
 function openDashboard(returnTo = "") {
   opening ??= (async () => {
     try {
-      await mainWindow.loadFile(path.join(__dirname, "loading.html"));
+      await mainWindow.loadFile(LOCAL_PAGES[0], { query: returnTo ? { restarting: "1" } : {} });
       mainWindow?.show();
       await startBackendOnAFreePort();
       if (!windowIsOpen()) return;

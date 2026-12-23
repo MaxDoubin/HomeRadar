@@ -205,8 +205,12 @@ async function waitUntilReady({
   throw startupError("timeout", `The backend was not ready within ${Math.round(timeoutMs / 1000)} seconds.`);
 }
 
-// `problem` picks the family-facing sentence in error.html; the message is for the details.
+// Every reason the error page can explain; page-text.js has the words for each.
+const PROBLEMS = ["stopped", "timeout", "crashed", "missing", "newer-data", "disk-full"];
+
+// `problem` picks the family-facing words in error.html; the message is for the details.
 function startupError(problem, message) {
+  if (!PROBLEMS.includes(problem)) throw new TypeError(`No words for the problem "${problem}"`);
   return Object.assign(new Error(message), { problem });
 }
 
@@ -243,6 +247,7 @@ module.exports = {
   ENV_ALLOW_LIST,
   MAX_LOG_BYTES,
   PREFERRED_PORT,
+  PROBLEMS,
   buildBackendEnv,
   buildCsp,
   choosePort,
