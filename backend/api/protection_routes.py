@@ -10,7 +10,7 @@ from backend import category_choices, protection, services
 from backend.activity import record_event
 from backend.api.deps import RowId, logger, require_token
 from backend.db import get_conn, models
-from backend.dns import allowlist, categories, category_lists, essential
+from backend.dns import allowlist, categories, category_lists, connection_test, essential
 from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import ALLOW, REASON_PAUSED, REASON_QUARANTINE, REWRITE, QueryContext, decide
 from backend.dns.policy import active_span
@@ -193,7 +193,8 @@ def check_domain(domain: str = Query(...), device_id: RowId | None = None):
         "open_on": open_on,
     }
     if not decision.blocked and (
-        decision.source == essential.SOURCE or (decision.reason or "").startswith("allowed by")
+        decision.source in (essential.SOURCE, connection_test.SOURCE)
+        or (decision.reason or "").startswith("allowed by")
     ):
         result["allowed_by"] = decision.source
         result["matched_rule"] = decision.matched_rule

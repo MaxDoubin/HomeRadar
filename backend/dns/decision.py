@@ -10,12 +10,13 @@ Order (first stage that has an opinion wins):
  1. device blocked by the household, or waiting for
     approval                                          -> block, POLICY / QUARANTINE
  1c. help that is always reachable (essential.py)     -> allow (except a THREAT list hit)
- 2. device's internet paused                          -> block, POLICY   (only 0 and 1c get past)
+ 2. device's internet paused                          -> block, POLICY   (only 0, 1c and a
+                                                         phone's own test of the Wi-Fi get past)
  3. device's own allowed domains                      -> allow (beats everything below,
                                                          except a THREAT list hit)
  4. household allowlist                               -> allow (same exception)
  5. device's own blocked domains                      -> block, POLICY
- 6. device's scheduled quiet hours (bedtime)          -> block, POLICY
+ 6. device's scheduled quiet hours (bedtime)          -> block, POLICY   (not that test)
  7. bypass canaries / public encrypted-DNS resolvers  -> block, BYPASS
  8. community and category block lists                -> block, THREAT / ADS_TRACKERS / ...
  9. SafeSearch / YouTube Restricted Mode              -> rewrite
@@ -34,6 +35,10 @@ working SIM, so a stranger gains no way to browse while a visitor can still call
 The help sites come after stage 1: a device nobody in the home vouches for gets no
 exception from being blocked. The proxy keeps no record of a lookup for any of them.
 
+Stages 2 and 6 let a phone's own test of the Wi-Fi pass (backend/dns/connection_test.py), so
+that the phone does not take the Wi-Fi for broken and leave for mobile data. Every other
+stage treats these names like any other.
+
 Stages 3-4 are "overrides": they cancel stages 5 to 8 (so an allowed site opens at bedtime)
 when the block isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
 (``Allow.threat_confirmed``).  When a site is on both the device's own allowed domains and
@@ -48,7 +53,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from backend.dns import categories, essential, hooks
+from backend.dns import categories, connection_test, essential, hooks
 from backend.dns.policy import (
     PAUSE_FOREVER, _domain_matches, _entry_set, active_span, next_window_change, pause_active, upcoming_window,
 )
@@ -273,6 +278,9 @@ def _always_reachable(ctx: QueryContext, stage: str, entry: str) -> Decision:
     ))
 
 
+_RESTS = ("before_pause", "quiet_time")  # where a feature can close the internet for a while
+
+
 def _ask_features(place: str, asked, ctx: QueryContext) -> Decision | None:
     """The first decision of a feature at this place. One that fails is passed over."""
     for name, function in asked:
@@ -286,6 +294,9 @@ def _ask_features(place: str, asked, ctx: QueryContext) -> Decision | None:
         if answer is None:
             add_step(ctx.trace, name, PASSED)
             continue
+        if answer.blocked and place in _RESTS and ctx.domain in connection_test.NAMES:
+            add_step(ctx.trace, name, PASSED, answer.code, answer.vars)
+            return answer  # decide() lets a phone's test of the Wi-Fi go on
         if not answer.blocked:  # a feature may open a website, never a dangerous one
             danger = _dangerous(ctx)
             if danger is not None:
@@ -341,19 +352,30 @@ def decide(ctx: QueryContext) -> Decision:
         return _always_reachable(ctx, "help", entry)
     add_step(trace, "help", PASSED)
 
+    # A phone that cannot test the Wi-Fi may leave it for mobile data, so its test gets past
+    # a pause and a bedtime, and the later stages still have their say.
+    is_test = ctx.domain in connection_test.NAMES
+    resting = False
+
     if ask and hooks.before_pause:
         early = _ask_features("before_pause", hooks.before_pause, ctx)
-        if early is not None:
+        if early is not None and not (is_test and early.blocked):
             return early
+        resting = early is not None
 
-    # 2. paused internet (hard switch or timed pause): only the help above gets past this
+    # 2. paused internet (hard switch or timed pause): besides that test, only the help above
+    # gets past this
     if policy and (not policy.get("internet_enabled", True) or pause_active(policy, ctx.moment)):
         until = policy.get("paused_until") if policy.get("internet_enabled", True) else None
-        return _decided(ctx, "paused", Decision(
-            BLOCK, categories.POLICY, REASON_PAUSED, "device policy",
-            code="paused", vars={"until": None if until == PAUSE_FOREVER else until},
-        ))
-    add_step(trace, "paused", PASSED)
+        facts = {"until": None if until == PAUSE_FOREVER else until}
+        if not is_test:
+            return _decided(ctx, "paused", Decision(
+                BLOCK, categories.POLICY, REASON_PAUSED, "device policy", code="paused", vars=facts,
+            ))
+        resting = True
+        add_step(trace, "paused", PASSED, "paused", facts)
+    else:
+        add_step(trace, "paused", PASSED)
 
     override = _pick_override(ctx)
     if override is None:
@@ -372,17 +394,22 @@ def decide(ctx: QueryContext) -> Decision:
         add_step(trace, "own_blocks", PASSED)
         if ask and hooks.quiet_time:
             early = _ask_features("quiet_time", hooks.quiet_time, ctx)
-            if early is not None:
+            if early is not None and not (is_test and early.blocked):
                 return early
+            resting = resting or early is not None
         span = active_span(policy, ctx.now) if ctx.now is not None else None  # weekly-aware (Group C)
         if span:
             start, end = span[2]
-            return _decided(ctx, "bedtime", Decision(
-                BLOCK, categories.POLICY,
-                f"scheduled pause {start.isoformat()}-{end.isoformat()}", "device schedule",
-                code="bedtime", vars={"start": _clock(start), "end": _clock(end)},
-            ))
-        if trace is not None:
+            facts = {"start": _clock(start), "end": _clock(end)}
+            if not is_test:
+                return _decided(ctx, "bedtime", Decision(
+                    BLOCK, categories.POLICY,
+                    f"scheduled pause {start.isoformat()}-{end.isoformat()}", "device schedule",
+                    code="bedtime", vars=facts,
+                ))
+            resting = True
+            add_step(trace, "bedtime", PASSED, "bedtime", facts)
+        elif trace is not None:
             add_step(trace, "bedtime", PASSED, *_next_bedtime(ctx, policy))
 
         # 7. bypass canaries and public encrypted-DNS resolvers (B4)
@@ -425,6 +452,10 @@ def decide(ctx: QueryContext) -> Decision:
 
     if override is not None:
         return _opened(ctx, override)
+    if resting:
+        return _decided(ctx, "wifi_test", Decision(
+            ALLOW, None, connection_test.REASON, connection_test.SOURCE, ctx.domain, code="wifi_test",
+        ))
     return Decision()
 
 

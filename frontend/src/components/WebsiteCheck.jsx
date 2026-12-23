@@ -197,6 +197,7 @@ function verdict(result, device, { ruled, closed, openOn }) {
 
 function allowedText(by) {
   if (by === "always reachable") return t("This is always reachable, even during a pause or bedtime. Home Radar does not write visits down, but the browser's own history can still show them.");
+  if (by === "connection test") return t("Phones use this name to test your Wi-Fi. It keeps working during a pause or bedtime, so that the phone doesn't take your Wi-Fi for broken and switch to mobile data. Everything else stays closed.");
   return by === "device allowlist" ? t("It is on this device's always-allowed list.") : t("It is on your always-allowed list.");
 }
 
