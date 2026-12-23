@@ -11,21 +11,21 @@ import { test, expect } from "@playwright/test";
 
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
+// Every entry of the menu, and the tabs of a page beside its first one: [English, Spanish, tab in English, tab in Spanish].
 const PAGES = [
-  ["Overview", "Home", "Inicio"],
-  ["Live", "Live view", "Vista en vivo"],
-  ["Devices", "Devices", "Dispositivos"],
-  ["Alerts", "Alerts", "Alertas"],
-  ["Family", "Family", "Familia"],
-  ["Timeline", "What happened", "Qué pasó"],
-  ["Protection", "Protection", "Protección"],
-  ["Privacy", "Privacy", "Privacidad"],
-  ["Traffic", "Traffic", "Tráfico"],
-  ["Health", "Internet health", "Salud del internet"],
-  ["Settings", "Settings", "Configuración"],
+  ["Home", "Inicio"],
+  ["Family", "Familia"],
+  ["Devices", "Dispositivos"],
+  ["Devices", "Dispositivos", "Live map", "Mapa en vivo"],
+  ["Alerts", "Alertas"],
+  ["Protection", "Protección"],
+  ["Protection", "Protección", "Privacy", "Privacidad"],
+  ["What happened", "Qué pasó"],
+  ["What happened", "Qué pasó", "Website lookups", "Consultas de sitios web"],
+  ["Internet health", "Salud del internet"],
+  ["Settings", "Configuración"],
 ];
-// Behind "More" on a phone; the rest sit in the bar at the bottom.
-const ON_THE_BAR = 4;
+const placeName = ([en, es, tab, tabEs], language = "en") => (language === "es" ? tabEs || es : tab || en);
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -61,16 +61,25 @@ const withoutLiveConnection = (page) => page.addInitScript(() => {
 
 const menu = (page) => page.getByRole("navigation").first();
 
-async function goTo(page, index, language = "en") {
-  const label = PAGES[index][language === "es" ? 2 : 1];
-  const named = new RegExp(`^${label}`);
+async function goTo(page, name, language = "en") {
+  const place = PAGES.find((item) => placeName(item) === name);
+  const spanish = language === "es";
+  const named = new RegExp(`^${place[spanish ? 1 : 0]}`);
   const direct = menu(page).getByRole("button", { name: named });
-  if (index < ON_THE_BAR || await direct.isVisible()) await direct.click();
+  if (await direct.isVisible()) await direct.click();
   else {
     await menu(page).locator("button[aria-haspopup]").click();
     await page.getByRole("dialog").getByRole("button", { name: named }).click();
   }
-  await expect(page).toHaveTitle(`${label} · Home Radar`);
+  if (place[2]) await page.getByRole("tab", { name: place[spanish ? 3 : 2] }).click();
+  await expect(page).toHaveTitle(`${placeName(place, language)} · Home Radar`);
+  await settle(page);
+}
+
+// Opens the closed line with this heading, such as "This week" on Home.
+async function openLine(page, name) {
+  const line = page.locator("details").filter({ has: page.getByRole("heading", { name, exact: true }) }).first();
+  if (await line.getAttribute("open") === null) await line.locator("summary").first().click();
   await settle(page);
 }
 
@@ -140,9 +149,11 @@ for (const theme of ["light", "dark"]) {
   test(`every page passes axe (${theme})`, async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, { theme });
-    for (let index = 0; index < PAGES.length; index += 1) {
-      await goTo(page, index);
-      const name = PAGES[index][1];
+    for (const place of PAGES) {
+      const name = placeName(place);
+      await goTo(page, name);
+      if (name === "Home") await openLine(page, "This week");
+      if (name === "Settings") await openLine(page, "Advanced");
       expect.soft(await problems(page), name).toEqual([]);
       expect.soft(await page.getByRole("heading", { level: 1 }).count(), `${name}: one h1`).toBe(1);
       expect.soft(await page.getByRole("main").count(), `${name}: one main`).toBe(1);
@@ -154,7 +165,7 @@ for (const theme of ["light", "dark"]) {
   test(`the device panel, report card and help pass axe (${theme})`, async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, { theme });
-    await goTo(page, 2);
+    await goTo(page, "Devices");
     await page.getByRole("button", { name: /Kids' tablet/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Kids' tablet" })).toBeVisible();
@@ -199,9 +210,11 @@ test("in Spanish on a 320px phone every page passes axe and fits the screen", as
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, { theme: "dark", language: "es" });
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  for (let index = 0; index < PAGES.length; index += 1) {
-    await goTo(page, index, "es");
-    const name = PAGES[index][2];
+  for (const place of PAGES) {
+    const name = placeName(place, "es");
+    await goTo(page, placeName(place), "es");
+    if (name === "Inicio") await openLine(page, "Esta semana");
+    if (name === "Configuración") await openLine(page, "Avanzado");
     expect.soft(await problems(page), name).toEqual([]);
     const spill = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
     expect.soft(spill, `${name} scrolls sideways`).toBeLessThanOrEqual(1);
@@ -237,7 +250,7 @@ test("a paused person's name stays readable", async ({ page }) => {
       await open(page, { language });
       for (const width of [1920, 1366, 1100, 820, 390, 320]) {
         await page.setViewportSize({ width, height: 850 });
-        await goTo(page, 4, language);
+        await goTo(page, "Family", language);
         const lines = await page.locator(".family-card.paused h2").evaluateAll((names) => names.map((el) => [el.textContent, Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))]));
         expect(lines.length).toBeGreaterThanOrEqual(3);
         for (const [name, count] of lines) expect.soft(count, `${name}, ${language} ${width}px`).toBeLessThanOrEqual(name.length > 20 ? 3 : 1);
@@ -257,11 +270,11 @@ test("a very long name and the person form fit a 320px phone", async ({ page }) 
     for (const [width, language] of [[320, "es"], [360, "en"]]) {
       await page.setViewportSize({ width, height: 640 });
       await open(page, { language });
-      await goTo(page, 2, language);
+      await goTo(page, "Devices", language);
       await expect(page.locator(".owner-chip", { hasText: "María Guadalupe" })).toBeVisible();
       const spill = () => page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
       expect.soft(await spill(), `Devices, ${width}px`).toBeLessThanOrEqual(1);
-      await goTo(page, 4, language);
+      await goTo(page, "Family", language);
       await page.locator("[data-edit-person]").first().click();
       const form = page.locator(".family-form");
       const boxes = await form.evaluate((el) => {
@@ -280,11 +293,11 @@ test("a very long name and the person form fit a 320px phone", async ({ page }) 
   }
 });
 
-test("the pretend events on Live view say so, and all fit on a phone", async ({ page }) => {
+test("the pretend events on the live map say so, and all fit on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const [language, title] of [["en", /pretend/i], ["es", /simulad/i]]) {
     await open(page, { language });
-    await goTo(page, 1, language);
+    await goTo(page, "Live map", language);
     const bar = page.locator(".scenario-bar");
     await expect(bar.getByText(title)).toBeVisible();
     const cut = await bar.getByRole("button").evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right > window.innerWidth - 8 || el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
@@ -304,8 +317,9 @@ test("a page that lost Home Radar says so wherever you have scrolled to", async 
   // Only the live connection is missing: Home Radar answers, so nothing is wrong to report.
   await page.waitForTimeout(6500);
   await expect(note).toHaveCount(0);
-  await goTo(page, 2);
-  await goTo(page, 0);
+  await goTo(page, "Devices");
+  await goTo(page, "Home");
+  await openLine(page, "This week");
   await expect(page.getByTestId("bedtime-card").getByText("Kids' tablet")).toBeVisible();
   await expect(page.getByText("We couldn't load the security checks right now.")).toHaveCount(0);
 
@@ -333,7 +347,7 @@ test("the keyboard keeps its place on a button that was busy", async ({ page }) 
     await route.fulfill({ json: await (await page.request.get("/internet-health/status")).json() });
   });
   await open(page);
-  await goTo(page, 9);
+  await goTo(page, "Internet health");
   await page.getByRole("button", { name: "Check now" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".protection-hero").getByRole("button", { name: "Checking…" })).toBeDisabled();
@@ -347,15 +361,18 @@ test("controls are at least 44px tall on a phone", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  for (let index = 0; index < PAGES.length; index += 1) {
-    await goTo(page, index);
+  for (const place of PAGES) {
+    const name = placeName(place);
+    await goTo(page, name);
+    if (name === "Home") await openLine(page, "This week");
+    if (name === "Settings") await openLine(page, "Advanced");
     const small = await page.evaluate(() => [...document.querySelectorAll("button, a[href], select, summary, input")].filter((el) => {
       // A link inside a sentence may be as tall as its line; the "?" has a larger invisible tap area.
       if (el.disabled || !el.getClientRects().length || el.matches(".inline-link, .infotip-button, .skip-link")) return false;
       const box = (el.matches("input[type=checkbox], input[type=radio]") && el.closest("label")) || el;
       return box.getBoundingClientRect().height < 43.5;
     }).map((el) => `${el.tagName.toLowerCase()}.${el.className} "${(el.innerText || el.getAttribute("aria-label") || "").slice(0, 30)}" ${Math.round(el.getBoundingClientRect().height)}px`));
-    expect.soft(small, PAGES[index][1]).toEqual([]);
+    expect.soft(small, name).toEqual([]);
   }
 });
 
@@ -388,7 +405,7 @@ for (const crowded of [false, true]) {
       await open(page, { language });
       for (const width of [1920, 1366, 1200, 1100, 1000, 920, 800]) {
         await page.setViewportSize({ width, height: 850 });
-        await goTo(page, 1, language);
+        await goTo(page, "Live map", language);
         expect(await page.locator("button.map-node .node-label:visible").count()).toBeGreaterThan(crowded ? 12 : 2);
         expect.soft(await mapProblems(page), `${language}, ${width}px`).toEqual([]);
       }
@@ -416,7 +433,7 @@ test("with wider text spacing the sidebar still shows every word", async ({ page
 test("with a high-contrast theme the chosen page and filter stay readable under the pointer", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await open(page);
-  await goTo(page, 2);
+  await goTo(page, "Devices");
   for (const chosen of [menu(page).getByRole("button", { name: /^Devices/ }), page.locator(".chip[aria-pressed='true']")]) {
     await chosen.hover();
     await page.waitForTimeout(400);
@@ -434,7 +451,7 @@ test("with a high-contrast theme the chosen page and filter stay readable under 
 
 test("the keyboard reaches the content, opens a device and gets back to it", async ({ page }) => {
   await open(page);
-  await goTo(page, 2);
+  await goTo(page, "Devices");
   await page.reload();
   await expect(menu(page)).toBeVisible();
   await page.keyboard.press("Tab");
@@ -442,7 +459,7 @@ test("the keyboard reaches the content, opens a device and gets back to it", asy
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  await goTo(page, 2);
+  await goTo(page, "Devices");
   const row = page.getByRole("button", { name: /Kids' tablet/ });
   await row.focus();
   await page.keyboard.press("Enter");

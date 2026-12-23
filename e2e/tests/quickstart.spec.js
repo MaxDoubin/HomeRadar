@@ -71,7 +71,7 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
   };
 
   await test.step("3: one website is blocked and one is not", async () => {
-    await open(/^Traffic/);
+    await open(/^Protection/);
     if (listsReady) {
       await check("doubleclick.net");
       await expect(answer).toContainText("doubleclick.net would be blocked");
@@ -87,7 +87,7 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
     await leo.getByRole("button", { name: "1 hour" }).click();
     await expect(leo.getByRole("button", { name: /Resume/ })).toBeVisible();
     if (!hasWhatToBlock) return;
-    await open(/^Traffic/);
+    await open(/^Protection/);
     await checker.getByLabel("Check for").selectOption({ label: "Kids' tablet" });
     await check("khanacademy.org");
     await expect(answer).toContainText("khanacademy.org would be blocked");
@@ -116,7 +116,8 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
   });
 
   await test.step("7: trackers and outside connections", async () => {
-    await open(/^Privacy/);
+    await open(/^Protection/);
+    await page.getByRole("tab", { name: "Privacy" }).click();
     await expect(page.getByRole("heading", { name: "Who's tracking you?" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Outside connections" })).toBeVisible();
     await expect(main.getByText(/Ads & trackers list/).first()).toBeVisible();
