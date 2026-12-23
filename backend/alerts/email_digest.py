@@ -22,7 +22,12 @@ logger = logging.getLogger("homeradar.digest")
 
 
 class EmailSendError(RuntimeError):
-    """A send failure whose message is already safe to show to the user."""
+    """A send failure. ``user_message`` is our own wording and safe to show;
+    it never carries what the mail server or the exception said."""
+
+    def __init__(self, user_message: str):
+        super().__init__(user_message)
+        self.user_message = user_message
 
 
 def friendly_error(exc: BaseException, cfg: SmtpSettings) -> str:

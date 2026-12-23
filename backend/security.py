@@ -98,7 +98,7 @@ _host_lock = threading.Lock()
 
 
 # A Host header is "name", "name:port", "[v6]" or "[v6]:port" and nothing else.
-_HOST_SYNTAX = re.compile(r"^(?:\[[0-9a-f:.%a-z]+\]|[a-z0-9._-]+|[0-9a-f:]+)(?::[0-9]{1,5})?$")
+_HOST_SYNTAX = re.compile(r"^(?:\[[0-9a-z:.%]+\]|[a-z0-9._-]+|[0-9a-f:]+)(?::[0-9]{1,5})?$")
 
 
 def _split_host(value: str) -> str:
