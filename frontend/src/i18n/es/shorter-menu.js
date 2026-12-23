@@ -1,0 +1,46 @@
+// Spanish strings for the shorter menu: tabs, Home's notices and check list, a person's
+// internet right now, and what moved.
+export default {
+  // Tabs
+  "List": "Lista",
+  "Live map": "Mapa en vivo",
+  "Events": "Eventos",
+  "Views of this page": "Vistas de esta página",
+  "This phone can look, but not at this page. Ask a grown-up at home to open it on theirs.": "Este teléfono puede mirar, pero no esta página. Pide a una persona adulta de la casa que la abra en el suyo.",
+  // Notices and check list on Home
+  "Worth knowing": "Conviene saberlo",
+  "and 1 more": "y 1 más",
+  "and {count} more": "y {count} más",
+  "Show fewer": "Mostrar menos",
+  "What moved": "Qué cambió de lugar",
+  "What moved, and 1 thing to check": "Qué cambió de lugar y 1 cosa por revisar",
+  "What moved, and {count} things to check": "Qué cambió de lugar y {count} cosas por revisar",
+  "1 thing to check": "1 cosa por revisar",
+  "{count} things to check": "{count} cosas por revisar",
+  "One a day, and the next one comes tomorrow.": "Una por día; la siguiente llega mañana.",
+  "Don't show this list again": "No volver a mostrar esta lista",
+  // What moved
+  "The menu is shorter now, with 8 entries instead of 11. These things have a new place:": "El menú ahora es más corto: tiene 8 opciones en lugar de 11. Estas cosas tienen un lugar nuevo:",
+  "Devices, tab “Live map”": "Dispositivos, pestaña “Mapa en vivo”",
+  "Protection, tab “Privacy”": "Protección, pestaña “Privacidad”",
+  "What happened, tab “Website lookups”": "Qué pasó, pestaña “Consultas de sitios web”",
+  "On Home, the weekly cards are under “This week”. In Settings, the parts for experts are under “Advanced”.": "En Inicio, las tarjetas semanales están en “Esta semana”. En Ajustes, las partes para personas expertas están en “Avanzado”.",
+  // A person's internet right now
+  "until {time}": "hasta las {time}",
+  "one-oclock|until {time}": "hasta la {time}",
+  "until {day}, {time}": "hasta el {day}, {time}",
+  "Internet is on right now.": "El internet está activo ahora.",
+  "Internet is paused {until}.": "El internet está en pausa {until}.",
+  "Internet is paused {until}, then it's bedtime.": "El internet está en pausa {until} y luego es hora de dormir.",
+  "Internet is paused until you resume it.": "El internet está en pausa hasta que lo reanudes.",
+  "Bedtime {until}.": "Hora de dormir {until}.",
+  "It's bedtime right now.": "Ahora es hora de dormir.",
+  "Dinner time {until}.": "Hora de cenar {until}.",
+  "Dinner time {until}, then it's bedtime.": "Hora de cenar {until} y luego es hora de dormir.",
+  "It's dinner time right now.": "Ahora es hora de cenar.",
+  "Waiting for your approval, so websites don't open yet.": "Espera tu aprobación, así que los sitios web aún no se abren.",
+  "Blocked, so websites don't open.": "Con bloqueo, así que los sitios web no se abren.",
+  "Internet is on for {on} of {total} devices right now.": "El internet está activo ahora en {on} de {total} dispositivos.",
+  "No devices yet, so there is nothing to turn on or off.": "Aún no hay dispositivos, así que no hay nada que encender ni apagar.",
+  "Protection is off, so pauses and bedtimes don't work right now.": "La protección está apagada, así que las pausas y las horas de dormir no funcionan ahora.",
+};
