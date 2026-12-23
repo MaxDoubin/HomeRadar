@@ -285,6 +285,49 @@ def test_weekly_bedtime_edges(policy, when, reason):
           *_bedtime_expected(reason))
 
 
+# A bedtime that begins at midnight or later belongs to the night before it: "weekend,
+# 12:30 AM" means the end of Friday and of Saturday evening, so Saturday's and Sunday's date.
+LATE = {"school_start": "00:00", "school_end": "06:30",
+        "weekend_start": "00:30", "weekend_end": "09:00"}
+R_LATE_SCHOOL = "scheduled pause 00:00:00-06:30:00"
+R_LATE_WEEKEND = "scheduled pause 00:30:00-09:00:00"
+LATE_WEEK = [
+    ("Mon 00:10 Sunday night", (9, 0, 10), R_LATE_SCHOOL),
+    ("Mon 23:59", (9, 23, 59), None),
+    ("Tue 00:00 Monday night", (10, 0, 0), R_LATE_SCHOOL),
+    ("Fri 06:29 Thursday night", (13, 6, 29), R_LATE_SCHOOL),
+    ("Fri 08:00 is no weekend morning", (13, 8, 0), None),
+    ("Fri 23:59", (13, 23, 59), None),
+    ("Sat 00:10 Friday night has twenty more minutes", (14, 0, 10), None),
+    ("Sat 00:30 Friday night", (14, 0, 30), R_LATE_WEEKEND),
+    ("Sat 08:59 Friday night", (14, 8, 59), R_LATE_WEEKEND),
+    ("Sat 09:00", (14, 9, 0), None),
+    ("Sun 00:29", (15, 0, 29), None),
+    ("Sun 00:30 Saturday night", (15, 0, 30), R_LATE_WEEKEND),
+    ("Sun 08:59 Saturday night", (15, 8, 59), R_LATE_WEEKEND),
+    ("Sun 23:59", (15, 23, 59), None),
+    ("Mon 00:00 Sunday night", (16, 0, 0), R_LATE_SCHOOL),
+    ("Mon 08:00 is no weekend morning", (16, 8, 0), None),
+]
+
+
+@pytest.mark.parametrize("when,reason", [c[1:] for c in LATE_WEEK], ids=[c[0] for c in LATE_WEEK])
+@pytest.mark.parametrize("tz", [None, NY], ids=["naive", "aware"])
+def test_a_bedtime_after_midnight_belongs_to_the_night_before(tz, when, reason):
+    day, hour, minute = when
+    now = datetime(2026, 3, day, hour, minute, tzinfo=tz)
+    check(run("example.com", policy=LATE, now=now), *_bedtime_expected(reason))
+
+
+def test_an_early_school_night_and_a_weekend_after_midnight_do_not_mix():
+    mixed = {**WEEKLY, "weekend_start": "00:30"}
+    closed = {(day, hour) for day in range(9, 16) for hour in range(24)
+              if run("example.com", policy=mixed, now=datetime(2026, 3, day, hour, 45)).action == BLOCK}
+    school = {(day, hour) for day in (9, 10, 11, 12, 15) for hour in (21, 22, 23)}  # Mon-Thu, Sun
+    school |= {(day, hour) for day in (9, 10, 11, 12, 13) for hour in range(7)}  # the mornings after
+    assert closed == school | {(day, hour) for day in (14, 15) for hour in range(9)}
+
+
 # -- 4. overrides, custom blocks, block lists, bypass --------------------------------------
 BED = datetime(2026, 3, 11, 22, 0)
 CANARY_ON = {"block_bypass_canaries": "true"}
