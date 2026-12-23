@@ -131,13 +131,23 @@ DEMO_MODE_ENABLED = os.environ.get("HOMERADAR_DEMO_MODE", "false").lower() in {"
 # start, so a visitor's first page is not an empty home. Ignored without demo mode.
 DEMO_SEED_ON_START = os.environ.get("HOMERADAR_DEMO_SEED", "false").lower() in {"1", "true", "yes"}
 
+
+def simulated_home() -> bool:
+    """True when the home shown is the sample household, not the network around this computer.
+
+    A demo runs in classrooms and offices, so nothing may then look at, probe or announce
+    itself on the real network: every place that would asks this first.
+    """
+    return DEMO_MODE_ENABLED and DEMO_SEED_ON_START
+
+
 # Advertise the appliance over mDNS so the phone apps can find it. The desktop
 # app turns this off: a personal laptop shouldn't announce itself as an appliance.
 MDNS_ADVERTISE = os.environ.get("HOMERADAR_MDNS_ADVERTISE", "true").lower() in {"1", "true", "yes"}
 
 # Household and digest settings
 HOUSEHOLD_NAME = os.environ.get("HOMERADAR_HOUSEHOLD_NAME", "My Home")
-PUBLIC_BASE_URL = os.environ.get("HOMERADAR_PUBLIC_URL", "http://homeradar.local:8000")
+PUBLIC_BASE_URL = os.environ.get("HOMERADAR_PUBLIC_URL") or f"http://homeradar.local:{API_PORT}"
 SMTP_HOST = os.environ.get("HOMERADAR_SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("HOMERADAR_SMTP_PORT", "587"))
 SMTP_USERNAME = os.environ.get("HOMERADAR_SMTP_USERNAME", "")

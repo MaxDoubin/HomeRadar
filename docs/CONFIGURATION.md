@@ -67,7 +67,7 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_DEMO_SEED` | `false` | bool | With demo mode on, load the sample household at every start and skip first-run setup. Does nothing without `HOMERADAR_DEMO_MODE`. |
 | `HOMERADAR_MDNS_ADVERTISE` | `true` | bool | Advertise the appliance over mDNS so phone apps can find it. The desktop app turns this off. |
 | `HOMERADAR_HOUSEHOLD_NAME` | `My Home` | str | Household name shown in the dashboard and digest emails. |
-| `HOMERADAR_PUBLIC_URL` | `http://homeradar.local:8000` | str | Base URL used in links inside digest emails. |
+| `HOMERADAR_PUBLIC_URL` | (unset) | str | Address used for the link in the weekly email. Unset: `http://homeradar.local` with the port from `HOMERADAR_API_PORT`. |
 | `HOMERADAR_SMTP_HOST` | (empty) | str | SMTP server for the weekly digest. Empty disables email. |
 | `HOMERADAR_SMTP_PORT` | `587` | int | SMTP port. |
 | `HOMERADAR_SMTP_USERNAME` | (empty) | str | SMTP login name. |

@@ -31,8 +31,6 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
     environment:
-      # The web server listens on $PORT; host networking cannot remap it.
-      PORT: "${HOMERADAR_API_PORT:-8000}"
       # Quiet hours ("bedtime") are wall-clock times; set TZ in .env to your IANA
       # timezone. The default is UTC, matching a plain `docker run`, so a missing
       # setting is the same everywhere.
@@ -62,6 +60,10 @@ services:
       HOMERADAR_SMTP_PASSWORD: "${HOMERADAR_SMTP_PASSWORD:-}"
       HOMERADAR_SMTP_FROM: "${HOMERADAR_SMTP_FROM:-}"
       HOMERADAR_SMTP_TO: "${HOMERADAR_SMTP_TO:-}"
+      # Used when .env sets them, else the built-in default applies. Host networking
+      # cannot remap the port, so the web server itself moves to HOMERADAR_API_PORT.
+      HOMERADAR_API_PORT:
+      HOMERADAR_PUBLIC_URL:
     volumes:
       - homeradar-data:/data
 
