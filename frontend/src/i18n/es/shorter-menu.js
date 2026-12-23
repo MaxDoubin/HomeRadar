@@ -24,7 +24,7 @@ export default {
   "Devices, tab “Live map”": "Dispositivos, pestaña “Mapa en vivo”",
   "Protection, tab “Privacy”": "Protección, pestaña “Privacidad”",
   "What happened, tab “Website lookups”": "Qué pasó, pestaña “Consultas de sitios web”",
-  "On Home, the weekly cards are under “This week”. In Settings, the parts for experts are under “Advanced”.": "En Inicio, las tarjetas semanales están en “Esta semana”. En Ajustes, las partes para personas expertas están en “Avanzado”.",
+  "On Home, the weekly cards are under “This week”. In Settings, the parts for experts are under “Advanced”.": "En Inicio, las tarjetas semanales están en “Esta semana”. En Configuración, las partes para personas expertas están en “Avanzado”.",
   // A person's internet right now
   "until {time}": "hasta las {time}",
   "one-oclock|until {time}": "hasta la {time}",
