@@ -296,7 +296,8 @@ the finding in that record that the change addresses.
   hanging (`SHIP-04`); the app keeps a stable port between launches (`SHIP-05`).
 - The Linux desktop launcher works with or without the Chromium sandbox (`SHIP-21`).
 - The dashboard no longer freezes for ten seconds at a time when the router's name service is
-  down, and "Check now" on the internet page answers in about 8 seconds instead of 18.
+  down, and "Check now" on the internet page answers in about 8 seconds instead of 18. A router
+  checkup says within about 3 seconds that the router doesn't answer; it took 10.
 - A new home without internet is told what is really wrong, instead of blaming Home Radar's
   own filter or speaking of an outage, and its first connection is not reported as the end of
   one. The internet page claims a share of the day only when the checks cover the day.
