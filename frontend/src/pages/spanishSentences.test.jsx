@@ -3,13 +3,13 @@
 // translator or forgets to say which device the sentence is about.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => "tok", tokenReady: async () => "tok", downloadBackupFile: vi.fn() }));
 
 import { setLanguage } from "../lib/i18n";
-import { reportTips } from "../insights";
+import { reportTips, vulnerabilitySummary } from "../insights";
 import { BedtimeCard } from "../components/BedtimeCard";
 import { DeviceBedtime } from "../components/DeviceBedtime";
 import { SecurityChecksCard } from "../components/SecurityChecksCard";
@@ -148,6 +148,16 @@ describe("the backend's sentences, screen by screen", () => {
     expect(tips).not.toContain("smart device");
   });
 
+  it("tips about trackers, and advice for a device with nothing on the list", () => {
+    for (const companies of [[], [{ company: "Google" }]]) {
+      const [tip] = reportTips({ extras: { privacy: { devices: [{ ...plug, tracker_requests: 5, companies }] } } });
+      expect(tip).toMatch(/dispositivo IoT Espressif/i);
+      expect(tip).not.toContain("smart device");
+    }
+    expect(vulnerabilitySummary({ status: "ok", kev_count: 0, advice: "CISA lists no recent actively exploited camera issues from NETGEAR." }))
+      .toBe("CISA no tiene en su lista problemas recientes de cámaras de NETGEAR que se estén explotando.");
+  });
+
   it("the Wi-Fi alert keeps its own guide, and it says the alert can be harmless", () => {
     render(<Alerts alerts={[alert({ title: "Many Wi-Fi disconnect frames seen", description: "", device: null, device_id: null })]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
     expect(screen.getByText(/Algo les está diciendo a los dispositivos que se salgan de tu wifi\. Puede ser normal/)).toBeInTheDocument();
@@ -183,9 +193,11 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("a device's bedtime ends with one full stop, also after \"a.m.\"", async () => {
     const policy = { internet_enabled: true, block_start: "20:30", block_end: "07:00" };
-    serve({ "/devices/7/policy": policy });
-    const { container } = render(<DeviceBedtime device={plug} deviceId={7} policy={policy} />);
-    expect(await screen.findByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\.$/)).toBeInTheDocument();
+    serve({ "/bedtime": { devices: [{ ...plug, summary: "Offline until 7:00 AM" }] }, "/devices/7/policy": policy });
+    const { container } = render(<DeviceBedtime device={plug} policy={policy} />);
+    expect(await screen.findByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\. [^.]+ 7:00\sa\.m\.$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
+    expect(await screen.findByText(/^Hora de dormir guardada: de 8:30\sp\.m\. a 7:00\sa\.m\.$/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/m\.\./);
   });
 });
