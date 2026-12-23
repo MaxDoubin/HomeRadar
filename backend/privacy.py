@@ -77,7 +77,6 @@ def build_connections(conn) -> dict:
     except Exception:
         pass
 
-    blocklist_enabled = bool(config.BLOCKLIST_AUTO_UPDATE and config.BLOCKLIST_URLS)
     for index, url in enumerate(config.BLOCKLIST_URLS):
         shown = safe_url(url)
         items.append({
@@ -86,12 +85,13 @@ def build_connections(conn) -> dict:
             "kind": "blocklist_download",
             "destination": shown,
             "purpose": "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.",
-            "enabled": blocklist_enabled,
+            # A missing list is downloaded whatever HOMERADAR_BLOCKLIST_AUTO_UPDATE says.
+            "enabled": True,
             "last_used_at": blocklist_stamps.get(url) or blocklist_stamps.get(shown),
             "data_sent": "Nothing about you or your devices. It is a plain download of a public file.",
             "how_to_disable": (
-                "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). "
-                "You can still update the lists by hand from the DNS settings."
+                "With HOMERADAR_BLOCKLIST_AUTO_UPDATE=false a list is only downloaded when it is missing "
+                "or when you ask. To never download it, take its address out of HOMERADAR_BLOCKLIST_URLS."
             ),
         })
 

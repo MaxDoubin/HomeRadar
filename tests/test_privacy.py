@@ -67,7 +67,8 @@ def test_connections_reflect_config(client, auth_headers, monkeypatch, db_path):
     monkeypatch.setattr(config, "DNS_UPSTREAMS", ["9.9.9.9", "8.8.8.8"])
     data = client.get("/privacy/connections", headers=auth_headers).json()
     by_id = {c["id"]: c for c in data["connections"]}
-    assert by_id["blocklist-1"]["enabled"] is False
+    # Automatic updates are off here, but a list that is missing is still downloaded.
+    assert by_id["blocklist-1"]["enabled"] is True
     assert by_id["blocklist-1"]["destination"] == "https://lists.example/a.txt"
     assert by_id["abuseipdb"]["enabled"] is False
     assert by_id["smtp-digest"]["enabled"] is False
