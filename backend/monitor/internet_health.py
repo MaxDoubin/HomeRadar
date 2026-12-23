@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from backend import config
 from backend.db import models
+from backend.tls import https_context
 
 logger = logging.getLogger("homeradar.health")
 
@@ -110,10 +111,13 @@ def probe_dns_upstream(upstream: str, port: int | None = None) -> tuple[bool, fl
 def probe_https(url: str) -> tuple[bool, float | None]:
     if not url.lower().startswith("https://"):
         return False, None
-    started = time.monotonic()
     try:
+        context = https_context()
+        # Also trust what this computer trusts, such as a virus scanner that reads web pages.
+        context.load_default_certs()
         request = urllib.request.Request(url, headers={"User-Agent": "HomeRadar-health"})
-        with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT * 2) as response:  # nosec B310 - https only
+        started = time.monotonic()
+        with urllib.request.urlopen(request, timeout=PROBE_TIMEOUT * 2, context=context) as response:  # nosec B310 - https only
             response.read(256)
             ok = response.status < 500
     except Exception:

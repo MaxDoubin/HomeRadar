@@ -358,6 +358,8 @@ the finding in that record that the change addresses.
   defensively; SSDP discovery is hardened against redirects and hostile XML.
 - Android allows unencrypted connections only to private home-network addresses and
   guards secure storage.
+- No secure connection Home Radar opens accepts encryption older than TLS 1.2, even where the
+  computer it runs on still allows it.
 - Host allow-list against DNS rebinding: requests for a name the appliance does not own get
   HTTP 421 (`HOMERADAR_ALLOWED_HOSTS`, `HOMERADAR_PUBLIC_URL`) (`API-01`, `FZ-01`).
 - Loopback trust requires `Origin` to match `Host` and no proxy headers;
