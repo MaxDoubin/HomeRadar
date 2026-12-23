@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend import family
 from backend.activity import record_event
-from backend.api.deps import PathId, require_token
+from backend.api.deps import PathId, RowId, require_token
 from backend.db import get_conn, models
 from backend.dns.policy import is_valid_clock
 
@@ -48,7 +48,7 @@ class PersonUpdate(BaseModel):
 
 
 class DeviceIds(BaseModel):
-    device_ids: list[int] = Field(max_length=200)
+    device_ids: list[RowId] = Field(max_length=200)
 
 
 class PauseRequest(BaseModel):

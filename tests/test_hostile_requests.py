@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.db import models
 from backend.main import app as real_app
 from backend.security import _RedactTokenFilter
 
@@ -67,17 +68,42 @@ def _requests_with_a_number():
                     yield pytest.param(method, url, query, None, id=f"{method} {path} {p['name']}")
             body = operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
             fields = next(_variants(body, spec)).get("properties", {}) if body else {}
+            # A huge id in the address would be refused before the body is looked at.
+            url = re.sub(
+                r"\{(\w+)\}", lambda m, values=values: "1" if values.get(m[1]) else "example.com", path)
             for name, schema in fields.items():
                 huge = _huge(schema, spec)
                 if huge is not None:
                     payload = {k: _filler(v, spec) for k, v in fields.items()} | {name: huge}
+                    if "scope" in payload:
+                        payload["scope"] = "household"
                     yield pytest.param(method, url, {}, payload, id=f"{method} {path} body {name}")
 
 
+def _new_person(local, auth_headers):
+    return local.post("/people", json={"name": "Emma"}, headers=auth_headers).json()["id"]
+
+
 @pytest.mark.parametrize("method, url, query, body", _requests_with_a_number())
-def test_no_number_is_too_big_for_any_route(local, auth_headers, method, url, query, body):
+def test_no_number_is_too_big_for_any_route(local, db_path, auth_headers, method, url, query, body):
+    with models.get_conn(db_path) as conn:
+        assert models.upsert_device(conn, "AA:BB:CC:DD:EE:01", "192.168.1.20", None, None) == 1
+    assert _new_person(local, auth_headers) == 1
     answer = local.request(method, url, params=query, json=body, headers=auth_headers)
     assert answer.status_code < 500
+    if body is not None:
+        # Refused because of this number, and not because of something else in the request.
+        field = next(name for name, value in body.items() if value in (BIG, [BIG]))
+        assert answer.status_code in (400, 422) and field.removesuffix("s") in answer.text
+
+
+@pytest.mark.parametrize("number", [BIG, -BIG - 1, 0])
+@pytest.mark.parametrize("method", ["put", "post"])
+def test_a_person_cannot_get_a_device_number_out_of_range(local, auth_headers, method, number):
+    person = _new_person(local, auth_headers)
+    answer = local.request(
+        method, f"/people/{person}/devices", json={"device_ids": [number]}, headers=auth_headers)
+    assert answer.status_code == 422
 
 
 @pytest.mark.parametrize("when", ["0001-01-01T00:00:00+23:00", "9999-12-31T23:59:59-23:00", "x" * 5000])
