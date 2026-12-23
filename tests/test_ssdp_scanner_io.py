@@ -44,11 +44,15 @@ def test_discover_sends_msearch_and_parses_response(monkeypatch, fake_socket_fac
     assert entry["location"] == "http://192.168.1.1:5000/device.xml"
 
 
-def test_discover_returns_empty_when_sendto_raises(monkeypatch, fake_socket_factory):
-    fake_sock = _sock_with_setsockopt(fake_socket_factory, sendto_raises=OSError("network down"))
+def test_a_network_that_refuses_is_one_line_in_the_log(monkeypatch, fake_socket_factory, caplog):
+    # What a Mac answers until the family allows Home Radar to use the local network.
+    refused = OSError(65, "No route to host")
+    fake_sock = _sock_with_setsockopt(fake_socket_factory, sendto_raises=refused)
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
     assert ssdp_scanner.discover(timeout=0.05) == {}
+    line, = caplog.records
+    assert "No route to host" in line.getMessage() and not line.exc_info
 
 
 def test_discover_accumulates_types_but_keeps_first_header_value(monkeypatch, fake_socket_factory):

@@ -91,6 +91,19 @@ def check_pages(port: int, executable: Path) -> None:
         print(f"{path} OK")
 
 
+def scan(port: int, token: str, timeout: float = 90.0) -> None:
+    """The app scans by itself as soon as it runs, and answers 409 until that is done."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fetch_json(port, "/scan", token, "POST", {})
+            return
+        except RuntimeError as error:
+            if "returned 409" not in str(error) or time.monotonic() > deadline:
+                raise
+        time.sleep(1)
+
+
 def check_features(port: int) -> None:
     token = fetch_json(port, "/pair/local-token")["token"]
     fetch_json(port, "/setup", token, "POST", {"household_name": "Smoke Test"})
@@ -98,7 +111,7 @@ def check_features(port: int) -> None:
     if zone.get("timezone") != "America/Los_Angeles":
         raise RuntimeError(f"The time zone was not accepted: {zone}")
     print("Time zones OK")
-    fetch_json(port, "/scan", token, "POST", {})
+    scan(port, token)
     print("Scan OK")
     if fetch_json(port, "/backups", token, "POST", {})["backup"]["size_bytes"] <= 0:
         raise RuntimeError("The backup is empty")
