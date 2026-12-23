@@ -8,8 +8,9 @@ simulated household, and opens it in your browser. Everything it stores goes int
 temporary folder that is deleted when you press Ctrl+C.
 
 * Only this computer can open it (it listens on 127.0.0.1).
-* It does not list or check the devices on your network: discovery is pointed at an
-  empty loopback range.
+* It leaves your network alone: with the sample household on, the appliance does not
+  search for devices, contact your router or announce itself. It does use the internet,
+  to download the public block lists and to check that its own connection works.
 * The DNS filter really runs, on a spare port of this computer that nothing else uses,
   so "Test my protection" and "Check a website" are real tests.
 
@@ -37,9 +38,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MIN_PYTHON = (3, 11)
 MIN_NODE = 20
-# An address range with no neighbours in it, so a judge's or school's own devices
-# never show up in the demo.
-EMPTY_SUBNET = "127.0.0.0/30"
 
 
 class DemoError(Exception):
@@ -79,15 +77,24 @@ def node_major() -> int:
         return 0
 
 
-def ensure_dashboard(root: Path = ROOT, rebuild: bool = False) -> None:
+def npm_for_build(root: Path = ROOT, rebuild: bool = False) -> str | None:
+    """The npm that will build the dashboard, or None when it is built already.
+
+    Asked before anything is installed, so nobody waits for the Python packages only to
+    hear afterwards that Node.js is missing.
+    """
     if (root / "frontend/dist/index.html").exists() and not rebuild:
-        return
+        return None
     npm = shutil.which("npm")
     if npm is None or node_major() < MIN_NODE:
         raise DemoError(
             f"Building the dashboard needs Node.js {MIN_NODE} or newer (https://nodejs.org).\n"
             "Without it, use the Docker command in docs/EVALUATOR_QUICKSTART.md instead."
         )
+    return npm
+
+
+def build_dashboard(npm: str, root: Path = ROOT) -> None:
     print("Building the dashboard (first run only) ...", flush=True)
     run([npm, "ci", "--no-audit", "--no-fund"], root / "frontend")
     run([npm, "run", "build"], root / "frontend", quiet=True)
@@ -101,12 +108,24 @@ def run(command: list[str], cwd: Path, quiet: bool = False) -> None:
         raise DemoError(f"This step did not work: {' '.join(command)}")
 
 
+def answers(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def free_port(preferred: int) -> int:
     """``preferred`` if nothing uses it (TCP and UDP), otherwise any free port."""
     for port in (preferred, 0):
+        if port and answers(port):
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp, \
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             try:
+                if os.name == "posix":
+                    # A port the last demo just closed counts as free, so a restart keeps
+                    # its address. (On Windows this option would share a port in use.)
+                    tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 tcp.bind(("127.0.0.1", port))
                 udp.bind(("127.0.0.1", tcp.getsockname()[1]))
                 return tcp.getsockname()[1]
@@ -129,12 +148,16 @@ def demo_environment(base: dict[str, str], data: Path, port: int, dns_port: int)
         "HOMERADAR_DNS_ENABLED": "true",
         "HOMERADAR_DNS_HOST": "127.0.0.1",
         "HOMERADAR_DNS_PORT": str(dns_port),
-        "HOMERADAR_LAN_SUBNET": EMPTY_SUBNET,
-        "HOMERADAR_PORT_SCAN": "false",
-        "HOMERADAR_MDNS_ADVERTISE": "false",
+        "HOMERADAR_BLOCKLIST_AUTO_UPDATE": "true",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
     return env
+
+
+def port_number(text: str) -> int:
+    if not text.isdecimal() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a port. Use a number from 1 to 65535.")
+    return int(text)
 
 
 def wait_until_up(url: str, process: subprocess.Popen, seconds: float = 60) -> bool:
@@ -152,15 +175,17 @@ def wait_until_up(url: str, process: subprocess.Popen, seconds: float = 60) -> b
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="See Home Radar with a simulated household.")
-    parser.add_argument("--port", type=int, default=8000, help="dashboard port (default 8000, or a free one)")
+    parser.add_argument("--port", type=port_number, default=8000, help="dashboard port (default 8000, or a free one)")
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     parser.add_argument("--rebuild", action="store_true", help="build the dashboard again first")
     args = parser.parse_args(argv)
     try:
         if sys.version_info < MIN_PYTHON:
             raise DemoError("Home Radar needs Python {}.{} or newer.".format(*MIN_PYTHON))
+        npm = npm_for_build(rebuild=args.rebuild)
         python = ensure_python()
-        ensure_dashboard(rebuild=args.rebuild)
+        if npm:
+            build_dashboard(npm)
         port, dns_port = free_port(args.port), free_port(5354)
     except DemoError as problem:
         print(problem, file=sys.stderr)

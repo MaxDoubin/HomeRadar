@@ -74,6 +74,7 @@ export default {
   "Your connection was responding much more slowly than usual.": "Tu conexión respondía mucho más lento de lo normal.",
 
   // ---- Router checkup (backend/monitor/router_checkup.py)
+  "This is a demo with a simulated home, so your real router was not checked.": "Esta es una demostración con un hogar simulado, así que tu router real no se revisó.",
   "Home Radar could not work out which device is your router, so nothing was checked.": "Home Radar no pudo saber cuál de los dispositivos es tu router, así que no se revisó nada.",
   "Your router looks fine: its admin page is protected and no apps have opened ports to the internet.": "Tu router se ve bien: su página de administración está protegida y ninguna app ha abierto puertos hacia internet.",
   "Found {count} thing(s) to look at on your router.": "Cosas por revisar en tu router: {count}.",

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
+from backend import config
 from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.discovery.scan_runner import run_discovery_scan
@@ -12,7 +13,10 @@ router = APIRouter(tags=["System"])
 
 @router.post("/scan", summary="Trigger a network discovery scan now", dependencies=[Depends(require_token)])
 def trigger_scan():
-    """Manually trigger a discovery pass (ARP scan + fingerprinting)."""
+    """Manually trigger a discovery pass (ARP scan + fingerprinting).
+
+    In a demo with the sample household nothing is scanned and ``simulated`` is true.
+    """
     with get_conn() as conn:
         found = run_discovery_scan(conn)
-    return {"devices_found": len(found), "devices": found}
+    return {"devices_found": len(found), "devices": found, "simulated": config.simulated_home()}

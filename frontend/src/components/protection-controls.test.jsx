@@ -166,6 +166,17 @@ describe("DeviceProtection", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Use household settings" }));
     await waitFor(() => expect(calls("DELETE /devices/7/dns/safesearch")).toHaveLength(1));
   });
+  it("says what the household chose only once it knows", async () => {
+    let answer;
+    routes["GET /dns/safesearch"] = () => new Promise((resolve) => { answer = resolve; });
+    routes["GET /dns/allow"] = { household: [], devices: [] };
+    render(<DeviceProtection deviceId={7} />);
+    expect(await screen.findByText("Filters out videos meant for adults.")).toBeInTheDocument();
+    expect(screen.queryByText(/household setting is/)).toBeNull();
+    answer({ enabled: true, youtube_restricted: "moderate", devices: [] });
+    expect(await screen.findByText("Filters out videos meant for adults. The household setting is moderate.")).toBeInTheDocument();
+    expect(screen.getByText(/Other search engines aren't changed. The household setting is on\./)).toBeInTheDocument();
+  });
   it("renders nothing when the backend has neither feature", async () => {
     const { container } = render(<DeviceProtection deviceId={1} />);
     await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
