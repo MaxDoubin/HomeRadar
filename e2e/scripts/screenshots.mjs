@@ -48,7 +48,10 @@ const SHOTS = [
   { name: "what-to-block", nav: "Protection", view: { width: 1280, height: 900 }, looks: light, act: topOf(".what-to-block") },
   { name: "home-phone", nav: "Overview", view: PHONE, looks: light },
   { name: "family-phone", nav: "Family", view: PHONE, looks: dark },
-  { name: "privacy-phone", nav: "Privacy", view: PHONE, looks: light },
+  { name: "privacy-phone", nav: "Protection", view: PHONE, looks: light, act: async (page) => {
+    await page.getByRole("tab").nth(1).click();
+    await wait(1200);
+  } },
   // Last, because the story adds a device and alerts to the household.
   { name: "live", nav: "Settings", view: DESKTOP, looks: [["en", "light"]], act: async (page) => {
     await page.getByRole("button", { name: "Play demo story" }).click();
