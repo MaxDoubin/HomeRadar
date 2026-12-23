@@ -63,13 +63,17 @@ def compute_pause_until(duration: str, now: datetime, wake: time) -> str:
 
 
 def pause_view(paused_until: str | None, now: datetime) -> dict:
-    """API view of a pause: expired pauses read as not paused."""
+    """API view of a pause: expired pauses read as not paused.
+
+    ``paused_until`` carries the household's own offset, like the bedtimes, so
+    every screen shows the same time whatever clock the browser is set to.
+    """
     active = pause_active({"paused_until": paused_until}, now)
     indefinite = active and paused_until == PAUSE_FOREVER
     until = parse_instant(paused_until) if active and not indefinite else None
     return {
         "paused": active,
-        "paused_until": until.isoformat() if until else None,
+        "paused_until": until.astimezone(now.tzinfo).isoformat() if until else None,
         "paused_indefinitely": indefinite,
     }
 

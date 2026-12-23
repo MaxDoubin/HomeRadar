@@ -19,6 +19,7 @@
 .tech-details .facts { margin: 10px 0 0; padding: 12px 0; border-bottom: 0; }
 .drawer-head .subtle { font-size: 14px; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 0 0 14px; padding: 4px 0 8px; }
+.facts .status { display: inline-block; }
 .facts dt { font-size: 13px; color: var(--muted); }
 .facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-weight: 550; }
 .drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -27,11 +28,13 @@
 .drawer .drawer-decision { padding-top: 0; }
 .reasons { margin: 0; padding-left: 18px; color: var(--text-2); }
 .reasons li { margin: 4px 0; }
+.plain-list { margin: 4px 0; padding: 0; list-style: none; }
 .policy-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin: 12px 0; }
 .policy-times label { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
 .finding { margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
 .finding p { font-size: 14px; color: var(--text-2); }
 .finding small { font-size: 13px; color: var(--muted); }
+.traffic-line > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .traffic-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 
 @media (max-width: 900px) {

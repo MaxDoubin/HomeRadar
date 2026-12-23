@@ -23,7 +23,7 @@ export function gradeVerdict(grade) {
     case "A": return t("Your home network is in great shape.");
     case "B": return t("Solid, with a few things worth reviewing.");
     case "C": return t("Needs attention: a few risks to fix.");
-    default: return t("Action needed. Start with the alerts below.");
+    default: return t("Action needed. Start with the alerts.");
   }
 }
 
@@ -113,12 +113,40 @@ export function explainAlert(alert) {
   };
 }
 
-// Types whose words need more than capitals. The appliance's names use the same words
-// ("Espressif smart device"), so a device and its type never disagree.
-const TYPE_LABELS = { iot_device: "Smart device", iot_camera: "Camera" };
+// What each kind of device is called on screen. Every type the backend can report is
+// listed here (deviceTypes.test.js reads the backend's own list and checks).
+export const DEVICE_TYPES = {
+  unknown: "Unknown",
+  phone: "Phone",
+  tablet: "Tablet",
+  laptop: "Laptop",
+  computer: "Computer",
+  virtual_machine: "Virtual computer",
+  server: "Server",
+  nas: "Network storage (NAS)",
+  storage: "Network storage (NAS)",
+  media_server: "Media server",
+  router: "Router",
+  access_point: "Wi-Fi access point",
+  network_switch: "Network switch",
+  printer: "Printer",
+  camera: "Camera",
+  iot_camera: "Camera",
+  doorbell: "Doorbell",
+  smart_tv: "Smart TV",
+  streaming_device: "Streaming device",
+  game_console: "Game console",
+  smart_speaker: "Smart speaker",
+  smart_home_hub: "Smart home hub",
+  smart_plug: "Smart plug",
+  thermostat: "Thermostat",
+  wearable: "Watch or fitness band",
+  iot_device: "Smart device",
+};
 
 export function deviceTypeLabel(type) {
-  if (Object.hasOwn(TYPE_LABELS, type || "")) return t(TYPE_LABELS[type]);
+  if (Object.hasOwn(DEVICE_TYPES, type || "unknown")) return t(DEVICE_TYPES[type || "unknown"]);
+  // A type this version doesn't know yet still reads as words.
   const words = (type || "unknown").split("_").map((word) => ({ iot: "IoT", tv: "TV", nas: "NAS" }[word] || word));
   const label = words.join(" ");
   return t(label.charAt(0).toUpperCase() + label.slice(1));
@@ -177,13 +205,15 @@ function displayNameKind(device) {
   return maker && clean(device.display_name).toLowerCase().startsWith(maker) ? "description" : "name";
 }
 
+// In a name the short word is enough: "NAS Synology", not "Almacenamiento en red (NAS) Synology".
+const kindInName = (type) => (type === "nas" || type === "storage" ? "NAS" : deviceTypeLabel(type));
 const makerAndType = (maker, type) => t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type });
 
 // The backend's made-up description. English readers get it as sent, so every page and
 // the phone apps say the same words; other languages get the same facts re-worded.
 function describedName(device) {
   const sent = clean(device.display_name);
-  const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
+  const type = hasKnownType(device) ? kindInName(device.device_type) : "";
   if (/\(private address\)$/.test(sent) || (sent === "Unknown device" && usesPrivateAddress(device))) return t("{type} (private address)", { type: type || t("Device") });
   if (getLanguage() === "en" || sent === "Unknown device") return t(sent);
   const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && nameKey(sent).startsWith(nameKey(name)));
@@ -202,7 +232,7 @@ export function deviceName(device) {
   if (kind === "description") return describedName(device);
   const named = clean(device?.custom_name) || clean(device?.friendly_name) || clean(device?.hostname) || clean(device?.model);
   if (named) return named;
-  const type = hasKnownType(device) ? deviceTypeLabel(device.device_type) : "";
+  const type = hasKnownType(device) ? kindInName(device.device_type) : "";
   // A private address says nothing about the maker, so the type is the honest name.
   if (usesPrivateAddress(device)) return t("{type} (private address)", { type: type || t("Device") });
   const maker = clean(device?.brand) || realVendor(device);
@@ -240,14 +270,14 @@ export function describedAs(device, words) {
   const hidden = /^(.+) \(private address\)$/.exec(said);
   if (hidden) {
     const type = nounType(hidden[1]);
-    return type || hidden[1] === "Device" ? t("{type} (private address)", { type: type ? deviceTypeLabel(type) : t("Device") }) : "";
+    return type || hidden[1] === "Device" ? t("{type} (private address)", { type: type ? kindInName(type) : t("Device") }) : "";
   }
   const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && said.startsWith(`${name} `));
   if (!maker) return "";
   const kind = said.slice(maker.length + 1);
   if (kind === "device") return t("{vendor} device", { vendor: maker });
   const type = nounType(kind);
-  return type ? makerAndType(maker, deviceTypeLabel(type)) : "";
+  return type ? makerAndType(maker, kindInName(type)) : "";
 }
 
 // Names for a list to choose from. Two devices called the same get their address too,

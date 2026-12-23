@@ -5,6 +5,7 @@ import { YourData } from "../components/YourData";
 import { entryName, plural } from "../insights";
 import { t } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
+import { formatNumber } from "../lib/clock";
 
 const PERIODS = [{ hours: 24, label: "Last 24 hours" }, { hours: 168, label: "Last 7 days" }];
 
@@ -37,9 +38,9 @@ export function Privacy({ onNavigate, onOpenDevice }) {
     {report && !totals.dns_queries && <div className="panel empty-state"><Icon name="privacy" /><h2>{t("Nothing to report yet")}</h2><p className="subtle">{t("This fills in once your devices use Home Radar for their website lookups (DNS). The Settings page explains how to turn that on.")}</p></div>}
     {report && totals.dns_queries > 0 && <>
       <section className="summary compact" aria-label={t("Tracking summary")}>
-        <div className="fact"><b>{Number(totals.tracker_requests || 0).toLocaleString()}</b><span>{t("tracker requests")}</span></div>
+        <div className="fact"><b>{formatNumber(totals.tracker_requests)}</b><span>{t("tracker requests")}</span></div>
         <div className="fact"><b>{totals.companies || 0}</b><span>{totals.companies === 1 ? t("company seen") : t("companies seen")}</span></div>
-        <div className="fact"><b className="good-text">{Number(totals.blocked_requests || 0).toLocaleString()}</b><span>{t("blocked by Home Radar")}</span></div>
+        <div className="fact"><b className="good-text">{formatNumber(totals.blocked_requests)}</b><span>{t("blocked by Home Radar")}</span></div>
       </section>
       {!totals.tracker_requests
         ? <div className="panel empty-state"><Icon name="shield" /><h2>{t("No trackers seen")}</h2><p className="subtle">{t("None of your devices contacted a known tracking company in {period}.", { period: t(period) })}</p></div>
@@ -48,7 +49,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
             <header><h2>{t("Top companies")}</h2></header>
             <ol className="company-list">{companies.map((company) => <li key={company.company}>
               <span><strong>{company.company}</strong><small>{translateBackend(company.category)} · {plural(company.devices || 0, "device")}</small></span>
-              <span className="company-count"><b>{Number(company.requests).toLocaleString()}</b><small>{company.blocked ? t("{count} blocked", { count: Number(company.blocked).toLocaleString() }) : t("none blocked")}</small></span>
+              <span className="company-count"><b>{formatNumber(company.requests)}</b><small>{company.blocked ? t("{count} blocked", { count: formatNumber(company.blocked) }) : t("none blocked")}</small></span>
             </li>)}</ol>
           </article>
           <article className="panel">
@@ -59,7 +60,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
                 <span className="device-avatar"><DeviceIcon type={device.device_type} /></span>
                 <span>
                   <strong>{entryName(device)}</strong>
-                  <small>{t("{trackers} of {lookups} lookups ({share}%) went to trackers", { trackers: Number(device.tracker_requests).toLocaleString(), lookups: Number(device.dns_queries).toLocaleString(), share })}</small>
+                  <small>{t("{trackers} of {lookups} lookups ({share}%) went to trackers", { trackers: formatNumber(device.tracker_requests), lookups: formatNumber(device.dns_queries), share })}</small>
                   <small className="company-chips">{(device.companies || []).slice(0, 3).map((company) => <span key={company.company}>{company.company}</span>)}</small>
                 </span>
               </button>;

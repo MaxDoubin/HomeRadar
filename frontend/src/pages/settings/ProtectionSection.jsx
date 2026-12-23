@@ -9,6 +9,7 @@ import { SafeSearchSettings, BypassSettings } from "./ProtectionControls";
 import { AllowedWebsites } from "../../components/DeviceProtection";
 import { QuarantineControls } from "../../components/QuarantineControls";
 import { t } from "../../lib/i18n";
+import { formatNumber } from "../../lib/clock";
 import { translateBackend } from "../../lib/backendText";
 import { rawMessage } from "../../lib/format";
 
@@ -62,7 +63,7 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
     setCisaNotice(null);
     try {
       const result = await api("/threat-intel/cisa-kev/update", { method: "POST" });
-      setCisaNotice({ tone: "good", text: t("Updated: {count} known vulnerabilities on file.", { count: Number(result.records || 0).toLocaleString() }) });
+      setCisaNotice({ tone: "good", text: t("Updated: {count} known vulnerabilities on file.", { count: formatNumber(result.records) }) });
     } catch (err) {
       setCisaNotice({ tone: "warn", text: friendlyError(rawMessage(err), "update"), detail: err.message });
     } finally {
@@ -73,13 +74,13 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
   return <SettingsGroup id="protection" title={t("Protection")} intro={t("What Home Radar blocks, and which outside services it relies on.")}>
     <div className="panel">
       <div className="setting-row">
-        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("{count} known malware, phishing and tracking websites on the lists, from {sources}. They are blocked on devices that use Home Radar.", { count: domainCount.toLocaleString(), sources: plural(blocklists.sources.length, "source") }) : t("{count} known malware, phishing and tracking websites on the lists. They are blocked on devices that use Home Radar.", { count: domainCount.toLocaleString() })) : t("Blocklists haven't downloaded yet.")}</p></div>
+        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("{count} known malware, phishing and tracking websites on the lists, from {sources}. They are blocked on devices that use Home Radar.", { count: formatNumber(domainCount), sources: plural(blocklists.sources.length, "source") }) : t("{count} known malware, phishing and tracking websites on the lists. They are blocked on devices that use Home Radar.", { count: formatNumber(domainCount) })) : t("Blocklists haven't downloaded yet.")}</p></div>
         <button onClick={updateBlocklists} disabled={blocklistBusy}>{blocklistBusy ? t("Updating…") : t("Update now")}</button>
       </div>
       {blocklistError && <Notice tone="warn" text={friendlyError(blocklistError.raw, "update")} detail={blocklistError.text} />}
       {blocklistNotice && <Notice {...blocklistNotice} />}
       <div className="setting-row stacked">
-        <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /> <InfoTip term="cve" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")}</p></div>
+        <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")} <InfoTip term="cve" /></p></div>
         <form className="inline-form" onSubmit={searchCisa}>
           <input type="text" value={cisaQuery} onChange={(e) => setCisaQuery(e.target.value)} placeholder={t("Search a brand, product, or CVE")} aria-label={t("Search known vulnerabilities")} />
           <button type="submit" disabled={cisaBusy}>{cisaBusy ? t("Searching…") : t("Search")}</button>

@@ -4,6 +4,8 @@ body.modal-open { overflow: hidden; }
 /* Headings and dialog panels take programmatic focus only; they aren't controls, so no ring. */
 [data-modal-initial]:focus,
 [role="dialog"]:focus,
+.pairing-code-block:focus,
+.email-preview:focus,
 .setup h1:focus { outline: none; }
 
 @media print {
@@ -28,5 +30,6 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 560px) {
   .whats-new { padding: 20px; }
   .whats-new-list li { flex-wrap: wrap; }
+  .whats-new-text { flex-basis: calc(100% - 54px); }
   .whats-new-go { margin-left: 54px; }
 }

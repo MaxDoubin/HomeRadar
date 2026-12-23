@@ -10,5 +10,9 @@
 .setup footer { display: flex; justify-content: space-between; margin-top: 24px; }
 
 .setup-dns-guide { margin-top: 12px; }
-.setup-dns-guide > summary { cursor: pointer; font-weight: 600; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.setup-dns-guide > summary { padding-block: 11px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.setup-dns-guide .dns-guide.panel { padding-inline: 14px; }
+@media (max-width: 560px) {
+  .setup { padding: 22px 18px; }
+}
 .setup-dns-guide[open] { max-height: 50vh; overflow: auto; }

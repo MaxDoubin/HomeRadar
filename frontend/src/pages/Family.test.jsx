@@ -47,7 +47,7 @@ describe("Family page", () => {
     expect(within(mia).getByText("👧")).toBeInTheDocument();
     expect(within(mia).getByText("Kid")).toBeInTheDocument();
     expect(within(mia).getByText("Mia's tablet")).toBeInTheDocument();
-    expect(within(mia).getByText(/School nights, 9:00 PM to 7:00 AM/)).toBeInTheDocument();
+    expect(within(mia).getByText(/^School nights, 9:00\sPM to 7:00\sAM$/)).toBeInTheDocument();
     expect(within(mia).getByRole("button", { name: "Pause internet" })).toBeInTheDocument();
     const leo = screen.getByRole("listitem", { name: "Leo" });
     expect(within(leo).getByText("Teen")).toBeInTheDocument();
@@ -68,6 +68,22 @@ describe("Family page", () => {
     mockApi([person()]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("listitem", { name: "Mia" })).toBeInTheDocument();
+  });
+
+  it("shows the end of a pause in the household's time, whatever clock the browser has", async () => {
+    // The same instant, written by homes in three time zones.
+    mockApi([
+      person({ id: 1, name: "Mia", paused: true, paused_until: "2030-01-01T21:30:00-05:00" }),
+      person({ id: 2, name: "Leo", paused: true, paused_until: "2030-01-02T02:30:00+00:00" }),
+      person({ id: 3, name: "Ana", paused: true, paused_until: "2030-01-02T08:00:00+05:30" }),
+      person({ id: 4, name: "Sam", paused: true, paused_indefinitely: true }),
+    ]);
+    render(<Family />);
+    const badge = async (name) => within(await screen.findByRole("listitem", { name })).getByRole("status").textContent.replace(/\u00a0/g, " ");
+    expect(await badge("Mia")).toBe("Internet paused until 9:30 PM");
+    expect(await badge("Leo")).toBe("Internet paused until 2:30 AM");
+    expect(await badge("Ana")).toBe("Internet paused until 8:00 AM");
+    expect(await badge("Sam")).toBe("Internet paused until you resume");
   });
 
   it("offers the four pause lengths and sends the chosen one, then resumes", async () => {
@@ -156,6 +172,38 @@ describe("Family page", () => {
     expect(calls).toEqual([]);
   });
 
+  it("starts from an empty home with one clear way in, and gives the keyboard back", async () => {
+    const user = userEvent.setup();
+    mockApi([]);
+    render(<Family />);
+    const add = await screen.findByRole("button", { name: "Add a person" });
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    await user.click(add);
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add a person" })).toHaveFocus();
+  });
+
+  it("closes the pause choices and the remove question with Escape, back to where they opened", async () => {
+    const user = userEvent.setup();
+    mockApi([person()]);
+    render(<Family />);
+    const mia = await screen.findByRole("listitem", { name: "Mia" });
+    const pause = within(mia).getByRole("button", { name: "Pause internet" });
+    await user.click(pause);
+    await user.tab();
+    await user.keyboard("{Escape}");
+    expect(within(mia).queryByRole("group")).toBeNull();
+    expect(pause).toHaveFocus();
+    await user.click(within(mia).getByRole("button", { name: "Remove" }));
+    await user.keyboard("{Escape}");
+    expect(within(mia).queryByRole("alertdialog")).toBeNull();
+    expect(within(mia).getByRole("button", { name: "Remove" })).toHaveFocus();
+    await user.click(within(mia).getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(within(screen.getByRole("listitem", { name: "Mia" })).getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
   it("deletes a person only after confirming", async () => {
     const user = userEvent.setup();
     const calls = mockApi([person()], { "DELETE /people/1": () => ({ deleted: true, unassigned_device_ids: [1] }) });
@@ -178,5 +226,15 @@ describe("Family page", () => {
     expect(within(mia).getByText("Niño o niña")).toBeInTheDocument();
     expect(within(mia).getByRole("button", { name: "Reanudar internet" })).toBeInTheDocument();
     expect(within(mia).getByRole("status")).toHaveTextContent("Internet en pausa hasta que lo reanudes");
+  });
+
+  it("names a device nobody has named the way the other pages do, in the reader's language", async () => {
+    setLanguage("es");
+    const unnamed = { id: 9, display_name: "Unknown device", custom_name: null, hostname: null, mac_randomized: true, device_type: "unknown", ip: "192.168.1.19" };
+    mockApi([person({ device_ids: [9] })], { "GET /devices": () => [unnamed] });
+    render(<Family />);
+    const mia = await screen.findByRole("listitem", { name: "Mia" });
+    expect(within(mia).getByText("Dispositivo (dirección privada)")).toBeInTheDocument();
+    expect(screen.queryByText("Unknown device")).toBeNull();
   });
 });

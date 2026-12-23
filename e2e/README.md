@@ -27,6 +27,11 @@ node scripts/screenshots.mjs          # all pictures, or only some: home family-
 Run it again after a visible change, look at the pictures, and run
 `python3 scripts/check_docs.py`, which reports pictures that are too large or not used.
 
+`accessibility.spec.js` runs [axe-core](https://github.com/dequelabs/axe-core) on every page, the device panel, the
+report card, the setup wizard and the wall display, in light and dark, and in Spanish on a 320px phone. It also checks
+page titles, one main heading per page, 44px controls on phones, and the keyboard. It never finishes the setup
+wizard, because `smoke.spec.js` needs it untouched.
+
 ## Run locally
 
 ```bash

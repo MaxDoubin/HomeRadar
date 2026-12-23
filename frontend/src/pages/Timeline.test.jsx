@@ -84,7 +84,7 @@ describe("a device has one name in What happened too", () => {
     setLanguage("es");
     api.mockResolvedValue({ items: [joined("e:1", plug), joined("e:2", named),
       item("a:3", "alert_raised", "New alert: Unusual activity from Espressif smart device", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "Espressif smart device contacted 203.0.113.9; AbuseIPDB confidence 95%." }),
-      item("s:5", "score_change", "Espressif smart device's safety score dropped to 91", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "It dropped from 100 to 91. Reason: Blocked from known malware sites 3 times: -9." }),
+      item("s:5", "score_change", "Espressif smart device's trust score dropped to 91", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "It dropped from 100 to 91. Reason: Blocked from known malware sites 3 times: -9." }),
       item("e:4", "new_device", "Espressif smart device joined your network", 1)], has_more: false }); // the last from an older Home Radar
     render(<Timeline onOpenDevice={vi.fn()} />);
     expect(await screen.findByText("Dispositivo inteligente Espressif se conectó a tu red")).toBeInTheDocument();
@@ -121,9 +121,9 @@ describe("WeeklySummaryCard", () => {
     api.mockResolvedValue({ headline: "2 lookups of dangerous websites stopped this week, and 2 new devices joined.", counts: { threats_stopped: 2 }, devices: [plug, named],
       highlights: ["Home Radar stopped 2 lookups of dangerous websites. Most came from Espressif smart device.", "2 new devices joined your network: Kitchen smart device, Espressif smart device."] });
     render(<WeeklySummaryCard />);
-    expect(await screen.findByText("Esta semana se detuvieron 2 consultas de sitios web peligrosos y se conectaron 2 dispositivos nuevos.")).toBeInTheDocument();
-    expect(screen.getByText("Home Radar detuvo 2 consultas de sitios web peligrosos. La mayoría vino del dispositivo inteligente Espressif.")).toBeInTheDocument();
+    expect(await screen.findByText("Home Radar detuvo 2 consultas de sitios web peligrosos. La mayoría vino del dispositivo inteligente Espressif.")).toBeInTheDocument();
     expect(screen.getByText("Se conectaron 2 dispositivos nuevos a tu red: Kitchen smart device, Dispositivo inteligente Espressif.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Esta semana se/)).toBeNull(); // the sentences above already say it
   });
 
   it("shows non-zero counts, highlights and navigates to the timeline", async () => {

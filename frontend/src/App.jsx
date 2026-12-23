@@ -36,6 +36,11 @@ import { Traffic } from "./pages/Traffic";
 // Screens live in ./pages, shared pieces in ./components, ./hooks and ./lib.
 const DEMO_STORY = SCENARIOS.map((scenario) => scenario.kind);
 const STORY_DELAYS = [800, 9000, 7000];
+// A short drop (a phone waking up, a restart) is not worth a word; a longer one is.
+export const OFFLINE_NOTE_MS = 5000;
+// Without the live connection: how often to ask for the data, and how long to wait for it.
+export const ASK_EVERY_MS = 10_000;
+const ASK_LIMIT_MS = 6000;
 
 export default function App() {
   return <ToastProvider><AppShell /></ToastProvider>;
@@ -88,10 +93,12 @@ function AppShell() {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [page]);
+  // The one place that names the browser tab: whatever covers the page comes first.
+  const reportOpen = showReport && loadState === "ready";
   useEffect(() => {
-    const label = NAV.find((item) => item.id === page)?.label || page;
+    const label = !setupComplete ? "Setup" : reportOpen ? "Report card" : NAV.find((item) => item.id === page)?.label || page;
     document.title = `${t(label)} · Home Radar`;
-  }, [page, language]);
+  }, [page, language, setupComplete, reportOpen]);
   const markLoaded = () => setLoadState("ready");
   const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
     setLoadState((state) => (state === "ready" ? state : "unreachable"));
@@ -101,6 +108,28 @@ function AppShell() {
     setData((current) => ({ ...current, ...snapshot, status: { ...current.status, ...snapshot.status } }));
     markLoaded();
   });
+  // Without the live connection the page asks for its data the ordinary way, so it stays
+  // current behind a proxy that only blocks live connections. Only when that fails too is
+  // Home Radar really away.
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (connected) { setOffline(false); return undefined; }
+    let stopped = false;
+    let timer = null;
+    const ask = async () => {
+      const giveUp = new AbortController();
+      const limit = setTimeout(() => giveUp.abort(), ASK_LIMIT_MS);
+      let result = null;
+      try { result = await api("/dashboard", { signal: giveUp.signal }); } catch { /* away */ }
+      clearTimeout(limit);
+      if (stopped) return;
+      if (result) { setData(result); markLoaded(); }
+      setOffline(!result);
+      timer = setTimeout(ask, ASK_EVERY_MS);
+    };
+    timer = setTimeout(ask, OFFLINE_NOTE_MS);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [connected]);
   useEffect(() => {
     load();
     refreshSettings();
@@ -219,7 +248,7 @@ function AppShell() {
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><DeviceIcon name="radar" /></span><strong>{t("Home Radar")}</strong></div>
       <nav aria-label={t("Primary")}>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{t(item.label)}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> {t("open")}</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
-      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><BlocklistStatus data={data} loaded={loadState === "ready"} onOpenSettings={() => navigate("Settings")} onOpenProtection={() => navigate("Protection")} /><button type="button" className="link-button shortcuts-link" onClick={() => setShowShortcuts(true)}>{t("Keyboard shortcuts (press ?)")}</button></div>
+      <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span className="connection-state"><i aria-hidden="true" className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><BlocklistStatus data={data} loaded={loadState === "ready"} onOpenSettings={() => navigate("Settings")} onOpenProtection={() => navigate("Protection")} /><button type="button" className="link-button shortcuts-link" onClick={() => setShowShortcuts(true)}>{t("Keyboard shortcuts (press ?)")}</button></div>
     </aside>
     <main id="main-content" ref={mainRef} tabIndex={-1}>{data.status?.simulated_household && <p className="demo-band">{t("Demo household · simulated data")}</p>}<header className="topbar">
       <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>{t("Home Radar")}</span>
@@ -230,8 +259,9 @@ function AppShell() {
         <button className="scan-mini" onClick={scan} disabled={busy}><Icon name="scan" />{busy ? t("Scanning…") : t("Run scan")}</button>
       </div>
     </header>
+      <div className="offline-note" role="status">{offline && loadState === "ready" && <p><Icon name="alerts" />{t("Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.")}</p>}</div>
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} />}
+        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Family" && <Family onNavigate={navigate} />}
@@ -247,7 +277,7 @@ function AppShell() {
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} onForget={(gone) => { setSelected(null); toast.success(t("{name} was forgotten.", { name: deviceName(gone) })); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
-  {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {reportOpen && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
   {showWhatsNew && loadState === "ready" && setupComplete && !showReport && !showShortcuts && <WhatsNew onClose={closeWhatsNew} onNavigate={navigate} />}
   </>;

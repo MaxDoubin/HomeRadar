@@ -26,14 +26,18 @@
 .check-line { display: flex; gap: 10px; align-items: flex-start; }
 .small-button { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .link-button { background: none; border: 0; color: var(--accent); text-decoration: underline; min-height: 36px; box-shadow: none; }
+/* A link inside a sentence: no button padding, so it lines up with the words around it. */
+.inline-link { display: inline; min-height: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; vertical-align: baseline; }
 .field-error { margin: 4px 0 0; color: var(--danger); font-size: 14px; }
 .allowed-list { list-style: none; margin: 12px 0 0; padding: 0; }
 .allowed-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .allowed-list li > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .allowed-list small { color: var(--muted); font-size: 13px; }
-.allowed-websites .inline-form { flex-wrap: wrap; }
+.allowed-websites .inline-form { flex-wrap: wrap; margin-top: 12px; }
+.allowed-websites .inline-form select { flex: 0 1 auto; width: auto; max-width: 100%; }
 .allowed-websites .inline-form input { flex: 1 1 180px; min-width: 0; }
 .protection-controls { margin-top: 16px; }
+.protection-controls > header + .subtle { margin-bottom: 14px; }
 .radio-group { border: 0; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
 .radio-group legend { padding: 0; margin-bottom: 4px; }
 .radio-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; }
@@ -42,7 +46,6 @@
 .radio-row small { display: block; font-size: 13px; color: var(--muted); }
 .plain-list { margin: 6px 0 0; padding-left: 20px; }
 .device-protection { display: grid; gap: 8px; }
-.device-protection h3 { margin: 12px 0 0; font-size: 16px; }
 .device-protection select { width: 100%; }
 .device-protection .field { margin-bottom: 8px; }
 @media (max-width: 640px) {

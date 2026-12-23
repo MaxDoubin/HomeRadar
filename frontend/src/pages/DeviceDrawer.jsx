@@ -123,7 +123,14 @@ function ForgetDevice({ device, onForget }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const keep = useRef(null);
-  useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
+  const open = useRef(null);
+  const wasAsking = useRef(false);
+  // Each button gives way to the other, and focus goes along.
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+    else if (wasAsking.current) open.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
   const forget = async () => {
     setBusy(true);
     setError("");
@@ -136,7 +143,7 @@ function ForgetDevice({ device, onForget }) {
     }
   };
   return <section className="forget-device">
-    {!asking && <button type="button" className="link-button" onClick={() => setAsking(true)}>{t("Forget this device")}</button>}
+    {!asking && <button type="button" ref={open} className="link-button" onClick={() => setAsking(true)}>{t("Forget this device")}</button>}
     {asking && <div role="group" aria-label={t("Forget this device")}>
       <p>{t("Its name, rules, block and history are removed. If it connects again, it shows up as a new device.")}</p>
       <div className="rename-actions">
@@ -276,7 +283,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
 export function DeviceDrawer({ device, devices, onClose, onUpdate, onForget, onNavigate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
-  return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
+  return <Modal className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
     <DrawerBody key={device.id} device={device} devices={devices} onClose={onClose} onUpdate={onUpdate} onForget={onForget} onNavigate={onNavigate} />
   </Modal>;
 }

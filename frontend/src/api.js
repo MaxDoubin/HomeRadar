@@ -48,20 +48,20 @@ function pairingScreen() {
 
   const style = document.createElement("style");
   style.dataset.homeradarPairing = "true";
+  // Same colours as the dashboard behind it (styles/tokens.css), in light and in dark.
   style.textContent = `
-    .hr-pairing-gate{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 15%,rgba(57,230,162,.12),transparent 34%),#020806;color:#edf9f4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
-    .hr-pairing-card{width:min(440px,100%);padding:34px;border:1px solid rgba(95,255,190,.2);border-radius:24px;background:linear-gradient(180deg,rgba(12,31,25,.97),rgba(5,17,13,.99));box-shadow:0 32px 90px rgba(0,0,0,.55)}
-    .hr-pairing-radar{width:64px;height:64px;margin-bottom:22px;border:1px solid rgba(57,230,162,.45);border-radius:50%;background:radial-gradient(circle,#39e6a2 0 3px,transparent 4px),repeating-radial-gradient(circle,transparent 0 12px,rgba(57,230,162,.16) 13px 14px);box-shadow:0 0 35px rgba(57,230,162,.18)}
-    .hr-pairing-card small{display:block;margin-bottom:8px;color:#39e6a2;font-size:11px;font-weight:800;letter-spacing:.18em}
-    .hr-pairing-card h1{margin:0 0 10px;font-size:30px;letter-spacing:-.04em}
-    .hr-pairing-card p{margin:0 0 24px;color:#92a99f;line-height:1.6}
+    .hr-pairing-gate{position:fixed;inset:0;z-index:99999;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:20px;overflow:auto;background:var(--bg);color:var(--text)}
+    .hr-pairing-card{width:min(440px,100%);padding:32px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+    .hr-pairing-radar{width:56px;height:56px;margin-bottom:20px;border:2px solid var(--accent);border-radius:50%;background:radial-gradient(circle,var(--accent) 0 4px,transparent 5px),repeating-radial-gradient(circle,transparent 0 11px,var(--accent-soft) 12px 14px)}
+    .hr-pairing-card small{display:block;margin-bottom:6px;color:var(--accent);font-size:13px;font-weight:650}
+    .hr-pairing-card h1{margin:0 0 10px;font-size:26px}
+    .hr-pairing-card p{margin:0 0 20px;color:var(--text-2);line-height:1.6}
     .hr-pairing-card form{display:grid;gap:12px}
-    .hr-pairing-card input{width:100%;box-sizing:border-box;padding:17px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:#06110d;color:#fff;font:700 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.28em;text-align:center;outline:none}
-    .hr-pairing-card input:focus{border-color:#39e6a2;box-shadow:0 0 0 4px rgba(57,230,162,.1)}
-    .hr-pairing-card button{padding:15px;border:0;border-radius:14px;background:#39e6a2;color:#042116;font-weight:900;cursor:pointer}
-    .hr-pairing-card button:disabled{opacity:.6;cursor:wait}
-    .hr-pairing-error{min-height:20px;margin:2px 0 0!important;color:#ff8c8c!important;font-size:13px}
-    .hr-pairing-help{margin-top:20px!important;padding-top:18px;border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+    .hr-pairing-card input{min-height:60px;padding:12px;font:650 26px/1 var(--mono);letter-spacing:.28em;text-align:center}
+    .hr-pairing-card button{min-height:48px;font-size:16px}
+    .hr-pairing-card .hr-pairing-error{min-height:20px;margin:0;color:var(--danger);font-size:14px;font-weight:550}
+    .hr-pairing-card .hr-pairing-help{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+    @media (max-width:560px){.hr-pairing-card{padding:24px 20px}}
   `;
 
   const gate = document.createElement("div");
@@ -69,19 +69,24 @@ function pairingScreen() {
   gate.innerHTML = `
     <section class="hr-pairing-card" role="dialog" aria-modal="true" aria-labelledby="hr-pairing-title">
       <div class="hr-pairing-radar" aria-hidden="true"></div>
-      <small>${esc(t("SECURE DEVICE PAIRING"))}</small>
+      <small>${esc(t("Secure device pairing"))}</small>
       <h1 id="hr-pairing-title">${esc(t("Connect to Home Radar"))}</h1>
       <p>${esc(t("Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device."))}</p>
       <form>
         <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-label="${esc(t("Six-digit pairing code"))}" placeholder="000000" required />
-        <button type="submit">${esc(t("Pair this device"))}</button>
+        <button type="submit" class="primary">${esc(t("Pair this device"))}</button>
         <p class="hr-pairing-error" role="alert"></p>
       </form>
       <p class="hr-pairing-help">${esc(t("The code can be used only once and expires 10 minutes after it is made, or 30 minutes for the first one. Home Radar never sends your network history to a cloud account."))}</p>
     </section>`;
 
+  // The dashboard behind the gate has nothing to show yet: keep the keyboard and screen readers here.
+  const behind = [...document.body.children].filter((el) => !el.inert && el.tagName !== "SCRIPT");
+  behind.forEach((el) => { el.inert = true; el.setAttribute("inert", ""); });
   document.head.appendChild(style);
   document.body.appendChild(gate);
+  const previousTitle = document.title;
+  document.title = t("Connect to Home Radar");
   const form = gate.querySelector("form");
   const input = gate.querySelector("input");
   const button = gate.querySelector("button");
@@ -90,6 +95,8 @@ function pairingScreen() {
   const cleanup = () => {
     gate.remove();
     style.remove();
+    behind.forEach((el) => { el.inert = false; el.removeAttribute("inert"); });
+    if (previousTitle) document.title = previousTitle;
     pairingOverlay = null;
   };
 

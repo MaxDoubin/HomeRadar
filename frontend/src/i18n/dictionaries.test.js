@@ -96,6 +96,14 @@ describe('Spanish dictionaries', () => {
     expect(empty, `\n${empty.join('\n')}\n`).toEqual([])
   })
 
+  it('writes Wi-Fi one way, and gives the trust score one name', () => {
+    const values = files.flatMap(({ name, dict }) => Object.values(dict).map((text) => `${name}: ${text}`))
+    // "Panoramic Wifi" is how one internet provider writes the name of its router.
+    const wrong = (text) => (text.replaceAll('Panoramic Wifi', '').match(/wi-?fi/gi) || []).some((word) => word !== 'Wi-Fi')
+    expect(values.filter(wrong)).toEqual([])
+    expect(values.filter((text) => /puntaje de confianza|puntuación de seguridad/i.test(text))).toEqual([])
+  })
+
   it('keeps the spaces around a fragment, so joined sentences do not run together', () => {
     const problems = []
     for (const { name, dict } of files) {

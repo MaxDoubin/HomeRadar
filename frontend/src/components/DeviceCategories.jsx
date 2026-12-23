@@ -53,7 +53,7 @@ export function DeviceCategories({ deviceId, onSetUp }) {
     return theirs(row) === "on" ? t("Same as {name} (blocked)", { name: person.name }) : t("Same as {name} (allowed)", { name: person.name });
   };
   return <section className="device-categories" aria-label={t("What to block on this device")}>
-    <h3>{t("What to block")}</h3>
+    <h4>{t("What to block")}</h4>
     <p className="subtle">{person
       ? t("This device belongs to {name}. A choice you make here is only for this device, and it wins until you change the same thing for {name}.", { name: person.name })
       : t("A choice you make here is only for this device.")}</p>

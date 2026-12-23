@@ -298,6 +298,13 @@ describe("Phones and tablets", () => {
     expect(screen.queryByText(/the phone must show this address/i)).toBeNull();
   });
 
+  it("moves focus to the pairing code that takes the button's place", async () => {
+    const user = await openSettings();
+    mocks.api.mockImplementation((path) => (path === "/pair/start" ? Promise.resolve({ code: "482915", expires_in: 600 }) : Promise.resolve({})));
+    await user.click(screen.getByRole("button", { name: "Generate pairing code" }));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("482915"));
+  });
+
   it("shows an error when a pairing code can't be made", async () => {
     overrides.push(["/pair/start", failure("offline")]);
     const user = await openSettings();

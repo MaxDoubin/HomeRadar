@@ -7,6 +7,7 @@ import {
   confirmDeleteHistory, downloadExport, getPrivacyConnections, getRetention, requestDeleteHistory, saveRetention,
 } from "../lib/protectionApi";
 import { timeAgo } from "../lib/time";
+import { formatNumber } from "../lib/clock";
 
 // "downloaded": the file is here and working, and is not fetched again. Calling that "off"
 // would sound like the protection itself is off.
@@ -215,7 +216,7 @@ export function DeleteHistory() {
     {pending && <div className="delete-confirm" role="alertdialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-desc">
       <h4 id="delete-confirm-title" ref={confirmTitle} tabIndex={-1}>{t("Delete this history for good?")}</h4>
       <p id="delete-confirm-desc">{totalCount ? t("This will permanently delete:") : t("There's nothing stored in that history, so there's nothing to delete.")}</p>
-      {totalCount > 0 && <ul>{counts.map(([name, n]) => <li key={name}><b>{Number(n).toLocaleString()}</b> {tableLabel(name)}</li>)}</ul>}
+      {totalCount > 0 && <ul>{counts.map(([name, n]) => <li key={name}><b>{formatNumber(n)}</b> {tableLabel(name)}</li>)}</ul>}
       {olderBackups > 0 && <label className="scope-option"><input type="checkbox" checked={backupsToo} onChange={(e) => setBackupsToo(e.target.checked)} /><span><b>{t("Also delete older backups")}</b>
         <small>{olderBackups === 1 ? t("1 backup on this computer still holds this history. Home Radar makes a fresh one first.") : t("{count} backups on this computer still hold this history. Home Radar makes a fresh one first.", { count: olderBackups })}</small></span></label>}
       <p className="subtle">{t("You have a few minutes to confirm. After that, you'll need to review again.")}</p>

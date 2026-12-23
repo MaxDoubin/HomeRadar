@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { t, getLanguage } from "../lib/i18n";
+import { formatNumber } from "../lib/clock";
+import { t } from "../lib/i18n";
 import { fetchImpact } from "../lib/timelineApi";
 
 // /impact counts every device Home Radar has seen and every day it has been running,
@@ -19,13 +20,13 @@ const asNumber = (entry) => {
 
 // Everything /impact counted since the start, even after old lookups are cleared out.
 // Older appliances don't send these two, and then nothing is said.
-function lookupLine(impact, format) {
+function lookupLine(impact) {
   const lookups = asNumber(impact.lookups_checked);
   const other = asNumber(impact.other_blocked);
   if (!lookups) return null;
-  const checked = t(lookups === 1 ? "Home Radar checked {count}\u00a0website lookup in that time." : "Home Radar checked {count}\u00a0website lookups in that time.", { count: format.format(lookups) });
+  const checked = t(lookups === 1 ? "Home Radar checked {count}\u00a0website lookup in that time." : "Home Radar checked {count}\u00a0website lookups in that time.", { count: formatNumber(lookups) });
   if (!other) return checked;
-  return `${checked} ${t("It also blocked {count} for other reasons, such as bedtime or a way around its protection.", { count: format.format(other) })}`;
+  return `${checked} ${t("It also blocked {count} for other reasons, such as bedtime or a way around its protection.", { count: formatNumber(other) })}`;
 }
 
 export function ImpactCard() {
@@ -39,8 +40,7 @@ export function ImpactCard() {
   }, []);
 
   if (failed) return null; // optional extra; the rest of Home stays calm without it
-  const format = new Intl.NumberFormat(getLanguage() === "es" ? "es-US" : undefined);
-  const lookups = impact && lookupLine(impact, format);
+  const lookups = impact && lookupLine(impact);
 
   return <section className="panel impact-card" aria-labelledby="impact-title">
     <header><h2 id="impact-title">{t("Your impact so far")}</h2></header>
@@ -50,7 +50,7 @@ export function ImpactCard() {
         const value = asNumber(impact[key]);
         return <div key={key} className="impact-item">
           <dt>{t(value === 1 ? one : many)}</dt>
-          <dd className="impact-number">{format.format(value)}</dd>
+          <dd className="impact-number">{formatNumber(value)}</dd>
           <dd className="impact-help subtle">{t(help)}</dd>
         </div>;
       })}

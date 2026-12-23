@@ -77,7 +77,7 @@ describe("honest blocked tiles", () => {
   it("Home shows threats and ads/trackers separately with a breakdown", () => {
     home(split);
     expect(screen.getByTestId("stat-threats")).toHaveTextContent(/2\s*threats stopped today/i);
-    expect(screen.getByTestId("stat-trackers")).toHaveTextContent(/10\s*ads & trackers blocked/i);
+    expect(screen.getByTestId("stat-trackers")).toHaveTextContent(/10\s*ads & trackers blocked today/i);
     expect(screen.queryByTestId("stat-blocked")).toBeNull();
     expect(screen.getByLabelText(/protection summary/i)).toHaveClass("split");
   });
@@ -85,7 +85,7 @@ describe("honest blocked tiles", () => {
   it("Home shows an honest zero threats when only trackers were blocked", () => {
     home({ ...base, traffic: { blocked: 7, threats_blocked: 0, trackers_blocked: 7 } });
     expect(screen.getByTestId("stat-threats")).toHaveTextContent(/0\s*threats stopped today/i);
-    expect(screen.getByTestId("stat-trackers")).toHaveTextContent(/7\s*ads & trackers blocked/i);
+    expect(screen.getByTestId("stat-trackers")).toHaveTextContent(/7\s*ads & trackers blocked today/i);
   });
 
   it("report card relabels the single number without a breakdown", () => {
@@ -97,7 +97,7 @@ describe("honest blocked tiles", () => {
   it("report card splits the tiles and only calls real threats dangerous", () => {
     render(<ReportCard data={split} onClose={() => {}} />);
     expect(screen.getByTestId("report-stat-threats")).toHaveTextContent(/2\s*Threats stopped today/);
-    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/10\s*Ads & trackers blocked/);
+    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/10\s*Ads & trackers blocked today/);
     expect(within(screen.getByTestId("report-wins")).getByText(/blocked 2\s*dangerous requests today/i)).toBeInTheDocument();
   });
 
@@ -105,7 +105,7 @@ describe("honest blocked tiles", () => {
     setLanguage("es");
     home(split);
     expect(screen.getByText("amenazas detenidas hoy")).toBeInTheDocument();
-    expect(screen.getByText("anuncios y rastreadores bloqueados")).toBeInTheDocument();
+    expect(screen.getByText("anuncios y rastreadores bloqueados hoy")).toBeInTheDocument();
     render(<ReportCard data={legacy} onClose={() => {}} />);
     expect(screen.getByText("Consultas bloqueadas hoy")).toBeInTheDocument();
   });
