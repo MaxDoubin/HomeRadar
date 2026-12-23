@@ -15,15 +15,18 @@ const problemsOf = (page) => {
 
 test("kiosk shows live numbers from the appliance in English", async ({ page }) => {
   const problems = problemsOf(page);
-  const status = await (await page.request.get("/status")).json();
   await page.goto("/kiosk/status-display.html?lang=en#lan=http://192.168.1.50:8000");
 
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.locator("#devices")).toHaveText(String(status.device_count));
-  await expect(page.locator("#alerts")).toHaveText(String(status.open_alert_count));
-  // The letter comes from the appliance; a household still getting started has none.
-  const letter = status.security_grade.letter;
-  await expect(page.locator("#score")).toHaveText(letter || "Getting started");
+  // The first scan may find a device while the page is open, so ask again until both agree.
+  await expect(async () => {
+    const status = await (await page.request.get("/status")).json();
+    const now = { timeout: 500 };
+    await expect(page.locator("#devices")).toHaveText(String(status.device_count), now);
+    await expect(page.locator("#alerts")).toHaveText(String(status.open_alert_count), now);
+    // The letter comes from the appliance; a household still getting started has none.
+    await expect(page.locator("#score")).toHaveText(status.security_grade.letter || "Getting started", now);
+  }).toPass({ timeout: 25000 });
   await expect(page.locator("#state-text")).not.toHaveText(/CONNECTING|RECONNECTING|STATUS UNKNOWN/);
 
   // The e2e backend runs with web filtering off, and the kiosk must say so.
