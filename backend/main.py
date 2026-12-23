@@ -265,13 +265,13 @@ async def _demo_loop():
     """
     seeded_at = datetime.now(timezone.utc)
     while True:
-        await asyncio.sleep(DEMO_REFRESH_SECONDS)
         try:
             seeded_at = await asyncio.to_thread(_keep_demo_current, seeded_at)
             _record_loop("demo")
         except Exception as exc:
             logger.exception("Could not refresh the demo household")
             _record_loop("demo", exc)
+        await asyncio.sleep(DEMO_REFRESH_SECONDS)
 
 
 def _prepare_first_run_pairing() -> None:
