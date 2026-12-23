@@ -12,8 +12,8 @@ from backend import quarantine
 from backend.db import get_conn
 from backend.dns import essential
 from backend.dns.category_lists import CategoryManager
-from backend.dns.decision import Decision, QueryContext, decide
-from backend.dns.hooks import where
+from backend.dns.decision import Decision, QueryContext, danger_alone, decide
+from backend.dns.hooks import tell_now_and_then
 from backend.dns.policy import household_now
 from backend.dns.snapshot import Snapshot
 
@@ -71,10 +71,15 @@ def lookup_context(
 
 def decide_or_allow(ctx: QueryContext) -> Decision:
     """``decide()``, failing open: a bug in a decision stage must never turn protection
-    off silently or take the household offline, so it resolves plainly, loudly logged."""
+    off silently or take the household offline, so it resolves plainly, loudly logged. Only a
+    website on the danger list stays closed: that list is asked again, alone."""
     try:
         return decide(ctx)
     except Exception as error:
         # Neither the website nor the error's own words, which can repeat it.
-        logger.error("The DNS decision failed and one lookup was answered as it came: %s", where(error))
+        tell_now_and_then(logger, "The DNS decision failed and lookups are answered as they come", error)
+    try:
+        return danger_alone(ctx) or Decision()
+    except Exception as error:
+        tell_now_and_then(logger, "The danger list could not be asked", error)
         return Decision()

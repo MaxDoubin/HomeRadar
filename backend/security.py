@@ -12,10 +12,12 @@ Who may use an address is written beside the feature it belongs to (``ROLES`` in
 ``backend/features``). ``RouteTable`` reads the addresses from the app itself, in the order
 the app tries them, so one that nobody declared is closed, not forgotten: it needs the key.
 Files of the dashboard are what is left when no address of the API fits. If the table cannot
-be made, everything needs the key.
+be made, everything needs the key. A WebSocket of a feature stands under the same rules
+("WEBSOCKET /path" in ``ROLES``); the dashboard's own, /ws, checks its visitors itself.
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import math
@@ -34,9 +36,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route, WebSocketRoute, compile_path, get_route_path
 from starlette.staticfiles import StaticFiles
+from starlette.websockets import WebSocket
 
 from backend import config, features
 from backend.db import get_conn
+from backend.dns.hooks import without_words
 from backend.pairing import DEMO_VISITOR_STATE, verify_token
 
 logger = logging.getLogger("homeradar.security")
@@ -111,8 +115,8 @@ _ANY_METHOD = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 def app_routes(app) -> list[tuple[str, set[str] | frozenset[str]]]:
     """[(path, methods)] of the API as the app itself tries them, included routers and all.
 
-    The pages (static files) and the WebSocket, which checks its visitors itself, are left
-    out. Anything of another kind is refused here, so that it can never slip through as a page.
+    The pages (static files) are left out, and the WebSockets, which are in ``app_sockets``.
+    Anything of another kind is refused here, so that it can never slip through as a page.
     """
     from fastapi.routing import iter_route_contexts
 
@@ -124,6 +128,27 @@ def app_routes(app) -> list[tuple[str, set[str] | frozenset[str]]]:
         if not isinstance(route, Route) or context.path is None:
             raise TypeError(f"no role can be given to a {type(route).__name__}")
         found.append((context.path, context.methods or _ANY_METHOD))
+    return found
+
+
+# The dashboard's own WebSocket (backend/api/websocket.py) asks for Host, Origin and key itself.
+OWN_SOCKET = "/ws"
+
+
+def app_sockets(app) -> list[str]:
+    """The paths of the app's WebSockets, in the order the app tries them."""
+    from fastapi.routing import iter_route_contexts
+
+    found = []
+    for context in iter_route_contexts(app.router.routes):
+        route = context.original_route
+        if isinstance(route, Route) or isinstance(route, Mount) and isinstance(route.app, StaticFiles):
+            continue
+        # The path with the prefix of its router; ``context.path`` is empty for these.
+        path = getattr(getattr(context, "starlette_route", None) or route, "path", "")
+        if not isinstance(route, WebSocketRoute) or not path:
+            raise TypeError(f"it is not known which WebSockets a {type(route).__name__} has")
+        found.append(path)
     return found
 
 
@@ -306,7 +331,8 @@ def loopback_trusted(headers: Mapping[str, str], client_host: str | None) -> boo
 
 class _RedactTokenFilter(logging.Filter):
     """Keep ``?token=`` secrets and pairing codes, websites (``?domain=``, ``/dns/allow/…``), the
-    names of checks (``?probe=``) and very long addresses out of uvicorn's access log.
+    names of checks (``?probe=``) and very long addresses out of uvicorn's access log, and the
+    messages of errors, which can repeat any of these, out of its log of errors.
 
     Anyone on the network can ask for a 60 KB address again and again; in full, those
     lines would fill the disk."""
@@ -328,6 +354,9 @@ class _RedactTokenFilter(logging.Filter):
             )
         if isinstance(record.msg, str):
             record.msg = self._pattern.sub(r"\1[redacted]", record.msg)
+        if record.exc_info and isinstance(record.exc_info[1], BaseException):
+            record.msg = f"{record.getMessage().rstrip()}\n{without_words(record.exc_info[1])}"
+            record.args, record.exc_info, record.exc_text = (), None, None
         return True
 
 
@@ -360,6 +389,23 @@ def extract_presented_token(headers: Mapping[str, str]) -> str | None:
         scheme, separator, value = authorization.partition(" ")
         if separator and scheme.lower() == "bearer":
             token = value.strip()
+    return token or None
+
+
+# Browsers cannot send headers with a WebSocket, so a page offers two protocols, this name
+# and its token, and the server picks this one.
+SOCKET_PROTOCOL = "homeradar"
+
+
+def offered_protocols(websocket: WebSocket) -> list[str]:
+    return [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+
+
+def socket_token(websocket: WebSocket) -> str | None:
+    token = websocket.query_params.get("token") or extract_presented_token(websocket.headers)
+    offered = offered_protocols(websocket)
+    if not token and len(offered) == 2 and offered[0] == SOCKET_PROTOCOL:
+        token = offered[1]
     return token or None
 
 
@@ -411,17 +457,21 @@ def home_address(host: str | None) -> str | None:
 
 
 class _HomeLimits:
-    """How often one address used the 'home' addresses lately."""
+    """How often one address used the 'home' addresses lately: its reads from our own pages,
+    its other reads, and its writes, each on its own.
+
+    A foreign website that is open on a phone can have the phone's browser ask here, without
+    seeing the answers. It must not use up what our own page on that phone needs."""
 
     def __init__(self) -> None:
-        self._used: dict[tuple[str, bool], deque[float]] = {}
+        self._used: dict[tuple[str, str], deque[float]] = {}
 
-    def wait(self, address: str, writes: bool) -> int:
+    def wait(self, address: str, what: str) -> int:
         """0 when this request may go on (it is counted), else the seconds to wait."""
-        most, seconds = (HOME_WRITES, HOME_WRITE_SECONDS) if writes else (HOME_READS, HOME_READ_SECONDS)
+        most, seconds = (HOME_WRITES, HOME_WRITE_SECONDS) if what == "write" else (HOME_READS, HOME_READ_SECONDS)
         now = time.monotonic()
-        used = self._used.pop((address, writes), None) or deque(maxlen=most)
-        self._used[address, writes] = used  # the newest at the end; the oldest go first
+        used = self._used.pop((address, what), None) or deque(maxlen=most)
+        self._used[address, what] = used  # the newest at the end; the oldest go first
         while len(self._used) > _MAX_HOME_ADDRESSES:
             del self._used[next(iter(self._used))]
         while used and now - used[0] >= seconds:
@@ -442,9 +492,12 @@ def _refusal_at_home(request: Request, limits: _HomeLimits) -> Response | None:
     if not origin_allowed(headers.get("origin"), headers.get("host")):
         return JSONResponse({"detail": "Another website asked for this, so Home Radar did not do it."}, status_code=403)
     writes = request.method not in ("GET", "HEAD")
-    if writes and headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+    # A browser lets no foreign website send this without asking us first, and we say no. Our
+    # own pages send it with every request, also with those that have no body (api.js).
+    ours = headers.get("content-type", "").partition(";")[0].strip().lower() == "application/json"
+    if writes and not ours:
         return JSONResponse({"detail": "Home Radar accepts only JSON here."}, status_code=415)
-    wait = limits.wait(address, writes)
+    wait = limits.wait(address, "write" if writes else "read" if ours else "other read")
     if wait:
         return JSONResponse(
             {"detail": "This device asked too often. Wait a little and try again."},
@@ -500,6 +553,45 @@ class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
                 self._told = True
                 logger.exception("The list of addresses could not be made, so everything needs the key")
             return Match(features.PARENT, None)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "websocket":
+            websocket = WebSocket(scope, receive, send)
+            if await asyncio.to_thread(self._refuses, websocket):
+                await websocket.close(code=4403, reason="Pairing token required")  # answered with 403
+                return
+        await super().__call__(scope, receive, send)
+
+    def _refuses(self, websocket: WebSocket) -> bool:
+        """Whether this visitor may not open this WebSocket. ``BaseHTTPMiddleware`` lets all
+        of them pass, so a feature's one would be open to anybody."""
+        try:
+            path = get_route_path(websocket.scope) or "/"
+            wanted = next((
+                template for template in app_sockets(websocket.scope["app"]) if compile_path(template)[0].match(path)
+            ), None)
+        except Exception:
+            logger.exception("The list of WebSockets could not be made, so all are closed")
+            return True
+        if wanted is None or wanted == OWN_SOCKET:
+            return False  # there is none here, or it asks for all of this itself
+        headers, client_host = websocket.headers, websocket.client.host if websocket.client else None
+        if not host_allowed(headers.get("host")) or not origin_allowed(headers.get("origin"), headers.get("host")):
+            return True
+        role = features.roles().get(f"WEBSOCKET {wanted}", features.PARENT)
+        if role == features.PUBLIC:
+            return False
+        token = socket_token(websocket)
+        if token:
+            with get_conn() as conn:
+                return not verify_token(conn, token)
+        if loopback_trusted(headers, client_host):
+            return False
+        address = home_address(client_host)
+        return (
+            role != features.HOME or address is None or has_proxy_headers(headers)
+            or self._limits.wait(address, "read") > 0
+        )
 
     async def dispatch(self, request: Request, call_next):
         if not host_allowed(request.headers.get("host")):

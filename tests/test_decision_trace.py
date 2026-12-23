@@ -13,11 +13,13 @@ import pytest
 from dnslib import CNAME, QTYPE, RR, A, DNSRecord
 
 from backend import quarantine, services
+from backend.api.protection_routes import check_domain
 from backend.db import models
 from backend.dns import allowlist, categories
 from backend.dns.decision import BLOCK, STAGES, BlockMatch, Decision
 from backend.dns.hooks import DnsHooks
 from backend.dns.policy import PAUSE_FOREVER
+from backend.dns.proxy import is_own_block
 from tests.helpers_features import (
     EVENING, NIGHT, NOON, ask, check_matches_proxy, clock_at, make_home, plant, real_proxy,
 )
@@ -176,10 +178,84 @@ def test_every_step_goes_by_the_time_that_was_asked_about(client, home, auth_hea
     assert at("22:00", guest, "school.example")["steps"][-1]["stage"] == "waiting"
 
 
+def _ask_at(client, conn, headers, now, device, at, domain="school.example"):
+    conn.commit()
+    with clock_at(now):
+        answer = client.get("/dns/check", headers=headers,
+                            params={"domain": domain, "device_id": device, "trace": 1, "at": at})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_a_time_that_is_over_for_today_means_tomorrow(client, home, auth_headers):
+    """At 8 PM, "07:30" is tomorrow morning. This evening's pause is over by then."""
+    conn, found = home
+    phone, tablet = found.devices["phone"], found.devices["tablet"]
+    eight = NOON.replace(hour=20)
+    conn.execute("UPDATE device_policies SET paused_until = ? WHERE device_id = ?",
+                 (NOON.replace(hour=21).astimezone(timezone.utc).isoformat(), tablet))
+    now, morning = (_ask_at(client, conn, auth_headers, eight, tablet, at) for at in ("20:30", "07:30"))
+    assert now["blocked"] and now["steps"][-1]["stage"] == "paused" and now["at_day"] == "today"
+    assert not morning["blocked"] and (morning["at"], morning["at_day"]) == ("07:30", "tomorrow")
+    assert _ask_at(client, conn, auth_headers, eight, tablet, "20:00")["at_day"] == "tomorrow", "this very minute"
+
+    # Friday evening: Saturday morning belongs to the weekend.
+    friday = eight + timedelta(days=2)
+    models.set_device_policy(conn, phone, internet_enabled=True)
+    conn.execute(
+        """UPDATE device_policies SET school_start = '21:00', school_end = '07:00',
+               weekend_start = '23:00', weekend_end = '10:00' WHERE device_id = ?""", (phone,))
+    said = _ask_at(client, conn, auth_headers, friday, phone, "08:00")
+    assert said["blocked"] and said["steps"][-1]["vars"] == {"start": "23:00", "end": "10:00"}
+    assert not _ask_at(client, conn, auth_headers, friday - timedelta(days=1), phone, "08:00")["blocked"]
+
+
+def test_an_allowance_of_an_hour_does_not_last_until_the_early_morning(client, home, auth_headers):
+    conn, found = home
+    phone = found.devices["phone"]
+    late = NOON.replace(hour=23, minute=30)
+    allowlist.add("doubleclick.net", "device", phone, minutes=60)
+    conn.execute("UPDATE dns_allowlist SET expires_at = ?", ((late + timedelta(hours=1)).astimezone(timezone.utc).isoformat(),))
+    conn.commit()
+    allowlist.invalidate()
+    midnight = _ask_at(client, conn, auth_headers, late, phone, "00:15", "doubleclick.net")
+    assert not midnight["blocked"] and midnight["at_day"] == "tomorrow"
+    assert _ask_at(client, conn, auth_headers, late, phone, "01:00", "doubleclick.net")["blocked"]
+
+
+def test_before_the_first_download_a_list_does_not_say_no(client, home, auth_headers, monkeypatch, tmp_path):
+    """The first day at home: nothing is downloaded, and "is it dangerous? No" is not known."""
+    from backend.dns.blocklists import BlocklistManager
+    from backend.dns.category_lists import CategoryManager
+
+    conn, found = home
+    monkeypatch.setattr(services, "blocklists", BlocklistManager(tmp_path / "none.txt"))
+    monkeypatch.setattr(services, "categories", CategoryManager(tmp_path))
+    phone = found.devices["phone"]
+
+    def codes():
+        said = check_matches_proxy(conn, phone, "school.example", NOON)
+        return step(said, "danger_list")["code"], step(said, "lists")["code"]
+
+    assert codes() == ("no_list", "no_list")
+    services.categories.replace(categories.THREAT, {"danger.example"})
+    assert codes() == (None, "no_list")
+    services.blocklists.replace({"doubleclick.net"})
+    assert codes() == (None, None)
+
+
 @pytest.mark.parametrize("time", ["24:00", "9:00", "21:60", "21:00:00", "21:00Z", "now", "", "1２:00"])
 def test_a_time_that_is_none_is_refused(client, patched_db, auth_headers, time):
     answer = client.get("/dns/check", params={"domain": "school.example", "at": time}, headers=auth_headers)
     assert answer.status_code == 422
+
+
+def test_an_older_time_is_never_answered_for_the_past(client, home, auth_headers):
+    conn, found = home
+    for minute in range(0, 24 * 60, 47):
+        at = f"{minute // 60:02}:{minute % 60:02}"
+        said = _ask_at(client, conn, auth_headers, NOON, found.devices["phone"], at)
+        assert said["at_day"] == ("today" if minute > 12 * 60 else "tomorrow"), at
 
 
 def test_without_trace_nothing_is_added(client, patched_db, auth_headers):
@@ -220,6 +296,49 @@ def test_a_feature_stands_at_its_place_and_never_opens_a_dangerous_website(home,
     assert check_matches_proxy(conn, tablet, "danger.example", NOON)["blocked"]
     said = check_matches_proxy(conn, tablet, "doubleclick.net", NOON)
     assert not said["blocked"] and any(s["code"] == "opened" for s in said["steps"])
+
+
+def _leads_to(name):
+    def outside(payload):
+        request = DNSRecord.parse(payload)
+        reply = request.reply()
+        reply.add_answer(RR(request.q.qname, QTYPE.CNAME, rdata=CNAME(name), ttl=60))
+        reply.add_answer(RR(name, QTYPE.A, rdata=A("203.0.113.10"), ttl=60))
+        return reply.pack()
+    return outside
+
+
+OPENED = Decision(code="opened_test")
+
+
+@pytest.mark.parametrize("asked, hook", [
+    ("photos.example", {"before_pause": lambda _ctx: OPENED}), ("photos.example", {"quiet_time": lambda _ctx: OPENED}),
+    ("photos.example", {"before_lists": lambda _ctx: OPENED}),
+    ("doubleclick.net", {"skip_match": lambda ctx, _match: ctx.domain == "doubleclick.net"}),
+])
+def test_what_a_feature_opens_stays_open_when_it_leads_elsewhere(home, monkeypatch, asked, hook):
+    """Most websites are an alias of a delivery network's name. Paused, and on another list:
+    a feature that opens the website means it, as the family does with its allowances."""
+    conn, found = home
+    tablet = found.devices["tablet"]
+    if "skip_match" not in hook:
+        models.set_device_policy(conn, tablet, internet_enabled="before_pause" not in hook)
+    conn.commit()
+
+    def blocked(leads_to):
+        """What the check says; the real filter must say the same."""
+        monkeypatch.setattr(services.dns_proxy, "_forward", _leads_to(leads_to))
+        services.dns_proxy.invalidate_snapshot()
+        services.dns_proxy.cache.clear()
+        with clock_at(NOON):
+            said = check_domain(asked, device_id=tablet, trace=True)
+            assert is_own_block(ask(services.dns_proxy, found.addresses["tablet"], asked)) == said["blocked"]
+        return said["blocked"] and said["steps"][-1]["stage"]
+
+    assert blocked("cdn.doubleclick.net")
+    plant(monkeypatch, conn, "open_test", DNS=DnsHooks(**hook))
+    assert not blocked("cdn.doubleclick.net")
+    assert blocked("cdn.danger.example") == "redirect", "a dangerous website stays closed"
 
 
 # --- the check and the real filter, 5,000 times ---------------------------------------

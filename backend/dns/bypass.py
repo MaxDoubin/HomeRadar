@@ -166,7 +166,12 @@ def stage(ctx: QueryContext) -> Decision | None:
     return None
 
 
-def detect(conn: Any, device: dict | None, domain: str, blocked: bool = False) -> int | None:
+# Decision codes that are about the website itself, so they stop it tomorrow as well. After a
+# pause or a bedtime the same lookup gets through.
+_STAYS_CLOSED = frozenset({"private_dns", "own_block", "list"})
+
+
+def detect(conn: Any, device: dict | None, domain: str, decision: Decision | None = None) -> int | None:
     """Raise at most one alert per device per day when it looks up a public encrypted-DNS resolver.
 
     The alert has its own ``alert_key`` (not one derived from the title), and the rule is:
@@ -177,12 +182,18 @@ def detect(conn: Any, device: dict | None, domain: str, blocked: bool = False) -
       ``ALERT_WINDOW_MINUTES`` (one day) after that alert was raised. Browsers look these
       names up constantly, so without this a resolved alert would come straight back.
 
-    A lookup that Home Radar ``blocked`` is told as an attempt, not as "may be using". When a
-    later one gets through while that alert is open, the alert says so.
+    ``decision``: what the lookup got. One that a rule about this website stopped is told as an
+    attempt, "nothing you need to do". When a later one gets through, that is news: an open
+    alert then says so, and one the household has put away does not keep it quiet. One that only
+    a pause, a bedtime or another state of the device stopped is not told at all: the next one
+    after it gets through, and is.
 
     Canary lookups alone are only probes and never alert.  Returns the new alert's id, or None.
     """
     if not device or match_resolver(domain) is None or match_canary(domain):
+        return None
+    blocked = decision is not None and decision.blocked
+    if decision is not None and blocked and decision.code not in _STAYS_CLOSED:
         return None
     from backend.db import models
     from backend.db.timeutil import cutoff_iso
@@ -205,7 +216,9 @@ def detect(conn: Any, device: dict | None, domain: str, blocked: bool = False) -
                     "UPDATE alerts SET title = ?, description = ? WHERE id = ?",
                     (ALERT_TITLE, _USING, latest["id"]),
                 )
-        elif latest["created_at"] >= cutoff_iso(minutes=ALERT_WINDOW_MINUTES):
+        elif latest["created_at"] >= cutoff_iso(minutes=ALERT_WINDOW_MINUTES) and (
+            blocked or latest["title"] != TRIED_TITLE
+        ):
             return None
     return models.create_alert_once(
         conn,

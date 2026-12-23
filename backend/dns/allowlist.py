@@ -76,9 +76,15 @@ def _active_entries(device_id: int | None, now: datetime | None = None) -> list[
     ]
 
 
+_FOR_GOOD = datetime.max.replace(tzinfo=timezone.utc)
+
+
 def _best(matches: list[dict]) -> dict:
-    # A confirmed entry can override a threat-list hit, so prefer it; then the device's own.
-    return max(matches, key=lambda r: (bool(r["threat_confirmed"]), r["scope"] == "device"))
+    # A confirmed entry can override a threat-list hit, so prefer it; then the one that lasts
+    # longest, because the website stays open until then; then the device's own.
+    return max(matches, key=lambda r: (
+        bool(r["threat_confirmed"]), r.get("_expires") or _FOR_GOOD, r["scope"] == "device",
+    ))
 
 
 def lookup(ctx: QueryContext) -> Override | None:

@@ -49,7 +49,7 @@ missing optional module never breaks DNS.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import cache
 from typing import Any, Protocol
@@ -83,6 +83,9 @@ class Decision:
     # a moment is ISO text in UTC, a time on the household's clock is "HH:MM".
     code: str | None = None
     vars: dict[str, Any] = field(default_factory=dict)
+    # A feature opened this website, so behind a redirect only the danger list counts, as with
+    # one the family allowed. ``decide()`` fills it in.
+    opened: bool = False
 
     @property
     def blocked(self) -> bool:
@@ -277,6 +280,12 @@ def _dangerous(ctx: QueryContext) -> Decision | None:
     return None
 
 
+def danger_alone(ctx: QueryContext) -> Decision | None:
+    """What is left when ``decide()`` itself fails: the block of a dangerous website."""
+    danger = _dangerous(ctx)
+    return None if danger is None else _decided(ctx, "danger_list", danger)
+
+
 def _listed(match: BlockMatch) -> Decision:
     return Decision(BLOCK, match.category, _block_reason(match), match.source, match.matched_rule,
                     code="list", vars={"category": match.category})
@@ -312,11 +321,15 @@ def _ask_features(place: str, asked, ctx: QueryContext) -> Decision | None:
         if answer.blocked and place in _RESTS and ctx.domain in connection_test.NAMES:
             add_step(ctx.trace, name, PASSED, answer.code, answer.vars, before=_PLACES[place])
             return answer  # decide() lets a phone's test of the Wi-Fi go on
-        if not answer.blocked:  # a feature may open a website, never a dangerous one
+        # A feature may open a website, never a dangerous one. And whoever is closed out of
+        # most websites all day still has a dangerous one told to the family.
+        if not answer.blocked or place == "before_lists":
             danger = _dangerous(ctx)
             if danger is not None:
                 add_step(ctx.trace, name, PASSED, answer.code, answer.vars, before=_PLACES[place])
                 return _decided(ctx, "danger_list", danger, before=_PLACES[place])
+        if answer.action == ALLOW:
+            answer = replace(answer, opened=True)
         return _decided(ctx, name, answer, before=_PLACES[place])
     return None
 
@@ -431,6 +444,7 @@ def decide(ctx: QueryContext) -> Decision:
             add_step(trace, stage, SKIPPED)
 
     # 8. block lists, one category at a time
+    opened = False
     for source in ctx.block_sources:
         match = _match(source, ctx)
         if match is None:
@@ -442,6 +456,7 @@ def decide(ctx: QueryContext) -> Decision:
             add_step(trace, "lists", SKIPPED, "list", {"category": match.category})
             return _opened(ctx, override)
         if override is None and not threat and ask and hooks.skip_match and _skipped_by_feature(ctx, match):
+            opened = True
             continue
         return _decided(ctx, "danger_list" if threat else "lists", _listed(match))
 
@@ -453,12 +468,12 @@ def decide(ctx: QueryContext) -> Decision:
     if override is not None:
         _all_passed(trace)
         return _opened(ctx, override)
-    if resting:
+    if resting:  # not "opened": the names behind it have rules of their own (alias_decision)
         return _decided(ctx, "wifi_test", Decision(
             ALLOW, None, connection_test.REASON, connection_test.SOURCE, ctx.domain, code="wifi_test",
         ))
     _all_passed(trace)
-    return Decision()
+    return Decision(opened=opened)
 
 
 def _allowed(override: Override) -> Decision:

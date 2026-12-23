@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import sqlite3
 import threading
 import time
+import types
+import zipfile
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
 from dnslib import QTYPE, RCODE, DNSRecord
-from fastapi import APIRouter
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
+from starlette.routing import BaseRoute, Match
 
 from backend import config, family, features, jobs, maintenance, person_state, protection, security, services
 from backend.db import init_db, models
@@ -190,6 +195,145 @@ def test_a_home_address_answers_the_home_until_its_limit(monkeypatch, conn, auth
     assert "GET /card-test" in trust.unreserved(), "an address without the key has to be reserved by hand"
 
 
+def test_a_foreign_website_cannot_use_up_what_our_own_page_may_ask(monkeypatch, conn):
+    """An open tab on a phone lets the phone's browser ask here without end. It cannot send our
+    header, because the browser asks first whether it may."""
+    plant(monkeypatch, conn, "card_test", ROUTERS=[_router(("GET", "/card-test"))], ROLES={"GET /card-test": "home"})
+    app = new_app()
+    ours = {"Content-Type": "application/json"}
+    with TestClient(app, client=HOME_DEVICE) as visitor:
+        for _ in range(security.HOME_READS):
+            assert visitor.get("/card-test").status_code == 200
+        assert visitor.get("/card-test").status_code == 429
+        assert visitor.get("/card-test", headers=ours).status_code == 200
+    asked = raw(app, "OPTIONS", "/card-test", {
+        "Origin": "https://evil.example", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "content-type"})
+    assert asked[0] >= 400, "no permission for the header"
+    page = (Path(__file__).resolve().parent.parent / "frontend/src/api.js").read_text(encoding="utf-8")
+    assert 'const headers = { "Content-Type": "application/json", ...options.headers };' in page, "ours sends it always"
+
+
+# --- WebSockets ----------------------------------------------------------------------
+
+def _with_socket(monkeypatch, conn, role=None):
+    router = APIRouter(prefix="/live-test")
+
+    @router.websocket("/{room}")
+    async def live(websocket: WebSocket, room: str):
+        await websocket.accept()
+        await websocket.send_json({"secret": "of the family"})
+        await websocket.close()
+
+    plant(monkeypatch, conn, "live_test", ROUTERS=[router], ROLES={"WEBSOCKET /live-test/{room}": role} if role else {})
+    return new_app()
+
+
+def _hears(app, client, headers=None, path="/live-test/1", **more) -> bool:
+    with TestClient(app, client=client, headers=headers or {}) as visitor:
+        try:
+            with visitor.websocket_connect(path, **more) as live:
+                return live.receive_json() == {"secret": "of the family"}
+        except WebSocketDisconnect as closed:
+            assert closed.code == 4403
+            return False
+
+
+APPLIANCE = ("127.0.0.1", 40000)
+
+
+@pytest.mark.parametrize("role", [None, "parent", "viewer"])
+def test_a_websocket_of_a_feature_needs_the_key(monkeypatch, conn, auth_headers, role):
+    app = _with_socket(monkeypatch, conn, role)
+    assert trust.undeclared(app) == ([] if role else ["WEBSOCKET /live-test/{room}"]), "the trust test knows it"
+    for who in (HOME_DEVICE, STRANGER):
+        assert not _hears(app, who) and not _hears(app, who, {"X-HomeRadar-Token": "wrong-password"})
+        assert _hears(app, who, auth_headers)
+    token = auth_headers["X-HomeRadar-Token"]
+    assert _hears(app, HOME_DEVICE, subprotocols=["homeradar", token]), "as a browser sends it"
+    assert _hears(app, APPLIANCE) and not _hears(app, APPLIANCE, {"X-Forwarded-For": "192.168.1.5"})
+    assert not _hears(app, APPLIANCE, {"X-HomeRadar-Token": "wrong-password"})
+    for foreign in ({"Origin": "https://evil.example"}, {"Host": "evil.example"}):
+        assert not _hears(app, APPLIANCE, foreign) and not _hears(app, HOME_DEVICE, {**auth_headers, **foreign})
+
+
+def test_a_websocket_for_the_home_and_one_for_everybody(monkeypatch, conn):
+    app = _with_socket(monkeypatch, conn, "home")
+    assert "WEBSOCKET /live-test/{room}" in trust.unreserved(), "without the key: to be reserved by hand"
+    assert _hears(app, HOME_DEVICE) and not _hears(app, STRANGER) and not _hears(app, HOME_DEVICE, {"Via": "1.1 proxy"})
+    assert not _hears(app, HOME_DEVICE, {"Origin": "https://evil.example"})
+    assert not all(_hears(app, HOME_DEVICE) for _ in range(security.HOME_READS)), "not without end"
+    app = _with_socket(monkeypatch, conn, "public")
+    assert _hears(app, STRANGER) and not _hears(app, STRANGER, {"Origin": "https://evil.example"})
+
+
+def test_when_the_websockets_cannot_be_listed_all_are_closed(monkeypatch, conn, auth_headers):
+    app = _with_socket(monkeypatch, conn, "public")
+
+    def broken(_app):
+        raise RuntimeError("no list")
+
+    monkeypatch.setattr(security, "app_sockets", broken)
+    assert not _hears(app, APPLIANCE, auth_headers)
+
+
+# --- small print of the rules above ----------------------------------------------------
+
+def test_a_kind_of_address_nobody_knows_is_not_taken_for_a_page(monkeypatch, conn, auth_headers):
+    app = new_app()
+
+    class Odd(BaseRoute):
+        path, name = "/odd", "odd"
+
+        def matches(self, scope):
+            return Match.NONE, {}
+
+    app.router.routes.append(Odd())
+    with pytest.raises(TypeError, match="Odd"):
+        security.app_routes(app)
+    with TestClient(app, client=HOME_DEVICE) as visitor:
+        assert visitor.get("/status").status_code == 401
+        assert visitor.get("/status", headers=auth_headers).status_code == 200
+
+
+def test_a_part_that_belongs_to_the_api_stays_closed_beneath(monkeypatch, conn, auth_headers):
+    plant(monkeypatch, conn, "deep_test", ROUTERS=[_router(("GET", "/deep-test/{id}"), ("GET", "/cards-test/{id}"))],
+          ROLES={"GET /deep-test/{id}": "parent", "GET /cards-test/{id}": "home"})
+    app = new_app()
+    assert raw(app, "GET", "/deep-test/1/and/more")[0] == 401
+    assert raw(app, "GET", "/deep-test/1/and/more", auth_headers)[0] == 404
+    assert raw(app, "GET", "/cards-test/1/and/more")[0] == 404, "beside an open address lie pages"
+
+
+def test_a_home_device_may_come_by_either_kind_of_address(monkeypatch, conn):
+    plant(monkeypatch, conn, "card_test", ROUTERS=[_router(("GET", "/card-test"))], ROLES={"GET /card-test": "home"})
+    app = new_app()
+    for address, status in (("::ffff:192.168.1.7", 200), ("fd00::7", 200), ("fe80::1%eth0", 200), ("::ffff:203.0.113.9", 401)):
+        assert raw(app, "GET", "/card-test", client=(address, 1))[0] == status, address
+
+
+def test_the_demo_allows_an_address_with_a_number_in_it(monkeypatch, conn):
+    plant(monkeypatch, conn, "play_test", ROUTERS=[_router(("POST", "/play-test/{id}/act"), ("POST", "/play-test/{id}/end"))],
+          ROLES=dict.fromkeys(("POST /play-test/{id}/act", "POST /play-test/{id}/end"), "parent"),
+          DEMO_POSTS={"/play-test/{id}/act"})
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    with TestClient(new_app(), client=STRANGER) as visitor:
+        assert visitor.post("/play-test/7/act", json={}).status_code == 200
+        assert visitor.post("/play-test/7/end", json={}).status_code == 403
+
+
+def test_only_an_address_that_says_so_leaves_the_rules_as_they_are(conn, monkeypatch, auth_headers):
+    """Through the whole program: after an ordinary change the filter reads the rules again."""
+    from backend import main
+
+    asked = []
+    monkeypatch.setattr(services, "dns_proxy", types.SimpleNamespace(
+        invalidate_snapshot=lambda: asked.append(1), running=False, cache=types.SimpleNamespace(evict_domain=lambda _: None)))
+    with_note = TestClient(main.app, headers=auth_headers)
+    assert with_note.post("/people", json={"name": "Ana"}).status_code in (200, 201) and asked == [1]
+    monkeypatch.setattr(features, "_frame", replace(features.frame(), no_policy_change=frozenset({"POST /people"})))
+    assert with_note.post("/people", json={"name": "Eva"}).status_code in (200, 201) and asked == [1]
+
+
 def test_when_the_table_cannot_be_made_everything_needs_the_key(monkeypatch, conn, auth_headers, caplog):
     app = new_app()
 
@@ -344,12 +488,45 @@ def test_the_last_lookup_counts_as_covered_although_nothing_is_written_down(conn
     assert conn.execute("SELECT COUNT(*) FROM traffic_logs").fetchone()[0] == 0
 
 
+def test_an_address_that_changed_hands_covers_only_who_used_it(conn, home, monkeypatch):
+    """The phone asked, then the router gave its address to a tablet that never did."""
+    conn.execute("UPDATE devices SET first_seen = '2026-01-01T00:00:00+00:00'")
+    conn.commit()
+    proxy = real_proxy(monkeypatch)
+    plant(monkeypatch, conn, "silent_test", log_row=lambda _conn, _row: None)
+    phone, tablet, address = home.devices["phone"], home.devices["tablet"], home.addresses["phone"]
+    ask(proxy, address, "school.example")
+
+    def covered():
+        return {device["device_id"] for device in protection.compute_devices(conn, proxy=proxy) if device["coverage"] == "covered"}
+
+    assert covered() == {phone}
+    models.upsert_device(conn, "3C:06:30:00:00:02", address, "test-tablet", "Example")
+    conn.commit()
+    proxy.invalidate_snapshot()
+    assert covered() == set()
+    assert proxy.last_seen(address) and proxy.last_seen(address, phone) and proxy.last_seen(address, tablet) is None
+    ask(proxy, address, "school.example")
+    assert covered() == {tablet}
+
+
+def test_a_new_device_that_is_held_covers_nobody(conn, home, monkeypatch):
+    """Its address belonged to the phone until a moment ago."""
+    proxy = real_proxy(monkeypatch)
+    snapshot = read_snapshot(conn)
+    held = replace(snapshot, held=frozenset({home.addresses["phone"]}))
+    monkeypatch.setattr(proxy, "_household", lambda *_a, **_k: held, raising=False)
+    monkeypatch.setattr(proxy, "_snapshot", held)
+    ask(proxy, home.addresses["phone"], "alive.homeradar.home.arpa")
+    assert proxy.last_seen(home.addresses["phone"]) and proxy.last_seen(home.addresses["phone"], home.devices["phone"]) is None
+
+
 def test_a_flood_of_addresses_forgets_the_oldest(patched_db):
     proxy = real_proxy()
     for number in range(4096):
-        proxy._note_lookup(f"fd00::{number:x}")
-        proxy.last_lookup[f"fd00::{number:x}"] = number
-    proxy._note_lookup("192.168.1.9")
+        proxy._note_lookup(f"fd00::{number:x}", None)
+        proxy.last_lookup[f"fd00::{number:x}"] = (number, None)
+    proxy._note_lookup("192.168.1.9", None)
     assert len(proxy.last_lookup) <= 4096
     assert proxy.last_seen("fd00::0") is None and proxy.last_seen("fd00::fff") and proxy.last_seen("192.168.1.9")
 
@@ -547,6 +724,72 @@ def test_a_job_runs_saves_and_survives_its_own_failure(patched_db, monkeypatch, 
     assert jobs.loop_status["fail_test"]["last_error"].startswith("RuntimeError")
     assert "secret-name.example" not in caplog.text
     assert "secret-name.example" not in jobs.loop_status["fail_test"]["last_error"]
+
+
+def test_a_job_never_runs_beside_itself_until_it_is_given_up(patched_db):
+    started, let_go = [], threading.Event()
+
+    def hang(_conn):
+        started.append(1)
+        let_go.wait(10)
+
+    jobs.start([jobs.Job("hang_test", 1, hang, first_delay=0)])
+    try:
+        time.sleep(2.6)
+        assert started == [1], "its next turn came twice while it was at work"
+        assert jobs.restart("hang_test") is True and jobs.restart("nobody_test") is False
+        deadline = time.monotonic() + 5
+        while len(started) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert started == [1, 1]
+    finally:
+        let_go.set()
+        jobs.stop()
+    assert jobs.restart("hang_test") is False, "nothing runs any more"
+
+
+# --- keys never leave the home --------------------------------------------------------------
+
+def test_a_table_of_keys_is_in_no_copy(conn, home, monkeypatch, patched_backups, auth_headers):
+    plant(monkeypatch, conn, "door_test",
+          SCHEMA="CREATE TABLE IF NOT EXISTS door_test (id INTEGER PRIMARY KEY, secret TEXT);"
+                 "CREATE INDEX IF NOT EXISTS door_test_secret ON door_test (secret);",
+          TABLES={"door_test": Table("keys")})
+    conn.executemany("INSERT INTO door_test (secret) VALUES (?)", [(f"planted-secret-{n}",) for n in range(300)])
+    conn.commit()
+    path = maintenance.create_backup()
+    assert b"planted-secret" not in path.read_bytes()
+    with TestClient(new_app(), headers=auth_headers) as client:
+        for export in ("/privacy/export", "/privacy/export?format=csv"):
+            answer = client.get(export)
+            assert answer.status_code == 200 and b"planted-secret" not in _unpacked(answer.content), export
+    # A copy that has the table is not a clean one.
+    with closing(sqlite3.connect(path)) as copy:
+        assert maintenance._is_clean_copy(copy)
+    with closing(sqlite3.connect(path)) as copy:
+        copy.execute("CREATE TABLE IF NOT EXISTS door_test (id INTEGER PRIMARY KEY, secret TEXT)")
+        copy.execute("INSERT INTO door_test (secret) VALUES ('left behind')")
+        assert not maintenance._is_clean_copy(copy)
+
+
+def _unpacked(content: bytes) -> bytes:
+    if not zipfile.is_zipfile(io.BytesIO(content)):
+        return content
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        return b"".join(archive.read(name) for name in archive.namelist())
+
+
+def test_what_is_edited_is_what_was_saved(conn, home, monkeypatch, auth_headers):
+    """The page of a device saves back what it was given: a change for tonight would stay."""
+    def tonight(_conn, by_device):
+        for policy in by_device.values():
+            policy["blocked_domains"].append("tonight.example")
+
+    plant(monkeypatch, conn, "dinner_test", DNS=DnsHooks(policies=tonight))
+    tablet = home.devices["tablet"]
+    assert "tonight.example" in models.get_device_policy(conn, tablet)["blocked_domains"]
+    with TestClient(new_app(), headers=auth_headers) as client:
+        assert client.get(f"/devices/{tablet}/policy").json()["blocked_domains"] == []
 
 
 def test_planting_leaves_nothing_behind(patched_db):

@@ -97,6 +97,37 @@ def test_checking_allowing_and_blocking_names_no_website(
     assert "planted" not in said
 
 
+def test_a_request_that_fails_names_no_website_either(patched_db, home, monkeypatch, caplog, auth_headers):
+    """Through the whole program with all its layers, as it runs in a home."""
+    from backend import main
+    from backend.dns import allowlist
+
+    caplog.set_level(logging.DEBUG)
+    for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
+        monkeypatch.setattr(logging.getLogger(name), "propagate", True)
+        monkeypatch.setattr(logging.getLogger(name), "disabled", False)
+
+    def busy(domain, *_args, **_more):
+        try:
+            raise OSError(f"cannot open {domain}")
+        except OSError as error:
+            raise RuntimeError(f"no answer about {domain}") from error
+
+    monkeypatch.setattr(allowlist, "remove", busy)
+    monkeypatch.setattr(allowlist, "add", busy)
+    one, two, *_ = PLANTED
+    with started(main.app) as address, httpx.Client(
+        base_url=address, headers={**auth_headers, "Connection": "close"},
+    ) as client:
+        assert client.delete(f"/dns/allow/{one}").status_code == 500
+        assert client.post("/dns/allow", json={"domain": two}).status_code == 500
+        assert client.get(f"/{one}/nothing/here").status_code in (200, 404)
+    said = "\n".join(logging.Formatter().format(record) for record in caplog.records if record.name != "httpx")
+    assert "Unhandled error on DELETE /dns/allow/{domain}" in said and "Unhandled error on POST /dns/allow" in said
+    assert "in busy" in said and "RuntimeError" in said and "OSError" in said, "whoever mends it sees where"
+    assert "planted" not in said.replace(f"GET /{one}/nothing/here", ""), said
+
+
 @pytest.mark.parametrize("path", [
     "/dns/check?domain=planted.example&trace=1", "/dns/allow/planted.example?scope=household", "/dns/allow/planted.example",
     "/x?host=planted.example", "/me/connection?probe=planted", "/pair?code=planted", "/ws?token=planted",

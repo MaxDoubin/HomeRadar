@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 
 from dnslib import DNSRecord, QTYPE, RCODE
 
-from backend import config, quarantine, services
+from backend import config, services
 from backend.db import models
 from backend.dns.proxy import (
     decide_or_allow, is_own_block, lookup_context, own_lookup, read_snapshot,
@@ -95,15 +95,14 @@ def _parse(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def _seen_by_the_filter(conn, devices: list[dict], proxy) -> dict[int, str]:
+def _seen_by_the_filter(devices: list[dict], proxy) -> dict[int, str]:
     """{device id: last lookup} from the filter's memory. It also knows lookups that are not
     written down; it starts empty with every start of the program."""
     if proxy is None or not hasattr(proxy, "last_seen"):
         return {}
-    held = quarantine.held_addresses(conn)
     found = {}
     for address, device in models.devices_by_ip(devices).items():
-        seen = None if address in held else proxy.last_seen(address)
+        seen = proxy.last_seen(address, device["id"])
         if seen is not None:
             found[device["id"]] = seen.isoformat()
     return found
@@ -121,7 +120,7 @@ def compute_devices(conn, now: datetime | None = None, proxy=None) -> list[dict]
     }
     result = []
     devices = [dict(row) for row in conn.execute("SELECT * FROM devices ORDER BY id")]
-    in_memory = _seen_by_the_filter(conn, devices, proxy)
+    in_memory = _seen_by_the_filter(devices, proxy)
     for row in devices:
         last_at = max(filter(None, (last_query.get(row["id"]), in_memory.get(row["id"]))), default=None)
         queried = _parse(last_at)

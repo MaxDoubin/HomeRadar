@@ -451,12 +451,13 @@ def alias_decision(
     A site the family allowlisted keeps working even when it is served through an
     ad or tracking host (that is what the allowlist entry is for); only a
     dangerous (THREAT) alias still blocks it. Help that is always reachable is
-    treated the same way, whatever state the device is in. A phone's own test of the
+    treated the same way, whatever state the device is in, and so is a website that a
+    feature opened (``Decision.opened``). A phone's own test of the
     Wi-Fi was let through a pause or bedtime, so the names behind it are too (Apple's
     points to another name); every other rule still counts for them.
     """
     always = decision.source == essential.SOURCE
-    allowlisted = always or decision.source in _ALLOWLIST_SOURCES
+    allowlisted = always or decision.opened or decision.source in _ALLOWLIST_SOURCES
     if always:
         # Only the danger lists matter from here on; a blocked or waiting device
         # would otherwise be answered before they are ever consulted.
@@ -480,7 +481,7 @@ def alias_decision(
             found = decide(probe)
         except Exception as error:
             # Never the name: the one behind a website often repeats it ("site.org.cdn.example").
-            logger.error("The check of a redirect failed: %s", hooks.where(error))
+            hooks.tell_now_and_then(logger, "The check of a redirect failed", error)
             continue
         if found.action != BLOCK or (allowlisted and not found.is_threat):
             continue
@@ -546,10 +547,10 @@ class DNSProxy:
         self._tcp_lock = threading.Lock()
         self._snapshot: Snapshot | None = None
         self._snapshot_lock = threading.Lock()
-        # {address: unix time of its last lookup}, also for lookups that are not written down
-        # (a website the family does not keep, one more of thousands). Help sites leave no
-        # mark here either.
-        self.last_lookup: dict[str, float] = {}
+        # {address: (unix time of its last lookup, id of the device it was then)}, also for
+        # lookups that are not written down (a website the family does not keep, one more of
+        # thousands). Help sites leave no mark here either.
+        self.last_lookup: dict[str, tuple[float, int | None]] = {}
         self._learn_lock = threading.Lock()
         self._learn_after = 0.0
         self._learn_tried: dict[str, float] = {}
@@ -802,18 +803,21 @@ class DNSProxy:
         finally:
             self._snapshot_lock.release()
 
-    def _note_lookup(self, client_ip: str) -> None:
-        self.last_lookup[client_ip] = time.time()
+    def _note_lookup(self, client_ip: str, device: dict | None) -> None:
+        self.last_lookup[client_ip] = (time.time(), device["id"] if device else None)
         if len(self.last_lookup) > MAX_LAST_LOOKUPS:
             # Drop the oldest quarter at once, so that a flood of addresses stays cheap.
             by_age = sorted(self.last_lookup.copy().items(), key=lambda item: item[1])
             for address, _when in by_age[: len(by_age) - MAX_LAST_LOOKUPS * 3 // 4]:
                 self.last_lookup.pop(address, None)
 
-    def last_seen(self, address: str | None) -> datetime | None:
-        """When something at this address last looked up a website here, since the start."""
-        when = self.last_lookup.get(address or "")
-        return None if when is None else datetime.fromtimestamp(when, timezone.utc)
+    def last_seen(self, address: str | None, device_id: int | None = None) -> datetime | None:
+        """When something at this address last looked up a website here, since the start. With
+        ``device_id`` only if it was that device: a router gives the address to another one."""
+        when, who = self.last_lookup.get(address or "", (None, None))
+        if when is None or device_id is not None and who != device_id:
+            return None
+        return datetime.fromtimestamp(when, timezone.utc)
 
     def _learn_address(self, client_ip: str) -> None:
         """Somebody asked from an address no device is known at. A known device may just
@@ -1126,8 +1130,6 @@ class DNSProxy:
 
         # Help that is always reachable (backend/dns/essential.py), None for nearly every name.
         help_group = essential.group_of(essential.match(domain))
-        if help_group is None:
-            self._note_lookup(client_ip)
         try:
             snapshot = self._get_snapshot()
         except Exception:
@@ -1143,6 +1145,8 @@ class DNSProxy:
         held = client_ip in snapshot.held
         # unknown IP -> no device, never an error
         device = None if held else snapshot.devices_by_ip.get(client_ip)
+        if help_group is None:
+            self._note_lookup(client_ip, device)
         if device is None:
             self._learn_address(client_ip)
         try:
@@ -1196,7 +1200,9 @@ class DNSProxy:
     ) -> bytes | None:
         """A name Home Radar made up (backend/dns/home_names.py): answered from memory, and
         never written down, counted, kept or sent on."""
-        self._note_lookup(client_ip)
+        known = self._snapshot  # whatever is there: this answer waits for no database
+        self._note_lookup(client_ip, None if known is None or client_ip in known.held
+                          else known.devices_by_ip.get(client_ip))
         if own == home_names.ALIVE:
             reply = request.reply()
             if request.q.qtype in (QTYPE.A, QTYPE.ANY):
@@ -1447,7 +1453,7 @@ class DNSProxy:
             bytes_received=bytes_received,
             block_category=decision.category if blocked else None,
         )
-        bypass.detect(conn, device, query.domain, blocked)
+        bypass.detect(conn, device, query.domain, decision)
         if is_threat:
             who = (device.get("display_name") if device else None) or client_ip
             models.create_alert_once(

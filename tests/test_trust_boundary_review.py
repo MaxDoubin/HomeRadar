@@ -15,7 +15,7 @@ from starlette.requests import Request
 
 from backend import features
 from backend.main import register_routes
-from backend.security import ApplianceSecurityMiddleware, app_routes, host_allowed
+from backend.security import OWN_SOCKET, ApplianceSecurityMiddleware, app_routes, app_sockets, host_allowed
 
 LAN_STRANGER = ("192.168.1.77", 40000)
 INTERNET_STRANGER = ("203.0.113.9", 40000)
@@ -67,9 +67,15 @@ def full_app(patched_db):
     return _new_app()
 
 
+def _sockets(app) -> set[str]:
+    """The WebSockets, beside the dashboard's own, which asks for everything itself
+    (tests/test_websocket.py)."""
+    return {f"WEBSOCKET {path}" for path in app_sockets(app) if path != OWN_SOCKET}
+
+
 def undeclared(app) -> list[str]:
     """Addresses nobody declared a role for."""
-    return sorted({f"{method} {path}" for method, path in _all_routes(app)} - features.roles().keys())
+    return sorted(({f"{method} {path}" for method, path in _all_routes(app)} | _sockets(app)) - features.roles().keys())
 
 
 def unreserved() -> list[str]:
@@ -87,7 +93,8 @@ def test_every_address_says_who_may_use_it(full_app):
 
 
 def test_every_declared_address_exists(full_app):
-    existing = {f"{method} {path}" for method, path in _all_routes(full_app)}
+    existing = {f"{method} {path}" for method, path in _all_routes(full_app)} | _sockets(full_app)
+    assert app_sockets(full_app) == [OWN_SOCKET]
     assert sorted(features.roles().keys() - existing) == []
 
 

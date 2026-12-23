@@ -32,13 +32,16 @@ const day = (stamp) => {
   return year ? dateTimeLabel(new Date(year, month - 1, date, hour, minute)) : "";
 };
 
+const kindOf = (id) => (CATEGORIES[id] ? categoryInline(id) : "");
+const PROTECTION = "Protection"; // the page where missing lists are fetched
+
 const WORDS = {
   wifi_calling: () => ({ question: t("Is it needed for calls over Wi-Fi?") }),
   blocked: () => ({ question: t("Is this device blocked?") }),
   waiting: () => ({ question: t("Is this device waiting for your approval?") }),
   help: () => ({ question: t("Is it help that always opens, such as a crisis line?") }),
   paused: ({ outcome, code, vars }) => ({
-    question: t("Is its internet paused?"),
+    question: t("Is this device's internet paused?"),
     answer: outcome === "decided" && until(vars.until) ? t("Yes, until {time}, so it stops here", { time: until(vars.until) }) : code && outcome === "passed" ? t("Yes") : "",
   }),
   allowed: ({ outcome, code, vars }) => {
@@ -46,16 +49,21 @@ const WORDS = {
     const opens = own ? t("Yes, for this device, so it opens") : t("Yes, for the whole home, so it opens");
     const yes = own ? t("Yes, for this device") : t("Yes, for the whole home");
     const ends = day(vars.until);
-    return { question: t("Did you allow this website?"), answer: code ? (outcome === "decided" ? opens : yes) : "", note: ends && t("Allowed until {time}", { time: ends }) };
+    return { question: t("Did you allow this website?"), answer: code ? (outcome === "decided" ? opens : yes) : "", notes: ends ? [t("Allowed until {time}", { time: ends })] : [] };
   },
   own_blocks: () => ({ question: t("Is it on the blocked websites list of this device?") }),
   bedtime: ({ outcome, code, vars }) => ({ question: t("Is it bedtime?"), answer: bedtime(outcome, code, vars) }),
   private_dns: () => ({ question: t("Is it a way to get around Home Radar?") }),
-  danger_list: ({ outcome }) => ({ question: t("Is it on the list of dangerous websites?"), answer: outcome === "skipped" ? t("Yes, but you allowed it after a warning") : "" }),
-  lists: ({ outcome, vars }) => ({
-    question: CATEGORIES[vars.category] ? t("Is it on the list of {category}?", { category: categoryInline(vars.category) }) : t("Is it on another block list you use?"),
-    answer: outcome === "skipped" ? t("Yes, but you allowed it") : "",
-  }),
+  danger_list: ({ outcome, code }) => ({ question: t("Is it on the list of dangerous websites?"), answer: outcome === "skipped" ? t("Yes, but you allowed it after a warning") : "", ...(code === "no_list" && { answer: t("Not known yet: the full list has not been downloaded"), page: PROTECTION }) }),
+  lists: ({ outcome, code, vars, exempt }) => {
+    const category = kindOf(exempt?.category || vars.category);
+    const question = category ? t("Is it on the list of {category}?", { category }) : t("Is it on another block list you use?");
+    if (exempt) {
+      const name = exempt.decided_by?.scope === "person" && exempt.decided_by.person_name;
+      return { question, answer: name ? t("Yes, but it is allowed for {name}", { name }) : t("Yes, but it is allowed for this device") };
+    }
+    return { question, answer: outcome === "skipped" ? t("Yes, but you allowed it") : "", ...(code === "no_list" && { answer: t("Not known yet: not every list has been downloaded"), page: PROTECTION }) };
+  },
   safe_search: ({ vars }) => ({ question: t("Does Home Radar make it safer?"), answer: vars.provider === "youtube" ? t("Yes, it opens in YouTube Restricted Mode") : t("Yes, it opens with safe search on") }),
   redirect: ({ vars }) => ({ question: t("Does it send visitors on to a blocked address?"), answer: t("Yes, to {domain}, so it stops here", { domain: vars.domain }) }),
   wifi_test: () => ({ question: t("Does a phone use it to test your Wi-Fi?") }),
@@ -76,28 +84,51 @@ function plainAnswer({ outcome, code }, blocked) {
   return code === "always_open" ? t("Yes") : t("No");
 }
 
-function words(step, blocked) {
+function words(step, { blocked, exempt }) {
   const own = WORDS[step.stage] || FEATURES[step.stage] || (() => ({ question: t("Does another rule of your household decide it?") }));
-  const said = own({ ...step, vars: step.vars || {}, blocked });
-  return { ...said, answer: said.answer || plainAnswer(step, blocked) };
+  const said = own({ ...step, vars: step.vars || {}, blocked, exempt });
+  return { ...said, notes: [...(said.notes || []), ...(step.notes || [])], answer: said.answer || plainAnswer(step, blocked) };
 }
 
-const shown = (steps, deviceId) => steps.filter((step) => {
-  if (step.outcome === "decided") return true;
-  if (deviceId == null && DEVICE_ONLY.includes(step.stage)) return false;
-  return !RARE.includes(step.stage) || Boolean(step.code);
-});
+// The steps up to the one that settled it. The appliance also sends what an allowance
+// outweighed; that belongs beside the allowance, not after "This settled it".
+function shown(steps, deviceId) {
+  const end = steps.findIndex((step) => step.outcome === "decided");
+  const asked = steps.slice(0, end === -1 ? undefined : end + 1).filter((step) => {
+    if (step.outcome === "decided") return true;
+    if (deviceId == null && DEVICE_ONLY.includes(step.stage)) return false;
+    return !RARE.includes(step.stage) || Boolean(step.code);
+  });
+  if (end === -1) return asked;
+  const outweighed = steps.slice(end + 1).filter((step) => step.outcome === "skipped" && (step.code || step.stage === "danger_list"));
+  const notes = outweighed.map(({ stage, vars }) => {
+    const category = kindOf(vars?.category);
+    if (stage === "danger_list") return t("It is on the list of dangerous websites, and you allowed it after a warning.");
+    return category ? t("It is on the list of {category}, but your choice comes first.", { category }) : t("It is on a block list you use, but your choice comes first.");
+  });
+  // A dangerous website is named as such, and not a second time as "a block list".
+  return [...asked.slice(0, -1), { ...asked.at(-1), notes: notes.slice(0, 1) }];
+}
 
-function finalAnswer({ domain, blocked, at }) {
-  const time = clockTime(at);
+// One sentence for the end of the list. It never says more than the answer above it: for any
+// device, some may have rules of their own, and with protection off nothing is blocked at all.
+function finalAnswer({ domain, blocked, at, at_day: day, device_id: device, blocked_on: closedOn, open_on: openOn, protection_on: on }) {
+  if (device == null && !blocked && closedOn?.length) return t("No rule for the whole home blocks {domain}. Some devices have their own rules: see above.", { domain });
+  if (device == null && blocked && openOn?.length) return t("A rule for the whole home blocks {domain}, but some devices may open it: see above.", { domain });
+  const off = on === false;
+  const time = clockTime(at) && atTime(clockTime(at));
   if (time) {
-    return blocked ? t("At {time}, {domain} would be blocked.", { domain, time: atTime(time) }) : t("At {time}, {domain} would open.", { domain, time: atTime(time) });
+    const when = day === "tomorrow" ? t("Tomorrow at {time}", { time }) : t("Today at {time}", { time });
+    if (!blocked) return t("{when}, {domain} would open.", { when, domain });
+    return off ? t("{when}, {domain} would be blocked if protection is on by then.", { when, domain }) : t("{when}, {domain} would be blocked.", { when, domain });
   }
-  return blocked ? t("The answer: {domain} would be blocked.", { domain }) : t("The answer: {domain} would open.", { domain });
+  if (!blocked) return t("The answer: {domain} would open.", { domain });
+  return off ? t("Once protection is on, {domain} would be blocked.", { domain }) : t("The answer: {domain} would be blocked.", { domain });
 }
 
-// Props: result (the answer of /dns/check that is on the page), simulated (a demo household).
-export function DecisionSteps({ result, simulated = false }) {
+// Props: result (the answer of /dns/check that is on the page), simulated (a demo household),
+// onNavigate (opens the page where a missing list can be fetched).
+export function DecisionSteps({ result, simulated = false, onNavigate }) {
   const [time, setTime] = useState("");
   const [other, setOther] = useState(null); // the same check at another time
   const [busy, setBusy] = useState(false);
@@ -129,26 +160,29 @@ export function DecisionSteps({ result, simulated = false }) {
 
   const now = other || result;
   const steps = shown(now.steps || [], result.device_id);
+  // "None of the rules stops it" only when that is all there is to say.
+  const nothing = !now.exempt && !now.blocked_on?.length && !steps.some((step) => step.outcome === "decided" || step.code === "no_list");
   return <details className="decision-steps">
     <summary>{t("Show how this was decided")}</summary>
     <p className="subtle">{t("Home Radar asks these questions in this order and stops at the first one that settles it.")}{simulated && ` ${t("The rules are those of the simulated household; the way they are applied is the real one.")}`}</p>
     <ol>{steps.map((step, index) => {
-      const { question, answer, note } = words(step, now.blocked);
+      const { question, answer, notes, page } = words(step, now);
       const settled = step.outcome === "decided";
       return <li key={index} className={settled ? "decided" : undefined}>
         <span>{question}</span> <b>{answer}</b>
         {settled && <span className="decided-mark">{t("This settled it")}</span>}
-        {note && <small>{note}</small>}
+        {notes.map((note) => <small key={note}>{note}</small>)}
+        {page && onNavigate && <button type="button" className="link-button" onClick={() => onNavigate(page)}>{t("See Protection")}</button>}
       </li>;
     })}</ol>
-    <p className="decision-answer" role="status"><b>{finalAnswer(now)}</b>{!steps.some((step) => step.outcome === "decided") && ` ${t("None of the rules stops it.")}`}</p>
+    <p className="decision-answer" role="status"><b>{finalAnswer(now)}</b>{nothing && ` ${t("None of the rules stops it.")}`}</p>
     {result.device_id == null
       ? <p className="subtle">{t("One device can also have a pause, a bedtime or a list of its own. Check the website for that device to see them here.")}</p>
       : <form className="decision-time" onSubmit={ask}>
         <label><span>{t("What about at another time?")}</span>
           <input ref={box} type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
         <button type="submit" disabled={busy || !time}>{busy ? t("Checking…") : t("Check this time")}</button>
-        {other && <button type="button" className="link-button" onClick={backToNow}>{t("Back to right now")}</button>}
+        {other && <button type="button" className="link-button" onClick={backToNow}>{t("Back to the current time")}</button>}
       </form>}
     {error && <Notice tone="warn" text={error} />}
     <p className="subtle">{t("What Home Radar can never see: the page itself, what you type, or anyone's messages.")}</p>

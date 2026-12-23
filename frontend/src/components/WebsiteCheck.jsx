@@ -186,7 +186,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {allowed && <Notice tone="good" text={t("Allowed. It may take a moment for devices to notice.")} />}
       {autoCheck && deviceId == null && checkFor !== "" && <button type="button" className="link-button website-back" disabled={busy} onClick={() => pickDevice("")}>{t("Back to all devices")}</button>}
     </div>}
-    {result && !allowed && <DecisionSteps result={result} simulated={simulated} />}
+    {result && !allowed && <DecisionSteps result={result} simulated={simulated} onNavigate={onNavigate} />}
   </article>;
 }
 

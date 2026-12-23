@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from backend import category_choices, protection, services
 from backend.activity import record_event
+from backend.api.category_routes import list_state
 from backend.api.deps import RowId, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories, category_lists, connection_test, essential
@@ -127,7 +128,7 @@ def check_domain(
     trace: Annotated[bool, Query(description="1: also list every step of the decision, in order")] = False,
     at: Annotated[str | None, Query(
         pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
-        description='Another time of today ("22:00", household time); every step goes by it',
+        description='The next time it is that late ("22:00", household time); every step goes by it',
     )] = None,
 ):
     clean = normalize_domain(domain)
@@ -140,7 +141,7 @@ def check_domain(
     # from this device gets (backend/dns/proxy.py), so the answer here can be trusted.
     proxy = services.dns_proxy
     sources = _block_sources()
-    moment = _today_at(at, household.settings.get("household_timezone")) if at else None
+    moment, day = _next_time(at, household.settings.get("household_timezone")) if at else (None, None)
     steps: list[dict] = []
     targets: tuple[str, ...] | None = None  # looked up once, and only when a site is allowed
 
@@ -226,11 +227,12 @@ def check_domain(
     elif locked:
         result["explanation"] = _LEADS_TO_DANGER
     if at:
-        result["at"] = at
+        result["at"], result["at_day"] = at, day
     if trace:
         # [{"stage", "outcome": "passed" | "skipped" | "decided", "code", "vars"}], in the order
         # the steps ran. The words for them are in the dashboard (components/DecisionSteps.jsx).
         result["steps"] = [_in_household_time(step, household.settings.get("household_timezone")) for step in steps]
+        _say_which_lists_are_missing(result["steps"], ctx)
     return result
 
 
@@ -243,9 +245,27 @@ def _in_household_time(step: dict, zone: str | None) -> dict:
     return {**step, "vars": {**step["vars"], "until": until.astimezone(household_now(zone).tzinfo).isoformat()}}
 
 
-def _today_at(clock: str, zone: str | None) -> datetime:
+def _next_time(clock: str, zone: str | None) -> tuple[datetime, str]:
+    """When it is this late next. What is past cannot be asked about: the pause or the
+    allowance that holds now did not hold this morning, and may be over tomorrow."""
+    now = household_now(zone)
     hour, minute = map(int, clock.split(":"))
-    return household_now(zone).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    then = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return (then, "today") if then > now else (then + timedelta(days=1), "tomorrow")
+
+
+def _say_which_lists_are_missing(steps: list[dict], ctx: QueryContext) -> None:
+    """In the first minutes the full lists are not here yet, and then "no" is not known."""
+    for step in steps:
+        if step["outcome"] != PASSED or step["code"] is not None or step["stage"] not in ("danger_list", "lists"):
+            continue
+        dangerous = step["stage"] == "danger_list"
+        if any(
+            list_state(category) in ("not_downloaded", "starter")
+            for category in category_lists.ORDER
+            if categories.is_threat(category) == dangerous and services.categories.enabled(category, ctx)
+        ):
+            step["code"] = "no_list"
 
 
 def _is_listed_as_dangerous(domain: str, sources) -> bool:

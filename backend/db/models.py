@@ -13,6 +13,7 @@ from pathlib import Path
 from backend import config, features
 from backend.db import migrations
 from backend.db.blockstats import classify_block
+from backend.db.not_kept import NOT_KEPT
 from backend.db.timeutil import cutoff_iso
 from backend.activity import record_event
 
@@ -769,7 +770,8 @@ def traffic_summary(conn, hours: int = 24) -> dict:
     top_domains = [
         {"domain": domain, "count": count, "blocked": blocked}
         for domain, (count, blocked) in sorted(
-            domains.items(), key=lambda item: (-item[1][0], item[0])
+            ((name, counted) for name, counted in domains.items() if name != NOT_KEPT),
+            key=lambda item: (-item[1][0], item[0]),
         )[:12]
     ]
     timeline = []

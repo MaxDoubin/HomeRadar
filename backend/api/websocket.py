@@ -11,7 +11,9 @@ from backend import config
 from backend.api.system_routes import live_dashboard
 from backend.db import get_conn
 from backend.pairing import verify_token
-from backend.security import host_allowed, loopback_trusted, origin_allowed
+from backend.security import (
+    SOCKET_PROTOCOL, host_allowed, loopback_trusted, offered_protocols, origin_allowed, socket_token,
+)
 
 router = APIRouter()
 logger = logging.getLogger("homeradar.websocket")
@@ -114,30 +116,6 @@ async def shutdown_snapshot_hub() -> None:
         await asyncio.gather(task, return_exceptions=True)
 
 
-# Browsers cannot send headers with a WebSocket, so the dashboard offers two
-# protocols, this name and its token, and the server picks this one.
-_PROTOCOL = "homeradar"
-
-
-def _offered_protocols(websocket: WebSocket) -> list[str]:
-    return [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
-
-
-def _websocket_token(websocket: WebSocket) -> str | None:
-    token = websocket.query_params.get("token")
-    if not token:
-        token = websocket.headers.get("x-homeradar-token")
-    authorization = websocket.headers.get("authorization", "")
-    if not token and authorization:
-        scheme, separator, value = authorization.partition(" ")
-        if separator and scheme.lower() == "bearer":
-            token = value.strip()
-    offered = _offered_protocols(websocket)
-    if not token and len(offered) == 2 and offered[0] == _PROTOCOL:
-        token = offered[1]
-    return token or None
-
-
 def _token_is_valid(token: str | None) -> bool:
     if not token:
         return False
@@ -157,7 +135,7 @@ async def dashboard_websocket(websocket: WebSocket):
     local = config.DEMO_MODE_ENABLED or loopback_trusted(
         websocket.headers, websocket.client.host if websocket.client else None
     )
-    token = _websocket_token(websocket)
+    token = socket_token(websocket)
     token_valid = await asyncio.to_thread(_token_is_valid, token)
 
     # A supplied bad credential is always rejected, even from loopback. A
@@ -177,7 +155,7 @@ async def dashboard_websocket(websocket: WebSocket):
     receiver: asyncio.Task | None = None
     getter: asyncio.Task | None = None
     try:
-        await websocket.accept(subprotocol=_PROTOCOL if _PROTOCOL in _offered_protocols(websocket) else None)
+        await websocket.accept(subprotocol=SOCKET_PROTOCOL if SOCKET_PROTOCOL in offered_protocols(websocket) else None)
         while True:
             if receiver is None:
                 receiver = asyncio.ensure_future(websocket.receive_text())

@@ -9,7 +9,8 @@ When the household snapshot is loaded (at most every two seconds, never per look
 * ``load(conn)`` returns a value that is kept in ``ctx.extras[name]`` for the functions below;
 * ``policies(conn, by_device)`` changes the rules of devices in place: ``{device id: policy}``,
   as ``models.get_device_policy`` gives them. Only the devices in it may be touched, and
-  nothing is stored.
+  nothing is stored. The values keep their kind (a pause ends at ISO text, a bedtime is
+  "HH:MM", lists hold names); otherwise all changes of this feature are taken back.
 
 For one lookup, in the order ``decide()`` runs (backend/dns/decision.py):
 
@@ -17,6 +18,10 @@ For one lookup, in the order ``decide()`` runs (backend/dns/decision.py):
   or None for "go on". Rules of the household use the category ``categories.POLICY``;
 * ``skip_match(ctx, match)`` returns True when a listed website should open all the same. It
   is never asked about a website on the danger list.
+
+A website that a feature opens stays open when its answer leads to another name (most do, to a
+delivery network): behind it only the danger list counts, as behind one the family allowed. And
+the danger list is asked before a ``before_lists`` that closes, so that the family is told.
 
 After the answer was chosen: ``observe(client_ip, domain, ctx, decision)``. One dict or set
 operation, nothing else. Help that is always reachable is never shown to it.
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 import traceback
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
@@ -81,6 +87,32 @@ def where(error: BaseException) -> str:
     return type(error).__name__ + place
 
 
+def without_words(error: BaseException) -> str:
+    """The whole way to an error for whoever mends it: the lines of the program and the kinds
+    of errors, without their messages."""
+    parts: list[str] = []
+    seen: set[int] = set()
+    at: BaseException | None = error
+    while at is not None and id(at) not in seen:
+        seen.add(id(at))
+        parts.insert(0, "".join(traceback.format_tb(at.__traceback__)) + type(at).__name__)
+        at = at.__cause__ or (None if at.__suppress_context__ else at.__context__)
+    return "\n\nthen\n\n".join(parts)
+
+
+AGAIN_SECONDS = 600.0
+_said: dict[str, float] = {}
+
+
+def tell_now_and_then(log: logging.Logger, what: str, error: BaseException) -> None:
+    """Note an error that can come with every lookup: once in ten minutes for each place in
+    the program, or it would fill a small disk."""
+    line, now = f"{what}: {where(error)}", time.monotonic()
+    if now - _said.get(line, -AGAIN_SECONDS) >= AGAIN_SECONDS:
+        _said[line] = now
+        log.error("%s", line)
+
+
 def tell_once(name: str, place: str, error: BaseException) -> None:
     """Note a failing function in the log, the first time only."""
     if (name, place) not in _told:
@@ -90,3 +122,4 @@ def tell_once(name: str, place: str, error: BaseException) -> None:
 
 def forget_told() -> None:
     _told.clear()
+    _said.clear()

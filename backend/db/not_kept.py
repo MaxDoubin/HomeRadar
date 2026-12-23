@@ -9,7 +9,8 @@ from datetime import datetime, timezone, tzinfo
 
 from backend.dns import categories
 
-# Never empty: several counts leave out lines without a name. Never shown to anybody.
+# Never empty: several counts leave out lines without a name. Not among the most looked up
+# websites; a page that lists single lookups says "Website not kept" instead (KIND).
 NOT_KEPT = "name-not-kept.homeradar.invalid"
 KIND = "not_kept"
 

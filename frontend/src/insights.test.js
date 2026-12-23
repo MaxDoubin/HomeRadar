@@ -55,6 +55,22 @@ describe("explainAlert", () => {
     expect(guide.canTrust).toBe(false);
   });
 
+  it("says what encrypted DNS is, and never offers to block a phone for looking for it", () => {
+    const tried = explainAlert({ title: "This device tried to use its own encrypted DNS", device_id: 7 });
+    expect(tried.meaning).toBe("This device looked for its own encrypted DNS, which would skip Home Radar's protection. Browsers and phones often do this on their own. Home Radar did not let it through.");
+    expect(tried).toMatchObject({ action: "You don't need to do anything.", canBlock: false, canTrust: false });
+    const using = explainAlert({ title: "This device may be using its own encrypted DNS", device_id: 7 });
+    expect(using.action).toMatch(/turn off “Secure DNS”.*“Block outside private DNS services”/);
+    expect(using).toMatchObject({ canBlock: false, canTrust: false });
+    setLanguage("es");
+    try {
+      expect(explainAlert({ title: "This device tried to use its own encrypted DNS" }).action).toBe("No tienes que hacer nada.");
+      expect(explainAlert({ title: "This device may be using its own encrypted DNS" }).action).toMatch(/activa “Bloquear servicios externos de DNS privado”/);
+    } finally {
+      setLanguage("en");
+    }
+  });
+
   it("flags demo-mode alerts as simulated", () => {
     expect(explainAlert({ title: "x", description: "(Simulated for demonstration.)" }).simulated).toBe(true);
     expect(explainAlert({ title: "x", description: "real" }).simulated).toBe(false);

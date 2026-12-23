@@ -40,6 +40,7 @@ TABLES = {
     "cisa_kev": Table("cache"),
     "threat_cache": Table("cache"),
     "schema_version": Table("cache"),
+    "feature_upgrades": Table("cache"),  # what on_upgrade of a feature still has to do
 }
 
 # Who may use an address without asking a parent first. Everything else needs the key.
