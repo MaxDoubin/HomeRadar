@@ -172,7 +172,8 @@ def configured_upstreams(conn) -> list[str]:
 def default_probes() -> dict:
     """Resolved at call time so tests can mock the individual functions."""
     def gateway():
-        ip = find_default_gateway()
+        # In a demo the router out there is not the sample household's: leave it alone.
+        ip = None if config.simulated_home() else find_default_gateway()
         if not ip:
             return {"ip": None, "ok": None, "ms": None}
         ok, ms = probe_gateway(ip)
@@ -420,6 +421,7 @@ def current_status(conn, now: datetime | None = None) -> dict:
     return {
         "status": status,
         "headline": headline,
+        "simulated_home": config.simulated_home(),
         "last_checked_at": latest["created_at"] if latest else None,
         "gateway": {"ip": latest["gateway_ip"], "ok": _b(latest["gateway_ok"]), "ms": latest["gateway_ms"]} if latest else None,
         "dns": {"ok": _b(latest["dns_ok"]), "ms": latest["dns_ms"], "upstreams": dns_detail} if latest else None,

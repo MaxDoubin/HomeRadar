@@ -32,8 +32,8 @@ services:
       - /tmp:size=64m,mode=1777
     environment:
       # Quiet hours ("bedtime") are wall-clock times; set TZ in .env to your IANA
-      # timezone (see .env.example). The default is UTC, matching a plain
-      # `docker run`, so a missing setting is the same everywhere.
+      # timezone. The default is UTC, matching a plain `docker run`, so a missing
+      # setting is the same everywhere.
       TZ: "${TZ:-UTC}"
       HOMERADAR_TIMEZONE: "${HOMERADAR_TIMEZONE:-}"
       HOMERADAR_DNS_ENABLED: "true"
@@ -61,7 +61,8 @@ services:
       HOMERADAR_SMTP_FROM: "${HOMERADAR_SMTP_FROM:-}"
       HOMERADAR_SMTP_TO: "${HOMERADAR_SMTP_TO:-}"
       # Every other setting in docs/CONFIGURATION.md: used when .env sets it, else the
-      # built-in default applies.
+      # built-in default applies. Host networking cannot remap the port, so the web server
+      # itself moves to HOMERADAR_API_PORT.
       HOMERADAR_ABUSEIPDB_MIN_CONFIDENCE:
       HOMERADAR_ALLOWED_HOSTS:
       HOMERADAR_API_PORT:
@@ -70,6 +71,7 @@ services:
       HOMERADAR_BLOCKLIST_UPDATE_HOURS:
       HOMERADAR_BLOCKLIST_URLS:
       HOMERADAR_CISA_KEV_URL:
+      HOMERADAR_DEMO_SEED:
       HOMERADAR_DNS_ALLOWED_NETWORKS:
       HOMERADAR_DNS_CACHE_MIN_TTL:
       HOMERADAR_DNS_LOG_QUEUE_SIZE:

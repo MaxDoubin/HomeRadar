@@ -7,9 +7,10 @@ family's LAN. The same process serves the REST API, the live WebSocket, the buil
 dashboard, the kiosk page, and (in a background thread) the DNS proxy. State lives in a
 single SQLite file.
 
-It never sits inline between devices and the router. It discovers devices passively and
-actively, and it answers DNS for the LAN, but the internet keeps working if Home Radar
-is unplugged.
+It never sits inline between devices and the router: no web page, video or file passes
+through it. It discovers devices passively and actively, and it answers DNS for the LAN. If
+it is switched off, connections that are already open carry on, but devices that use only
+Home Radar for DNS cannot look up new names until it is back or their DNS setting is changed.
 
 ```
 backend/      FastAPI app, DNS proxy, discovery, monitors, SQLite data layer
@@ -48,7 +49,7 @@ backend/
 ├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
-├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
+├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
 ├── alerts/              email_digest, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
@@ -152,7 +153,7 @@ counted or described as a threat. Allowed lookups store `NULL`.
 flowchart TD
     C[Device on the LAN] -->|UDP or TCP query| P[DNSProxy: rate limit, bounded queue]
     P --> L{Client on a local network?}
-    L -- no --> R1[REFUSED]
+    L -- no --> R1[Dropped, no answer]
     L -- yes --> Q[Parse: one question, a query, opcode QUERY]
     Q -- malformed --> R2[FORMERR or NOTIMP]
     Q --> CTX[Policy snapshot: device by IP, device policy,<br/>settings, quarantine.dns_decision]
@@ -166,10 +167,12 @@ flowchart TD
     SS -- cannot answer --> CU
     CU -- yes --> CR[Answer from custom_dns_records]
     CU -- no --> CA{Cache hit?}
-    CA -- yes --> RESP[Response]
-    CA -- no --> UP[Forward to upstream resolvers, validate the reply,<br/>cache the answer]
+    CA -- yes --> AL{Does the answer point at another name<br/>that is blocked for this device?}
+    CA -- no --> UP[Forward to upstream resolvers, validate the reply,<br/>cache the answer and the names it points at]
     UP -- all upstreams failed --> R4[SERVFAIL]
-    UP --> RESP
+    UP --> AL
+    AL -- yes --> NX
+    AL -- no --> RESP[Response: question copied as asked,<br/>over UDP at most 1232 bytes]
     CR --> RESP
     SS --> RESP
     NX --> REC
@@ -183,11 +186,21 @@ writer thread after the response is chosen; a failed or dropped write never chan
 delays the answer. A change made through the API invalidates the policy snapshot, so it
 applies to the next lookup.
 
-Known gaps, tracked by strict-xfail tests in `tests/fuzz/test_dns_fuzz_regressions.py`:
-names inside a reply are not checked, so a CNAME to a blocked name passes (DNS-FZ-13);
-cached replies keep the first asker's letter case (DNS-FZ-15); stored per-device rules in
-wildcard or leading-dot form never match (DNS-FZ-03); a small EDNS query can get a 4 KB UDP
-reply (DNS-FZ-20). Upstream forwarding is plain DNS on port 53.
+**Names inside an answer.** `cache.alias_targets` collects the CNAME (and alias-mode
+SVCB/HTTPS) targets of an answer, and `DNSProxy._alias_decision` runs up to 16 of them
+through the same `decide()` for the device that asked. The targets are stored next to the
+cached answer, so a cache hit costs no extra parsing and one device's rules never leak into
+another's answer. For a site the family allowed, only a dangerous (`threat`) target still
+blocks. The blocked reply and the log entry are the usual ones, with the reason ending in
+`(alias of <name>)`.
+
+**Size of an answer.** Over UDP at most 1232 bytes, or 512 without EDNS; anything longer
+becomes an empty truncated reply, so the client retries over TCP. `ANY` over UDP is answered
+locally with one small HINFO record (RFC 8482).
+
+Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all fixed, are in
+[SECURITY.md](../SECURITY.md#fixed), and each has a regression test in
+`tests/fuzz/test_dns_fuzz_regressions.py`.
 
 ### Discovery (`backend/discovery/`)
 
@@ -270,6 +283,14 @@ Also started there:
 
 Shutdown cancels the tasks, stops both threads and removes the advertisement.
 
+With `HOMERADAR_DEMO_MODE` and `HOMERADAR_DEMO_SEED` both on, the lifespan handler first fills
+the database with the simulated household (`insights/demo_household.py`) and marks setup as
+done. `config.simulated_home()` is then true, and discovery, the router probe and checkup, the
+traffic monitor and the mDNS advertisement stay off, so a demo leaves the network it runs on
+alone. `_demo_loop` lets the simulated devices look up a website now and then
+(`insights/demo_activity.py`, decided by the same `decide()` as real lookups) and fills a fresh
+day every 24 hours. `scripts/demo.py` starts the appliance that way in a throwaway folder.
+
 Static mounts: `/kiosk` if the directory exists, and `/` for `frontend/dist`. CORS is
 off unless `HOMERADAR_CORS_ORIGINS` is set.
 
@@ -327,20 +348,22 @@ insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
                     ReportCard, SetupWizard
-pages/settings/     Settings.jsx plus its sections (Household, Phones, Presentation,
-                    Protection, ProtectionControls, DnsSettings, CustomDnsEditor,
-                    ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
+pages/settings/     Settings.jsx plus its sections (Household, HouseholdClock, Phones,
+                    Presentation, Protection, ProtectionControls, DnsSettings,
+                    CustomDnsEditor, ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
                     useSettingsForm.js, customDns.js
 components/         Shared pieces: Modal, Toast, Notice, InfoTip, MoreMenu, ThemeToggle,
-                    LanguagePicker, DeviceRow, GradeMark, charts, and the device, bedtime,
-                    privacy, protection and summary cards
-                    plus ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
+                    LanguagePicker, DeviceRow, GradeMark, GradeActions, AlertGuide, charts,
+                    the device, bedtime, privacy, protection and summary cards, WebsiteCheck,
+                    ShortcutsHelp, WhatsNew, QuarantineControls and EmailSettings
 hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on 4401),
                     useAlertTracking (fresh-alert highlight, aria-live text, notifications),
                     useHouseholdChecks (bedtime and vulnerability data for Home),
+                    useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
-lib/                i18n, nav, format, time, status, theme, glossary, and API wrappers
-                    dnsApi, protectionApi, timelineApi
+lib/                i18n, serverText and backendText (Spanish for sentences the backend
+                    writes), nav, format, time, status, theme, grade, blockStats, glossary,
+                    and API wrappers dnsApi, protectionApi, timelineApi
 styles/             CSS partials
 i18n/es/            Spanish dictionaries
 ```
@@ -374,7 +397,10 @@ the kiosk page use no inline scripts.
 
 Bridge or router mode would give deeper visibility, but any Home Radar crash would then
 take the family's internet down. Passive discovery plus being the LAN's DNS server gives
-most of the same visibility (every device, every lookup) with a mild failure mode: if
-the proxy dies, clients fall back to another DNS server after a timeout and nothing else
-breaks. The same principle applies inside the proxy: a bug in a decision stage fails
-open to plain resolution and is logged.
+most of the same visibility (every device, every lookup) with a milder and easily undone
+failure mode: the network itself keeps working, and changing one DNS setting on the router
+brings names back. It is not free of failure. Families are told to leave the router's second
+DNS box empty, because a second server lets devices skip Home Radar, so while the appliance
+is off new names do not resolve ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) has the
+two-minute way back). The listeners are supervised and restarted for the same reason, and a
+bug in a decision stage fails open to plain resolution and is logged.

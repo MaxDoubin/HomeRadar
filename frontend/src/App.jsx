@@ -112,6 +112,11 @@ function AppShell() {
     setScanFailed(false);
     try {
       const result = await api("/scan", { method: "POST" });
+      if (result?.simulated) {
+        setScanMessage(t("This demo doesn't scan. The network around it is left alone."));
+        toast.info(t("This demo doesn't scan. The network around it is left alone."));
+        return;
+      }
       const count = result?.devices_found ?? 0;
       setScanMessage(count === 0
         ? t("Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.")
@@ -206,7 +211,7 @@ function AppShell() {
       <nav aria-label={t("Primary")}>{NAV.map((item) => <button className={[page === item.id ? "active" : "", item.more ? "nav-more-item" : ""].filter(Boolean).join(" ") || undefined} aria-current={page === item.id ? "page" : undefined} onClick={() => navigate(item.id)} key={item.id}><Icon name={item.icon} /><span>{t(item.label)}</span>{item.id === "Alerts" && alertCount > 0 && <b>{alertCount}<span className="sr-only"> {t("open")}</span></b>}</button>)}<MoreMenu page={page} onNavigate={navigate} onOpenReport={() => loadState === "ready" && setShowReport(true)} /></nav>
       <div className="appliance-status"><ThemeToggle /><LanguagePicker id="sidebar-language" /><span><i className={connected ? "online" : ""} />{connected ? t("Connected") : t("Reconnecting…")}</span><BlocklistStatus data={data} loaded={loadState === "ready"} onOpenSettings={() => navigate("Settings")} onOpenProtection={() => navigate("Protection")} /><button type="button" className="link-button shortcuts-link" onClick={() => setShowShortcuts(true)}>{t("Keyboard shortcuts (press ?)")}</button></div>
     </aside>
-    <main id="main-content" ref={mainRef} tabIndex={-1}><header className="topbar">
+    <main id="main-content" ref={mainRef} tabIndex={-1}>{data.status?.simulated_household && <p className="demo-band">{t("Demo household · simulated data")}</p>}<header className="topbar">
       <span className="topbar-brand"><span className="brand-mark"><DeviceIcon name="radar" /></span>{t("Home Radar")}</span>
       <div className="topbar-actions">
         {demoStory.running && <span className="story-chip">{t("Demo story · {step}/{total} · simulated", { step: demoStory.step, total: DEMO_STORY.length })}</span>}

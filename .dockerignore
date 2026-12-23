@@ -1,5 +1,5 @@
-# Only backend/, kiosk/, frontend/, docker/entrypoint.sh and the restore script are copied
-# into the image.
+# Only backend/, kiosk/, frontend/, docker/entrypoint.sh and scripts/restore_backup.py are
+# copied into the image.
 .git
 .github
 .claude

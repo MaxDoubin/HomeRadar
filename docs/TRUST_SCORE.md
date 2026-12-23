@@ -4,8 +4,7 @@ Every device gets a health score from 0 to 100 (stored as its "trust score"), an
 household gets one grade. This page describes exactly what the code does, so a score is
 never a mystery. The sources are `backend/monitor/trust_scoring.py` (device score),
 `backend/monitor/household_grade.py` (household grade), `backend/monitor/habits.py` and
-`backend/monitor/anomaly_detection.py` (behavior), and `frontend/src/insights.js` (the
-letter the dashboard draws).
+`backend/monitor/anomaly_detection.py` (behavior).
 
 Scores are recalculated every `HOMERADAR_TRUST_SCORE_INTERVAL` seconds (default 300), and
 once at startup for any device that has none. The full breakdown is stored with each
@@ -66,9 +65,9 @@ components, the deductions and the actions.
 there are no open threat alerts or findings, the state is `getting_started` and there is
 no letter. Otherwise the letter is A+ (97 and up), A (90), B (80), C (70), D (60) or F.
 
-The dashboard's grade mark draws its letter from the same score with finer steps
-(`frontend/src/insights.js`): 97 A+, 93 A, 90 A-, 87 B+, 83 B, 80 B-, 77 C+, 73 C, 70 C-,
-67 D+, 63 D, 60 D-, below that F.
+The dashboard, the wall display and the phone apps show that letter as it is. (A finer
+scale with plus and minus steps in `frontend/src/insights.js` is only used when an older
+appliance sends a score without a letter.)
 
 ## The behavior signals
 
@@ -96,11 +95,14 @@ Two independent detectors feed alerts, and through those alerts the trust score.
 
 ### Statistical baselines
 
-`anomaly_detection.py` keeps an online mean and variance per device for three hourly
-metrics: queries, unique domains and bytes. After at least 5 samples, a value that is above
-the mean and at least 3 standard deviations high creates a deduplicated "Unusual ..."
-warning alert. This is the older, simpler check and it still runs alongside the habit
-model.
+`anomaly_detection.py` is the older, simpler check that still runs alongside the habit
+model. It keeps an online mean and variance per device for three numbers of each completed
+hour: lookups, different websites and bytes. After 48 hourly samples (two days), an hour
+becomes a warning alert only when all of these are true: it is at least 3 standard
+deviations above the device's usual level, at least 5 times that level, and higher by an
+amount worth mentioning (20 lookups, 10 websites or 5 MB). The alerts are titled "Busier
+than usual online", "Contacting more websites than usual" and "Sending more data than
+usual". An hour that was flagged is not learned as normal.
 
 ## What the score is not
 

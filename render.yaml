@@ -1,9 +1,9 @@
 # Optional one-click config for hosting a public, judge-facing Home Radar demo
 # on Render's free tier (https://render.com). This is for presentations only --
 # it is NOT how Home Radar is meant to run day to day. A cloud container has no
-# home LAN to discover or protect, so ARP/mDNS/SSDP discovery and the DNS proxy
-# simply find nothing there; the dashboard, alerts, trust scoring, and the
-# HOMERADAR_DEMO_MODE attack simulator all work normally regardless.
+# home LAN to discover or protect, so with the demo household on, Home Radar does
+# not scan and does not touch the network; the dashboard, alerts, trust scoring, and
+# the HOMERADAR_DEMO_MODE attack simulator all work normally regardless.
 #
 # Cold starts: the free tier spins the service down after ~15 minutes without
 # traffic, and the next visit takes roughly 30-60 seconds to wake it. Tell
@@ -26,6 +26,9 @@ services:
     healthCheckPath: /health
     envVars:
       - key: HOMERADAR_DEMO_MODE
+        value: "true"
+      # Fills the household with simulated devices, so the first page is not empty.
+      - key: HOMERADAR_DEMO_SEED
         value: "true"
       - key: HOMERADAR_HOUSEHOLD_NAME
         value: "Home Radar Demo"

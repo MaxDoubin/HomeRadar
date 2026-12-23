@@ -85,6 +85,8 @@ export default {
   "strict": "estricto",
   "YouTube Restricted Mode": "Modo restringido de YouTube",
   "Hides adult results in Google, Bing and DuckDuckGo. Other search engines aren't changed. The household setting is {state}.": "Oculta resultados para adultos en Google, Bing y DuckDuckGo. Los demás buscadores no cambian. Ajuste del hogar: {state}.",
+  "Hides adult results in Google, Bing and DuckDuckGo. Other search engines aren't changed.": "Oculta resultados para adultos en Google, Bing y DuckDuckGo. Los demás buscadores no cambian.",
+  "Filters out videos meant for adults.": "Filtra videos pensados para adultos.",
   "Filters out videos meant for adults. The household setting is {state}.": "Filtra videos pensados para adultos. Ajuste del hogar: {state}.",
   "Use household settings": "Usar la configuración del hogar",
   "Safe search updated for this device.": "Búsqueda segura actualizada para este dispositivo.",

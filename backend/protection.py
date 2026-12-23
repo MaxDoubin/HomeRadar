@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config
+from backend.dns.proxy import BLOCK_SOA_NAME
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -233,7 +234,9 @@ def probe_host() -> str:
 
 
 def query_dns(name: str) -> tuple[int, int, int]:
-    """Send one real UDP query to the local proxy; return (rcode, answers, authority records)."""
+    """Send one real UDP query to the local proxy; return (rcode, answers, foreign authority records).
+
+    The SOA record that signs Home Radar's own "blocked" answer is not counted."""
     request = DNSRecord.question(name, "A")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(SELF_TEST_TIMEOUT_SECONDS)
@@ -241,7 +244,10 @@ def query_dns(name: str) -> tuple[int, int, int]:
         data, _ = sock.recvfrom(4096)
     reply = DNSRecord.parse(data)
     answers = sum(1 for rr in reply.rr if rr.rtype in (QTYPE.A, QTYPE.AAAA, QTYPE.CNAME))
-    return reply.header.rcode, answers, len(reply.auth)
+    foreign = sum(
+        1 for rr in reply.auth if str(getattr(rr.rdata, "mname", "")).lower() != BLOCK_SOA_NAME
+    )
+    return reply.header.rcode, answers, foreign
 
 
 def _filter_is_running() -> bool:
@@ -310,8 +316,8 @@ def _run_self_test(blocklist) -> dict:
         attempt: dict[str, object] = {}
         for blocked_name in blocked_names:
             rcode, answers, authority, error = _ask(blocked_name)
-            # Home Radar's own "blocked" answer carries no authority section; a
-            # genuine upstream "no such domain" (a dead listed site) carries one,
+            # Home Radar's own "blocked" answer carries only its own SOA record; a
+            # genuine upstream "no such domain" (a dead listed site) carries its zone's,
             # so it must not count as proof of blocking.
             if error:
                 attempt = {"name": blocked_name, "passed": False, "detail": error}
