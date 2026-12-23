@@ -22,11 +22,11 @@ describe("token storage", () => {
     setStoredToken(null);
   });
 
-  it("round-trips a token through localStorage and a same-site cookie", () => {
+  it("round-trips a token through localStorage and never a cookie", () => {
     setStoredToken("abc123");
     expect(localStorage.getItem(TOKEN_KEY)).toBe("abc123");
     expect(getStoredToken()).toBe("abc123");
-    expect(document.cookie).toContain("homeradar_token=abc123");
+    expect(document.cookie).not.toContain("homeradar_token");
   });
 
   it("clears browser token state", () => {
@@ -154,8 +154,9 @@ describe("secure bootstrap and pairing", () => {
 
 describe("dashboardSocket", () => {
   class FakeWebSocket {
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url;
+      this.protocols = protocols;
       FakeWebSocket.instances.push(this);
     }
     close() {}
@@ -172,13 +173,14 @@ describe("dashboardSocket", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses the same-origin cookie and keeps the token out of the WebSocket URL", async () => {
+  it("sends the token as a WebSocket protocol and keeps it out of the URL", async () => {
     const onSnapshot = vi.fn();
     const wrapper = dashboardSocket(onSnapshot);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const socket = FakeWebSocket.instances[0];
     expect(socket.url).toMatch(/\/ws$/);
     expect(socket.url).not.toContain("token=");
+    expect(socket.protocols).toEqual(["homeradar", getStoredToken()]);
 
     const payload = { type: "snapshot", devices: [], alerts: [] };
     socket.onmessage({ data: JSON.stringify(payload) });

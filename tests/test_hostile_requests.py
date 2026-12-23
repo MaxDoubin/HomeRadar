@@ -58,7 +58,7 @@ def _requests_with_a_number():
         for method, operation in methods.items():
             params = [_resolve(p, spec) for p in operation.get("parameters", [])]
             values = {p["name"]: _huge(p["schema"], spec) for p in params}
-            url = re.sub(r"\{(\w+)\}", lambda m: str(values.get(m[1]) or "example.com"), path)
+            url = re.sub(r"\{(\w+)\}", lambda m, values=values: str(values.get(m[1]) or "example.com"), path)
             for p in params:
                 if values[p["name"]] is not None:
                     query = {p["name"]: BIG} if p["in"] == "query" else {}

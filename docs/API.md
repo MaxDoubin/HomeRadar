@@ -6,7 +6,7 @@
 
 ## Authentication
 
-Pair a client with `POST /pair/start` then `POST /pair/claim`, and send the returned token as `X-HomeRadar-Token: <token>`, `Authorization: Bearer <token>` or the `homeradar_token` cookie. The Auth column means:
+Pair a client with `POST /pair/start` then `POST /pair/claim`, and send the returned token as `X-HomeRadar-Token: <token>` or `Authorization: Bearer <token>`. The Auth column means:
 
 - **Pairing token**: the token is always required, even from the appliance itself (401 without it).
 - **On-appliance browser, or pairing token**: loopback clients on the appliance are trusted; everyone else needs the token (401 without it).

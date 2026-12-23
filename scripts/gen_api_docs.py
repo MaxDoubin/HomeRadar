@@ -81,7 +81,7 @@ def render() -> str:
         "## Authentication",
         "",
         "Pair a client with `POST /pair/start` then `POST /pair/claim`, and send the returned token as "
-        "`X-HomeRadar-Token: <token>`, `Authorization: Bearer <token>` or the `homeradar_token` cookie. "
+        "`X-HomeRadar-Token: <token>` or `Authorization: Bearer <token>`. "
         "The Auth column means:",
         "",
         f"- **{TOKEN}**: the token is always required, even from the appliance itself (401 without it).",

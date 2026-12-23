@@ -347,17 +347,16 @@ def test_bearer_token_parsing(header, expected):
 def test_require_token_accepts_each_channel_and_rejects_bad(patched_db):
     with models.get_conn(patched_db) as c:
         token = pairing.get_or_create_token(c)
-    assert pairing.require_token(x_homeradar_token=token, authorization=None, homeradar_token=None) is None
-    assert pairing.require_token(x_homeradar_token=None, authorization=f"Bearer {token}", homeradar_token=None) is None
-    assert pairing.require_token(x_homeradar_token=None, authorization=None, homeradar_token=token) is None
-    # channel precedence: a bad header is not rescued by a good cookie
+    assert pairing.require_token(x_homeradar_token=token, authorization=None) is None
+    assert pairing.require_token(x_homeradar_token=None, authorization=f"Bearer {token}") is None
+    # channel precedence: a bad header is not rescued by a good Bearer token
     with pytest.raises(HTTPException):
-        pairing.require_token(x_homeradar_token="bad", authorization=None, homeradar_token=token)
+        pairing.require_token(x_homeradar_token="bad", authorization=f"Bearer {token}")
     for kwargs in (
-        dict(x_homeradar_token=None, authorization=None, homeradar_token=None),
-        dict(x_homeradar_token="", authorization="Basic abc", homeradar_token=""),
-        dict(x_homeradar_token=None, authorization="Bearer nope", homeradar_token=None),
-        dict(x_homeradar_token=None, authorization=f"Basic {token}", homeradar_token=None),
+        dict(x_homeradar_token=None, authorization=None),
+        dict(x_homeradar_token="", authorization="Basic abc"),
+        dict(x_homeradar_token=None, authorization="Bearer nope"),
+        dict(x_homeradar_token=None, authorization=f"Basic {token}"),
     ):
         with pytest.raises(HTTPException) as exc:
             pairing.require_token(**kwargs)

@@ -10,7 +10,7 @@ from functools import lru_cache
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, Field, field_validator
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 
 from backend import config
 from backend.activity import record_event
@@ -273,13 +273,12 @@ def get_setup_status():
 def _require_token_after_setup(
     x_homeradar_token: str | None = Header(default=None, alias="X-HomeRadar-Token"),
     authorization: str | None = Header(default=None),
-    homeradar_token: str | None = Cookie(default=None),
 ) -> None:
     """First-run setup is open; re-running it later must not overwrite settings anonymously."""
     with get_conn() as conn:
         complete = models.get_setting(conn, "setup_complete", "false") == "true"
     if complete:
-        require_token(x_homeradar_token, authorization, homeradar_token)
+        require_token(x_homeradar_token, authorization)
 
 
 @router.post("/setup", dependencies=[Depends(_require_token_after_setup)])

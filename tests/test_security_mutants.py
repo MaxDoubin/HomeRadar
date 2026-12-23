@@ -69,26 +69,16 @@ def test_bracketed_and_padded_ipv6_loopback_is_local():
 # --- extract_presented_token --------------------------------------------
 
 def test_token_extraction_precedence_and_edges():
-    # header beats bearer beats cookie
-    assert extract_presented_token(
-        {"x-homeradar-token": "h", "authorization": "Bearer b"}, {"homeradar_token": "c"}
-    ) == "h"
-    assert extract_presented_token(
-        {"authorization": "Bearer b"}, {"homeradar_token": "c"}
-    ) == "b"
-    # no bearer value, falls through to cookie
-    assert extract_presented_token(
-        {"authorization": "Bearer"}, {"homeradar_token": "c"}
-    ) == "c"
+    # header beats bearer
+    assert extract_presented_token({"x-homeradar-token": "h", "authorization": "Bearer b"}) == "h"
+    assert extract_presented_token({"authorization": "Bearer b"}) == "b"
+    assert extract_presented_token({"authorization": "Bearer"}) is None
     # a non-bearer scheme must never be taken as a token
     assert extract_presented_token({"authorization": "Basic abc"}) is None
     assert extract_presented_token({"authorization": "Basic"}) is None
     assert extract_presented_token({"authorization": "abc Bearer"}) is None
     assert extract_presented_token({"authorization": "BEARER   padded  "}) == "padded"
     assert extract_presented_token({"authorization": "Bearer a b"}) == "a b"
-    # missing authorization header with only a cookie
-    assert extract_presented_token({}, {"homeradar_token": "c"}) == "c"
-    assert extract_presented_token({}, {}) is None
     assert extract_presented_token({"authorization": "Bearer "}) is None
 
 
@@ -153,16 +143,14 @@ def test_remote_client_with_wrong_token_is_rejected(stub_app, token):
     c = _remote(stub_app)
     assert c.get("/devices", headers={"X-HomeRadar-Token": token + "x"}).status_code == 401
     assert c.get("/devices", headers={"Authorization": "Bearer nope"}).status_code == 401
-    c.cookies.set("homeradar_token", "nope")
+    # a cookie is not a credential, not even with the right token
+    c.cookies.set("homeradar_token", token)
     assert c.get("/devices").status_code == 401
 
 
 def test_remote_client_with_valid_token_in_any_channel_is_allowed(stub_app, token):
     assert _remote(stub_app).get("/devices", headers={"X-HomeRadar-Token": token}).status_code == 200
     assert _remote(stub_app).get("/devices", headers={"Authorization": f"Bearer {token}"}).status_code == 200
-    c = _remote(stub_app)
-    c.cookies.set("homeradar_token", token)
-    assert c.get("/devices").status_code == 200
 
 
 def test_remote_local_only_endpoint_is_403_even_with_valid_token(stub_app, token):
