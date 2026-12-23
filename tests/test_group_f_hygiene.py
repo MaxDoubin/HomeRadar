@@ -126,7 +126,7 @@ def test_digest_subject_sanitised(db_path):
 
 @pytest.mark.parametrize("exc", [smtplib.SMTPException("x"), OSError("down"), ValueError("bad header")])
 def test_digest_send_errors_are_502(hclient, auth_headers, monkeypatch, exc):
-    def boom(conn, recipient=None):
+    def boom(conn, recipient=None, language=None):
         raise exc
 
     monkeypatch.setattr("backend.api.digest_routes.send_digest", boom)

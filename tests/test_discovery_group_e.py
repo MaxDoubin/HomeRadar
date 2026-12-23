@@ -197,14 +197,14 @@ def test_randomized_device_alert_is_info_and_never_uses_magic_label(monkeypatch,
 
 
 @pytest.mark.parametrize("dtype,vendor,rand,label,looks_like", [
-    ("iot_device", "Espressif", False, "Espressif IoT device", "looks like an IoT device"),
-    ("smart_tv", "Samsung", False, "Samsung smart TV", "looks like a smart TV"),
+    ("iot_device", "Espressif", False, "Espressif smart device", "looks like an IoT device"),
+    ("smart_tv", "Samsung", False, "Samsung TV", "looks like a smart TV"),
     ("nas", "Synology", False, "Synology NAS", "looks like a NAS"),
     ("access_point", None, True, "Access point (private address)", "looks like an access point"),
-    ("smart_tv", None, True, "Smart TV (private address)", "looks like a smart TV"),
-    ("phone", None, False, "Unknown device", "looks like a phone"),
+    ("smart_tv", None, True, "TV (private address)", "looks like a smart TV"),
+    ("phone", None, False, "Phone (private address)", "looks like a phone"),
 ])
-def test_alert_names_the_device_type_as_the_dashboard_does(
+def test_alert_calls_the_device_what_every_page_calls_it(
     monkeypatch, patched_db, db_path, dtype, vendor, rand, label, looks_like
 ):
     mac = "02:11:22:33:44:55" if rand else "AA:BB:CC:00:05:01"
