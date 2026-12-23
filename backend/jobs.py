@@ -20,6 +20,7 @@ from typing import Any
 
 from backend import config
 from backend.db import get_conn
+from backend.dns.hooks import where
 
 logger = logging.getLogger("homeradar.jobs")
 
@@ -104,8 +105,10 @@ def _run(job: Job) -> None:
         with get_conn() as conn:
             job.run(conn)
     except Exception as error:
-        logger.exception("The background job %s failed", job.name)
+        # Where and what, not the error's own words: they could repeat a website's name.
+        logger.error("The background job %s failed: %s", job.name, where(error))
         record(job.name, error)
+        loop_status[job.name]["last_error"] = where(error)
     else:
         record(job.name)
 

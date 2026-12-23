@@ -126,7 +126,7 @@ def check_domain(
     device_id: RowId | None = None,
     trace: Annotated[bool, Query(description="1: also list every step of the decision, in order")] = False,
     at: Annotated[str | None, Query(
-        pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+        pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$",
         description='Another time of today ("22:00", household time); every step goes by it',
     )] = None,
 ):

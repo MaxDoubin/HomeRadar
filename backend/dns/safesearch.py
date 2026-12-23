@@ -149,7 +149,7 @@ def answer(proxy, payload: bytes, decision: Decision) -> bytes | None:
             proxy._resolve(DNSRecord.question(target, QTYPE[qtype]).pack())
         )
     except Exception:
-        logger.warning("SafeSearch: could not resolve %s", target, exc_info=True)
+        logger.warning("SafeSearch: the safe version of a website could not be found", exc_info=True)
         return _servfail(payload)
     if upstream.header.rcode != RCODE.NOERROR:
         return _servfail(payload)
