@@ -4,8 +4,12 @@
 //   node scripts/screenshots.mjs home family                    only these
 //
 // It starts scripts/demo.py itself (E2E_PYTHON chooses the interpreter), waits for the block
-// lists, opens each page the way a visitor would, and adds a band above every picture that
-// says the data is simulated. SHOTS_OUT writes somewhere other than docs/images.
+// lists and opens each page the way a visitor would. The line "Demo household · simulated data"
+// in every picture is the app's own; a picture without it is refused.
+// SHOTS_OUT writes somewhere other than docs/images.
+//
+// Run this last, after everything that changes how a page looks, and read the alt texts in
+// README.md, README.es.md, docs/ and docs/es/ next to the new pictures.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -20,10 +24,6 @@ const only = process.argv.slice(2);
 const MAX_BYTES = 290_000;
 const DESKTOP = { width: 1280, height: 832 };
 const PHONE = { width: 390, height: 844 };
-const BAND = {
-  en: "Demo household · simulated data",
-  es: "Hogar de demostración · datos simulados",
-};
 
 const all = [["en", "light"], ["en", "dark"], ["es", "light"], ["es", "dark"]];
 const light = [["en", "light"], ["es", "light"]];
@@ -33,7 +33,7 @@ const topOf = (selector) => async (page) => {
   const target = page.locator(selector).first();
   if (!(await target.count())) return;
   await target.evaluate((element) => {
-    const bar = document.querySelector("header")?.getBoundingClientRect().height || 0;
+    const bar = document.querySelector("header")?.getBoundingClientRect().bottom || 0;
     window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - bar - 24);
   });
 };
@@ -72,32 +72,23 @@ async function openPage(page, id) {
   return page.getByRole("dialog").getByRole("button").filter({ has: page.locator("svg") }).nth(more).click();
 }
 
-// Puts the band above the picture and saves it as WebP, drawn by the browser itself.
-async function save(context, png, file, language, theme) {
+// Saves the picture as WebP, drawn by the browser itself.
+async function save(context, png, file) {
   const page = await context.newPage();
-  const bytes = await page.evaluate(async ({ source, text, isDark, limit }) => {
+  const bytes = await page.evaluate(async ({ source, limit }) => {
     const picture = new Image();
     picture.src = source;
     await picture.decode();
-    const band = 72;
     const canvas = document.createElement("canvas");
     canvas.width = picture.naturalWidth;
-    canvas.height = picture.naturalHeight + band;
-    const draw = canvas.getContext("2d");
-    draw.fillStyle = isDark ? "#4a3607" : "#fdf0d0";
-    draw.fillRect(0, 0, canvas.width, band);
-    draw.fillStyle = isDark ? "#ffe3a3" : "#5c3d00";
-    draw.font = "600 30px system-ui, sans-serif";
-    draw.textAlign = "center";
-    draw.textBaseline = "middle";
-    draw.fillText(text, canvas.width / 2, band / 2 + 2);
-    draw.drawImage(picture, 0, band);
+    canvas.height = picture.naturalHeight;
+    canvas.getContext("2d").drawImage(picture, 0, 0);
     for (let quality = 0.92; quality > 0.4; quality -= 0.08) {
       const encoded = canvas.toDataURL("image/webp", quality).split(",")[1];
       if (encoded.length * 0.75 <= limit) return encoded;
     }
     throw new Error("too large even at low quality");
-  }, { source: `data:image/png;base64,${png.toString("base64")}`, text: BAND[language], isDark: theme === "dark", limit: MAX_BYTES });
+  }, { source: `data:image/png;base64,${png.toString("base64")}`, limit: MAX_BYTES });
   await page.close();
   const data = Buffer.from(bytes, "base64");
   writeFileSync(join(out, file), data);
@@ -138,7 +129,8 @@ try {
       await wait(1200);
       await shot.act?.(page);
       await wait(900);
-      await save(context, await page.screenshot(), `${shot.name}-${language}-${theme}.webp`, language, theme);
+      await page.locator(".demo-band").waitFor();
+      await save(context, await page.screenshot(), `${shot.name}-${language}-${theme}.webp`);
       await context.close();
     }
   }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,32 @@ def check_docs():
 
 def test_documentation_links_files_settings_and_pictures(check_docs):
     assert check_docs.check(ROOT) == []
+
+
+# The quick start names these before the branch with the panel is merged (docs/overhaul/BRANCHES.md).
+COMING_WITH_WHAT_TO_BLOCK = {
+    "Check it for", "What to block", "Social media", "Revisarlo para", "Qué bloquear", "Redes sociales",
+}
+
+
+@pytest.mark.parametrize(("page", "source"), [
+    ("docs/EVALUATOR_QUICKSTART.md", "frontend/src/**/*.js*"),
+    ("docs/es/RECORRIDO_RAPIDO.md", "frontend/src/i18n/es/*.js"),
+])
+def test_every_name_in_the_quick_start_is_on_the_screen(page, source):
+    """A visitor is told to click "Pause internet", so something must be called exactly that."""
+    steps = [line.split("|")[2] for line in (ROOT / page).read_text(encoding="utf-8").splitlines()
+             if re.match(r"\| \*\*\d\*\* \|", line)]
+    assert len(steps) == 8
+    named = {name.strip(".,") for step in steps for pair in re.findall(r'\*\*(.+?)\*\*|"(.+?)"', step) for name in pair if name}
+    assert len(named) > 15, named
+    screen = "\n".join(path.read_text(encoding="utf-8") for path in ROOT.glob(source) if ".test." not in path.name)
+    screen += (ROOT / "backend/insights/demo_household.py").read_text(encoding="utf-8")
+    screen += (ROOT / "frontend/src/lib/i18n.js").read_text(encoding="utf-8")  # the language names
+    missing = {name for name in named if f'"{name}"' not in screen and f"'{name}'" not in screen}
+    if not (ROOT / "frontend/src/components/WhatToBlock.jsx").exists():
+        missing -= COMING_WITH_WHAT_TO_BLOCK
+    assert missing == set()
 
 
 def test_configuration_reference_is_fresh():
