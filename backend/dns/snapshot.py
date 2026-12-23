@@ -9,10 +9,12 @@ from __future__ import annotations
 import ipaddress
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
-from backend import config, quarantine
+from backend import config, features, quarantine
 from backend.db import models
+from backend.dns import hooks, safesearch
 from backend.dns.category_lists import all_device_modes
 
 
@@ -55,6 +57,8 @@ class Snapshot:
     custom: dict
     quarantined: frozenset = frozenset()  # device ids waiting for approval (Group C)
     held: frozenset = frozenset()  # addresses of new devices that are not in the list yet
+    safesearch: dict = field(default_factory=dict)  # {device id: its own (SafeSearch, YouTube level)}
+    extras: dict[str, Any] = field(default_factory=dict)  # {feature: what its DnsHooks.load returned}
     expires: float = 0.0
     invalidated: bool = False
 
@@ -71,14 +75,21 @@ def read_snapshot(conn) -> Snapshot:
         )
     except Exception:
         waiting = frozenset()
+    policies = models.get_device_policies(conn)
+    if hooks.policies:
+        # A feature may make a rule for a device nobody made one for.
+        policies = {device["id"]: policies.get(device["id"]) or models.no_policy(device["id"]) for device in devices}
+        features.shape_policies(conn, policies)
     return Snapshot(
         settings=settings,
         devices=devices,
         devices_by_ip=models.devices_by_ip(devices),
-        policies=models.get_device_policies(conn),
+        policies=policies,
         modes=all_device_modes(conn),
         quarantined=waiting,
         held=quarantine.held_addresses(conn),
+        safesearch=safesearch.device_overrides(conn),
+        extras=features.load_extras(conn) if hooks.load else {},
         custom=normalize_custom_records(settings.get("custom_dns_records")),
         expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
     )

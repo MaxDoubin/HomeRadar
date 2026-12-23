@@ -90,16 +90,3 @@ def tell_once(name: str, place: str, error: BaseException) -> None:
 
 def forget_told() -> None:
     _told.clear()
-
-
-def ask(place: str, asked: tuple[tuple[str, Callable[..., Any]], ...], *args: Any) -> tuple[str, Any] | None:
-    """(feature name, answer) of the first function that has something to say, else None."""
-    for name, function in asked:
-        try:
-            answer = function(*args)
-        except Exception as error:
-            tell_once(name, place, error)
-            continue
-        if answer:
-            return name, answer
-    return None

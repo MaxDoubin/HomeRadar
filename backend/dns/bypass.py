@@ -142,7 +142,7 @@ def stage(ctx: QueryContext) -> Decision | None:
             return Decision(
                 BLOCK, categories.BYPASS,
                 "stops this device switching to its own private DNS",
-                "bypass protection", rule,
+                "bypass protection", rule, code="private_dns",
             )
     if setting_on(settings, SETTING_PUBLIC_DOH, False):
         rule = match_resolver(ctx.domain)
@@ -150,7 +150,7 @@ def stage(ctx: QueryContext) -> Decision | None:
             return Decision(
                 BLOCK, categories.BYPASS,
                 "public encrypted DNS service (would skip Home Radar's protection)",
-                "bypass protection", rule,
+                "bypass protection", rule, code="private_dns",
             )
     return None
 

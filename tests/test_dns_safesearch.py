@@ -9,8 +9,10 @@ from dnslib import A, AAAA, DNSRecord, QTYPE, RCODE, RR
 from backend.db import models
 from backend.dns import categories, safesearch
 from backend.dns.blocklists import BlocklistManager
+from backend.dns.context import lookup_context
 from backend.dns.decision import BlockMatch, QueryContext, decide
 from backend.dns.proxy import DNSProxy
+from backend.dns.snapshot import read_snapshot
 from tests.test_dns_proxy import _insert_device
 
 MAPPING = [
@@ -79,32 +81,38 @@ def _override(db_path, device_id, safe, yt):
 
 def test_device_override_beats_household(db_path):
     dev = _insert_device(db_path, "AA:BB:CC:00:00:01", "10.0.0.21")
-    device = {"id": dev}
+
+    def ask(domain, settings):
+        own = safesearch.device_overrides(conn)[dev]  # what the household snapshot keeps
+        return decide(ctx(domain, settings, device={"id": dev}, safesearch=own))
+
     with models.get_conn(db_path) as conn:
         # household on, device off
         _override(db_path, dev, 0, "off")
-        c = ctx("www.google.com", ON, device=device, conn=conn)
-        assert decide(c).action == "allow"
-        assert decide(ctx("www.youtube.com", ON, device=device, conn=conn)).action == "allow"
+        assert ask("www.google.com", ON).action == "allow"
+        assert ask("www.youtube.com", ON).action == "allow"
         # household off, device on / moderate
         _override(db_path, dev, 1, "moderate")
-        assert decide(ctx("www.google.com", {}, device=device, conn=conn)).action == "rewrite"
-        yt = decide(ctx("www.youtube.com", {}, device=device, conn=conn))
+        assert ask("www.google.com", {}).action == "rewrite"
+        yt = ask("www.youtube.com", {})
         assert yt.rewrite["cname"] == "restrictmoderate.youtube.com"
         # NULL inherits
         _override(db_path, dev, None, None)
-        assert decide(ctx("www.google.com", ON, device=device, conn=conn)).action == "rewrite"
-        assert decide(ctx("www.google.com", {}, device=device, conn=conn)).action == "allow"
+        assert ask("www.google.com", ON).action == "rewrite"
+        assert ask("www.google.com", {}).action == "allow"
         # partial inherit: safesearch own, youtube household
         _override(db_path, dev, 0, None)
-        assert decide(ctx("www.google.com", ON, device=device, conn=conn)).action == "allow"
-        assert decide(ctx("www.youtube.com", ON, device=device, conn=conn)).rewrite["cname"] == "restrict.youtube.com"
+        assert ask("www.google.com", ON).action == "allow"
+        assert ask("www.youtube.com", ON).rewrite["cname"] == "restrict.youtube.com"
 
 
-def test_override_read_without_conn_uses_configured_db(patched_db, db_path):
+def test_the_devices_own_choice_is_in_the_snapshot(patched_db, db_path):
     dev = _insert_device(db_path, "AA:BB:CC:00:00:02", "10.0.0.22")
     _override(db_path, dev, 1, None)
-    assert decide(ctx("www.bing.com", {}, device={"id": dev})).action == "rewrite"
+    with models.get_conn(db_path) as conn:
+        snapshot = read_snapshot(conn)
+    found = lookup_context(snapshot, snapshot.devices_by_ip["10.0.0.22"], "www.bing.com", "A", [])
+    assert decide(found).action == "rewrite"
 
 
 # ------------------------------------------------------------------ proxy
