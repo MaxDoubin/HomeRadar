@@ -152,8 +152,8 @@ jobs:
 
   ios:
     name: iOS companion app
-    # The Intel image has the same Xcode and simulators. GitHub often has no free Apple
-    # silicon machine, and then cancels the job after 15 minutes of waiting.
+    # GitHub has far fewer Apple silicon machines than jobs since November 2026: a job that
+    # waits 15 minutes for one is cancelled. Intel machines are free at once.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -164,6 +164,10 @@ jobs:
       - name: Generate Xcode project
         working-directory: mobile/ios/HomeRadar
         run: xcodegen generate
+      - name: Choose an iPhone simulator
+        run: |
+          simulator=$(python3 mobile/ios/pick_simulator.py)
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
       - name: Run XCTest on simulator
         working-directory: mobile/ios/HomeRadar
         shell: bash
@@ -174,7 +178,7 @@ jobs:
             -scheme HomeRadar \
             -configuration Debug \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" \
             CODE_SIGNING_ALLOWED=NO \
             test 2>&1 | tee xcodebuild.log
       - name: Preserve Xcode build log

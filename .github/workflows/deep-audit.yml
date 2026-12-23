@@ -109,8 +109,8 @@ jobs:
 
   ios:
     name: iOS static analysis
-    # The Intel image has the same Xcode and simulators. GitHub often has no free Apple
-    # silicon machine, and then cancels the job after 15 minutes of waiting.
+    # GitHub has far fewer Apple silicon machines than jobs since November 2026: a job that
+    # waits 15 minutes for one is cancelled. Intel machines are free at once.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
