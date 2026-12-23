@@ -107,11 +107,11 @@ describe("the backend's sentences, screen by screen", () => {
       "/settings": { household_name: "Casa" },
       "/timeline/weekly-summary": week,
       "/vulnerabilities": { status: "catalog_empty", message: MESSAGE },
-      "/bedtime": { devices: [{ ...plug, block_start: "20:30", block_end: "07:00", summary: "x" }, { ...tablet, block_start: null, block_end: null, summary: "Internet paused", internet_enabled: false }] },
+      "/bedtime": { devices: [{ ...plug, block_start: "20:30", block_end: "07:00", summary: "x" }, { ...tablet, block_start: null, block_end: null, summary: "Internet paused", internet_enabled: false }, { ...plug, device_id: 9, block_start: null, block_end: null, summary: "Internet paused", internet_enabled: false }] },
     });
     const alerts = [alert({ title: "Unusual activity from Espressif smart device" })];
     render(<ReportCard data={{ status: { security_score: 90 }, devices: [plug, tablet], alerts, traffic: {} }} onClose={vi.fn()} />);
-    await screen.findByText(/Hora de dormir de Dispositivo IoT Espressif/);
+    expect(await screen.findAllByText(/Hora de dormir de Dispositivo IoT Espressif/)).toHaveLength(2);
     const text = document.body.textContent.replace(/\u00a0/g, " ");
     expect(text).toMatch(/Actividad inusual .*dispositivo IoT Espressif/i);
     expect(text).toContain("Hora de dormir de Dispositivo IoT Espressif: todas las noches, de 8:30 p.m. a 7:00 a.m.");
@@ -120,6 +120,20 @@ describe("the backend's sentences, screen by screen", () => {
     expect(text).toMatch(/Se conectó 1 dispositivo nuevo a tu red/);
     expect(text).not.toContain(MESSAGE);
     expect(text.replaceAll("Kids smart device", "")).not.toMatch(/smart device|dangerous|joined|activity/);
+  });
+
+  it("Report card: several alerts of one kind, and the kinds that don't fit", async () => {
+    const titles = ["Unusual activity from Espressif smart device", "New device waiting for approval", "Suspicious connection: 203.0.113.9", "This device may be using its own encrypted DNS",
+      "Many Wi-Fi disconnect frames seen", "Sending more data than usual", "Contacting more websites than usual", "Busier than usual online", "Blocked a dangerous website: bad.example", "New device connected"];
+    const alerts = titles.flatMap((title, index) => [alert({ id: index * 2, title }), alert({ id: index * 2 + 1, title })]);
+    // One more kind that was seen only once, so both ways of listing a hidden kind are on the page.
+    alerts.push(alert({ id: 99, title: "Your internet was down for 5 minutes starting at 9:05 AM", severity: "info", device: null, device_id: null }));
+    render(<ReportCard data={{ status: {}, devices: [plug], alerts, traffic: {} }} onClose={vi.fn()} />);
+    const text = document.body.textContent;
+    expect(text).toContain("Actividad inusual");
+    expect(text).toContain("Tu internet estuvo caído");
+    for (const title of titles) expect(text, title).not.toContain(title.split(":")[0]);
+    expect(text).not.toContain("Your internet was");
   });
 
   it("Report card: devices that match the catalog, and the tips", async () => {
