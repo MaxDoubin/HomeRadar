@@ -328,7 +328,7 @@ def test_the_export_leaves_no_table_out(db_path):
         tables = {r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
         data = privacy.export_data(conn)
-    skipped = {"blocklist_metadata", "cisa_kev", "threat_cache", "schema_version"}  # nothing about the household
+    skipped = {"blocklist_metadata", "cisa_kev", "threat_cache", "schema_version", "feature_upgrades"}  # nothing about the household
     assert tables == set(privacy.export_tables()) | skipped | {"settings"}
     assert set(privacy.export_tables()) <= set(data)
 

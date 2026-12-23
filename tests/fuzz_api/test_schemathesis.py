@@ -20,7 +20,6 @@ import warnings
 import pytest
 
 warnings.filterwarnings("ignore")
-logging.disable(logging.CRITICAL)
 
 schemathesis = pytest.importorskip("schemathesis")
 from hypothesis import HealthCheck, settings  # noqa: E402
@@ -33,6 +32,9 @@ MODE = os.environ["FUZZ_MODE"]
 EXAMPLES = int(os.environ.get("FUZZ_EXAMPLES", "100"))
 PUBLIC = {("GET", "/status"), ("GET", "/health"), ("POST", "/pair/claim")}
 LEAK = re.compile(r"Traceback|File \"/|/home/|/tmp/|\.py\", line|sqlite3\.|pairing_token", re.I)
+
+# Only when this file really runs: reading it must not silence the log for all other tests.
+logging.disable(logging.CRITICAL)
 
 demo = MODE.startswith("demo")
 app, factory = make_app(demo=demo)

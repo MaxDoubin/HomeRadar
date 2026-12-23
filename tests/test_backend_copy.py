@@ -59,7 +59,9 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "no role can be given to a {}": _LOG,
     "Input should be {expected}": _API,
     "1: also list every step of the decision, in order": _API,
-    "Another time of today": _API,
+    "The next time it is that late": _API,
+    "it is not known which WebSockets a {} has": _LOG,
+    "{} (no known address)": _LOG,
     "backing off after a failed send": _LOG,
     "another worker holds this send": _LOG,
     "This week at a glance": _EMAIL,
@@ -210,7 +212,7 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "Protecting your home for": _IMPACT,
 }
 
-LOG_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "print", "add_argument", "execute"}
+LOG_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "print", "add_argument", "execute", "tell_now_and_then"}
 API_DOCS = {"summary", "description", "response_description"}
 SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE FROM|CREATE|PRAGMA|WHERE|ORDER BY|LEFT JOIN|ALTER|VALUES)\b|^AND |GROUP BY|CASE WHEN|\bWHEN\b|[<>=] \?|IS NULL|FROM \(|\w IN \(")
 # Regular expressions, lists of websites, web headers and column types are not prose either.
