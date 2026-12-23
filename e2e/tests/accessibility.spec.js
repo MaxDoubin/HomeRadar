@@ -184,6 +184,54 @@ test("controls are at least 44px tall on a phone", async ({ page }) => {
   }
 });
 
+test("the names on the live map don't overlap", async ({ page }) => {
+  await open(page);
+  for (const width of [1366, 1000, 800]) {
+    await page.setViewportSize({ width, height: 850 });
+    await goTo(page, 1);
+    const boxes = await page.locator("button.map-node .node-label:visible").evaluateAll((labels) => labels.map((label) => {
+      const { left, right, top, bottom } = label.getBoundingClientRect();
+      return { name: label.textContent, left, right, top, bottom };
+    }));
+    expect(boxes.length).toBeGreaterThan(2);
+    const overlaps = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map((b) => `${a.name} / ${b.name}`));
+    expect(overlaps, `${width}px`).toEqual([]);
+  }
+});
+
+test("with wider text spacing the sidebar still shows every word", async ({ page }) => {
+  for (const language of ["en", "es"]) {
+    await open(page, { language });
+    await expect(menu(page)).toBeVisible();
+    // The spacing WCAG 1.4.12 asks a page to survive.
+    await page.addStyleTag({ content: "* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important }" });
+    const cut = await page.evaluate(() => {
+      const edge = document.querySelector(".sidebar").getBoundingClientRect().right;
+      return [...document.querySelectorAll(".sidebar button, .sidebar select, .sidebar small, .sidebar span")].filter((el) => el.getClientRects().length && el.getBoundingClientRect().right > edge).map((el) => el.textContent.slice(0, 40));
+    });
+    expect(cut, language).toEqual([]);
+  }
+});
+
+test("with a high-contrast theme the chosen page and filter stay readable under the pointer", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  await open(page);
+  await goTo(page, 2);
+  for (const chosen of [menu(page).getByRole("button", { name: /^Devices/ }), page.locator(".chip[aria-pressed='true']")]) {
+    await chosen.hover();
+    await page.waitForTimeout(400);
+    const [text, background, expectedText, expectedBackground] = await chosen.evaluate((el) => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "forced-color-adjust: none; color: HighlightText; background: Highlight";
+      document.body.append(probe);
+      const colours = [el, probe].flatMap((node) => [getComputedStyle(node).color, getComputedStyle(node).backgroundColor]);
+      probe.remove();
+      return colours;
+    });
+    expect([text, background]).toEqual([expectedText, expectedBackground]);
+  }
+});
+
 test("the keyboard reaches the content, opens a device and gets back to it", async ({ page }) => {
   await open(page);
   await goTo(page, 2);

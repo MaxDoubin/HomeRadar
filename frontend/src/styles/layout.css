@@ -12,7 +12,7 @@ nav button.active { background: var(--surface); color: var(--text); font-weight:
 nav button.active .icon { color: var(--accent); }
 nav .nav-more-toggle { display: none; }
 nav button b { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--danger-soft); color: var(--danger); font-size: 13px; font-weight: 600; line-height: 20px; text-align: center; }
-.appliance-status { display: grid; gap: 12px; margin-top: auto; padding: 14px 10px 2px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.appliance-status { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: auto; padding: 14px 10px 2px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .connection-state { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; }
 .appliance-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
 .appliance-status i.online { background: var(--accent); }
@@ -64,7 +64,7 @@ nav button b { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius
 .more-sheet > button.active .icon { color: var(--accent);  }
 
 /* Language picker (sidebar footer and Settings) */
-.language-picker { display: grid; gap: 6px; }
+.language-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .theme-toggle-label, .language-picker > span { font-size: 13px; line-height: 1.4; font-weight: 550; color: var(--text-2); }
 .language-picker select { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--control-border, var(--line)); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 .setup-language { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 12px; margin-bottom: 14px; }

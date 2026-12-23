@@ -78,7 +78,7 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
       {blocklistError && <Notice tone="warn" text={friendlyError(blocklistError, "update")} detail={blocklistError} />}
       {blocklistNotice && <Notice {...blocklistNotice} />}
       <div className="setting-row stacked">
-        <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /> <InfoTip term="cve" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")}</p></div>
+        <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")} <InfoTip term="cve" /></p></div>
         <form className="inline-form" onSubmit={searchCisa}>
           <input type="text" value={cisaQuery} onChange={(e) => setCisaQuery(e.target.value)} placeholder={t("Search a brand, product, or CVE")} aria-label={t("Search known vulnerabilities")} />
           <button type="submit" disabled={cisaBusy}>{cisaBusy ? t("Searching…") : t("Search")}</button>

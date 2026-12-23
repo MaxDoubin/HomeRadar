@@ -35,7 +35,7 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; a
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Segmented control (theme picker): one tab stop, arrow keys move between options. */
-.theme-toggle .segmented { display: flex; width: 100%; padding: 2px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--surface-2); }
+.theme-toggle .segmented { display: flex; flex-wrap: wrap; width: 100%; padding: 2px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--surface-2); }
 .theme-toggle .segmented button { flex: 1; min-height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 13px; font-weight: 550; }
 .theme-toggle .segmented button:hover:not(:disabled) { background: none; color: var(--text); }
 .theme-toggle .segmented button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow); font-weight: 650; }
@@ -47,7 +47,7 @@ input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; flex: none; a
 .chip b { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .chip[aria-pressed="true"] b { color: inherit; }
-.theme-toggle { display: grid; gap: 6px; }
+.theme-toggle { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 
 /* Long words in Spanish: a button breaks onto a second line before it leaves the screen. */
 @media (max-width: 560px) {

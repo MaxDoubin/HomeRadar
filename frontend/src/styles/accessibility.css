@@ -107,7 +107,7 @@ a {
   .headline.good::before, .attention > .empty::before { border: 2px solid CanvasText; }
   /* What is chosen right now: filled with the system's own "selected" colours. */
   nav button.active, .chip[aria-pressed="true"], .segmented button.selected, .theme-toggle .segmented button[aria-checked="true"],
-  .tab-row button.selected, .scenario-bar button.selected, .more-sheet > button.active { forced-color-adjust: none; border: 1px solid Highlight; background: Highlight; color: HighlightText; }
+  .tab-row button.selected, .scenario-bar button.selected, .more-sheet > button.active { forced-color-adjust: none; border: 1px solid Highlight; background: Highlight !important; color: HighlightText !important; } /* !important: also while pointed at */
   nav button.active .icon, .more-sheet > button.active .icon, .chip[aria-pressed="true"] b { color: inherit; }
   .primary { border-width: 2px; }
 }

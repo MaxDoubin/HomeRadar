@@ -41,8 +41,8 @@ export function DnsSettings({ settings, setSettings }) {
   const clientError = Object.keys(rowErrors).length ? t("Fix the highlighted names, then save again.") : "";
   return <form className="panel settings-form dns-form" onSubmit={submit}>
     <div className="field">
-      <span><span id="upstream-label">{t("Internet address book (upstream DNS)")}</span> <InfoTip term="upstream_dns" /> <InfoTip term="dns" /></span>
-      <p className="subtle">{t("When a device visits a website, Home Radar looks up its address using this outside service. Most families can keep the default.")}</p>
+      <span><span id="upstream-label">{t("Internet address book (upstream DNS)")}</span> <InfoTip term="upstream_dns" /></span>
+      <p className="subtle">{t("When a device visits a website, Home Radar looks up its address using this outside service. Most families can keep the default.")} <InfoTip term="dns" /></p>
       <select aria-labelledby="upstream-label" value={preset} onChange={(e) => choosePreset(e.target.value)}>
         {PRESETS.map((item) => <option key={item.value} value={item.value}>{t(item.label)}</option>)}
         <option value="custom">{t("Something else…")}</option>
