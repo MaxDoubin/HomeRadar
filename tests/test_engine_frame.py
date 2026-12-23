@@ -532,6 +532,23 @@ def test_a_flood_of_addresses_forgets_the_oldest(patched_db):
     assert proxy.last_seen("fd00::0") is None and proxy.last_seen("fd00::fff") and proxy.last_seen("192.168.1.9")
 
 
+def test_a_flood_within_one_tick_of_the_clock_leaves_nobody_without_answers(conn, home, monkeypatch):
+    """The clock of some computers stands still for 15 ms: a known phone and strangers' addresses
+    then have the same time, and only the time may decide who is forgotten."""
+    proxy, now = real_proxy(monkeypatch), [1_000_000.0]
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    ask(proxy, home.addresses["phone"], "school.example")
+    for number in range(4095):
+        proxy._note_lookup(f"fd00::{number:x}", None)
+    assert len(proxy.last_lookup) == 4096, "full, and nobody forgotten yet"
+    now[0] += 0.015625
+    with clock_at(NOON):
+        for name in ("tv", "phone"):
+            assert ask(proxy, home.addresses[name], "school.example").header.rcode == RCODE.NOERROR
+            assert proxy.last_seen(home.addresses[name], home.devices[name])
+    assert len(proxy.last_lookup) <= 4096
+
+
 # --- one bad feature does not take the home down -----------------------------------------
 
 def test_a_feature_that_always_fails_stops_nothing(patched_db, conn, home, monkeypatch, caplog, patched_backups, auth_headers):

@@ -807,7 +807,7 @@ class DNSProxy:
         self.last_lookup[client_ip] = (time.time(), device["id"] if device else None)
         if len(self.last_lookup) > MAX_LAST_LOOKUPS:
             # Drop the oldest quarter at once, so that a flood of addresses stays cheap.
-            by_age = sorted(self.last_lookup.copy().items(), key=lambda item: item[1])
+            by_age = sorted(self.last_lookup.copy().items(), key=lambda item: item[1][0])
             for address, _when in by_age[: len(by_age) - MAX_LAST_LOOKUPS * 3 // 4]:
                 self.last_lookup.pop(address, None)
 
