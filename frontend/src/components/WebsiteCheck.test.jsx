@@ -150,6 +150,17 @@ describe("A website that is only closed by a bedtime, a pause or a block", () =>
       expect(JSON.parse(api.mock.calls.find(([, o]) => o?.method === "POST")[1].body)).toMatchObject({ domain: "games.example", scope: "device", device_id: 3 });
     });
 
+    it("gives a device without a name one in the language of the page", async () => {
+      answers[""] = { ...open, blocked_on: [{ device_id: 9, name: "Unknown device", all_websites: true }] };
+      const unnamed = language === "es" ? "Dispositivo desconocido" : "Unknown device";
+      const { unmount } = render(<AllowButton domain="games.example" />); // no list of devices yet
+      await userEvent.click(screen.getByRole("button", { name: w.openInline }));
+      expect(await screen.findByRole("button", { name: unnamed })).toBeInTheDocument();
+      unmount();
+      render(<WebsiteCheck devices={[{ id: 9, display_name: "Unknown device" }]} />);
+      expect(screen.getByRole("option", { name: unnamed })).toBeInTheDocument();
+    });
+
     it("does not promise that it would open once protection is on", async () => {
       answers = { "": { ...open, blocked_on: closedOn, protection_on: false }, 3: { ...atBedtime, protection_on: false } };
       render(<AllowButton domain="games.example" devices={devices} />);

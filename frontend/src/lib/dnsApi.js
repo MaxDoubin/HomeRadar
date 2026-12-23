@@ -3,6 +3,7 @@
 // isMissing(err) to hide the control instead of showing an error.
 import { api } from "../api";
 import { clockLabel } from "../components/clock";
+import { deviceName } from "../insights";
 import { t } from "./i18n";
 
 export const isMissing = (err) => err?.status === 404;
@@ -65,7 +66,8 @@ export const DURATIONS = [
   { value: "10080", label: "For 1 week" },
 ];
 
-export const deviceLabel = (device) => device?.display_name || device?.name || device?.hostname || device?.ip || `Device ${device?.id}`;
+// The name the person chose, or one the app derives, in the language of the page.
+export const deviceLabel = (device) => (!device?.display_name && device?.name) || deviceName(device);
 
 // Light client-side check; the server does the real validation.
 export function looksLikeDomain(value) {

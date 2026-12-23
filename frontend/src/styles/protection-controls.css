@@ -45,6 +45,7 @@
 .device-protection select { width: 100%; }
 .device-protection .field { margin-bottom: 8px; }
 @media (max-width: 640px) {
+  .website-devices .button-row button { min-height: 44px; }
   .allow-controls { align-items: stretch; flex-direction: column; }
   .website-check-for { flex: 1 1 100%; }
   .allowed-list li { flex-wrap: wrap; }

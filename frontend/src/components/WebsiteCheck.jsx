@@ -72,7 +72,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     api("/devices").then((list) => setFetched(Array.isArray(list) ? list : [])).catch(() => setFetched([]));
   }, [canAllow, deviceId, devices]);
 
-  const nameOf = (id, fallback) => { const match = (devices || []).find((item) => Number(item.id) === Number(id)); return match ? deviceLabel(match) : fallback; };
+  const nameOf = (id, fallback) => { const match = (devices || []).find((item) => Number(item.id) === Number(id)); return deviceLabel(match || { display_name: fallback }); };
   const checkedDevice = result?.device_id != null && deviceId == null ? nameOf(result.device_id, t("One device")) : "";
   // Asked about the home: devices with a rule about this site, devices where hardly any site
   // opens, and devices that may open it although the home blocks it.
