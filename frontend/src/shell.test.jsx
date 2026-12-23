@@ -54,6 +54,34 @@ describe("fresh alert highlight (FE-01)", () => {
   });
 });
 
+describe("links to one section of a page", () => {
+  it("lands on the always reachable list from Family, and on the page title otherwise", async () => {
+    mocks.api.mockImplementation((path) => (path === "/health" ? Promise.resolve({ status: "healthy", database: "ok", disk: { free_percent: 80 }, warnings: [] }) : impl(path)));
+    render(<App />);
+    await screen.findByTestId("overview");
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    await user.click(nav.getByRole("button", { name: "Family" }));
+    await user.click(await screen.findByRole("button", { name: "See what is always reachable" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Always reachable" })).toHaveFocus();
+    await user.click(nav.getByRole("button", { name: "Family" }));
+    await user.click(nav.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toHaveFocus();
+  });
+
+  it("goes from a blocked help site to Check a website", async () => {
+    const stopped = { checked: "2026-12-22", groups: [{ id: "crisis", label: "Crisis and suicide prevention", services: [{ name: "988 Suicide & Crisis Lifeline", domains: ["988lifeline.org"], stopped_as_dangerous: ["988lifeline.org"] }] }] };
+    mocks.api.mockImplementation((path) => (path === "/health" ? Promise.resolve({ status: "healthy", database: "ok", disk: { free_percent: 80 }, warnings: [] })
+      : path === "/dns/always-reachable" ? Promise.resolve(stopped) : impl(path)));
+    render(<App />);
+    await screen.findByTestId("overview");
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Check a website" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Check a website" })).toHaveFocus();
+  });
+});
+
 describe("announcements and notifications (FE-10, FE-17)", () => {
   it("writes new alerts into one persistent polite live region", async () => {
     render(<App />);

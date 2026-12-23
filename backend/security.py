@@ -205,9 +205,10 @@ def loopback_trusted(headers: Mapping[str, str], client_host: str | None) -> boo
 
 
 class _RedactTokenFilter(logging.Filter):
-    """Keep ``?token=`` secrets out of uvicorn's access log."""
+    """Keep ``?token=`` secrets, and the website someone typed into "Check a website"
+    (``?domain=``), out of uvicorn's access log."""
 
-    _pattern = re.compile(r"([?&]token=)[^&\s\"]*", re.IGNORECASE)
+    _pattern = re.compile(r"([?&](?:token|domain)=)[^&\s\"]*", re.IGNORECASE)
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args

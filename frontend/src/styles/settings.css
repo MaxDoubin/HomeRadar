@@ -5,6 +5,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .settings-group { margin-bottom: 28px; }
 .settings-group > h2 { margin: 0 0 10px; font-size: 17px; }
 .settings-form .toggle-row { margin-top: 4px; }
+.settings-form .row-end { flex-wrap: wrap; } /* a long message gets its own line on a phone */
 .advanced { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .advanced summary { font-size: 14px; color: var(--text-2); }
 .advanced .field { margin: 12px 0 0; }
@@ -42,7 +43,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .settings-index { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
 .settings-index a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 14px; text-decoration: none; }
 .settings-index a:hover { background: var(--surface-2); color: var(--text); }
-.settings-group { scroll-margin-top: 16px; }
+.settings-group { scroll-margin-top: 106px; } /* clear of the sticky top bar and the demo line above it */
 .settings-group > h2:focus { outline: none; }
 .settings-group > h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .group-intro { margin: -4px 0 12px; font-size: 14px; }

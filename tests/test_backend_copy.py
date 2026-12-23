@@ -46,6 +46,9 @@ _API = "read by programs that use the API, never by the dashboard"
 _IMPACT = "the dashboard has its own wording for these totals"
 _NOTE = "a marker in the event log; the timeline turns it into a sentence"
 _FACT = "a name, a licence or a term of art"
+_SERVICE = "the name of a help service; tests/test_essential_help.py checks its Spanish"
+_CHECKED_AT = "the pages where an entry of the help list was confirmed; only programs read it"
+_QUERY = "part of a database query"
 NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "backing off after a failed send": _LOG,
     "another worker holds this send": _LOG,
@@ -180,6 +183,15 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "stopped before they could reach your devices": _IMPACT,
     "blocked to protect your privacy": _IMPACT,
     "watched over on your network": _IMPACT,
+    "help that is always reachable": _REASON,
+    "a name that is never logged": _LOG,
+    "National Domestic Violence Hotline": _SERVICE,
+    "love is respect (dating abuse, for teens)": _SERVICE,
+    "The Trevor Project": _SERVICE,
+    "AT&T Wi-Fi calling": _SERVICE,
+    " and https://": _CHECKED_AT,
+    "/safe-voice and the form it links to, https://": _CHECKED_AT,
+    "COALESCE(threat_level, 'none') <> 'none'": _QUERY,
     "Protecting your home for": _IMPACT,
 }
 

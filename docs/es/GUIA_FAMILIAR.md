@@ -175,6 +175,66 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
 teléfono que cambia a datos móviles ya no está en tu red.
 
+## Ayuda siempre disponible
+
+Un niño o una niña en apuros debe poder llegar a la ayuda aunque su teléfono esté en pausa,
+en hora de dormir o con filtros. Por eso una lista corta de nombres siempre funciona: la
+línea de crisis 988, Crisis Text Line, ayuda por violencia en casa o en el noviazgo, abuso
+infantil, agresión sexual, menores que se fueron de casa o desaparecidos, apoyo para jóvenes
+LGBTQ, trata de personas, control de envenenamientos, veteranos, 911.gov, Nevada 211 y
+SafeVoice, y los nombres que usan los teléfonos para las llamadas por Wi-Fi. La lista
+completa, con teléfonos y opciones en español, está en **Configuración**, en "Siempre
+disponible".
+
+**Ayuda en español que pudimos confirmar**
+
+- **988**: llama y oprime 2, o envía AYUDA por mensaje de texto al 988.
+- **Crisis Text Line**: envía HOLA por mensaje de texto al 741741.
+- **Salud mental, drogas o alcohol (SAMHSA)**: 1-800-662-4357.
+- **Violencia doméstica**: 1-800-799-7233, o espanol.thehotline.org.
+- **Abuso en el noviazgo**: 1-866-331-9474, o espanol.loveisrespect.org.
+- **Abuso infantil (Childhelp)**: 1-800-422-4453.
+- **Agresión sexual (RAINN)**: 1-800-656-4673, o rainn.org/es.
+- **Menores desaparecidos o explotados (NCMEC)**: 1-800-843-5678.
+- **Personas trans (Trans Lifeline)**: 1-877-565-8860 y oprime 2; de lunes a viernes, de
+  10 a.m. a 6 p.m., hora del Pacífico.
+- **Trata de personas**: 1-888-373-7888.
+- **Envenenamientos**: 1-800-222-1222; pide que te atiendan en español.
+- **Veteranos**: veteranscrisisline.net/es.
+- **Nevada 211**: llama al 211 y elige español; de lunes a viernes, de 9 a.m. a 9 p.m.
+- **SafeVoice (seguridad escolar en Nevada)**: el formulario de safevoicenv.org tiene versión
+  en español.
+
+En StrongHearts, National Runaway Safeline y The Trevor Project no pudimos confirmar
+atención en español.
+
+**No se puede desactivar.** A veces, quien maneja la red de la casa es la persona de la que
+alguien necesita protegerse. Todas las familias tienen la misma lista y nadie puede
+acortarla.
+
+**Nunca se anota.** Estas visitas no aparecen en Tráfico, en las alertas, en "Qué pasó", en
+el correo semanal ni en la descarga de tus datos. Te lo decimos con claridad para que no sea
+una sorpresa: si no ves nada, no significa que no haya pasado nada. La mejor protección es
+que tus hijos sepan que pueden hablar contigo. Cuéntales a todos en casa que esto funciona.
+
+**Límites, con honestidad**
+
+- Puede que no cubra todos los servicios ni todas las ventanas de chat. Algunos chats
+  funcionan en el sistema de otra empresa, que sigue tus reglas normales. Llamar o enviar un
+  mensaje de texto es lo más seguro.
+- El historial del navegador y tu proveedor de internet todavía pueden mostrar una visita, y
+  las partes de una página de ayuda que vienen de otras empresas se registran como siempre.
+  Las copias de seguridad hechas antes de actualizar pueden conservar visitas anteriores.
+- Los datos móviles también sirven, sin tu Wi-Fi.
+- Un sitio de ayuda que llegue a la lista de sitios conocidos de malware y phishing queda
+  bloqueado. Configuración muestra cuáles están en esa lista. No puede mostrar todos los
+  casos: si un sitio de ayuda no abre, llama o envía un mensaje de texto. Los teléfonos
+  siguen funcionando.
+- Un dispositivo que bloqueaste, o que todavía espera aprobación, solo puede usar las
+  llamadas por Wi-Fi, para que un teléfono aún pueda llamar al 911. Con el acceso limitado
+  de invitado también llega a los sitios de ayuda.
+- 911.gov solo explica cómo funciona el 911. En una emergencia, llama al 911.
+
 ## Bloquear tipos de sitios web
 
 Home Radar ordena los sitios bloqueados por categorías, para que decidas por tipo y no
@@ -279,6 +339,7 @@ Si está bloqueado, **Permitir este sitio web** lo agrega a tu lista de siempre 
   menos que estés seguro.
 - Algunos bloqueos no se pueden anular con una regla de permitir. Permitir un sitio tampoco
   ayuda a un dispositivo que bloqueaste o que tiene el internet en pausa; quita eso primero.
+  (La [ayuda siempre disponible](#ayuda-siempre-disponible) funciona de todos modos.)
 
 Revisa o quita entradas en "Sitios siempre permitidos", en **Configuración**. Un cambio
 puede tardar un momento en notarse en los dispositivos.
@@ -410,6 +471,8 @@ historial es una decisión razonable.
 
 ## Respuestas rápidas
 
+- **¿Mi hijo o hija puede llegar a una línea de crisis durante una pausa?** Sí, siempre.
+  Mira [Ayuda siempre disponible](#ayuda-siempre-disponible).
 - **Un sitio no abre.** Tráfico y luego "Revisar un sitio web".
 - **Quiero el panel en español.** Usa el selector de idioma al final del menú lateral, o en
   Configuración. El modo oscuro está al lado.

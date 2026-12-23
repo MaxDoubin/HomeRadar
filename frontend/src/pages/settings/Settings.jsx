@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
 import { t } from "../../lib/i18n";
+import { ALWAYS_REACHABLE, AlwaysReachableSection } from "./AlwaysReachableSection";
 import { HouseholdSection } from "./HouseholdSection";
 import { PhonesSection } from "./PhonesSection";
 import { PresentationSection } from "./PresentationSection";
@@ -11,6 +12,7 @@ import { WeeklyEmailSection } from "./WeeklyEmailSection";
 const SECTIONS = [
   { id: "household", label: "Household" },
   { id: "protection", label: "Protection" },
+  { id: ALWAYS_REACHABLE, label: "Always reachable" },
   { id: "email", label: "Weekly email" },
   { id: "phones", label: "Phones & tablets" },
   { id: "computer", label: "This computer" },
@@ -27,7 +29,7 @@ function jumpTo(event, id) {
 
 // The Settings page: one component per section, in page order. Settings, health, backups
 // and blocklists are loaded here because several sections share (and refresh) them.
-export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }) {
+export function Settings({ onNavigate, onRefreshDashboard, onPlayDemoStory, demoStory = {} }) {
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState("");
   const [health, setHealth] = useState(null);
@@ -53,6 +55,8 @@ export function Settings({ onRefreshDashboard, onPlayDemoStory, demoStory = {} }
     <HouseholdSection settings={settings} setSettings={setSettings} settingsError={settingsError} />
 
     <ProtectionSection blocklists={blocklists} setBlocklists={setBlocklists} settings={settings} setSettings={setSettings} />
+
+    <AlwaysReachableSection onNavigate={onNavigate} />
 
     <WeeklyEmailSection settings={settings} setSettings={setSettings} />
 

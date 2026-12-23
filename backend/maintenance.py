@@ -271,6 +271,61 @@ def _reclaim_space(conn) -> None:
         conn.execute(f"PRAGMA busy_timeout = {int(original_timeout)}")
 
 
+HELP_HISTORY_SETTING = "help_history_cleared"
+
+
+def forget_help_history(conn) -> int:
+    """Remove lookups of help sites that an older version (or an older list) recorded.
+
+    New ones are never written (see ``backend/dns/essential.py``), so this looks through
+    the history once, and again only after a name joined or left the list.
+    """
+    from backend.db import models
+    from backend.dns import essential
+
+    if models.get_setting(conn, HELP_HISTORY_SETTING) == essential.EDITION:
+        return 0
+    # Overwrite what is deleted, so the names don't linger in the file's free pages.
+    conn.execute("PRAGMA secure_delete = ON")
+    removed = 0
+    # Old rows don't say whether anything answered, so a help name with any ending goes
+    # ("988lifeline.org.lan"). What the danger list stopped stays, unless it is help itself.
+    for table, dangerous in (("traffic_logs", "COALESCE(threat_level, 'none') <> 'none'"), ("seen_domains", "0")):
+        if not _table_exists(conn, table):
+            continue
+        found = [
+            row[0] for row in conn.execute(
+                f"SELECT DISTINCT domain FROM {table} WHERE domain IS NOT NULL"  # nosec B608
+            ) if essential.tells(row[0])
+        ]
+        for domain in found:
+            removed += conn.execute(
+                f"DELETE FROM {table} WHERE domain = ? AND (? OR NOT {dangerous})",  # nosec B608
+                (domain, essential.covers(domain)),
+            ).rowcount
+            conn.commit()
+    # A blocked lookup could also raise an alert that names the site, and resolving that
+    # alert put its title on the timeline.
+    alerts = [
+        row["id"] for row in conn.execute(
+            "SELECT id, title, alert_key FROM alerts WHERE alert_key LIKE 'blocked-dns:%' "
+            "OR title LIKE 'Blocked %: %'"
+        ) if essential.covers((row["alert_key"] or "").rsplit(":", 1)[-1])
+        or essential.covers(row["title"].rsplit(": ", 1)[-1])
+    ]
+    events = [
+        row["id"] for row in conn.execute(
+            "SELECT id, detail FROM events WHERE event_type IN ('alert_raised', 'alert_resolved') "
+            "AND detail LIKE 'Blocked %: %'"
+        ) if essential.covers(row["detail"].rsplit(": ", 1)[-1])
+    ]
+    conn.executemany("DELETE FROM alerts WHERE id = ?", [(item,) for item in alerts])
+    conn.executemany("DELETE FROM events WHERE id = ?", [(item,) for item in events])
+    models.set_settings(conn, {HELP_HISTORY_SETTING: essential.EDITION})
+    conn.commit()
+    return removed + len(alerts) + len(events)
+
+
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
     traffic = _delete_in_batches(

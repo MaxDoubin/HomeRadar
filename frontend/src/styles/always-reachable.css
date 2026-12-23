@@ -1,0 +1,33 @@
+/* Always reachable: the built-in list of help, in Settings and on the Family page. */
+.always-reachable { display: grid; gap: 12px; }
+.always-reachable > p { margin: 0; }
+.always-reachable h3 { margin: 4px 0 0; font-size: 16px; }
+.always-reachable .plain-list { margin: 0; display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
+.always-reachable .notice { margin: 0; }
+.always-reachable-action { display: grid; gap: 10px; justify-items: start; }
+.always-reachable-action > p { margin: 0; font-size: 14px; }
+.always-reachable-action > button[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.always-reachable-list > summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; margin-left: -8px; padding: 0 8px; border-radius: 8px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.always-reachable-list > summary::before { content: ""; width: 7px; height: 7px; margin-right: 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.always-reachable-list[open] > summary::before { transform: rotate(45deg); }
+.always-reachable-list > summary::-webkit-details-marker { display: none; }
+.always-reachable-list > p { margin: 0 0 14px; font-size: 14px; }
+.always-reachable-list section { padding: 12px 0; border-top: 1px solid var(--line); }
+.always-reachable-list section h3 { margin: 0 0 8px; }
+.always-reachable-list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px 24px; margin: 0; padding: 0; list-style: none; }
+.always-reachable-list li { display: grid; gap: 2px; align-content: start; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.always-reachable-list li b { font-weight: 600; }
+.always-reachable-list small { font-size: 13px; }
+.always-reachable-stopped { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; color: var(--warn); font-weight: 600; }
+.always-reachable-stopped .icon { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.call-link { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.family-help { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 0 14px; font-size: 14px; }
+.family-help .link-button { min-height: 44px; padding: 0; font-size: 14px; text-align: left; }
+@media (max-width: 900px), (pointer: coarse) {
+  /* A phone number is a target for a thumb: 44px, without pulling the sentence apart. The
+     room around each sentence keeps two numbers from sharing the same spot. */
+  .call-link { position: relative; padding: 16px 10px; margin: 0 -10px; }
+  .call-link.short { padding-left: 16px; margin-left: -16px; } /* 988, 911 and 211 are narrow */
+  .always-reachable-list .contact { margin: 12px 0; }
+  .always-reachable-list ul { row-gap: 22px; }
+}

@@ -81,6 +81,10 @@ the finding in that record that the change addresses.
 
 **Family and access**
 
+- Help is always reachable: crisis, abuse, runaway, poison control and similar US services,
+  plus Wi-Fi calling, work on a paused, sleeping or filtered device and are never written
+  down. The full list is in Settings and cannot be shortened. Lookups of these sites that an
+  earlier version recorded are removed.
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
 - What to block per person, applied to all their devices, with age starting points (kid,

@@ -89,6 +89,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `privacy_routes` | `/privacy/connections`, `/privacy/retention`, `/privacy/delete-history/request`, `/privacy/delete-history`, `/privacy/export` (the whole router requires the token) |
 | `safesearch_routes` | `/dns/safesearch`, `/devices/{id}/dns/safesearch` |
 | `bypass_routes` | `/dns/bypass` |
+| `essential_routes` | `/dns/always-reachable` (read-only) |
 | `protection_routes` | `/dns/check`, `/dns/allow` |
 | `category_routes` | `/dns/categories`, `/dns/categories/update`, `/devices/{id}/dns/categories` |
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
@@ -108,6 +109,7 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 | --- | --- |
 | `proxy.py` | `DNSProxy`: supervised UDP and TCP listeners; three bounded worker pools (fast answers, upstream lookups, TCP); per-client rate limit and TCP caps; validated upstream forwarding with failover; custom local records; a policy snapshot cached for a few seconds; a background log writer |
 | `decision.py` | `decide(QueryContext) -> Decision`: the single ordered answer for every lookup |
+| `essential.py` | Help that is always reachable: the hand-checked names (with source and date), whole-label matching, and the addresses the traffic monitor must skip |
 | `categories.py` | The `block_category` vocabulary |
 | `category_lists.py` | `CategoryManager`: built-in and downloaded list per category, household and per-device switches, the source and licence table |
 | `blocklist_schedule.py` | Decides which downloads are due and the retry backoff |
@@ -120,9 +122,11 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 
 **Decision order** (first stage with an opinion wins):
 
+0. Wi-Fi calling names (`essential.py`), for every device -> allow, unless a `threat` list has them.
 1. Device blocked by the household (`is_authorized == 2`) -> block, `policy`.
    1b. New device waiting for approval (from `backend/quarantine.py`) -> block, `quarantine`.
-2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Nothing overrides this.
+   1c. Help that is always reachable (`essential.py`) -> allow, unless a `threat` list has it.
+2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Only 0 and 1c get past this.
 3. Device's own allowed domains -> override.
 4. Household allowlist -> override.
 5. Device's own blocked domains -> block, `policy`.
@@ -131,6 +135,10 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 8. Block lists -> block with the list's category.
 9. SafeSearch / YouTube Restricted Mode -> rewrite.
 10. Otherwise -> allow.
+
+Stages 0 and 1c end the decision, so no later stage can change the answer, and
+`_record` drops those lookups, so nothing is stored about them (see
+[SECURITY.md](../SECURITY.md)). Matching costs one dictionary probe per label.
 
 An override (3-4) cancels stages 5-8, except that a `threat` list hit is only allowed
 when the allowlist entry is `threat_confirmed`. The bypass and safesearch stages and the

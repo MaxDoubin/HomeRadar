@@ -433,6 +433,24 @@ def _what_to_block(conn) -> Iterator[str]:
         yield from (item["title"], item["detail"])
 
 
+# Services of the help list whose Spanish line keeps an English name in it, or is only that name.
+# tests/test_essential_help.py checks that they have one.
+NAMED_IN_ENGLISH = {
+    "National Domestic Violence Hotline", "love is respect (dating abuse, for teens)", "The Trevor Project",
+    "Nevada 211", "AT&T Wi-Fi calling",
+}
+
+
+def _always_reachable(_conn) -> Iterator[str]:
+    """The help that is always reachable: its groups, its services and how to reach each one."""
+    from backend.dns import essential
+
+    yield from (label for _, label in essential.GROUPS)
+    for service in essential.SERVICES:
+        yield from {service.name} - NAMED_IN_ENGLISH
+        yield from filter(None, (service.contact, service.spanish, service.note))
+
+
 def _blocklists(_conn) -> Iterator[str]:
     from backend.dns import blocklists
 
@@ -478,7 +496,7 @@ def _this_computer(conn) -> Iterator[str]:
 
 REAL_FUNCTIONS = (
     _alerts, _timeline, _weekly_summary, _trust, _habits, _internet_health, _checks, _bedtimes,
-    _outside_connections, _protection, _address, _what_to_block, _blocklists, _email, _this_computer,
+    _outside_connections, _protection, _address, _what_to_block, _always_reachable, _blocklists, _email, _this_computer,
 )
 
 
@@ -596,6 +614,8 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "MAX_DEVICE_NAME": ("64",),
     "item[:60]": ("bad site",),
     "host[:60]": ("my nas",),
+    "host[:120]": ("988lifeline.org",),
+    "domain": ("988lifeline.org",),
     "address[:60]": ("10.0.0",),
     "part": ("dns.example",),
     "what": ("Timezone", "Email address", "Household name"),

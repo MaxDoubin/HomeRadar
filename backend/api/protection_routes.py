@@ -10,7 +10,7 @@ from backend import category_choices, quarantine, services
 from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
-from backend.dns import allowlist, categories, category_lists
+from backend.dns import allowlist, categories, category_lists, essential
 from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import (
     REASON_PAUSED,
@@ -168,7 +168,9 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         # False while protection is switched off: the answer is what *would* happen.
         "protection_on": is_blocking(services.dns_proxy),
     }
-    if not decision.blocked and (decision.reason or "").startswith("allowed by"):
+    if not decision.blocked and (
+        decision.source == essential.SOURCE or (decision.reason or "").startswith("allowed by")
+    ):
         result["allowed_by"] = decision.source
         result["matched_rule"] = decision.matched_rule
     elif not decision.blocked:

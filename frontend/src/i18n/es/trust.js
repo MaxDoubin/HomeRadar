@@ -1,6 +1,6 @@
 // Spanish strings for the trust score: bands, the "why this score" breakdown and how well
 // a device is identified. The factor texts themselves come from the backend and are
-// translated in backend-text.js.
+// translated in backend-*.js.
 export default {
   // A device's score is "Bueno"; a passing internet check is "Bien".
   "trust|Good": "Bueno",
