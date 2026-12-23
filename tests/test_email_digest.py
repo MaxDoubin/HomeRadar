@@ -30,10 +30,11 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
     assert config.HOUSEHOLD_NAME in subject or "Home" in subject
     assert "New devices: 1" in body
     assert "kitchen-cam" in body
-    assert "192.168.1.20" in body
+    # Email leaves the home: it says what happened, and the dashboard has the details.
+    assert "192.168.1.20" not in body
     assert "camera" in body
-    assert "[WARNING] Suspicious connection: 6.6.6.6" in body
-    assert "Something bad happened" in body
+    assert "- [WARNING] Suspicious connection\n" in body
+    assert "6.6.6.6" not in body and "Something bad happened" not in body
 
 
 def test_build_digest_with_nothing_seeded_uses_fallback_text(db_path):
@@ -196,13 +197,12 @@ def test_digest_counts_agree_with_the_weekly_summary_and_the_words_used(db_path)
         models.log_traffic(conn, device_id=tv, dest_ip="203.0.113.9", bytes_sent=10)
         summary = models.traffic_summary(conn, hours=24)
         assert (summary["queries"], summary["lookups"]) == (8, 7)
-        assert timeline.impact_summary(conn)["lookups_checked"]["value"] == 7
         week = timeline.weekly_summary(conn)["counts"]
         _, body = build_digest(conn)
 
     assert week["new_devices"] == 2
     assert "New devices: 2" in body and "- Others were removed from your list since" in body
-    assert body.count("(TV, 192.168.1.20)") == 1 and "smart_tv" not in body
+    assert body.count("\n- tv\n") == 1 and "smart_tv" not in body
     assert "Dangerous connections stopped: 1\n" in body and "Ads and trackers blocked: 2\n" in body
     assert "Website lookups checked: 7\n" in body
     assert (week["threats_stopped"], week["trackers_blocked"]) == (1, 2)

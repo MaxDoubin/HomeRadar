@@ -4,7 +4,7 @@ export default {
   "Bedtimes, pauses and the weekly email follow this clock.": "Las horas de dormir, las pausas y el correo semanal siguen este reloj.",
   "Time zone": "Zona horaria",
   "Choose a time zone": "Elige una zona horaria",
-  "It is {time} there now.": "Allí ahora es {time}.",
+  "It is {time} there now.": "Hora actual de esa zona: {time}",
   "Wake-up time": "Hora de despertar",
   "\"Pause until tomorrow\" ends at this time.": "«Pausar hasta mañana» termina a esta hora.",
   "Not chosen yet. This device is on {zone}; save to use it.": "Aún no elegida. Este dispositivo usa {zone}; guarda para usarla.",

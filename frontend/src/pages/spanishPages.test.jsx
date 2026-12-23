@@ -58,7 +58,7 @@ const health = {
   "/internet-health/history?range=24h": { range: "24h", bucket_seconds: 600, availability_pct: 91.2, buckets: [{ start: iso(60), samples: 10, availability_pct: 80, gateway_ms_avg: 3, dns_ms_avg: 40, dns_ms_min: 10, dns_ms_max: 90, https_ms_avg: 200, https_ms_min: 90, https_ms_max: 400 }] },
   "/internet-health/outages?limit=50": [
     { id: 1, kind: "outage", cause: "isp", started_at: iso(300), ended_at: iso(290), duration_seconds: 600, ongoing: false, cause_text: "The router was reachable, so the problem was likely your internet provider.", summary: "Your internet was down for 10 minutes at 3:05 PM" },
-    { id: 2, kind: "outage", cause: "gateway", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "The router could not be reached, so the problem is likely the router, Wi-Fi or power.", summary: "Your internet has been down for 30 minutes at 9:00 AM" },
+    { id: 2, kind: "outage", cause: "gateway", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "The router could not be reached, so the problem is likely the router, Wi-Fi or power.", summary: "Your internet has been down for 30 minutes, since 9:00 AM" },
     { id: 3, kind: "slowdown", cause: "slow", started_at: iso(900), ended_at: iso(830), duration_seconds: 4200, ongoing: false, cause_text: "Your connection was responding much more slowly than usual.", summary: "Your internet was slow for 1 hour 10 minutes starting at 6:00 PM" },
     { id: 4, kind: "outage", cause: "dns", started_at: iso(2000), ended_at: iso(1999), duration_seconds: 20, ongoing: false, cause_text: "Websites loaded but name lookups failed, so the DNS server you use was the problem. Switching to a different upstream DNS server in Settings may help.", summary: "Your internet was down for less than a minute at 1:00 AM" },
   ],
@@ -68,7 +68,7 @@ const health = {
       { key: "router-admin-http-only", severity: "warning", title: "Router admin page is not encrypted", description: "Your router's settings page only works over plain HTTP, so anyone on your Wi-Fi could read the admin password when you sign in.", recommendation: `${STEPS}3. Look for a menu called 'Administration', 'Management' or 'Remote management'.\n4. Turn on HTTPS for the admin page if the option exists.\n5. If there is no HTTPS option, check for a router firmware update, and only sign in from a trusted device.`, evidence: ["http://192.168.1.1/ answered; https://192.168.1.1/ did not"] },
       { key: "router-admin-default-login-page", severity: "info", title: "Router admin page looks like a standard login page", description: "Your router shows its standard vendor sign-in page. Home Radar never tries to sign in, but many routers ship with a well-known default admin password that attackers try first.", recommendation: `${STEPS}3. Find 'Administration', 'System' or 'Password' settings.\n4. Change the admin password to a long, unique one (not the one printed on the router).\n5. Save it in your password manager.`, evidence: [] },
       { key: "router-upnp-enabled", severity: "info", title: "UPnP is turned on", description: "UPnP is on; apps can open holes in your firewall without asking. That is convenient for games, but malware or a camera can use it to expose itself to the internet.", recommendation: `${STEPS}3. Look for a menu called 'UPnP', 'Advanced' or 'NAT'.\n4. Turn UPnP off unless a game console or app needs it.\n5. Save, then check that your games and apps still work.`, evidence: ["192.168.1.1 advertises an Internet Gateway Device"] },
-      { key: "router-upnp-mapping-tcp-8080", severity: "critical", title: "Port 8080 is open to the internet for Living room TV", description: "Your router forwards TCP port 8080 from the internet to Living room TV (port 80). Anyone on the internet can try to reach that device.", recommendation: `${STEPS}3. Look for 'Port Forwarding', 'Virtual Server' or 'UPnP' menus.\n4. Delete the entry for port 8080 if you do not recognise it.\n5. Turn UPnP off so it does not come back, then restart the device.`, evidence: ["TCP 8080 -> 192.168.1.30:80 (camera)"] },
+      { key: "router-upnp-mapping-tcp-8080", severity: "critical", title: "Port 8080 is open to the internet for Living room TV", description: "Your router forwards TCP port 8080 from the internet to Living room TV (port 80). Anyone on the internet can try to reach that device.", recommendation: `${STEPS}3. Look for 'Port Forwarding', 'Virtual Server' or 'UPnP' menus.\n4. Delete the entry for port 8080 if you do not recognize it.\n5. Turn UPnP off so it does not come back, then restart the device.`, evidence: ["TCP 8080 -> 192.168.1.30:80 (camera)"] },
     ] },
 };
 
@@ -93,14 +93,14 @@ const privacy = {
 const entry = (id, kind, title, detail, over = {}) => ({ id, ts: iso(id * 3), kind, severity: "info", title, detail, device_id: null, device_name: null, meta: {}, ...over });
 const tv = { device_id: 4, device_name: "Living room TV" };
 const timeline = { has_more: true, next_cursor: "c1", items: [
-  entry(1, "new_device", "Living room TV joined your network", "A new device showed up. Check that you recognise it.", tv),
+  entry(1, "new_device", "Living room TV joined your network", "A new device showed up. Check that you recognize it.", tv),
   entry(2, "approval", "Living room TV was approved", "You said this device is allowed on your network.", tv),
   entry(3, "block", "Living room TV was blocked", "This device can no longer use your internet connection.", tv),
   entry(4, "pending", "A device is waiting for approval", "It has not been approved yet.", { device_id: 9 }),
   entry(5, "alert_resolved", "An alert was marked as handled", "\"New device connected\" was resolved."),
   entry(6, "protection_change", "A protection setting changed", "Protection rules for this device were changed", tv),
   entry(7, "protection_change", "A protection setting changed", "Security notifications were turned off"),
-  entry(8, "alert_raised", "New alert: New device connected", "Device (private address) joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet."),
+  entry(8, "alert_raised", "New alert: New device connected", "Device (private address) joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet.", { device: { custom_name: null, device_type: "unknown", vendor: "Private / randomized MAC", uses_private_address: true, display_name: "Device (private address)" } }),
   entry(9, "alert_raised", "New alert: Many Wi-Fi disconnect frames seen", "Simulated: 40 deauth frames in 10 seconds."),
   entry(10, "score_change", "Living room TV's safety score dropped to 60", "It dropped from 90 to 60.", tv),
   entry(11, "threat_blocked", "Stopped 3 dangerous connections from Living room TV", "Living room TV tried to reach a known-bad website 3 times this hour. Example: bad.example.com. It was blocked before it could cause harm.", tv),

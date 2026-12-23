@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { getLanguage, t } from "../lib/i18n";
+import { t } from "../lib/i18n";
 import { tServer } from "../lib/backendText";
+import { dateTimeLabel, endSentence } from "../lib/clock";
 import { rawMessage } from "../lib/format";
 import { Notice } from "./Notice";
 
@@ -35,6 +36,24 @@ export function serverMessage(text, form = {}, to = "") {
   const host = (form.host || "").trim();
   return tServer(text, { where: host && Number.isInteger(port) ? `${host}:${port}` : "", host, to });
 }
+
+// Why an email could not be sent and what to try next, or "" when the server gave no
+// reason we know. Said beside the button, with the server's details further down the page.
+const NEXT_STEPS = [
+  [/^(Couldn't connect to|Couldn't find mail server|Timed out connecting to|The mail server at) /, "Check the server address and port below."],
+  [/^Login was rejected$/, "Check them below."],
+  [/^The mail server doesn't support /, "Choose another connection security below."],
+  [/^The mail server rejected /, "Check both addresses."],
+  [/^(The mail server returned an error|Couldn't send the email)$/, "Try again in a moment."],
+  [/^(TLS handshake failed$|Couldn't send the digest email)/, ""],
+];
+
+export function sendProblem(raw) {
+  const known = NEXT_STEPS.find(([reason]) => reason.test(raw));
+  if (!known) return "";
+  return `${endSentence(serverMessage(raw))} ${known[1] && t(known[1])}`.trim();
+}
+
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function toForm(view = {}) {
@@ -51,7 +70,7 @@ function formatWhen(iso) {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(getLanguage(), { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return dateTimeLabel(date, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 }
 
 function statusLabel(status) {

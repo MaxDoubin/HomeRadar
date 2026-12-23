@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before parsing
 
 from backend.db import models
-from backend.insights.naming import UNKNOWN_NAME, compute_display_name
+from backend.insights.naming import UNKNOWN_NAME, identity_fields
 
 logger = logging.getLogger("homeradar.router_checkup")
 
@@ -357,7 +357,7 @@ def build_findings(admin: dict, upnp: dict, gateway_ip: str) -> list[dict]:
             [f"{gateway_ip} advertises an Internet Gateway Device"],
         ))
     for m in upnp["mappings"]:
-        who = m.get("device_label") or m["internal_ip"]
+        who = m["device"]["display_name"] if m.get("device") else m["internal_ip"]
         findings.append(_f(
             f"router-upnp-mapping-{m['protocol'].lower()}-{m['external_port']}",
             m["risk"],
@@ -367,11 +367,12 @@ def build_findings(admin: dict, upnp: dict, gateway_ip: str) -> list[dict]:
             "can try to reach that device.",
             ROUTER_STEPS
             + "3. Look for 'Port Forwarding', 'Virtual Server' or 'UPnP' menus.\n"
-            f"4. Delete the entry for port {m['external_port']} if you do not recognise it.\n"
+            f"4. Delete the entry for port {m['external_port']} if you do not recognize it.\n"
             "5. Turn UPnP off so it does not come back, then restart the device.",
             [f"{m['protocol']} {m['external_port']} -> {m['internal_ip']}:{m['internal_port']}"
              + (f" ({m['description']})" if m["description"] else "")],
         ))
+        findings[-1]["device"] = m.get("device")  # whose name the sentences use
     return findings
 
 
@@ -408,9 +409,11 @@ def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
         return "Your router looks fine: its admin page is protected and no apps have opened ports to the internet."
     worst = max(findings, key=lambda f: SEVERITY_ORDER.get(f["severity"], 0))["severity"]
     opened = len(upnp["mappings"])
-    parts = [f"Found {len(findings)} thing(s) to look at on your router"]
+    things = "1 thing" if len(findings) == 1 else f"{len(findings)} things"
+    parts = [f"Found {things} to look at on your router"]
     if opened:
-        parts.append(f"including {opened} port(s) open to the internet")
+        ports = "1 port" if opened == 1 else f"{opened} ports"
+        parts.append(f"including {ports} open to the internet")
     lead = "Needs attention soon: " if worst == "critical" else ""
     return lead + ", ".join(parts) + "."
 
@@ -434,15 +437,16 @@ def run_checkup(conn) -> dict:
         for m in upnp["mappings"]:
             dev = by_ip.get(m["internal_ip"])
             m["device_id"] = dev["id"] if dev else None
-            label = compute_display_name(dev) if dev else UNKNOWN_NAME
-            m["device_label"] = None if label == UNKNOWN_NAME else label  # the address says more
+            named = identity_fields(dev) if dev else None
+            # Without a name, the address says more.
+            m["device"] = named if named and named["display_name"] != UNKNOWN_NAME else None
             m["risk"] = mapping_risk(m, dev, gateway_ip)
         findings = build_findings(admin, upnp, gateway_ip)
         report["admin_page"] = {k: admin[k] for k in ("http", "https", "title")}
         report["admin_page"]["http_redirects_to_https"] = admin["http_redirects_to_https"]
         report["upnp"] = {
             "enabled": upnp["enabled"],
-            "mappings": [{k: v for k, v in m.items() if k != "device_label"} for m in upnp["mappings"]],
+            "mappings": [{k: v for k, v in m.items() if k != "device"} for m in upnp["mappings"]],
         }
         report["findings"] = findings
         if gateway_device:

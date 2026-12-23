@@ -82,14 +82,15 @@ def score_device(conn, device: dict) -> TrustResult:
             + _plural(blocked, "time", "times"),
             min(25, blocked * 3),
             f"In the last 24 hours this device tried to reach known malicious sites {blocked} "
-            + _plural(blocked, "time", "times") + "; Home Radar stopped each attempt.",
+            + _plural(blocked, "time; Home Radar stopped it.", "times; Home Radar stopped each attempt."),
             "Check what is running on this device and scan it for malware.",
         )
     if hits:
         deduct(
             f"Contacted flagged sites {hits} " + _plural(hits, "time", "times"),
             min(35, hits * 7),
-            f"Threat intelligence flagged {hits} lookups from this device in the last 24 hours.",
+            f"Threat intelligence flagged {hits} " + _plural(hits, "lookup", "lookups")
+            + " from this device in the last 24 hours.",
             "Check recent activity on this device and consider blocking it until it is clean.",
         )
     if variance > 150:

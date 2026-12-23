@@ -161,8 +161,8 @@ export function RouterCheckupCard() {
         const sev = SEVERITY[f.severity] || SEVERITY.info;
         return <li key={f.key} className={`finding ${sev.tone}`}>
           <span className={`coverage-pill ${sev.tone}`}>{t(sev.label)}</span>
-          <h3>{translateBackend(f.title)}</h3>
-          <p>{translateBackend(f.description)}</p>
+          <h3>{translateBackend(f.title, f.device)}</h3>
+          <p>{translateBackend(f.description, f.device)}</p>
           {f.recommendation && <p className="finding-fix"><b>{t("How to fix it:")}</b> {translateBackend(f.recommendation)}</p>}
           {f.evidence?.length > 0 && <details><summary>{t("What we found")}</summary><ul>{f.evidence.map((item, i) => <li key={i}>{translateBackend(item)}</li>)}</ul></details>}
         </li>;

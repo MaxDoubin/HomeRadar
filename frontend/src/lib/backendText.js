@@ -6,15 +6,17 @@
 //   - a fixed sentence is a plain entry;
 //   - an entry with {placeholders} matches any sentence of that shape. The placeholder's
 //     name says what may stand there and how it is treated (see SLOTS);
-//   - `patterns` and `names` (backend-patterns.js) cover the few cases that need code.
+//   - `patterns` (backend-patterns.js) cover the few cases that need code.
 //
 // A description is usually several sentences glued together, so what isn't known as a
 // whole is translated sentence by sentence. Three promises, each with tests:
 //   - text nobody has translated comes back exactly as it was sent;
-//   - a name the family or the device chose is never translated;
+//   - a name the family or the device chose is never translated. Only the backend knows
+//     which names it made up itself ("Nintendo game console"), so it sends the device
+//     beside the sentence, and the caller passes it on: translateBackend(text, device);
 //   - a sentence with one unknown part stays whole rather than half and half.
 // tests/test_backend_copy.py fails when the backend gains a sentence with no entry here.
-import { deviceTypeLabel } from "../insights";
+import { describedAs, deviceTypeLabel, isNameOf } from "../insights";
 import { getLanguage, t } from "./i18n";
 
 const MAX_DEPTH = 4;
@@ -27,8 +29,8 @@ const SENTENCE_BREAK = /(?<=[.!?]\)?)\s+(?=[A-Z0-9("“])/;
 
 // What the backend calls a device, person or place it has no name for.
 const STAND_INS = new Set([
-  "A device", "a device", "a device on your network", "Unknown device", "Unrecognized device",
-  "this appliance's IP address", "the whole household", "one device",
+  "A device", "A device on your network", "a device on your network", "Unknown device", "Unrecognized device",
+  "this appliance's IP address", "one device",
 ]);
 
 const upperFirst = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -43,11 +45,12 @@ const ANYTHING = "[\\s\\S]+?";
 const SLOTS = {
   ...Object.fromEntries([
     "count", "total", "covered", "open", "opened", "enabled", "percent", "score", "before", "after", "limit",
-    "amount", "usual", "ratio", "port", "internal", "code", "status", "id", "min", "max",
+    "amount", "usual", "ratio", "port", "internal", "code", "status", "id", "min", "max", "more",
   ].map((name) => [name, { match: NUMBER }])),
   who: { show: (value, h, opens) => h.called(value, opens) },
   address: { show: (value, h, opens) => h.called(value, opens) },
-  list: { show: (value, h) => value.split(", ").map(h.name).join(", ") },
+  // "Den TV, Espressif smart device ×2"
+  list: { show: (value, h) => value.split(", ").map((item) => { const [, name, times = ""] = /^(.+?)( ×\d+)?$/s.exec(item) || [, item]; return h.name(name) + times; }).join(", ") },
   title: { show: (value, h) => h.tr(value) },
   message: { show: (value, h) => h.tr(value) },
   // One kind of device, never the "(80% sure)" or the sentences that may follow it.
@@ -77,13 +80,14 @@ const mostSpecificFirst = (a, b) => (b.anchored - a.anchored) || (b.literal - a.
 const LANGUAGES = {};
 for (const [path, mod] of Object.entries(import.meta.glob("../i18n/*/backend-*.js", { eager: true }))) {
   const code = path.split("/").at(-2);
-  const language = (LANGUAGES[code] ??= { templates: [], patterns: [], names: [] });
+  const language = (LANGUAGES[code] ??= { templates: [], patterns: [], withArticle: (preposition, words) => `${preposition} ${words}` });
   language.templates.push(...Object.keys(mod.default).filter((key) => /\{\w+\}/.test(key)).map(compile));
   language.patterns.push(...(mod.patterns || []));
-  language.names.push(...(mod.names || []));
+  if (mod.withArticle) language.withArticle = mod.withArticle;
 }
 Object.values(LANGUAGES).forEach((language) => language.templates.sort(mostSpecificFirst));
 
+// `language` carries `about` from here on: the devices the text may name.
 function helpers(language, depth) {
   const tr = (piece) => translate(piece, language, depth + 1);
   const h = {
@@ -91,12 +95,17 @@ function helpers(language, depth) {
     tr,
     // Every piece translated, or null if any is not recognised, so a pattern can give up.
     all: (pieces) => { const out = pieces.map((piece) => translateWhole(piece, language, depth + 1)); return out.every((value, index) => value !== pieces[index]) ? out : null; },
-    name: (piece) => (STAND_INS.has(piece) ? t(piece) : fromPatterns(piece, language.names, h) ?? piece),
+    name: (piece) => {
+      if (STAND_INS.has(piece)) return t(piece);
+      // When one device was given the very words that describe another, they stay a name.
+      if (language.about.some((device) => isNameOf(device, piece))) return piece;
+      return language.about.map((device) => describedAs(device, piece)).find(Boolean) || piece;
+    },
     // The same, with the capital it needs where it stands: "Se bloqueó: un dispositivo".
     called: (piece, opens) => { const out = h.name(piece); return out === piece ? piece : (opens ? upperFirst : lowerFirst)(out); },
     // "smart TV" / "iot device" -> the device type as shown elsewhere in the app.
     type: (words) => deviceTypeLabel(String(words).trim().toLowerCase().replace(/\s+/g, "_")),
-    // "9:05 PM" -> "9:05 p.m.", as formatClock() writes it.
+    // "9:05 PM" -> "9:05 p.m.", as lib/clock.js writes it.
     clock: (text) => text.replace(/\b([AP]M)\b/g, (suffix) => t(suffix)),
     upperFirst,
     lowerFirst,
@@ -117,13 +126,19 @@ function fromTemplates(text, language, h) {
   for (const { template, slots, regex } of language.templates) {
     const match = regex.exec(text);
     if (!match) continue;
-    const translated = t(template);
+    let sentence = t(template);
     const shown = {};
     slots.forEach((slot, index) => {
       const value = match[index + 1];
-      shown[slot] = SLOTS[slot]?.show?.(value, h, translated.startsWith(`{${slot}}`)) ?? value;
+      shown[slot] = SLOTS[slot]?.show?.(value, h, sentence.startsWith(`{${slot}}`)) ?? value;
+      if (slot !== "who" || shown.who === value) return;
+      // "de {who}" with a description of ours: "del dispositivo Nintendo".
+      sentence = sentence.replace(/(?<=\s)(de|a|en|para|hacia) \{who\}/, (_, preposition) => {
+        shown.who = language.withArticle(preposition, shown.who);
+        return "{who}";
+      });
     });
-    return t(template, shown);
+    return t(sentence, shown);
   }
   return null;
 }
@@ -154,17 +169,11 @@ function translate(text, language, depth) {
   return sentences.length < 2 ? text : sentences.map((sentence) => translateWhole(sentence, language, depth)).join(" ");
 }
 
-export function translateBackend(text) {
+// `about`: the device the text is about, or several, as the backend sends them with it.
+export function translateBackend(text, about) {
   const language = LANGUAGES[getLanguage()];
   if (!language || typeof text !== "string" || !text || text.length > MAX_LENGTH) return text;
-  return translate(text, language, 0);
-}
-
-// A device's name as the backend sends it. A real name comes back untouched; only what
-// the backend made up for a device without one ("Unnamed Nintendo device") is translated.
-export function translateName(name) {
-  const language = LANGUAGES[getLanguage()];
-  return language && name ? helpers(language, 0).name(name) : name;
+  return translate(text, { ...language, about: [about].flat().filter(Boolean) }, 0);
 }
 
 // For text that arrives with values the caller already knows baked in ("Enter

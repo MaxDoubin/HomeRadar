@@ -114,10 +114,10 @@ describe("copy helpers", () => {
 
 describe("formatClock", () => {
   it("turns 24-hour times into friendly 12-hour times", () => {
-    expect(formatClock("21:00")).toBe("9:00 PM");
-    expect(formatClock("07:00:00")).toBe("7:00 AM");
-    expect(formatClock("00:30")).toBe("12:30 AM");
-    expect(formatClock("12:05")).toBe("12:05 PM");
+    expect(formatClock("21:00")).toBe("9:00\u00a0PM");
+    expect(formatClock("07:00:00")).toBe("7:00\u00a0AM");
+    expect(formatClock("00:30")).toBe("12:30\u00a0AM");
+    expect(formatClock("12:05")).toBe("12:05\u00a0PM");
   });
 
   it("returns nothing for values that aren't times", () => {

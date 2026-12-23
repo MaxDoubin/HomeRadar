@@ -50,7 +50,7 @@ def test_vendor_type_naming():
     assert name(vendor="Synology NAS", device_type="nas") == "Synology NAS"
     assert name(vendor="Espressif Inc.", device_type="iot_device") == "Espressif smart device"
     assert name(vendor="Espressif Inc.", device_type="unknown") == "Unknown device"
-    assert name(vendor="Acme", device_type="unknown") == "Unnamed Acme device"
+    assert name(vendor="Acme", device_type="unknown") == "Acme device"
 
 
 def test_display_name_helper_handles_none_and_sparse():
@@ -112,7 +112,7 @@ def test_digest_uses_display_name(db_path):
     with models.get_conn(db_path) as conn:
         models.set_device_custom_name(conn, 1, "Den TV")
         _, body = build_digest(conn)
-    assert "- Den TV (TV, " in body  # the kind in words, not the stored "smart_tv"
+    assert "\n- Den TV\n" in body and "smart_tv" not in body  # its name already says what it is
 
 
 def test_new_device_alert_text(db_path):
@@ -140,7 +140,7 @@ def test_traffic_rows_have_device_name(db_path):
 
 def test_hostname_and_model_are_sanitised():
     assert name(hostname="Evil‮\x07name\n.local") == "Evilname"
-    assert name(hostname="​ㅤ", vendor="Acme") == "Unnamed Acme device"
+    assert name(hostname="​ㅤ", vendor="Acme") == "Acme device"
     assert name(hostname="h" * 300) == "h" * 64
     assert name(model="Pix\x00el 7") == "Pixel 7"
     assert name(hostname="x\ud800y") == "xy"

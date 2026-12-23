@@ -14,7 +14,7 @@ afterEach(() => setLanguage("en"));
 
 describe("household cards in Spanish", () => {
   it("formats clock times and counts by language", () => {
-    expect(bedtimeRange("21:00", "07:00")).toBe("9:00 PM to 7:00 AM");
+    expect(bedtimeRange("21:00", "07:00")).toBe("9:00\u00a0PM to 7:00\u00a0AM");
     expect(deviceCount(1)).toBe("1 device");
     setLanguage("es");
     expect(clockLabel("21:00")).toMatch(/^9:00\s*p\.\s*m\.$/);

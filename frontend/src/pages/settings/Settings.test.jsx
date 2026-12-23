@@ -137,7 +137,7 @@ describe("Weekly email", () => {
   it("saves just the address and confirms", async () => {
     const user = await openSettings();
     await user.type(screen.getByLabelText(/send the summary to/i), "mom@example.com");
-    await user.click(screen.getByRole("button", { name: /save email address/i }));
+    await user.click(screen.getByRole("button", { name: /save address and language/i }));
     expect(await screen.findByText(/weekly email will go to this address/i)).toBeInTheDocument();
     expect(patchCalls()).toEqual([{ digest_email: "mom@example.com" }]);
   });
@@ -146,7 +146,7 @@ describe("Weekly email", () => {
     overrides.push(["/settings", (path, options) => (options.method === "PATCH" ? failure("Enter a valid email address.", { fields: { digest_email: "Enter a valid email address." } }) : { ...settingsFixture })]);
     const user = await openSettings();
     await user.type(screen.getByLabelText(/send the summary to/i), "bad@x");
-    await user.click(screen.getByRole("button", { name: /save email address/i }));
+    await user.click(screen.getByRole("button", { name: /save address and language/i }));
     expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
     expect(screen.getByLabelText(/send the summary to/i)).toHaveAttribute("aria-invalid", "true");
   });
@@ -307,7 +307,7 @@ describe("Review fixes", () => {
     await user.clear(name);
     await user.type(name, "Unsaved Name");
     await user.type(screen.getByLabelText(/send the summary to/i), "a@b.co");
-    await user.click(screen.getByRole("button", { name: /save email address/i }));
+    await user.click(screen.getByRole("button", { name: /save address and language/i }));
     await screen.findByText(/weekly email will go to this address/i);
     expect(screen.getByLabelText(/household name/i)).toHaveValue("Unsaved Name");
   });

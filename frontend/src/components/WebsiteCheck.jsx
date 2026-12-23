@@ -4,6 +4,7 @@ import { t } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
 import { rawMessage } from "../lib/format";
 import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
+import { distinctNames } from "../insights";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
@@ -24,6 +25,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const [understood, setUnderstood] = useState(false);
   const [allowing, setAllowing] = useState(false);
   const [allowed, setAllowed] = useState(false);
+  const labels = distinctNames(devices, deviceLabel);
   const inputRef = useRef(null);
   const warningRef = useRef(null);
   useEffect(() => { if (confirming) warningRef.current?.focus(); }, [confirming]);
@@ -103,7 +105,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
         {deviceId == null && <label className="field"><span>{t("Allow for")}</span>
           <select value={scope} onChange={(e) => setScope(e.target.value)}>
             <option value="household">{t("The whole household")}</option>
-            {(devices || []).map((device) => <option key={device.id} value={String(device.id)}>{deviceLabel(device)}</option>)}
+            {(devices || []).map((device, index) => <option key={device.id} value={String(device.id)}>{labels[index]}</option>)}
           </select></label>}
         <label className="field"><span>{t("For how long")}</span>
           <select value={minutes} onChange={(e) => setMinutes(e.target.value)}>

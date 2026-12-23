@@ -1,6 +1,7 @@
 import { translateBackend } from "./lib/backendText";
 import { getLanguage, t } from "./lib/i18n";
 
+const WIFI_DISCONNECTS = /deauth|wi-fi disconnect/i;
 const GRADE_CUTOFFS = [
   [97, "A+"], [93, "A"], [90, "A-"],
   [87, "B+"], [83, "B"], [80, "B-"],
@@ -34,8 +35,8 @@ const ALERT_GUIDES = [
   },
   {
     kind: "deauth",
-    match: /deauth/i,
-    meaning: "Someone nearby is sending signals that knock devices off your Wi-Fi. Attackers often do this first, to trick devices into reconnecting to a fake network.",
+    match: WIFI_DISCONNECTS,
+    meaning: "Something is telling devices to leave your Wi-Fi. It can be ordinary, like a router restarting, but a steady stream can also be someone trying to push devices onto a fake network.",
     action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack.",
   },
   {
@@ -135,12 +136,14 @@ function displayNameKind(device) {
   const shown = nameKey(device?.display_name);
   if (!shown) return "";
   if (NAME_SOURCES.some((field) => { const source = nameKey(device[field]); return source && source.startsWith(shown); })) return "name";
-  if (/^(Unknown device|Unnamed .+ device)$/.test(clean(device.display_name))) return "description";
+  if (clean(device.display_name) === "Unknown device") return "description";
   // Every real device payload carries custom_name; with no matching source the name was made up.
   if ("custom_name" in device) return "description";
   const maker = realVendor(device).split(/\s+/)[0].toLowerCase();
   return maker && clean(device.display_name).toLowerCase().startsWith(maker) ? "description" : "name";
 }
+
+const makerAndType = (maker, type) => t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type });
 
 // The backend's made-up description. English readers get it as sent, so every page and
 // the phone apps say the same words; other languages get the same facts re-worded.
@@ -151,7 +154,7 @@ function describedName(device) {
   if (getLanguage() === "en" || sent === "Unknown device") return t(sent);
   const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && nameKey(sent).startsWith(nameKey(name)));
   if (!maker) return type || t(sent);
-  return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : t("{vendor} device", { vendor: maker });
+  return type ? makerAndType(maker, type) : t("{vendor} device", { vendor: maker });
 }
 
 // Name order: the family's own name or the name the device announced (the
@@ -169,7 +172,7 @@ export function deviceName(device) {
   // A private address says nothing about the maker, so the type is the honest name.
   if (usesPrivateAddress(device)) return t("{type} (private address)", { type: type || t("Device") });
   const maker = clean(device?.brand) || realVendor(device);
-  if (maker) return type ? t("{vendor} {type}", { vendor: maker, type: midSentence(type), Type: type }) : maker;
+  if (maker) return type ? makerAndType(maker, type) : maker;
   return type || t("Unknown device");
 }
 
@@ -177,6 +180,52 @@ export function deviceName(device) {
 // that no known device made carry the appliance's own words instead of a device.
 export function entryName(entry) {
   return clean(entry?.display_name) ? deviceName(entry) : entry?.device_id == null ? t(clean(entry?.name)) : clean(entry.name);
+}
+
+// The words the backend uses for each kind of device in a description it makes up
+// (TYPE_NOUNS in backend/insights/naming.py), and in alerts of earlier versions.
+export const NOUN_TYPES = {
+  "smart device": "iot_device", "iot device": "iot_device", "IoT device": "iot_device", "TV": "smart_tv", "smart tv": "smart_tv",
+  "access point": "access_point", "camera": "iot_camera", "computer": "computer", "doorbell": "doorbell", "game console": "game_console",
+  "laptop": "laptop", "media server": "media_server", "NAS": "nas", "network switch": "network_switch", "phone": "phone", "printer": "printer",
+  "router": "router", "server": "server", "smart home hub": "smart_home_hub", "smart plug": "smart_plug", "smart speaker": "smart_speaker",
+  "streaming device": "streaming_device", "tablet": "tablet", "thermostat": "thermostat", "virtual machine": "virtual_machine", "wearable": "wearable",
+};
+const nounType = (words) => NOUN_TYPES[words] || NOUN_TYPES[words.charAt(0).toLowerCase() + words.slice(1)];
+
+// `words` stand for `device` inside a sentence the backend wrote. When they are a
+// description it made up, the same description in the reader's language; "" when they
+// are (or may be) a name somebody chose. It decides from what is known about this very
+// device, never from what a name looks like: "Kids smart device" is a name, because no
+// maker is called Kids. A stored sentence can hold an older description ("Acme device",
+// before the printer was recognized), so the maker and the kind are enough.
+export function describedAs(device, words) {
+  const said = clean(words);
+  if (!said || !device || NAME_SOURCES.some((field) => nameKey(device[field]) === nameKey(said))) return "";
+  if (said === clean(device.display_name)) return displayNameKind(device) === "description" ? deviceName(device) : "";
+  const hidden = /^(.+) \(private address\)$/.exec(said);
+  if (hidden) {
+    const type = nounType(hidden[1]);
+    return type || hidden[1] === "Device" ? t("{type} (private address)", { type: type ? deviceTypeLabel(type) : t("Device") }) : "";
+  }
+  const maker = [clean(device.brand), realVendor(device), clean(device.vendor)].find((name) => name && said.startsWith(`${name} `));
+  if (!maker) return "";
+  const kind = said.slice(maker.length + 1);
+  if (kind === "device") return t("{vendor} device", { vendor: maker });
+  const type = nounType(kind);
+  return type ? makerAndType(maker, deviceTypeLabel(type)) : "";
+}
+
+// Names for a list to choose from. Two devices called the same get their address too,
+// so nobody has to guess which of four "Espressif smart device" is the lamp.
+export function distinctNames(devices, name = deviceName) {
+  const names = (devices || []).map(name);
+  return names.map((label, index) => (names.indexOf(label) !== names.lastIndexOf(label) && devices[index].ip ? `${label} · ${devices[index].ip}` : label));
+}
+
+// True when somebody chose these very words as this device's name.
+export function isNameOf(device, words) {
+  return clean(device?.display_name) === clean(words) && displayNameKind(device) === "name";
 }
 
 // True when the family chose this device's name themselves.
@@ -262,17 +311,8 @@ export function friendlyError(message = "", context = "") {
   return t("Something went wrong. Try again in a moment.");
 }
 
-// "21:00" or "21:00:00" -> "9:00 PM". Returns "" for anything that isn't a time.
-export function formatClock(value) {
-  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ""));
-  if (!match) return "";
-  const hours = Number(match[1]);
-  const minutes = match[2];
-  if (hours > 23 || Number(minutes) > 59) return "";
-  const suffix = hours < 12 ? t("AM") : t("PM");
-  const twelve = hours % 12 === 0 ? 12 : hours % 12;
-  return `${twelve}:${minutes} ${suffix}`;
-}
+// Kept here for existing importers; lib/clock.js decides how a time looks.
+export { clockTime as formatClock } from "./lib/clock";
 
 // A catalog match is about a maker's products, never proof that this device is
 // affected, so the wording always says so.
@@ -305,7 +345,7 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   if (vulnerable) {
     tips.push(t("Update {name}: {summary} Installing the latest software is the fix.", { name: entryName(vulnerable), summary: vulnerabilitySummary(vulnerable) }));
   }
-  if (alerts.some((alert) => /deauth/i.test(alert.title || ""))) {
+  if (alerts.some((alert) => WIFI_DISCONNECTS.test(alert.title || ""))) {
     tips.push(t("Turn on \"Protected Management Frames\" (PMF) in your router's Wi-Fi settings to stop knock-off-Wi-Fi attacks."));
   }
   const weakest = devices

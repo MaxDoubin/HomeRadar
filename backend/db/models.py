@@ -467,7 +467,14 @@ def list_alerts(
     elif offset:
         query += " LIMIT -1 OFFSET ?"
         params.append(max(0, int(offset)))
-    return [dict(row) for row in conn.execute(query, params).fetchall()]
+    from backend.insights.naming import identities
+
+    alerts = [dict(row) for row in conn.execute(query, params).fetchall()]
+    devices = identities(conn, (alert["device_id"] for alert in alerts))
+    for alert in alerts:
+        # Whose words the device's name in the text is: see naming.identities().
+        alert["device"] = devices.get(alert["device_id"])
+    return alerts
 
 
 def open_alert_severity_counts(conn) -> dict[str, int]:

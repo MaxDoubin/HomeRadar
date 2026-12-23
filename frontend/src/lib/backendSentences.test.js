@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import sentences from "../i18n/backend-sentences.json";
-import { patterns, names } from "../i18n/es/backend-patterns";
+import { devices, sentences } from "../i18n/backend-sentences.json";
+import { patterns } from "../i18n/es/backend-patterns";
 
 // Every key asked of the dictionary while the sentences below are translated.
 const asked = vi.hoisted(() => new Set());
@@ -14,6 +14,7 @@ const { translateBackend } = await import("./backendText");
 
 // src/i18n/backend-sentences.json holds a sample of every sentence the backend can show,
 // collected by scripts/gen_backend_sentences.py (tests/test_backend_copy.py keeps it current).
+// `devices` are those of the sample home, as the API sends them beside a sentence.
 // A sentence that fails here needs its Spanish in src/i18n/es/backend-*.js.
 
 const SENTENCE_BREAK = /(?<=[.!?]\)?)\s+(?=[A-Z0-9("“])/;
@@ -27,10 +28,10 @@ describe("what the backend writes, in Spanish", () => {
   beforeAll(() => {
     setLanguage("es");
     for (const text of sentences) {
-      const spanish = translateBackend(text);
+      const spanish = translateBackend(text, devices);
       // Either the whole text has an entry, or each of its sentences has one.
       const parts = text.split(SENTENCE_BREAK);
-      const inParts = parts.map(translateBackend);
+      const inParts = parts.map((part) => translateBackend(part, devices));
       if (spanish === text || (inParts.join(" ") === spanish && inParts.some((part, i) => part === parts[i]))) untranslated.push(text);
       else if (ENGLISH.test(spanish)) halfEnglish.push(`${text} => ${spanish}`);
     }
@@ -54,7 +55,5 @@ describe("what the backend writes, in Spanish", () => {
     expect(unused).toEqual([]);
     const pieces = [...asked];
     expect(patterns.filter(([regex]) => !pieces.some((piece) => regex.test(piece))).map(([regex]) => regex.source)).toEqual([]);
-    const inside = names.map(([regex]) => new RegExp(regex.source.replace(/^\^|\$$/g, "")));
-    expect(inside.filter((regex) => !sentences.some((text) => regex.test(text))).map((regex) => regex.source)).toEqual([]);
   });
 });

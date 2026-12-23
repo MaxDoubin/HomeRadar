@@ -13,7 +13,9 @@ frontend/src/i18n/backend-sentences.json, where
 
 Sentences come from two places: the real functions, run with sample data in a temporary
 database, and the refusals and event notes read from the source, with each value in an
-f-string replaced by a sample from ``SAMPLES``. After adding or rewording a sentence, run
+f-string replaced by a sample from ``SAMPLES``. Beside them the file keeps the devices
+of that sample home, because the dashboard needs them to tell a description the backend
+made up ("Espressif smart device") from a name somebody chose. After adding or rewording a sentence, run
 
     python3 scripts/gen_backend_sentences.py          # rewrite the file
     python3 scripts/gen_backend_sentences.py --check  # exit 1 if it is stale
@@ -56,11 +58,12 @@ SITE, ADDRESS = "bad.example", "203.0.113.9"
 
 # ------------------------------------------------------------- real functions
 
-def _device(conn, number: int, hostname: str | None = PHONE, vendor: str | None = None) -> int:
+def _device(conn, number: int, hostname: str | None = PHONE, vendor: str | None = None, kind: str = "unknown") -> int:
     from backend.db import models
 
     return models.upsert_device(
-        conn, mac=f"AA:BB:CC:DD:EE:{number:02d}", ip=f"192.168.1.{number}", hostname=hostname, vendor=vendor
+        conn, mac=f"A8:BB:CC:DD:EE:{number:02d}", ip=f"192.168.1.{number}", hostname=hostname, vendor=vendor,
+        device_type=kind,
     )
 
 
@@ -79,7 +82,7 @@ def _alerts(conn) -> Iterator[str]:
         ({**hidden, "device_type": "phone", "confidence": 0.8}, PHONE),
         (hidden, "an existing device"),
     ]
-    device_id = _device(conn, 40)
+    device_id = _device(conn, 40, None, "Espressif", "iot_device")
     for count in (1, 3):
         scan_runner.create_first_scan_summary(conn, [host] * count)
     for mode in quarantine.MODES:
@@ -95,7 +98,7 @@ def _alerts(conn) -> Iterator[str]:
 
 def _timeline(conn) -> Iterator[str]:
     """One entry of every kind, for a named device and for one without a name."""
-    from backend import quarantine, timeline
+    from backend import family, quarantine, timeline
     from backend.activity import record_event
     from backend.api.settings_routes import _PROTECTION_SETTINGS
     from backend.db import models
@@ -118,6 +121,15 @@ def _timeline(conn) -> Iterator[str]:
     record_event(conn, "protection_changed", "")
     models.set_device_custom_name(conn, named, "Tablet")
     models.set_device_custom_name(conn, named, None)
+    for duration in family.DURATIONS:
+        record_event(conn, "device_paused", "Paused", device_id=named, meta={"duration": duration})
+        # As the first versions stored it, codes and all.
+        record_event(conn, "person_paused", f"Paused internet for Ana ({duration})")
+    record_event(conn, "device_paused", "Paused", device_id=named)
+    record_event(conn, "device_resumed", "Internet turned back on", device_id=named)
+    for old in ("for a while", "always"):
+        for whom in ("the whole household", "one device", PHONE):
+            record_event(conn, "protection_changed", f"example.com is now {old} allowed for {whom}")
     conn.execute("INSERT OR REPLACE INTO device_quarantine (device_id, quarantined_at) VALUES (?, ?)",
                  (waiting, NOW.isoformat()))
     record_event(conn, "device_quarantined", quarantine.WAITING_REASON, device_id=waiting)
@@ -128,7 +140,8 @@ def _timeline(conn) -> Iterator[str]:
     quarantine.on_authorization_changed(conn, waiting, 1)
     models.resolve_alert(conn, models.create_alert(conn, named, "warning", "New device connected", ""))
     record_event(conn, "alert_resolved", "")
-    for score, reason in ((90, ""), (60, "Open security alert: -10"), (95, "")):
+    for score, reason in ((90, ""), (60, "Open security alert: -10"), (95, ""), (80, "Network exposure: rTSP video service exposed: -5"),
+                          (60, "Network exposure: 2 open issues: -9; Open security alerts (3): -1"), (70, "Out-of-character activity: -8")):
         conn.execute("INSERT INTO trust_scores (device_id, score, reason, created_at) VALUES (?, ?, ?, ?)",
                      (named, score, reason, NOW.isoformat()))
     for device_id, count in ((named, 1), (waiting, 4), (None, 1), (None, 2)):
@@ -151,10 +164,10 @@ def _weekly_summary(conn) -> Iterator[str]:
     from backend.insights import device_display_name
 
     yield device_display_name(None)
-    first = _device(conn, 1)
+    first, *plugs = _device(conn, 1), _device(conn, 2, None, "Espressif", "iot_device"), _device(conn, 3, None, "Espressif", "iot_device")
     recent = (NOW - timedelta(days=1)).isoformat()
-    conn.execute("INSERT INTO traffic_logs (device_id, domain, was_blocked, block_category, created_at)"
-                 " VALUES (?, ?, 1, ?, ?)", (first, SITE, categories.THREAT, recent))
+    conn.executemany("INSERT INTO traffic_logs (device_id, domain, was_blocked, block_category, created_at)"
+                     " VALUES (?, ?, 1, ?, ?)", [(first, SITE, categories.THREAT, recent)] * 2)
     conn.execute("DELETE FROM events")
     conn.execute("INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'new_device', '', ?)",
                  (first, recent))
@@ -165,16 +178,20 @@ def _weekly_summary(conn) -> Iterator[str]:
             [(int(i >= open_alerts), recent) for i in range(n)],
         )
         counts = dict.fromkeys(timeline._COUNT_KEYS, n)
-        yield from timeline._highlights(conn, counts, "2026-06-01", "2026-06-15")
+        yield from timeline._highlights(conn, counts, "2026-06-01", "2026-06-15")[0]
         without_threats = {**counts, "threats_stopped": 0}
         for name in ("alerts_raised", "blocks", "score_changes", "trackers_blocked", "protection_changes", "pauses"):
-            yield from timeline._highlights(conn, {**dict.fromkeys(counts, 0), name: n}, "2026-06-01", "2026-06-15")
+            yield from timeline._highlights(conn, {**dict.fromkeys(counts, 0), name: n}, "2026-06-01", "2026-06-15")[0]
         for shape in (counts, {**counts, "new_devices": 0}, without_threats,
                       {**without_threats, "new_devices": 0}, {**without_threats, "alerts_raised": 0}):
             yield timeline._headline(shape)
+    conn.executemany("INSERT INTO events (device_id, event_type, detail, created_at) VALUES (?, 'new_device', '', ?)",
+                     [(plug, recent) for plug in plugs])
+    for n in (3, 9):  # two of one kind, and more than are named
+        yield from timeline._highlights(conn, {**dict.fromkeys(counts, 0), "new_devices": n}, "2026-06-01", "2026-06-15")[0]
     conn.execute("DELETE FROM events")
-    for n in (1, 2):
-        yield from timeline._highlights(conn, {**dict.fromkeys(counts, 0), "new_devices": n}, "2026-06-01", "2026-06-15")
+    for n in (1, 2, 5):
+        yield from timeline._highlights(conn, {**dict.fromkeys(counts, 0), "new_devices": n}, "2026-06-01", "2026-06-15")[0]
 
 
 def _trust(conn) -> Iterator[str]:
@@ -284,7 +301,7 @@ def _checks(conn) -> Iterator[str]:
 
     admin = {"http": True, "https": False, "http_redirects_to_https": False, "title": "ARCHER AX50 login"}
     mapping = {"protocol": "TCP", "external_port": 8080, "internal_port": 80, "internal_ip": "192.168.1.30",
-               "device_label": CAMERA, "description": "", "risk": "critical"}
+               "device": {"display_name": CAMERA}, "description": "", "risk": "critical"}
     router, quiet = "192.168.1.1", {"enabled": False, "mappings": []}
     upnp = {"enabled": True, "mappings": [mapping]}
     findings = router_checkup.build_findings(admin, upnp, router)
@@ -294,7 +311,12 @@ def _checks(conn) -> Iterator[str]:
         yield from (found["title"], found["description"], found["recommendation"], *evidence)
     calm = [found for found in findings if found["severity"] != "critical"]
     yield router_checkup._summary([], None, quiet)
-    for some, ports in (([], quiet), (calm, quiet), (calm, upnp), (findings, quiet), (findings, upnp)):
+    several = {"enabled": True, "mappings": [mapping, mapping]}
+    for some in (calm[:1], findings[:1]):
+        yield router_checkup._summary(some, router, quiet)
+        yield router_checkup._summary(some, router, upnp)
+    for some, ports in (([], quiet), (calm, quiet), (calm, upnp), (findings, quiet), (findings, upnp),
+                        (calm, several), (findings, several)):
         yield router_checkup._summary(some, router, ports)
     with mock.patch.object(router_checkup_routes, "get_conn", mock.MagicMock()), \
             mock.patch.object(router_checkup, "last_report", return_value=None):
@@ -429,17 +451,22 @@ REAL_FUNCTIONS = (
 )
 
 
-def from_real_functions() -> set[str]:
+def from_real_functions() -> tuple[set[str], list[dict[str, Any]]]:
+    """(sentences, the devices they are about, as the API sends them beside the text)."""
     from backend.db import models
+    from backend.insights.naming import identities
 
     found: set[str] = set()
+    devices: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for collect in REAL_FUNCTIONS:
             path = str(Path(folder) / f"{collect.__name__}.db")
             models.init_db(path)
             with models.get_conn(path) as conn:
                 found.update(collect(conn))
-    return found
+                ids = [row["id"] for row in conn.execute("SELECT id FROM devices")]
+                devices.update((known["display_name"], known) for known in identities(conn, ids).values())
+    return found, [devices[name] for name in sorted(devices)]
 
 
 # --------------------------------------------------------- form validation
@@ -527,7 +554,7 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "', '.join(sorted(unknown))": ("speed",),
     "fake_ip": (ADDRESS,),
     "destination_ip": (ADDRESS,),
-    "source": ("192.168.1.20", "a device on your network"),
+    "source": ("192.168.1.20", "A device on your network", "a device on your network"),
     "source_ip": ("192.168.1.20",),
     "MALICIOUS_ATTEMPTS": ("3",),
     "deauth_description(34, 34, True)": ("",),
@@ -545,10 +572,10 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "body.name": ("Ana",),
     "body.role": ("kid", "teen", "adult", "guest"),
     "person['name']": ("Ana",),
-    "body.duration": ("15m", "1h", "tomorrow", "until_resumed"),
+    "PAUSE_WORDS[body.duration]": ("for 15 minutes", "for 1 hour", "until tomorrow", "until someone turns it back on"),
     "clean": ("example.com",),
-    "how_long": ("for a while", "always"),
-    "_scope_words(body.scope, device)": ("the whole household", "one device", PHONE),
+    "how": ("allowed for a while", "always allowed"),
+    "_scope_words(body.scope, device)": ("for the whole household", "on one device", f"on {PHONE}"),
     "', '.join(MODES)": ("off, block, guest_limited",),
     "MAX_GUEST_HOURS": ("168",),
     "reputation.source": ("AbuseIPDB",),
@@ -570,6 +597,19 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "self.address[1]": ("53",),
 }
 
+
+# Texts an update leaves behind in the database, in the words of the version that wrote
+# them. Nothing in backend/ says them any more, but a family still reads them.
+WRITTEN_BEFORE = (
+    "Your internet was down for 40 minutes at 9:05 AM",
+    "Your internet was slow for 12 minutes at 1:15 PM",
+    "Your internet was slow for 12 minutes at 9:15 AM",
+    "Found 2 thing(s) to look at on your router.",
+    "Found 2 thing(s) to look at on your router, including 1 port(s) open to the internet.",
+    "Needs attention soon: Found 2 thing(s) to look at on your router.",
+    "Needs attention soon: Found 2 thing(s) to look at on your router, including 1 port(s) open to the internet.",
+    "Espressif iot device joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and looks like a iot device.",
+)
 
 # Sentences written for the log or for whoever calls the API by hand. No screen of the
 # dashboard can bring one up, so they stay in English.
@@ -652,11 +692,15 @@ def _shown_by(node: ast.AST) -> list[ast.expr]:
     called = getattr(node.func, "id", getattr(node.func, "attr", ""))
     if called == "append" and "warnings" in ast.unparse(node.func):
         return [*node.args]
-    if called == "record_event" and getattr(node.args[1], "value", None) in _never_on_the_timeline():
+    if called == "record_event" and getattr(node.args[1], "value", None) in (*_never_on_the_timeline(), *REWORDED):
         return []
     positions, keywords = SINKS.get(called, ((), ()))
     return [node.args[i] for i in positions if i < len(node.args)] + [
         word.value for word in node.keywords if word.arg in keywords]
+
+
+# Events whose note is only a marker: the timeline says it in its own words, collected in _timeline().
+REWORDED = ("device_paused", "device_resumed")
 
 
 def _never_on_the_timeline() -> tuple[str, ...]:
@@ -687,13 +731,14 @@ def from_source() -> tuple[set[str], list[str]]:
 
 # ------------------------------------------------------------------- output
 
-def collect() -> tuple[list[str], list[str]]:
-    """(every sentence, sorted; f-string values that still need a sample)."""
+def collect() -> tuple[list[str], list[dict[str, Any]], list[str]]:
+    """(every sentence, sorted; the sample home's devices; f-string values that still need a sample)."""
     logging.disable(logging.CRITICAL)
     try:
         importlib.import_module("backend.main")  # first: it fixes the order modules load in
         written, unsampled = from_source()
-        every = written | from_real_functions() | from_form_rules()
+        told, devices = from_real_functions()
+        every = written | told | from_form_rules() | set(WRITTEN_BEFORE)
     finally:
         logging.disable(logging.NOTSET)
     every = {text.strip() for text in every if re.search(r"[A-Za-z]{3}", text)}
@@ -701,15 +746,15 @@ def collect() -> tuple[list[str], list[str]]:
     if gone:
         raise SystemExit("INTERNAL in scripts/gen_backend_sentences.py lists text the backend no longer writes:\n  "
                          + "\n  ".join(gone))
-    return sorted(every - INTERNAL.keys()), unsampled
+    return sorted(every - INTERNAL.keys()), devices, unsampled
 
 
 def render() -> str:
-    sentences, unsampled = collect()
+    sentences, devices, unsampled = collect()
     if unsampled:
         raise SystemExit("Add a sample to SAMPLES in scripts/gen_backend_sentences.py for:\n  "
                          + "\n  ".join(unsampled))
-    return json.dumps(sentences, indent=1, ensure_ascii=False) + "\n"
+    return json.dumps({"devices": devices, "sentences": sentences}, indent=1, ensure_ascii=False) + "\n"
 
 
 def main() -> int:
@@ -721,7 +766,7 @@ def main() -> int:
         print(f"{OUT.relative_to(ROOT)} is up to date")
         return 0
     OUT.write_text(content, encoding="utf-8")
-    print(f"Wrote {OUT.relative_to(ROOT)} ({len(json.loads(content))} sentences)")
+    print(f"Wrote {OUT.relative_to(ROOT)} ({len(json.loads(content)['sentences'])} sentences)")
     return 0
 
 

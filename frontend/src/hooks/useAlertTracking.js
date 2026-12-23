@@ -35,7 +35,7 @@ export function useAlertTracking(alerts, notificationsEnabled) {
     if (!fresh.length) return;
 
     setFreshAlertIds((current) => new Set([...current, ...fresh.map((alert) => alert.id)]));
-    const titles = fresh.map((alert) => translateBackend(alert.title));
+    const titles = fresh.map((alert) => translateBackend(alert.title, alert.device));
     const several = { count: fresh.length, titles: titles.slice(0, 3).join(", ") };
     setAnnouncement(fresh.length === 1 ? t("New alert: {title}", { title: titles[0] })
       : fresh.length > 3 ? t("{count} new alerts: {titles}, and more", several)
@@ -56,7 +56,7 @@ export function useAlertTracking(alerts, notificationsEnabled) {
     if (enabled.current && typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         if (fresh.length === 1) {
-          new Notification(`Home Radar: ${titles[0]}`, { body: translateBackend(fresh[0].description) || t("Open the dashboard for details."), tag: "homeradar-alerts" });
+          new Notification(`Home Radar: ${titles[0]}`, { body: translateBackend(fresh[0].description, fresh[0].device) || t("Open the dashboard for details."), tag: "homeradar-alerts" });
         } else {
           new Notification(t("Home Radar: {count} new alerts", { count: fresh.length }), { body: titles.slice(0, 3).join("\n"), tag: "homeradar-alerts" });
         }

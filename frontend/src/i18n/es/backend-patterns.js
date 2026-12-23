@@ -5,8 +5,8 @@
 // `patterns` are tried after the dictionary entries: [regex, (match, helpers) => Spanish].
 // A pattern may return null to say "not mine", and the text stays in English.
 // Helpers: tr() translates a nested piece, all() a list of whole pieces (null if any is unknown),
-// name() a device name (the backend's stand-ins are translated; real names are kept), type() a
-// device type, clock() "9:05 PM" as the rest of the app writes it.
+// name() a device name (only what the backend made up itself is translated), type() a device type,
+// clock() "9:05 PM" as the rest of the app writes it.
 const n = (count, one, many) => `${count} ${Number(count) === 1 ? one : many}`;
 const joined = (count) => `se ${Number(count) === 1 ? "conectó" : "conectaron"} ${n(count, "dispositivo nuevo", "dispositivos nuevos")}`;
 // "las 9:05 p.m.", but "la 1:05 p.m."
@@ -16,24 +16,12 @@ const around = (hour, clock) => (hour === "midnight" ? "cerca de la medianoche" 
 
 export default {
   "A device": "Un dispositivo",
-  "a device": "un dispositivo",
+  "A device on your network": "Un dispositivo de tu red",
   "a device on your network": "un dispositivo de tu red",
-  "Unrecognized device": "Dispositivo no reconocido",
   "this appliance's IP address": "la dirección IP del equipo de Home Radar",
-  "the whole household": "todo el hogar",
   "one device": "un dispositivo",
   "less than a minute": "menos de un minuto",
 };
-
-// Names the backend makes up from what it knows, for a device with none of its own.
-// "Espressif IoT device" is one: nobody at home names a thing that. "Kids' tablet" could be a real name, so
-// a maker followed by an everyday word is left alone.
-export const names = [
-  [/^Unnamed (.+) device$/, (m) => `Dispositivo ${m[1]} sin nombre`],
-  [/^Device \(private address\)$/, () => "Dispositivo (dirección privada)"],
-  [/^(.+) \(private address\)$/, (m, { type }) => `${type(m[1])} (dirección privada)`],
-  [/^([^']+) (iot device|IoT device|smart device)$/, (m, { type }) => `${type(m[2] === "smart device" ? "iot device" : m[2])} ${m[1]}`],
-];
 
 // One reason from the habit model, e.g. "sent 48 MB around 3 AM, when it is usually almost idle (about 12 KB)".
 const SIZE = "([\\d.]+ (?:GB|MB|KB|bytes))";
@@ -58,6 +46,16 @@ const habitReason = (text, clock) => {
   return null;
 };
 
+const REASON_LEADS = { Reason: "Motivo", Reasons: "Motivos", "Still lowering it": "Lo que todavía le resta puntos" };
+
+// A description put inside a sentence needs its article: "la puntuación del dispositivo
+// Nintendo", "en la impresora HP". Only for descriptions of ours, never for a real name.
+const FEMININE = /^(?:impresora|cámara|computadora|consola|laptop|tableta|máquina|bocina)\b/i;
+export const withArticle = (preposition, words) => (
+  /^(?:un|una|el|la|todo)\b/i.test(words) ? `${preposition} ${words}` // it has one: "de un dispositivo"
+    : FEMININE.test(words) ? `${preposition} la ${words}` : preposition === "de" ? `del ${words}` : preposition === "a" ? `al ${words}` : `${preposition} el ${words}`
+);
+
 export const patterns = [
   // A form check whose rule is a technical expression nobody needs to read.
   [/^String should match pattern '.+'$/, () => "El formato no es válido"],
@@ -68,10 +66,16 @@ export const patterns = [
     return reasons.every(Boolean) ? `${name(m[1])} ${reasons.join(" y ")}.` : null;
   }],
 
-  // Trust score: "Network exposure: telnet management exposed", and "Label: -3" from the score history.
+  // Trust score: "Network exposure: telnet management exposed", "Label: -3" as the score
+  // lists its reasons, and the reasons for a change on the timeline.
   [/^Network exposure: (.+)$/, (m, { tr, upperFirst, lowerFirst }) => `Exposición en la red: ${lowerFirst(tr(upperFirst(m[1])))}`],
   [/^([^.]+): ([+-]\d+)$/, (m, { all }) => { const label = all([m[1]]); return label && `${label[0]}: ${m[2]}`; }],
-  [/^Reason: (.+)\.$/, (m, { tr }) => `Motivo: ${m[1].split("; ").map(tr).join("; ")}.`],
+  [/^(Reasons?|Still lowering it): (.+)\.$/, (m, { tr, lowerFirst }) => `${REASON_LEADS[m[1]]}: ${m[2].split("; ").map((part) => {
+    const [, label, points] = /^(.+) \((\d+) points? off\)$/.exec(part) || [];
+    if (!label) return tr(part);
+    const spanish = tr(label);
+    return `${spanish === label ? label : lowerFirst(spanish)} (${n(points, "punto menos", "puntos menos")})`;
+  }).join("; ")}.`],
 
   // Weekly summary headline
   [/^(\d+) dangerous connections? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
@@ -83,8 +87,8 @@ export const patterns = [
 
   // Internet health: how long, and since when
   [/^Your internet was slow for (.+?) (?:starting )?at (\d.*)$/, (m, { tr, clock }) => `Tu internet estuvo lento durante ${tr(m[1])}, desde ${theHour(m[2], clock)}`],
-  [/^Your internet was down for (.+?) at (\d.*)$/, (m, { tr, clock }) => `Tu internet estuvo caído durante ${tr(m[1])}, desde ${theHour(m[2], clock)}`],
-  [/^Your internet has been down for (.+?) at (\d.*)$/, (m, { tr, clock }) => `Tu internet lleva ${tr(m[1])} caído, desde ${theHour(m[2], clock)}`],
+  [/^Your internet was down for (.+?) (?:starting )?at (\d.*)$/, (m, { tr, clock }) => `Tu internet estuvo caído durante ${tr(m[1])}, desde ${theHour(m[2], clock)}`],
+  [/^Your internet has been down for (.+?), since (\d.*)$/, (m, { tr, clock }) => `Tu internet lleva ${tr(m[1])} caído, desde ${theHour(m[2], clock)}`],
   [/^(\d+) hours?(?: (\d+) minutes?)?$/, (m) => n(m[1], "hora", "horas") + (m[2] ? ` y ${n(m[2], "minuto", "minutos")}` : "")],
   [/^(\d+) minutes?$/, (m) => n(m[1], "minuto", "minutos")],
 

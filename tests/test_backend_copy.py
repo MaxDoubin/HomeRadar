@@ -24,6 +24,7 @@ GRADE_ACTIONS = ROOT / "frontend/src/components/GradeActions.jsx"
 
 # Files whose sentences never reach the dashboard as they are, and why.
 NOT_ON_SCREEN = {
+    "backend/alerts/digest_spanish.py": "the weekly email's Spanish itself",
     "backend/discovery/classifier_data.py": "tables of makers, models and ports",
     "backend/discovery/device_fingerprint.py": "technical evidence for a guess; the dashboard shows only the guess",
     "backend/discovery/mdns_scanner.py": "patterns and protocol text",
@@ -34,7 +35,7 @@ NOT_ON_SCREEN = {
     "backend/monitor/threat_intel.py": "raw facts from the reputation service, kept with the log entry",
 }
 # The same, for single sentences.
-_EMAIL = "part of an email, which is written in English"
+_EMAIL = "part of the weekly email; digest_spanish.py has its Spanish (tests/test_digest_spanish.py)"
 _TECHNICAL = "the technical half of a problem; the friendly half beside it is what the dashboard shows"
 _COMMAND_LINE = "printed by a command that restores or upgrades the database"
 _LOG = "written to the log"
@@ -52,8 +53,21 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "Home Radar digest: security score": _EMAIL,
     "weekly security digest": _EMAIL,
     "Household security score:": _EMAIL,
-    "DNS queries observed:": _EMAIL,
-    "Threats and trackers blocked:": _EMAIL,
+    "Website lookups checked: {}": _EMAIL,
+    "Dangerous connections stopped: {}": _EMAIL,
+    "Ads and trackers blocked: {}": _EMAIL,
+    "New devices: {}": _EMAIL,
+    "- and {} more": _EMAIL,
+    "- Others were removed from your list since": _EMAIL,
+    "Open Home Radar to see the details.": _EMAIL,
+    "New devices:          {}": _EMAIL,
+    "Devices approved:     {}": _EMAIL,
+    "Devices blocked:      {}": _EMAIL,
+    "Alerts raised:        {}": _EMAIL,
+    "Alerts resolved:      {}": _EMAIL,
+    "Threats stopped:      {}": _EMAIL,
+    "Trackers blocked:     {}": _EMAIL,
+    "Protection changes:   {}": _EMAIL,
     "This week's action": _EMAIL,
     "Review pending devices and resolve open alerts.": _EMAIL,
     "Your network looks healthy. Keep device software and router firmware updated.": _EMAIL,
@@ -148,6 +162,16 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "Living room camera": _DEMO,
     "Secrets such as the pairing token and email password are never included.": _API,
     "returned to quarantine": _NOTE,
+    "Internet turned back on": _NOTE,
+    "allowed by {}": _REASON,
+    "scheduled pause {}-{}": _REASON,
+    "upstream answered {}": _LOG,
+    "{} (alias of {})": _REASON,
+    "listener error: {}": _TECHNICAL,
+    "{type} (private address)": _FACT,
+    "ieee registration authority": _FACT,
+    "HomeRadar on {}._http._tcp.local.": _FACT,
+    "unknown kind: {}": _API,
     "not a valid date/time:": _API,
     "reverted to automatic name": _NOTE,
     "pass either before or after, not both": _API,
@@ -161,9 +185,12 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
 
 LOG_CALLS = {"debug", "info", "warning", "error", "exception", "critical", "print", "add_argument", "execute"}
 API_DOCS = {"summary", "description", "response_description"}
-SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE FROM|CREATE|PRAGMA|WHERE|ORDER BY|LEFT JOIN|ALTER|VALUES)\b|GROUP BY|CASE WHEN|\bWHEN\b|[<>=] \?|IS NULL|FROM \(|\w IN \(")
+SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE FROM|CREATE|PRAGMA|WHERE|ORDER BY|LEFT JOIN|ALTER|VALUES)\b|^AND |GROUP BY|CASE WHEN|\bWHEN\b|[<>=] \?|IS NULL|FROM \(|\w IN \(")
 # Regular expressions, lists of websites, web headers and column types are not prose either.
 NOT_PROSE = re.compile(r"\|\S*\||\\\w|^(\S+\.\w{2,}\s+)+|^\w+/\w+;|'self'|=\(\)|^attachment;|^(TEXT|INTEGER) |_resolved = |^<\?xml|^%.*%$|^AS \w+")
+
+
+SLOT = "{}"  # stands for the value an f-string fills in
 
 
 @pytest.fixture(scope="module")
@@ -188,12 +215,34 @@ def _prose(path: Path) -> list[tuple[int, str]]:
             if isinstance(node.func, ast.Attribute):  # @router.get(..., summary=...)
                 silent += [word.value for word in node.keywords if word.arg in API_DOCS]
             skip.update(id(part) for root in silent for part in ast.walk(root))
-    return [
-        (node.lineno, node.value.strip()) for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip
-        and " " in node.value.strip() and len(re.findall(r"[A-Za-z']{2,}", node.value)) >= 3
-        and not SQL.search(node.value) and not NOT_PROSE.search(node.value.strip())
-    ]
+    found = []
+    for node in ast.walk(tree):
+        if id(node) in skip:
+            continue
+        if isinstance(node, ast.JoinedStr):
+            # Read as a whole, so the few words around a name count as the sentence they are.
+            skip.update(id(part) for part in node.values if isinstance(part, ast.Constant))
+            skip.update(id(part) for value in node.values if isinstance(value, ast.FormattedValue)
+                        and value.format_spec for part in ast.walk(value.format_spec))
+            text = "".join(part.value if isinstance(part, ast.Constant) else SLOT for part in node.values)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            text = node.value
+        else:
+            continue
+        text = text.strip()
+        words = len(re.findall(r"[A-Za-z']{2,}", text))
+        if " " in text and words >= (2 if SLOT in text else 3) and not SQL.search(text) and not NOT_PROSE.search(text):
+            found.append((node.lineno, text))
+    return found
+
+
+def _is_known(text: str, known: str) -> bool:
+    """Whether a collected sentence contains this one, whatever stands in its slots."""
+    return re.search(".+".join(re.escape(piece) for piece in text.split(SLOT)), known) is not None
+
+
+def _exceptions_for(text: str) -> list[str]:
+    return [entry for entry in NOT_ON_SCREEN_TEXT if entry in text or text in entry]
 
 
 def test_the_sentence_list_is_current(generator):
@@ -204,12 +253,13 @@ def test_the_sentence_list_is_current(generator):
 
 
 def test_no_sentence_in_the_backend_is_missing_from_the_list(generator):
-    known = "\n".join([*json.loads(FIXTURE.read_text(encoding="utf-8")), *generator.INTERNAL, *NOT_ON_SCREEN_TEXT])
+    known = "\n".join([*json.loads(FIXTURE.read_text(encoding="utf-8"))["sentences"], *generator.INTERNAL])
     missing = []
     for path in sorted((ROOT / "backend").rglob("*.py")):
         name = path.relative_to(ROOT).as_posix()
         if name not in NOT_ON_SCREEN:
-            missing += [f"{name}:{line}: {text}" for line, text in _prose(path) if text not in known]
+            missing += [f"{name}:{line}: {text}" for line, text in _prose(path)
+                        if not _is_known(text, known) and not _exceptions_for(text)]
     assert missing == [], (
         "Make scripts/gen_backend_sentences.py collect these, or list them here with the reason "
         "no family will ever read them"
@@ -220,7 +270,8 @@ def test_the_exceptions_are_still_needed(generator):
     texts = {name: [text for _, text in _prose(ROOT / name)] for name in NOT_ON_SCREEN}
     assert [name for name, found in texts.items() if not found] == []
     written = [text for path in (ROOT / "backend").rglob("*.py") for _, text in _prose(path)]
-    assert [text for text in NOT_ON_SCREEN_TEXT if not any(piece in text for piece in written)] == []
+    used = {entry for text in written for entry in _exceptions_for(text)}
+    assert [entry for entry in NOT_ON_SCREEN_TEXT if entry not in used] == []
 
 
 def test_the_dashboard_words_every_step_of_the_grade():
@@ -230,3 +281,11 @@ def test_the_dashboard_words_every_step_of_the_grade():
     worded = GRADE_ACTIONS.read_text(encoding="utf-8")
     assert {"enable-dns", "review-device-", "more-improvements"} <= ids
     assert [action for action in sorted(ids) if f'"{action}"' not in worded] == []
+
+
+def test_a_short_new_sentence_around_a_name_is_noticed(tmp_path):
+    """Such as the ones timeline.py builds: the name is a slot, so few words are left."""
+    source = tmp_path / "new.py"
+    source.write_text('title = f"{who} went offline"\nother = f"{who} joined your network"\n', encoding="utf-8")
+    known = "Den TV joined your network"
+    assert [text for _, text in _prose(source) if not _is_known(text, known)] == ["{} went offline"]

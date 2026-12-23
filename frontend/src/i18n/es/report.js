@@ -22,7 +22,7 @@ export default {
   "{count} device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.": "{count} dispositivo es de fabricantes con vulnerabilidades explotadas activamente en la lista de CISA: {names}. Eso no significa que esté afectado; mantén su software al día.",
   "{count} devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.": "{count} dispositivos son de fabricantes con vulnerabilidades explotadas activamente en la lista de CISA: {names}. Eso no significa que estén afectados; mantén su software al día.",
   "No device matched a maker on CISA's list of actively exploited vulnerabilities.": "Ningún dispositivo coincidió con un fabricante de la lista de CISA de vulnerabilidades explotadas activamente.",
-  "Bedtime for {name}: every night, {start} to {end}.": "Hora de dormir de {name}: todas las noches, de {start} a {end}.",
+  "Bedtime for {name}: every night, {window}.": "Hora de dormir de {name}: todas las noches, {window}.",
   "Bedtime for {name}: {summary}": "Hora de dormir de {name}: {summary}",
   "Print / Save as PDF": "Imprimir / Guardar como PDF",
   "Close": "Cerrar",

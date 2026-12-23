@@ -1,25 +1,13 @@
-import { formatClock } from "../insights";
-import { getLanguage, t } from "./i18n";
+import { localeFor } from "./clock";
+import { t } from "./i18n";
 
-// Locale for dates and numbers in the current interface language (undefined = browser default).
-export function localeFor() {
-  return getLanguage() === "es" ? "es-US" : undefined;
-}
-
-export function bedtimeWindow(start, end) {
-  const from = formatClock(start);
-  const to = formatClock(end);
-  return from && to ? t("{from} to {to}", { from, to }) : "";
-}
+export { clockRange as bedtimeWindow, localeFor } from "./clock";
 
 export function catalogDate(value) {
   if (!value) return "";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(localeFor(), { month: "short", day: "numeric", year: "numeric" });
 }
-
-// Ends a phrase with one full stop, also when it already ends in one ("9:00 p.m.").
-export const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // The server's own (English) words for a failed request, for code that needs to recognise
 // a particular refusal. err.message is the translated version of the same sentence.

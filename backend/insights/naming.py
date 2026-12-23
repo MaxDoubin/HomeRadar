@@ -225,7 +225,8 @@ def clean_custom_name(value) -> str:
     return re.sub(r" +", " ", text).strip()
 
 
-def compute_display_name(device: dict) -> str:
+def _own_name(device: dict) -> str | None:
+    """The name the family or the device itself chose, if there is one."""
     custom = clean_custom_name(device.get("custom_name"))
     if custom:
         return custom
@@ -235,10 +236,16 @@ def compute_display_name(device: dict) -> str:
     host = clean_hostname(device.get("hostname"))
     if host:
         return host
-    model = clean_hostname(device.get("model"))
-    if model:
-        return model
-    return _description(device)
+    return clean_hostname(device.get("model"))
+
+
+def has_own_name(device: dict) -> bool:
+    """False when ``compute_display_name`` is a description Home Radar made up."""
+    return _own_name(device) is not None
+
+
+def compute_display_name(device: dict) -> str:
+    return _own_name(device) or _description(device)
 
 
 def device_name_fields(device: dict) -> dict:
