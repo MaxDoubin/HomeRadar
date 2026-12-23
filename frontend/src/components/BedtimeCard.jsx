@@ -9,14 +9,13 @@ export function BedtimeCard({ bedtime, failed = false, onOpenDevice }) {
     <header><h2>{t("Bedtime")}</h2></header>
     {!bedtime && <p className="empty">{failed ? t("We couldn't load the bedtimes right now.") : t("Checking schedules…")}</p>}
     {devices && !devices.length && <p className="empty">{t("No bedtimes yet. Open a device to give it one, like 9:00 PM to 7:00 AM for a kid's tablet.")}</p>}
-    {devices?.map((entry) => <button key={entry.device_id} className="bedtime-row" onClick={() => onOpenDevice?.(entry.device_id)}>
+    {devices?.map((entry) => { const now = bedtimeNow(entry); return <button key={entry.device_id} className="bedtime-row" onClick={() => onOpenDevice?.(entry.device_id)}>
       <span className={`bedtime-icon${entry.active_now ? " active" : ""}`}><Icon name="moon" /></span>
       <span>
         <strong>{entry.name}</strong>
-        {bedtimeNow(entry) && <small className={bedtimeBroken(entry) ? "warn-text" : undefined}>{bedtimeNow(entry)}</small>}
+        {now && (entry.active_now ? <span className="status pending">{now}</span> : <small className={bedtimeBroken(entry) ? "warn-text" : undefined}>{now}</small>)}
         {!bedtimeBroken(entry) && bedtimeNights(entry).map((line) => <small key={line}>{line}</small>)}
       </span>
-      {entry.active_now && <span className="status pending">{t("Offline now")}</span>}
-    </button>)}
+    </button>; })}
   </article>;
 }

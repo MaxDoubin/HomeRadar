@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { t } from "../lib/i18n";
 import { bedtimeNights, bedtimeNow } from "../lib/bedtime";
-import { clockRange } from "../lib/clock";
+import { clockRange, endSentence } from "../lib/clock";
 
 export const BEDTIME_PRESET = { block_start: "21:00", block_end: "07:00" };
 
@@ -46,6 +46,8 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
   // night, a bedtime saved here would do nothing, so the form isn't offered.
   const personal = (prefix) => Boolean(policy?.[`${prefix}_start`] && policy?.[`${prefix}_end`]);
   const everyNight = personal("school") && personal("weekend");
+  // The nights this device's own bedtime is really for: the ones the person's leave free.
+  const [free] = bedtimeNights({ nights: [{ when: personal("school") ? "weekend" : personal("weekend") ? "school" : "every", start: policy?.block_start, end: policy?.block_end }] });
   const fromFamily = bedtimeNights({ nights: ["school", "weekend"].filter(personal).map((when) => ({ when, start: policy[`${when}_start`], end: policy[`${when}_end`] })) });
   const now = bedtimeNow(status);
   return <section className="device-bedtime" data-testid="device-bedtime">
@@ -54,7 +56,7 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
       <p className="subtle">{t("Set for the whole person on the Family page:")}</p>
       <ul className="plain-list">{fromFamily.map((line) => <li key={line}>{line}</li>)}</ul>
     </>}
-    {!everyNight && <p className="subtle">{current ? t("Every night, {window}.", { window: current }) : fromFamily.length > 0 ? t("You can add a bedtime for this device on the other nights.") : t("Pause this device's internet every night, automatically.")}</p>}
+    {!everyNight && <p className="subtle">{free ? endSentence(free) : fromFamily.length > 0 ? t("You can add a bedtime for this device on the other nights.") : t("Pause this device's internet every night, automatically.")}</p>}
     {now && <p className="subtle">{now}</p>}
     {!everyNight && <><div className="policy-times">
       <label><span>{t("Offline from")}</span><input type="time" aria-label={t("Bedtime starts")} value={start} onChange={(e) => setStart(e.target.value)} /></label>

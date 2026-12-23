@@ -183,7 +183,10 @@ def test_person_pause_fans_out_and_resumes(client, auth_headers, patched_db, mon
     _freeze(monkeypatch, start)
     out = client.post(f"/people/{mia['id']}/pause", json={"duration": "tomorrow"}, headers=auth_headers).json()
     assert out["paused"] is True
-    assert out["paused_until"] == "2026-03-09T11:00:00+00:00"
+    # In the household's own time, exactly as the bedtime cards get it for the devices.
+    assert out["paused_until"] == "2026-03-09T07:00:00-04:00"
+    with models.get_conn(patched_db) as conn:
+        assert {d["paused_until"] for d in list_bedtimes(conn, start)["devices"]} == {out["paused_until"]}
     for device_id in (d1, d2):
         assert evaluate_policy(_policy(patched_db, device_id), "x.com", start + timedelta(hours=8)).blocked
         assert not evaluate_policy(_policy(patched_db, device_id), "x.com", datetime(2026, 3, 9, 7, 1, tzinfo=NY)).blocked

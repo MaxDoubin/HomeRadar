@@ -122,7 +122,7 @@ describe("translateBackend in Spanish", () => {
     expect(tb("\"Suspicious connection: 1.2.3.4\" was resolved.")).toBe("Se resolvió «Conexión sospechosa: 1.2.3.4».");
     expect(tb("Stopped 1 dangerous connection from Laptop")).toBe("Se detuvo 1 conexión peligrosa de Laptop");
     expect(tb("Stopped 5 dangerous connections")).toBe("Se detuvieron 5 conexiones peligrosas");
-    expect(tb("Laptop's safety score dropped to 60")).toBe("La puntuación de seguridad de Laptop bajó a 60");
+    expect(tb("Laptop's trust score dropped to 60")).toBe("La puntuación de confianza de Laptop bajó a 60");
     expect(tb("It dropped from 100 to 94. Reason: Blocked from known malware sites 2 times: -6."))
       .toBe("Bajó de 100 a 94. Motivo: Bloqueado al intentar entrar en sitios de malware conocidos 2 veces: -6.");
     expect(tb("Laptop tried to reach a known-bad website 2 times this hour. Example: bad.example. It was blocked before it could cause harm."))

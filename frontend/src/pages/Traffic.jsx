@@ -16,7 +16,8 @@ export function Traffic({ traffic }) {
     </section>
     <div className="overview-columns traffic-columns">
       <article className="panel"><header><h2>{t("Requests by hour")}</h2></header><ActivityChart timeline={traffic.timeline} />{traffic.timeline?.length > 0 && <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>}</article>
-      <article className="panel"><header><h2>{t("Most visited")}</h2></header>
+      <article className="panel"><header><h2>{t("Most looked up")}</h2></header>
+        <p className="subtle small-note">{t("Apps and ads look up sites on their own, too.")}</p>
         <ol className="ranking">{(traffic.top_domains || []).map((item) => <li key={item.domain} className={item.blocked > 0 ? "has-blocked" : undefined}><span className="ranking-name"><span className="mono">{item.domain}</span>{item.blocked > 0 && <small className="warn-text">{t("{n} blocked", { n: item.blocked })}</small>}</span>{item.blocked > 0 && <AllowButton domain={item.domain} />}<b>{item.count}</b></li>)}</ol>
         {!traffic.top_domains?.length && <p className="empty">{t("This fills in once devices use Home Radar for their internet lookups.")}</p>}
       </article>

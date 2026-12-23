@@ -22,7 +22,7 @@ describe("Traffic in Spanish", () => {
     expect(screen.getByText("consultas en las últimas 24 horas")).toBeInTheDocument();
     expect(screen.getByText("amenazas y rastreadores bloqueados")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Solicitudes por hora" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Los más visitados" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Los más consultados" })).toBeInTheDocument();
     expect(screen.getByText("Esto se llena cuando los dispositivos usan Home Radar para sus consultas de internet.")).toBeInTheDocument();
   });
 

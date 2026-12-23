@@ -5,7 +5,7 @@
 .family-card.paused { border-color: var(--warn-line); }
 .family-card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .family-avatar { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); font-size: 26px; line-height: 1; }
-.family-card-title { min-width: 0; flex: 1; }
+.family-card-title { min-width: 0; flex: 1 1 150px; } /* the badge moves below before a name breaks up */
 .family-card-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .family-paused-badge { padding: 4px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; }
 .family-note { font-size: 14px; }
@@ -33,7 +33,8 @@
 .family-form { display: grid; gap: 16px; margin-bottom: 18px; }
 .family-form h2 { margin: 0; font-size: 18px; }
 .family-form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
-.family-field { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+.family-field { display: grid; align-content: end; gap: 4px; font-size: 14px; font-weight: 600; }
+.family-field input, .family-field select { min-width: 0; width: 100%; }
 .family-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .family-fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
 .family-hint { margin: 0 0 10px; font-size: 14px; }
@@ -50,4 +51,7 @@
   .family-form-row { grid-template-columns: 1fr; }
   .family-steps { grid-template-columns: 1fr; gap: 16px; }
   .family-actions button { flex: 1 1 auto; }
+}
+@media (max-width: 359px) {
+  .family-bedtime { grid-template-columns: minmax(0, 1fr); }
 }

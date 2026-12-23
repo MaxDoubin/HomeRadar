@@ -35,3 +35,6 @@
   .timeline-icon { width: 32px; height: 32px; }
   .timeline-time { grid-column: 2; }
 }
+@media (max-width: 359px) {
+  .impact-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -387,10 +387,10 @@ describe("SetupWizard gating", () => {
     expect(screen.getByRole("button", { name: /continue/i })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await screen.findByText(/choose safe network defaults/i);
+    await screen.findByText("Two quick choices");
 
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await screen.findByText(/start with visibility, then activate dns/i);
+    await screen.findByText("See your devices first, then turn on protection.");
 
     await user.click(screen.getByRole("button", { name: /open home radar/i }));
 
@@ -960,7 +960,8 @@ describe("Bedtime", () => {
     expect(await within(card).findByText("Kids' tablet")).toBeInTheDocument();
     expect(within(card).getByText("Offline until 7:00 AM")).toBeInTheDocument();
     expect(within(card).getByText(/every night, 9:00 PM to 7:00 AM/i)).toBeInTheDocument();
-    expect(within(card).getByText(/offline now/i)).toBeInTheDocument();
+    // Said once, not in a line and again in a chip.
+    expect(within(card).getAllByText(/offline/i)).toHaveLength(1);
   });
 
   it("shows an empty state when nothing has a bedtime", async () => {

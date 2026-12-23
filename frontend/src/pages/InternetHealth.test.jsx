@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
-import { InternetHealth, describeHistory, formatDuration } from "./InternetHealth";
+import { InternetHealth, describeHistory, formatDuration, secondsCovered } from "./InternetHealth";
 
 const now = Date.now();
 const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
@@ -15,6 +15,9 @@ const history = { range: "24h", bucket_seconds: 600, availability_pct: 99.4, buc
   { start: iso(120), samples: 10, availability_pct: 100, gateway_ms_avg: 2, dns_ms_avg: 20, dns_ms_min: 10, dns_ms_max: 30, https_ms_avg: 110, https_ms_min: 90, https_ms_max: 150 },
   { start: iso(60), samples: 10, availability_pct: 80, gateway_ms_avg: 3, dns_ms_avg: 40, dns_ms_min: 10, dns_ms_max: 90, https_ms_avg: 200, https_ms_min: 90, https_ms_max: 400 },
 ] };
+// A whole period of checks, ending now: what the appliance sends once it has run that long.
+const watched = (range, seconds) => ({ range, bucket_seconds: seconds / 144, availability_pct: 99.4, buckets: Array.from({ length: 144 }, (_, i) => (
+  { ...history.buckets[i % 2], start: new Date(now - (144 - i) * (seconds / 144) * 1000).toISOString() })) });
 const outages = [
   { id: 1, kind: "outage", cause: "isp", started_at: iso(300), ended_at: iso(290), duration_seconds: 600, ongoing: false, cause_text: "Your internet provider was down.", summary: "Internet out for 10 minutes" },
   { id: 2, kind: "slowdown", cause: "slow", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "Lookups were slow.", summary: "Slow internet" },
@@ -32,7 +35,7 @@ function route(map) {
     return value;
   });
 }
-const base = () => ({ "GET /internet-health/status": online, "GET /internet-health/history?range=24h": history, "GET /internet-health/outages?limit=50": outages, "GET /router-checkup": checkup });
+const base = () => ({ "GET /internet-health/status": online, "GET /internet-health/history?range=24h": watched("24h", 86400), "GET /internet-health/outages?limit=50": outages, "GET /router-checkup": checkup });
 beforeEach(() => { mocks.api.mockReset(); });
 
 describe("InternetHealth", () => {
@@ -79,7 +82,7 @@ describe("InternetHealth", () => {
   });
 
   it("switches to 7 days", async () => {
-    route({ ...base(), "GET /internet-health/history?range=7d": { ...history, range: "7d", availability_pct: 97 } });
+    route({ ...base(), "GET /internet-health/history?range=7d": { ...watched("7d", 604800), availability_pct: 97 } });
     render(<InternetHealth />);
     await userEvent.click(await screen.findByRole("button", { name: "Last 7 days" }));
     const chart = await screen.findByRole("img", { name: /last 7 days/ });
@@ -90,6 +93,32 @@ describe("InternetHealth", () => {
     route({ ...base(), "GET /internet-health/outages?limit=50": [] });
     render(<InternetHealth />);
     expect(await screen.findByText(/Your connection has been steady/)).toBeInTheDocument();
+  });
+
+  it("does not speak for time it never watched", async () => {
+    // The very first check: one bucket, 100% good. That says nothing about the rest of the day.
+    const first = { range: "24h", bucket_seconds: 600, availability_pct: 100, buckets: [{ ...history.buckets[0], start: iso(4) }] };
+    route({ ...base(), "GET /internet-health/history?range=24h": first, "GET /internet-health/outages?limit=50": [] });
+    render(<InternetHealth />);
+    const chart = await screen.findByRole("img", { name: /last 24 hours/ });
+    expect(chart.querySelector("desc")).toHaveTextContent("Home Radar has only just started checking. Come back tomorrow for a full day.");
+    expect(await screen.findByText("No outages or slowdowns recorded so far.")).toBeInTheDocument();
+    expect(screen.queryByText(/steady|100%/)).toBeNull();
+  });
+
+  it("does not send people to a router that is plainly working", async () => {
+    const quiet = { ...online, gateway: { ip: "192.168.1.1", ok: false, ms: null } };
+    route({ ...base(), "GET /internet-health/status": quiet });
+    const { unmount } = render(<InternetHealth />);
+    expect(await screen.findByText(/Your router doesn't answer this kind of check/)).toBeInTheDocument();
+    expect(screen.getByText("No reply")).toHaveClass("muted");
+    expect(screen.queryByText("Problem")).toBeNull();
+    unmount();
+    // Nothing gets through any more: now the router is the first thing to look at.
+    route({ ...base(), "GET /internet-health/status": { ...quiet, status: "offline", dns: { ok: false, ms: null, upstreams: [] }, https: { ok: false, ms: null } } });
+    render(<InternetHealth />);
+    expect(await screen.findByText(/Your router isn't answering\. Check that it's powered on/)).toBeInTheDocument();
+    expect(screen.getAllByText("Problem")).toHaveLength(3);
   });
 
   it("never calls the connection steady when nothing could be loaded, and one Try again loads it all", async () => {
@@ -128,6 +157,21 @@ describe("helpers", () => {
     expect(formatDuration(30)).toBe("30 sec");
     expect(formatDuration(600)).toBe("10 min");
     expect(formatDuration(3900)).toBe("1 h 5 min");
+  });
+  it("says how much of the period was checked when it isn't all of it", () => {
+    const hour = 3600;
+    const at = (hoursAgo) => ({ ...history.buckets[0], start: new Date(now - hoursAgo * hour * 1000).toISOString() });
+    const tenMinutes = (from, to) => Array.from({ length: (from - to) * 6 }, (_, i) => at(from - i / 6));
+    const day = (buckets) => ({ bucket_seconds: 600, availability_pct: 100, buckets });
+    expect(describeHistory(day(tenMinutes(5, 0)), "24 hours")).toMatch(/^Home Radar has checks for about 5 hours of the last 24 hours\. Your internet was available 100% of that time\./);
+    // Switched off overnight: the gap is not counted, though the first check is a day old.
+    const gap = day([...tenMinutes(24, 18), ...tenMinutes(6, 0)]);
+    expect(Math.round(secondsCovered(gap) / hour)).toBe(12);
+    expect(describeHistory(gap, "24 hours")).toMatch(/about 12 hours of the last 24 hours/);
+    // An appliance told to check only every half hour has fewer buckets, not gaps.
+    expect(describeHistory(day(Array.from({ length: 48 }, (_, i) => at(24 - i / 2))), "24 hours")).toMatch(/^Your internet was available 100% of the last 24 hours\./);
+    expect(describeHistory({ ...watched("24h", 86400) }, "7 days")).toMatch(/about 24 hours of the last 7 days/);
+    expect(describeHistory({ bucket_seconds: 4200, availability_pct: 99, buckets: Array.from({ length: 70 }, (_, i) => at((70 - i) * 7 / 6)) }, "7 days")).toMatch(/about 3 days of the last 7 days\. Your internet was available 99% of that time\./);
   });
   it("describes empty history", () => {
     expect(describeHistory({ buckets: [] }, "24 hours")).toMatch(/No internet checks/);

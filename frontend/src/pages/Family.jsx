@@ -3,8 +3,7 @@ import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { deviceName } from "../insights";
 import { friendlyError } from "../lib/format";
-import { bedtimeNights } from "../lib/bedtime";
-import { clockTime } from "../lib/clock";
+import { bedtimeNights, pausedUntil } from "../lib/bedtime";
 import { t } from "../lib/i18n";
 
 export const ROLES = [
@@ -43,10 +42,7 @@ function draftFrom(person) {
 
 export function pauseLabel(person) {
   if (!person.paused) return "";
-  if (person.paused_indefinitely || !person.paused_until) return t("Internet paused until you resume");
-  const until = new Date(person.paused_until);
-  if (Number.isNaN(until.getTime())) return t("Internet paused");
-  return t("Internet paused until {time}", { time: clockTime(until) });
+  return pausedUntil(person.paused_indefinitely ? null : person.paused_until);
 }
 
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {

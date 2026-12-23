@@ -38,13 +38,40 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
+const HOUR = 3600;
+
+// How many seconds of the period the checks really cover. Home Radar may have been installed
+// this morning or switched off for the night, and no check means nothing is known. A bucket
+// stands for the time up to the next one, unless that one is much later than usual.
+export function secondsCovered(history) {
+  const size = history?.bucket_seconds || 600;
+  const starts = (history?.buckets || []).map((b) => new Date(b.start).getTime() / 1000).filter((s) => !Number.isNaN(s)).sort((a, b) => a - b);
+  if (!starts.length) return 0;
+  const steps = starts.slice(1).map((start, index) => start - starts[index]);
+  const usual = Math.max(size, median(steps) || 0);
+  return steps.reduce((sum, step) => sum + (step > usual * 2 ? size : step), size);
+}
+
+const MOST = 0.9; // of a period: enough to speak for the whole of it
+
 export function describeHistory(history, words) {
   const buckets = history?.buckets || [];
   // "the last 24 hours" / "the last 7 days" are translated whole so Spanish gets the right gender.
   const period = t(`the last ${words}`);
   if (!buckets.length) return t("No internet checks were recorded in {period} yet.", { period });
-  const pct = history.availability_pct;
-  const parts = [typeof pct === "number" ? t("Your internet was available {pct}% of {period}.", { pct: Number(pct.toFixed(1)), period }) : t("Showing {period}.", { period })];
+  const covered = secondsCovered(history);
+  if (covered < HOUR) return t("Home Radar has only just started checking. Come back tomorrow for a full day.");
+  const pct = typeof history.availability_pct === "number" ? Number(history.availability_pct.toFixed(1)) : null;
+  const parts = [];
+  if (covered >= RANGES.find((item) => item.words === words).seconds * MOST) {
+    parts.push(pct === null ? t("Showing {period}.", { period }) : t("Your internet was available {pct}% of {period}.", { pct, period }));
+  } else {
+    const hours = Math.round(covered / HOUR);
+    parts.push(hours === 1 ? t("Home Radar has checks for about 1 hour of {period}.", { period })
+      : hours < 48 ? t("Home Radar has checks for about {hours} hours of {period}.", { hours, period })
+        : t("Home Radar has checks for about {days} days of {period}.", { days: Math.round(hours / 24), period }));
+    if (pct !== null) parts.push(t("Your internet was available {pct}% of that time.", { pct }));
+  }
   const typical = median(buckets.map((b) => b.dns_ms_avg));
   if (typical !== null) parts.push(t("A typical website lookup took {ms} ms.", { ms: Math.round(typical) }));
   const slow = Math.max(...buckets.map((b) => b.https_ms_max ?? 0));
@@ -90,7 +117,7 @@ export function HealthChart({ history, range }) {
 }
 
 function CheckRow({ label, state, text, children }) {
-  const info = { ok: ["Good", "good"], bad: ["Problem", "bad"], none: ["Not checked", "muted"] }[state];
+  const info = { ok: ["Good", "good"], bad: ["Problem", "bad"], none: ["Not checked", "muted"], quiet: ["No reply", "muted"] }[state];
   return <li className="health-row">
     <span className={`coverage-pill ${info[1]}`}>{t(info[0])}</span>
     <span><strong>{label}</strong><small>{text}</small>{children}</span>
@@ -99,13 +126,16 @@ function CheckRow({ label, state, text, children }) {
 
 export function HealthChecks({ status }) {
   const { gateway, dns, https } = status;
+  // Many routers ignore this kind of check. When websites load through it, it is plainly on.
+  const routerQuiet = gateway?.ok === false && dns?.ok && https?.ok !== false && status.status !== "offline";
   const routerSkipped = gateway && (gateway.ok === null || gateway.ok === undefined);
   const ms = (value) => (typeof value === "number" ? ` (${Math.round(value)} ms)` : "");
   return <ul className="health-rows" aria-label={t("Connection checks")}>
-    <CheckRow label={t("Your router")} state={!gateway || routerSkipped ? "none" : gateway.ok ? "ok" : "bad"}
+    <CheckRow label={t("Your router")} state={!gateway || routerSkipped ? "none" : routerQuiet ? "quiet" : gateway.ok ? "ok" : "bad"}
       text={routerSkipped && status.simulated_home ? t("Not checked in this demo. Your real router is left alone.")
         : routerSkipped ? t("Not checked. Home Radar couldn't tell which device is your router.")
-          : !gateway ? t("Not checked yet.") : gateway.ok ? t("Your router is answering{ms}.", { ms: ms(gateway.ms) }) : t("Your router isn't answering. Check that it's powered on and plugged in.")} />
+          : routerQuiet ? t("Your router doesn't answer this kind of check. That's common, and your internet is working.")
+            : !gateway ? t("Not checked yet.") : gateway.ok ? t("Your router is answering{ms}.", { ms: ms(gateway.ms) }) : t("Your router isn't answering. Check that it's powered on and plugged in.")} />
     <CheckRow label={t("Website lookups")} state={!dns ? "none" : dns.ok ? "ok" : "bad"}
       text={!dns ? t("Not checked yet.") : dns.ok ? t("Website names are being looked up{ms}.", { ms: ms(dns.ms) }) : t("Website names aren't being looked up, so pages won't load even if the connection is up.")}>
       {dns?.upstreams?.length > 0 && <details className="health-upstreams"><summary>{t("Which servers answered")}</summary><ul>{dns.upstreams.map((u) => <li key={u.upstream}>{u.upstream}: {u.ok ? t("answering{ms}", { ms: ms(u.ms) }) : t("not answering")}</li>)}</ul></details>}
@@ -115,8 +145,8 @@ export function HealthChecks({ status }) {
   </ul>;
 }
 
-export function OutageList({ outages }) {
-  if (!outages.length) return <p className="subtle">{t("No outages or slowdowns recorded. Your connection has been steady.")}</p>;
+export function OutageList({ outages, watchedADay = false }) {
+  if (!outages.length) return <p className="subtle">{watchedADay ? t("No outages or slowdowns recorded. Your connection has been steady.") : t("No outages or slowdowns recorded so far.")}</p>;
   return <ol className="outage-list">{outages.map((o) => <li key={o.id} className={o.ongoing ? "ongoing" : ""}>
     <span className={`coverage-pill ${o.kind === "slowdown" ? "warn" : "bad"}`}>{o.ongoing ? t("Happening now") : o.kind === "slowdown" ? t("Slowdown") : t("Outage")}</span>
     <span>
@@ -243,7 +273,7 @@ export function InternetHealth() {
     </article>
     <article className="panel">
       <header><h2>{t("Outages and slowdowns")}</h2>{outages?.length > 0 && <span className="subtle">{plural(outages.length, "event")}</span>}</header>
-      {outages === null && outagesError ? <p className="subtle">{t("Couldn't load the list of outages.")}</p> : outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} />}
+      {outages === null && outagesError ? <p className="subtle">{t("Couldn't load the list of outages.")}</p> : outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} watchedADay={secondsCovered(history) >= 24 * HOUR * MOST} />}
     </article>
     <RouterCheckupCard />
   </section>;

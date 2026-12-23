@@ -312,7 +312,7 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
             detail += f" Reason: {r['reason']}."
         items.append(_item(
             f"score:{r['id']}", r["ts"], "score_change", severity,
-            f"{who}'s safety score {went} to {r['score']}", detail,
+            f"{who}'s trust score {went} to {r['score']}", detail,
             r["device_id"], r["device_name"],
             {"old_score": r["prev_score"], "new_score": r["score"], "reason": r["reason"]},
         ))
@@ -602,7 +602,7 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
     if c["pauses"]:
         out.append(f"Internet was paused {_plural(c['pauses'], 'time')}.")
     if c["score_changes"]:
-        out.append(f"{_plural(c['score_changes'], 'change')} in device safety scores worth a look.")
+        out.append(f"{_plural(c['score_changes'], 'change')} in device trust scores worth a look.")
     if c["trackers_blocked"]:
         out.append(f"{c['trackers_blocked']:,} ad and tracking requests were blocked.")
     return out[:5]
@@ -632,7 +632,7 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
         f"  Trackers blocked:     {c['trackers_blocked']}",
         f"  Protection changes:   {c['protection_changes']}",
         f"  Pauses:               {c['pauses']}",
-        f"  Safety score changes: {c['score_changes']}",
+        f"  Trust score changes: {c['score_changes']}",
     ]
     return "\n".join(lines) + "\n"
 

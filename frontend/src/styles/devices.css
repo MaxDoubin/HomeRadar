@@ -49,5 +49,5 @@
 .device-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); white-space: nowrap; }
 .owner-chip { display: inline-block; max-width: 100%; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); white-space: nowrap; }
 @media (max-width: 900px) {
-  .owner-chip { display: table; margin: 4px 0 0; }
+  .owner-chip { display: block; width: fit-content; margin: 4px 0 0; }
 }

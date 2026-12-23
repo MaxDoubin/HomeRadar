@@ -9,7 +9,7 @@
 .bedtime-row strong, .privacy-device strong, .vuln-row strong { display: block; font-weight: 600; }
 .bedtime-row small, .privacy-device small, .vuln-row small { display: block; font-size: 14px; color: var(--muted); }
 .bedtime-row, .privacy-device { grid-template-columns: 40px minmax(0, 1fr); }
-.bedtime-row > :nth-child(3) { grid-column: 2; margin-top: -6px; }
+.bedtime-row .status { display: inline-block; margin: 3px 0; padding-block: 2px; border-radius: 12px; line-height: 20px; white-space: normal; }
 .bedtime-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); }
 .bedtime-icon.active { background: var(--warn-soft); color: var(--warn); }
 .vuln-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }

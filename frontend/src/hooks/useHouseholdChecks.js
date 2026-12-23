@@ -13,8 +13,9 @@ export function useHouseholdChecks(deviceCount, offline = false) {
     .catch(() => setFailed((all) => ({ ...all, [key]: true })));
   const loadVulnerabilities = () => ask("vulnerabilities", "/vulnerabilities", setVulnerabilities);
   useEffect(() => {
-    // Opened while Home Radar is away: say so now; the cards fill in when it is back.
-    if (offline) { setFailed({ bedtime: true, vulnerabilities: true }); return; }
+    // Home Radar is away: say so now rather than wait for an answer that may take minutes
+    // to fail. The answers still decide, and both are asked for again once it is back.
+    if (offline) setFailed({ bedtime: true, vulnerabilities: true });
     ask("bedtime", "/bedtime", setBedtime);
     loadVulnerabilities();
   }, [deviceCount, offline]);

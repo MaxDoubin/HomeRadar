@@ -43,6 +43,22 @@ async function open(page, { theme = "light", language = "en", setUp = true, note
   await page.goto("/");
 }
 
+// Asks the appliance itself, as the dashboard would, to prepare or tidy up what a test needs.
+async function appliance(page, method, path, data) {
+  const { token } = await (await page.request.get("/pair/local-token", { headers: { "X-HomeRadar-Local": "1" } })).json();
+  const reply = await page.request.fetch(path, { method, headers: { "X-HomeRadar-Token": token }, ...(data ? { data } : {}) });
+  expect(reply.ok(), `${method} ${path}`).toBeTruthy();
+  return reply.json().catch(() => null);
+}
+
+// A browser whose live connection never works, like one behind a proxy without WebSockets.
+const withoutLiveConnection = (page) => page.addInitScript(() => {
+  window.WebSocket = class {
+    constructor() { setTimeout(() => { this.onerror?.({}); this.onclose?.({}); }, 20); }
+    close() {}
+  };
+});
+
 const menu = (page) => page.getByRole("navigation").first();
 
 async function goTo(page, index, language = "en") {
@@ -101,6 +117,11 @@ for (const theme of ["light", "dark"]) {
       if (step < 3) await page.getByRole("button", { name: "Continue" }).click();
     }
     await expect(page).toHaveTitle("Setup · Home Radar");
+    // Choosing a language in the wizard renames the wizard, not the page behind it.
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.locator("#setup-language-picker").selectOption("es");
+    await expect(page).toHaveTitle("Configuración inicial · Home Radar");
   });
 
   test(`every page passes axe (${theme})`, async ({ page }) => {
@@ -165,7 +186,142 @@ test("in Spanish on a 320px phone every page passes axe and fits the screen", as
     expect.soft(await problems(page), name).toEqual([]);
     const spill = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
     expect.soft(spill, `${name} scrolls sideways`).toBeLessThanOrEqual(1);
+    expect.soft(await brokenWords(page), `${name}: words cut in two`).toEqual([]);
   }
+});
+
+// Short labels and headings whose words are split in the middle for lack of room.
+const brokenWords = (page) => page.evaluate(() => {
+  const found = [];
+  for (const el of document.querySelectorAll("main :is(h1, h2, h3, h4, dt, b, strong, button, .chip, .status)")) {
+    const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+    for (const node of text) for (const { 0: word, index } of node.data.matchAll(/\p{L}{4,}/gu)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1) found.push(`${word} in "${el.textContent.slice(0, 40)}"`);
+    }
+  }
+  return found;
+});
+
+test("a paused person's name stays readable", async ({ page }) => {
+  test.setTimeout(120_000);
+  const people = [];
+  for (const [name, duration] of [["Alexander", "tomorrow"], ["Grandma Rosa", "until_resumed"], ["María Guadalupe Hernández-Villanueva Paz", "tomorrow"]]) {
+    const { id } = await appliance(page, "POST", "/people", { name, role: "kid" });
+    people.push(id);
+    await appliance(page, "POST", `/people/${id}/pause`, { duration });
+  }
+  try {
+    for (const language of ["en", "es"]) {
+      await open(page, { language });
+      for (const width of [1920, 1366, 1100, 820, 390, 320]) {
+        await page.setViewportSize({ width, height: 850 });
+        await goTo(page, 4, language);
+        const lines = await page.locator(".family-card.paused h2").evaluateAll((names) => names.map((el) => [el.textContent, Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))]));
+        expect(lines.length).toBeGreaterThanOrEqual(3);
+        for (const [name, count] of lines) expect.soft(count, `${name}, ${language} ${width}px`).toBeLessThanOrEqual(name.length > 20 ? 3 : 1);
+      }
+    }
+  } finally {
+    for (const id of people) await appliance(page, "DELETE", `/people/${id}`);
+  }
+});
+
+test("a very long name and the person form fit a 320px phone", async ({ page }) => {
+  const devices = await appliance(page, "GET", "/devices");
+  const loose = devices.find((device) => !device.person_id && device.device_type !== "router");
+  const { id } = await appliance(page, "POST", "/people", { name: "María Guadalupe Hernández-Villanueva Paz", role: "adult" });
+  try {
+    await appliance(page, "PUT", `/people/${id}/devices`, { device_ids: [loose.id] });
+    for (const [width, language] of [[320, "es"], [360, "en"]]) {
+      await page.setViewportSize({ width, height: 640 });
+      await open(page, { language });
+      await goTo(page, 2, language);
+      await expect(page.locator(".owner-chip", { hasText: "María Guadalupe" })).toBeVisible();
+      const spill = () => page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
+      expect.soft(await spill(), `Devices, ${width}px`).toBeLessThanOrEqual(1);
+      await goTo(page, 4, language);
+      await page.locator("[data-edit-person]").first().click();
+      const form = page.locator(".family-form");
+      const boxes = await form.evaluate((el) => {
+        const { right } = el.getBoundingClientRect();
+        const edge = right - parseFloat(getComputedStyle(el).paddingRight);
+        return [...el.querySelectorAll("input[type=time]")].map((input) => input.getBoundingClientRect()).map((box) => ({ left: box.left, right: box.right, top: box.top, past: Math.round(box.right - edge) }));
+      });
+      expect(boxes).toHaveLength(4);
+      expect.soft(boxes.filter((box) => box.past > 0), `inputs past the form's edge, ${width}px`).toEqual([]);
+      expect.soft(boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.abs(a.top - b.top) < 5 && b.left - a.right < 6)), `inputs that touch, ${width}px`).toEqual([]);
+      expect.soft(await spill(), `person form, ${width}px`).toBeLessThanOrEqual(1);
+      expect.soft(await problems(page), "person form").toEqual([]);
+    }
+  } finally {
+    await appliance(page, "DELETE", `/people/${id}`);
+  }
+});
+
+test("the pretend events on Live view say so, and all fit on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const [language, title] of [["en", /pretend/i], ["es", /simulad/i]]) {
+    await open(page, { language });
+    await goTo(page, 1, language);
+    const bar = page.locator(".scenario-bar");
+    await expect(bar.getByText(title)).toBeVisible();
+    const cut = await bar.getByRole("button").evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right > window.innerWidth - 8 || el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+    expect(cut, language).toEqual([]);
+  }
+});
+
+test("a page that lost Home Radar says so wherever you have scrolled to", async ({ page }) => {
+  test.setTimeout(90_000);
+  await withoutLiveConnection(page);
+  let away = false;
+  await page.route(/\/(dashboard|bedtime|vulnerabilities)$/, (route) => (away ? route.abort() : route.continue()));
+  await open(page);
+  await expect(page.getByTestId("overview")).toBeVisible();
+  const note = page.getByText(/isn't answering right now/);
+
+  // Only the live connection is missing: Home Radar answers, so nothing is wrong to report.
+  await page.waitForTimeout(6500);
+  await expect(note).toHaveCount(0);
+  await goTo(page, 2);
+  await goTo(page, 0);
+  await expect(page.getByTestId("bedtime-card").getByText("Kids' tablet")).toBeVisible();
+  await expect(page.getByText("We couldn't load the security checks right now.")).toHaveCount(0);
+
+  away = true;
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  for (const size of [{ width: 1366, height: 850 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(note).toBeInViewport({ ratio: 0.99 });
+    // Below the bar at the top, not under it.
+    const hidden = await note.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return ![0.1, 0.5, 0.9].every((part) => el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height * part)));
+    });
+    expect(hidden, `${size.width}px`).toBe(false);
+  }
+  away = false;
+  await expect(note).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("the keyboard keeps its place on a button that was busy", async ({ page }) => {
+  let answer;
+  await page.route("**/internet-health/check", async (route) => {
+    await new Promise((done) => { answer = done; });
+    await route.fulfill({ json: await (await page.request.get("/internet-health/status")).json() });
+  });
+  await open(page);
+  await goTo(page, 9);
+  await page.getByRole("button", { name: "Check now" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".protection-hero").getByRole("button", { name: "Checking…" })).toBeDisabled();
+  await expect.poll(() => typeof answer).toBe("function");
+  answer();
+  await expect(page.getByText("Checked just now.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check now" })).toBeFocused();
 });
 
 test("controls are at least 44px tall on a phone", async ({ page }) => {
@@ -184,20 +340,45 @@ test("controls are at least 44px tall on a phone", async ({ page }) => {
   }
 });
 
-test("the names on the live map don't overlap", async ({ page }) => {
-  await open(page);
-  for (const width of [1366, 1000, 800]) {
-    await page.setViewportSize({ width, height: 850 });
-    await goTo(page, 1);
-    const boxes = await page.locator("button.map-node .node-label:visible").evaluateAll((labels) => labels.map((label) => {
-      const { left, right, top, bottom } = label.getBoundingClientRect();
-      return { name: label.textContent, left, right, top, bottom };
-    }));
-    expect(boxes.length).toBeGreaterThan(2);
-    const overlaps = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map((b) => `${a.name} / ${b.name}`));
-    expect(overlaps, `${width}px`).toEqual([]);
-  }
+// Everything written on the map that is cut off by its edge, or lies on other words or icons.
+const mapProblems = (page) => page.evaluate(() => {
+  const map = document.querySelector(".live-map").getBoundingClientRect();
+  const seen = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length)
+    .map((el) => ({ name: el.textContent.trim(), node: el.closest(".map-node"), box: el.getBoundingClientRect() }));
+  const words = seen(".map-node .node-label, .map-node .node-meta");
+  const dots = seen(".map-node .node-dot");
+  const touch = (a, b, slack) => a.left < b.right - slack && b.left < a.right - slack && a.top < b.bottom - slack && b.top < a.bottom - slack;
+  return [
+    ...[...words, ...dots].filter(({ box }) => box.top < map.top || box.bottom > map.bottom || box.left < map.left || box.right > map.right).map(({ name }) => `cut off: ${name || "icon"}`),
+    ...words.flatMap((a, i) => words.slice(i + 1).filter((b) => a.node !== b.node && touch(a.box, b.box, 1)).map((b) => `${a.name} / ${b.name}`)),
+    ...words.flatMap((a) => dots.filter((b) => a.node !== b.node && touch(a.box, b.box, 4)).map((b) => `${a.name} is on the icon of ${b.node.textContent.trim()}`)),
+  ];
 });
+
+for (const crowded of [false, true]) {
+  test(`every name and state on the live map can be read (${crowded ? "13 devices" : "a small home"})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    if (crowded) {
+      await withoutLiveConnection(page); // it would bring the real, shorter list back
+      await page.route("**/dashboard", async (route) => {
+        const reply = await route.fetch();
+        const data = await reply.json();
+        const others = data.devices.filter((device) => device.device_type !== "router");
+        data.devices = [...data.devices, ...Array.from({ length: 13 - others.length }, (_, i) => ({ ...others[i % others.length], id: 900 + i, is_authorized: i % 3 }))];
+        await route.fulfill({ response: reply, json: data });
+      });
+    }
+    for (const language of ["en", "es"]) {
+      await open(page, { language });
+      for (const width of [1920, 1366, 1200, 1100, 1000, 920, 800]) {
+        await page.setViewportSize({ width, height: 850 });
+        await goTo(page, 1, language);
+        expect(await page.locator("button.map-node .node-label:visible").count()).toBeGreaterThan(crowded ? 12 : 2);
+        expect.soft(await mapProblems(page), `${language}, ${width}px`).toEqual([]);
+      }
+    }
+  });
+}
 
 test("with wider text spacing the sidebar still shows every word", async ({ page }) => {
   for (const language of ["en", "es"]) {

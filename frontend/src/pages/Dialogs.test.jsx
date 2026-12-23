@@ -185,6 +185,6 @@ describe("Setup wizard dialog", () => {
     const user = userEvent.setup();
     render(<SetupWizard onComplete={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: /choose safe network defaults/i })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Two quick choices" })).toHaveFocus();
   });
 });

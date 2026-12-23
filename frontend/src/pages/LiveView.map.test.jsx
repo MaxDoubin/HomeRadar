@@ -27,6 +27,23 @@ const renderLive = (props = {}) => {
   return onSelect;
 };
 
+describe("What the map says about Home Radar itself", () => {
+  const map = (status) => { renderLive({ data: { devices, alerts: [], status } }); return within(screen.getByRole("group", { name: /map of your home network/i })); };
+
+  it("doesn't promise checks while protection is off", () => {
+    expect(map({ dns_enabled: false }).getByText("Protection is off")).toBeInTheDocument();
+    expect(screen.queryByText(/^Checks/)).toBeNull();
+    expect(document.querySelector(".link-radar")).toHaveClass("off");
+  });
+
+  it("only claims website lookups while protection is on, and nothing before it knows", () => {
+    expect(map({ dns_enabled: true }).getByText("Checks website lookups")).toBeInTheDocument();
+    expect(document.querySelector(".link-radar")).not.toHaveClass("off");
+    document.body.innerHTML = "";
+    expect(map(undefined).queryByText(/Checks|Protection is off/)).toBeNull();
+  });
+});
+
 describe("Live map accessibility", () => {
   it("gives every map node an accessible name with name, type and status", () => {
     renderLive();

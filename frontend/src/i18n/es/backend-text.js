@@ -355,8 +355,8 @@ export const patterns = [
     (m) => `${n(m[1], "alerta", "alertas")}, ${m[2] ? (Number(m[2]) === 1 ? "1 sigue abierta" : `${m[2]} siguen abiertas`) : "todas atendidas"}.`],
   [/^Protection settings were changed (\d+) times?\.$/, (m) => `Los ajustes de protección se cambiaron ${times(m[1])}.`],
   [/^Internet was paused (\d+) times?\.$/, (m) => `El internet se pausó ${times(m[1])}.`],
-  [/^(\d+) changes? in device safety scores worth a look\.$/,
-    (m) => `${n(m[1], "cambio", "cambios")} en las puntuaciones de seguridad de los dispositivos que conviene mirar.`],
+  [/^(\d+) changes? in device trust scores worth a look\.$/,
+    (m) => `${n(m[1], "cambio", "cambios")} en las puntuaciones de confianza de los dispositivos que conviene mirar.`],
   [/^([\d,]+) ad and tracking requests were blocked\.$/, (m) => `Se bloquearon ${m[1]} solicitudes de anuncios y rastreo.`],
 
   // Timeline
@@ -366,7 +366,7 @@ export const patterns = [
   [/^(.+) was blocked$/, (m, { name }) => `${name(m[1])} fue bloqueado`],
   [/^(.+) is waiting for approval$/, (m, { name }) => `${name(m[1])} está esperando aprobación`],
   [/^"(.+)" was resolved\.$/, (m, { tr }) => `Se resolvió «${tr(m[1])}».`],
-  [/^(.+)'s safety score (improved|dropped) to (\d+)$/, (m, { name }) => `La puntuación de seguridad de ${name(m[1])} ${m[2] === "improved" ? "mejoró" : "bajó"} a ${m[3]}`],
+  [/^(.+)'s trust score (improved|dropped) to (\d+)$/, (m, { name }) => `La puntuación de confianza de ${name(m[1])} ${m[2] === "improved" ? "mejoró" : "bajó"} a ${m[3]}`],
   [/^It (improved|dropped) from (\d+) to (\d+)\.$/, (m) => `${m[1] === "improved" ? "Mejoró" : "Bajó"} de ${m[2]} a ${m[3]}.`],
   [/^Reason: (.+)\.$/, (m, { tr }) => `Motivo: ${m[1].split("; ").map(tr).join("; ")}.`],
   [/^Stopped (\d+) dangerous connections?(?: from (.+))?$/, (m, { name }) => `Se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}${m[2] ? ` de ${name(m[2])}` : ""}`],

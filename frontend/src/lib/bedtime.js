@@ -19,16 +19,23 @@ export function bedtimeNights(entry) {
   }).filter(Boolean);
 }
 
+// The end of a pause, in words. The appliance writes it with the household's own clock, like
+// the bedtimes beside it, so a phone set to another time zone shows the same time everywhere.
+export function pausedUntil(stamp) {
+  const time = clockTime(wallClock(stamp));
+  return time ? t("Internet paused until {time}", { time }) : t("Internet paused until you resume");
+}
+
 export const bedtimeBroken = (entry) => entry?.schedule_valid === false;
 
 // What is happening right now, or "" when the schedule alone says it all.
 // Times come with the household's own clock, so they are read as written.
 export function bedtimeNow(entry) {
   if (!entry) return "";
+  // Switched off by hand: a timed pause that runs out in the meantime doesn't bring it back.
+  if (entry.internet_enabled === false) return pausedUntil(null);
   // A pause without an end: the backend only says so in its summary.
-  const paused = entry.internet_enabled === false || (entry.active_now && entry.summary === "Internet paused");
-  if (paused && !entry.paused_until) return t("Internet paused until you resume");
-  if (entry.paused_until) return t("Internet paused until {time}", { time: clockTime(wallClock(entry.paused_until)) });
+  if (entry.paused_until || (entry.active_now && entry.summary === "Internet paused")) return pausedUntil(entry.paused_until);
   if (bedtimeBroken(entry)) {
     return entry.block_start && String(entry.block_start).slice(0, 5) === String(entry.block_end).slice(0, 5)
       ? t("This bedtime isn't working: it starts and ends at the same time.")

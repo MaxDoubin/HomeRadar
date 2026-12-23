@@ -36,6 +36,9 @@ const DEMO_STORY = SCENARIOS.map((scenario) => scenario.kind);
 const STORY_DELAYS = [800, 9000, 7000];
 // A short drop (a phone waking up, a restart) is not worth a word; a longer one is.
 export const OFFLINE_NOTE_MS = 5000;
+// Without the live connection: how often to ask for the data, and how long to wait for it.
+export const ASK_EVERY_MS = 10_000;
+const ASK_LIMIT_MS = 6000;
 
 export default function App() {
   return <ToastProvider><AppShell /></ToastProvider>;
@@ -83,10 +86,12 @@ function AppShell() {
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
   }, [page]);
+  // The one place that names the browser tab: whatever covers the page comes first.
+  const reportOpen = showReport && loadState === "ready";
   useEffect(() => {
-    const label = NAV.find((item) => item.id === page)?.label || page;
+    const label = !setupComplete ? "Setup" : reportOpen ? "Report card" : NAV.find((item) => item.id === page)?.label || page;
     document.title = `${t(label)} · Home Radar`;
-  }, [page, language]);
+  }, [page, language, setupComplete, reportOpen]);
   const markLoaded = () => setLoadState("ready");
   const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
     setLoadState((state) => (state === "ready" ? state : "unreachable"));
@@ -96,11 +101,27 @@ function AppShell() {
     setData((current) => ({ ...current, ...snapshot, status: { ...current.status, ...snapshot.status } }));
     markLoaded();
   });
+  // Without the live connection the page asks for its data the ordinary way, so it stays
+  // current behind a proxy that only blocks live connections. Only when that fails too is
+  // Home Radar really away.
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     if (connected) { setOffline(false); return undefined; }
-    const timer = setTimeout(() => setOffline(true), OFFLINE_NOTE_MS);
-    return () => clearTimeout(timer);
+    let stopped = false;
+    let timer = null;
+    const ask = async () => {
+      const giveUp = new AbortController();
+      const limit = setTimeout(() => giveUp.abort(), ASK_LIMIT_MS);
+      let result = null;
+      try { result = await api("/dashboard", { signal: giveUp.signal }); } catch { /* away */ }
+      clearTimeout(limit);
+      if (stopped) return;
+      if (result) { setData(result); markLoaded(); }
+      setOffline(!result);
+      timer = setTimeout(ask, ASK_EVERY_MS);
+    };
+    timer = setTimeout(ask, OFFLINE_NOTE_MS);
+    return () => { stopped = true; clearTimeout(timer); };
   }, [connected]);
   useEffect(() => {
     load();
@@ -246,7 +267,7 @@ function AppShell() {
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onUpdate={(updated) => { setSelected(updated); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
-  {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
+  {reportOpen && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}
   {showWhatsNew && loadState === "ready" && setupComplete && !showReport && !showShortcuts && <WhatsNew onClose={closeWhatsNew} onNavigate={navigate} />}
   </>;

@@ -26,11 +26,12 @@ const INTERNET = { x: 50, y: 9 };
 const ROUTER = { x: 50, y: 30 };
 const RADAR = { x: 22, y: 14 };
 
-// Up to this many devices fit in one row, on a map that is less tall.
+// Up to this many devices fit in one row, on a map that is less tall. The rows are set for the
+// two heights in live.css: under each icon there is room for a name of three lines and its state.
 const ONE_ROW = 6;
-const ONE_ROW_Y = 68;
-const TOP_Y = 56;
-const BOTTOM_Y = 84;
+const ONE_ROW_Y = 64;
+const TOP_Y = 50;
+const BOTTOM_Y = 76;
 
 // Two staggered rows. Bottom-row devices sit in the gaps between top-row
 // devices and their links curve down through those gaps, so no link ever
@@ -118,7 +119,7 @@ function HiddenDevices({ devices, onSelect }) {
   </div>;
 }
 
-function LiveMap({ devices, event, onSelect }) {
+function LiveMap({ devices, event, filtering, onSelect }) {
   const placed = useMemo(() => layoutDevices(devices), [devices]);
   const router = routerDevice(devices);
   const hidden = useMemo(() => hiddenDevices(devices), [devices]);
@@ -132,7 +133,7 @@ function LiveMap({ devices, event, onSelect }) {
   return <div className={`live-map${placed.length <= ONE_ROW ? " one-row" : ""}`} role="group" aria-label={t("Map of your home network")}>
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
-      <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className="link-radar" />
+      <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className={`link-radar${filtering === false ? " off" : ""}`} />
       {placed.map(({ device, path }) => <path key={device.id} d={path}
         className={`${deviceState(device)}${device.id === focusId ? ` focus ${kind}` : ""}`} />)}
     </svg>
@@ -147,7 +148,7 @@ function LiveMap({ devices, event, onSelect }) {
     <div className={`map-node fixed radar${kind === "malicious_dns" ? " stopping" : ""}`} style={{ left: `${RADAR.x}%`, top: `${RADAR.y}%` }}>
       <span className="node-dot"><DeviceIcon name="radar" /></span>
       <span className="node-label">{t("Home Radar")}</span>
-      <span className="node-meta">{t("Checks every request")}</span>
+      {filtering !== undefined && <span className="node-meta">{filtering ? t("Checks website lookups") : t("Protection is off")}</span>}
       {kind === "malicious_dns" && blockedTarget && <span key={event.id} className="stop-badge"><Icon name="stop" /> {t("Blocked {target}", { target: blockedTarget })}</span>}
     </div>
     {placed.map(({ device, x, y }) => {
@@ -340,7 +341,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
       {showDemoLabel && <span className="demo-label">{t("Demo: simulated events")}</span>}
     </div>
     {demoAvailable && <div className="scenario-bar" role="group" aria-label={t("Demo scenarios")}>
-      <span className="scenario-title">{t("Try a scenario")}</span>
+      <span className="scenario-title">{t("Try a scenario (pretend events)")}</span>
       {scenarios.map((scenario) => <button key={scenario.kind} onClick={() => onRunScenario(scenario.kind)} disabled={busy}
         className={event?.kind === scenario.kind ? "selected" : ""}>
         <Icon name={scenario.icon} />{t(scenario.label)}
@@ -349,7 +350,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
     </div>}
     {event?.error && <p className="inline-error" role="alert">{event.error}</p>}
     <div className="live-layout">
-      <LiveMap devices={devices} event={event?.error ? null : event} onSelect={onSelect} />
+      <LiveMap devices={devices} event={event?.error ? null : event} filtering={data.status?.dns_enabled} onSelect={onSelect} />
       <aside className="live-panel">{panel}</aside>
     </div>
     <LiveDeviceList devices={devices} onSelect={onSelect} />

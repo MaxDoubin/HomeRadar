@@ -70,6 +70,22 @@ describe("Family page", () => {
     expect(await screen.findByRole("listitem", { name: "Mia" })).toBeInTheDocument();
   });
 
+  it("shows the end of a pause in the household's time, whatever clock the browser has", async () => {
+    // The same instant, written by homes in three time zones.
+    mockApi([
+      person({ id: 1, name: "Mia", paused: true, paused_until: "2030-01-01T21:30:00-05:00" }),
+      person({ id: 2, name: "Leo", paused: true, paused_until: "2030-01-02T02:30:00+00:00" }),
+      person({ id: 3, name: "Ana", paused: true, paused_until: "2030-01-02T08:00:00+05:30" }),
+      person({ id: 4, name: "Sam", paused: true, paused_indefinitely: true }),
+    ]);
+    render(<Family />);
+    const badge = async (name) => within(await screen.findByRole("listitem", { name })).getByRole("status").textContent.replace(/\u00a0/g, " ");
+    expect(await badge("Mia")).toBe("Internet paused until 9:30 PM");
+    expect(await badge("Leo")).toBe("Internet paused until 2:30 AM");
+    expect(await badge("Ana")).toBe("Internet paused until 8:00 AM");
+    expect(await badge("Sam")).toBe("Internet paused until you resume");
+  });
+
   it("offers the four pause lengths and sends the chosen one, then resumes", async () => {
     const user = userEvent.setup();
     const calls = mockApi([person()], {

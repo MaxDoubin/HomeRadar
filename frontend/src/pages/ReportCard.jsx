@@ -55,11 +55,6 @@ export function groupAlerts(alerts = [], devices = []) {
 
 export function ReportCard({ data, onClose }) {
   // The tab says what is open, and a saved PDF gets a sensible file name.
-  useEffect(() => {
-    const previous = document.title;
-    document.title = `${t("Report card")} · Home Radar`;
-    return () => { document.title = previous; };
-  }, []);
   const { status = {}, devices = [], alerts = [], traffic = {} } = data;
   const blocks = blockStats(traffic);
   // With the breakdown, only real threats count as "dangerous"; without it, keep the old total.

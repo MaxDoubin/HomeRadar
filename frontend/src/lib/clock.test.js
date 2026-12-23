@@ -58,6 +58,10 @@ describe("bedtimes in words", () => {
     expect(plain(bedtimeNow({ ...base, active_now: true, summary: "Internet paused", paused_until: "2026-01-05T16:15:00-05:00" }))).toBe("Internet paused until 4:15 PM");
     // Paused with no end, on a device that also has a bedtime: not "offline until 7".
     expect(bedtimeNow({ ...base, active_now: true, summary: "Internet paused", next_change_at: null })).toBe("Internet paused until you resume");
+    // Switched off by hand: its person's 15-minute pause runs out, but it stays off.
+    const switchedOff = { ...base, internet_enabled: false, active_now: true, summary: "Internet paused", paused_until: "2026-01-05T16:15:00-05:00" };
+    expect(bedtimeNow(switchedOff)).toBe("Internet paused until you resume");
+    expect(plain(bedtimeSentence(switchedOff))).toBe("Tablet: Internet paused until you resume.");
     expect(bedtimeNow({ ...base, schedule_valid: false, block_end: "20:30" })).toMatch(/starts and ends at the same time/);
     expect(bedtimeNow({ ...base, schedule_valid: false, block_end: "99:99" })).toMatch(/check its times/);
     setLanguage("es");

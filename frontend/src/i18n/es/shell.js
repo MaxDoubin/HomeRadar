@@ -28,7 +28,7 @@ export default {
   "Run scan": "Escanear ahora",
 
   // Scan, alerts and demo messages
-  "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.": "Escaneo completo. Ningún dispositivo respondió. Revisa que esta computadora esté en tu wifi o conectada por cable a tu red.",
+  "Scan complete. No devices responded. Check that this computer is on your home Wi-Fi or network cable.": "Escaneo completo. Ningún dispositivo respondió. Revisa que esta computadora esté en tu Wi-Fi o conectada por cable a tu red.",
   "Scan complete. Found {count} device.": "Escaneo completo. Se encontró {count} dispositivo.",
   "Scan complete. Found {count} devices.": "Escaneo completo. Se encontraron {count} dispositivos.",
   "Scan finished: {count} device found.": "Escaneo terminado: se encontró {count} dispositivo.",
