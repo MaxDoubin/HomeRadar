@@ -70,8 +70,8 @@ export function PhonesSection() {
           ? <div className="pairing-code-block"><strong className="pairing-code mono">{pairing.code}</strong><small>{t("Expires in {seconds}s", { seconds: pairRemaining })}</small></div>
           : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
       </div>
-      {pairing?.address && <p className="subtle">{t("The phone must show this address before you type the code:")} <b className="mono">{pairing.address}</b>. {t("If it shows another one, type this address into the app instead.")}</p>}
-      {pairing && !pairing.address && <p className="subtle">{pairing.localOnly
+      {pairing?.address && <p className="subtle pairing-address">{t("The phone must show this address before you type the code:")} <b className="mono">{pairing.address}</b>. {t("If it shows another one, type this address into the app instead.")}</p>}
+      {pairing && !pairing.address && <p className="subtle pairing-address">{pairing.localOnly
         ? t("This Home Radar only answers on this computer, so a phone can't connect to it. Install Home Radar on a Raspberry Pi or a spare computer to use the phone app.")
         : t("Home Radar can't tell its own address here. In the phone app, type the Wi-Fi address of this computer instead of picking one from the list.")}</p>}
       {pairError && <Notice tone="warn" text={pairError} />}
