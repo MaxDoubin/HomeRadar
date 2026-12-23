@@ -15,15 +15,15 @@
 .map-links .blocked { stroke-dasharray: 3 5; opacity: 0.55; }
 .map-links .focus.new_device { stroke: var(--warn); }
 .map-links .focus.malicious_dns, .map-links .focus.night_upload { stroke: var(--danger); }
-.map-node { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 112px; min-height: 0; padding: 0; border: 0; background: none; font-weight: 400; text-align: center; white-space: normal; transform: translate(-50%, -24px); }
+.map-node { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; width: min(112px, var(--room, 112px)); min-height: 0; padding: 0; border: 0; background: none; font-weight: 400; text-align: center; white-space: normal; transform: translate(-50%, -24px); }
 .map-node:hover:not(:disabled) { background: none; }
 .map-node.fixed { width: 170px; cursor: default; }
 .map-node.fixed .node-label, .map-node.fixed .node-meta { max-width: 166px; }
 .node-dot { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border: 1.5px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--text-2); transition: border-color 0.2s, background-color 0.2s, opacity 0.2s; }
 .node-dot .icon { width: 22px; height: 22px; }
 button.map-node:hover .node-dot { border-color: var(--accent); }
-.node-label { display: -webkit-box; max-width: 108px; padding: 0 4px; overflow: hidden; border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.node-meta { max-width: 108px; padding: 0 4px; overflow: hidden; border-radius: 4px; background: var(--surface); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.node-label { display: -webkit-box; max-width: 100%; padding: 0 4px; overflow: hidden; border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.node-meta { max-width: 100%; padding: 0 4px; overflow: hidden; border-radius: 4px; background: var(--surface); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .map-node.trusted .node-meta { display: none; }
 .map-node.router .node-dot { width: 56px; height: 56px; background: var(--surface-2); }
 .map-node.router { transform: translate(-50%, -28px); }
@@ -95,6 +95,11 @@ button.map-node:hover .node-dot { border-color: var(--accent); }
   .scenario-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .scenario-bar .primary { margin-left: 0; }
   .scenario-title { display: none; }
+  .live-panel { min-height: 0; }
+}
+
+/* Phones: no room for names under the icons, so the devices are listed below the map. */
+@media (max-width: 700px) {
   .live-map { aspect-ratio: 4 / 5; }
   .live-map.one-row { aspect-ratio: 1; }
   .map-node { width: 84px; transform: translate(-50%, -20px); }
@@ -112,4 +117,9 @@ button.map-node:hover .node-dot { border-color: var(--accent); }
   .live-device-list { display: block; }
   .map-node.fixed { width: 120px; }
   .map-node.radar .node-meta { display: none; }
+}
+@media (max-width: 380px) {
+  .live-map.one-row { aspect-ratio: 4 / 5; }
+  .node-dot { width: 34px; height: 34px; }
+  .map-node.router .node-dot { width: 40px; height: 40px; }
 }

@@ -28,7 +28,7 @@ const RADAR = { x: 22, y: 14 };
 
 // Up to this many devices fit in one row, on a map that is less tall.
 const ONE_ROW = 6;
-const ONE_ROW_Y = 72;
+const ONE_ROW_Y = 68;
 const TOP_Y = 56;
 const BOTTOM_Y = 84;
 
@@ -126,6 +126,9 @@ function LiveMap({ devices, event, onSelect }) {
   const kind = event?.kind;
   const focus = placed.find((item) => item.device.id === focusId);
   const blockedTarget = kind === "malicious_dns" ? (event.alert?.title || "").split(": ").pop() : "";
+  // Each name gets the space up to the next device in its row, so names never overlap.
+  const perRow = placed.length <= ONE_ROW ? placed.length : Math.ceil((placed.length + 1) / 2);
+  const room = perRow > 1 ? `${(placed.length <= ONE_ROW ? 72 : 76) / (perRow - 1)}%` : undefined;
   return <div className={`live-map${placed.length <= ONE_ROW ? " one-row" : ""}`} role="group" aria-label={t("Map of your home network")}>
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
@@ -152,7 +155,7 @@ function LiveMap({ devices, event, onSelect }) {
       const isFocus = device.id === focusId;
       return <button key={device.id} type="button"
         className={`map-node ${state}${isFocus ? ` focus ${kind}` : ""}`}
-        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
+        style={{ left: `${x}%`, top: `${y}%`, "--room": room }} onClick={() => onSelect(device)}
         aria-label={nodeDescription(device, mapLabel(device))} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>{" "}
