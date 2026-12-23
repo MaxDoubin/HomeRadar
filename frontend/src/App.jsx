@@ -10,6 +10,7 @@ import { BlocklistStatus } from "./components/BlocklistStatus";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
+import { scanHeldBackText } from "./components/MacHoldsBack";
 import { WhatsNew, markWhatsNewSeen, whatsNewPending } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
 import { blockedText } from "./lib/dnsApi";
@@ -58,12 +59,14 @@ function AppShell() {
   const [loadState, setLoadState] = useState("loading");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [setupComplete, setSetupComplete] = useState(true);
+  const [macAsks, setMacAsks] = useState(false); // Home Radar runs on a Mac that asks before it may look for devices
   // True only once the appliance has confirmed setup is finished, so "What's new" can
   // never flash up ahead of the first-run wizard.
   const [setupConfirmed, setSetupConfirmed] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(() => { whatsNewPending(); return false; }); // decide before anything else touches storage
   const [scanMessage, setScanMessage] = useState("");
   const [scanFailed, setScanFailed] = useState(false);
+  const [scanHeldBack, setScanHeldBack] = useState(false); // the Mac kept the last scan from seeing the home
   const [showReport, setShowReport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [demoStory, setDemoStory] = useState({ running: false, step: 0, message: "" });
@@ -133,7 +136,7 @@ function AppShell() {
   useEffect(() => {
     load();
     refreshSettings();
-    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); }).catch(() => {});
+    api("/setup").then((result) => { setSetupComplete(result.complete); setSetupConfirmed(result.complete === true); setMacAsks(result.requirements?.mac_asks_about_network === true); }).catch(() => {});
   }, []);
   // One-time "What's new" for browsers that used Home Radar before this version.
   useEffect(() => {
@@ -146,11 +149,19 @@ function AppShell() {
     setBusy(true);
     setScanMessage("");
     setScanFailed(false);
+    setScanHeldBack(false);
     try {
       const result = await api("/scan", { method: "POST" });
       if (result?.simulated) {
         setScanMessage(t("This demo doesn't scan. The network around it is left alone."));
         toast.info(t("This demo doesn't scan. The network around it is left alone."));
+        return;
+      }
+      if (result?.lan_access === "held_back") {
+        // The number would say that this is the whole home, or blame the Wi-Fi.
+        toast.info(scanHeldBackText(), page === "Protection" ? undefined : { label: t("See how to fix it"), onClick: () => navigate("Protection") });
+        await load();
+        setScanHeldBack(true);
         return;
       }
       const count = result?.devices_found ?? 0;
@@ -231,7 +242,9 @@ function AppShell() {
     }
   };
   const demoAvailable = typeof data.status?.demo_mode === "boolean" ? data.status.demo_mode : !demoKnownOff;
-  const topbarMessage = demoStory.message || scanMessage;
+  const macHeld = data.status?.lan_access === "held_back";
+  // Gone as soon as the Mac lets Home Radar through: the next scan is under way then.
+  const topbarMessage = demoStory.message || (scanHeldBack && macHeld ? t("Your Mac is holding Home Radar back") : scanMessage);
   const alertCount = data.alerts?.length || 0;
   // `section` is the part of the next page to open it at, such as "email" in Settings.
   const navigate = (next, section = "") => {
@@ -263,11 +276,11 @@ function AppShell() {
       <div className="content">
         {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} />}
         {page === "Live" && <LiveView data={data} event={liveEvent} story={demoStory} demoAvailable={demoAvailable} onRunScenario={(kind) => runScenario(kind).catch(() => {})} onPlayStory={playDemoStory} onAct={actOnAlertDevice} onSelect={setSelected} />}
-        {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
+        {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} heldBack={macHeld} onNavigate={navigate} />}
         {page === "Family" && <Family onNavigate={navigate} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} />}
-        {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} />}
+        {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} lanAccess={data.status?.lan_access} />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
         {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} freshAlertIds={freshAlertIds} />}
@@ -275,7 +288,7 @@ function AppShell() {
       </div>
     </main>
     <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} onForget={(gone) => { setSelected(null); toast.success(t("{name} was forgotten.", { name: deviceName(gone) })); load(); }} />
-    {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
+    {!setupComplete && <SetupWizard macAsks={macAsks} onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {reportOpen && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}
   {showShortcuts && <ShortcutsHelp onClose={() => setShowShortcuts(false)} />}

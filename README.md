@@ -122,7 +122,7 @@ Service worker registration (and therefore installability/offline support) requi
 
 Home Radar builds are currently open-source community builds and are not yet signed with commercial Apple or Microsoft certificates.
 
-- **macOS:** Open the DMG, drag Home Radar to Applications, then right-click the app and choose **Open**. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**.
+- **macOS:** Open the DMG, drag Home Radar to Applications, then right-click the app and choose **Open**. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**. When your Mac asks whether Home Radar may find devices on your network, choose **Allow**; without it Home Radar [can't see your home](docs/TROUBLESHOOTING.md#your-mac-is-holding-home-radar-back).
 - **Windows:** Microsoft SmartScreen may show an unrecognized-app warning. Verify the checksum, choose **More info**, then **Run anyway**.
 - **Linux AppImage:** Run `chmod +x HomeRadar-Linux-x86_64.AppImage`, then open it. On Ubuntu 23.10 and later the system does not let an AppImage use the browser sandbox, so the app starts without that extra layer. It only ever shows your own local dashboard. The `.deb` package sets up the permission it needs; prefer it on Ubuntu and Debian.
 - **Android:** Enable installation from the browser or file manager you used to download the APK. The companion app must be paired with a Home Radar appliance.

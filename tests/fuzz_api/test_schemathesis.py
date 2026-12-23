@@ -20,7 +20,6 @@ import warnings
 import pytest
 
 warnings.filterwarnings("ignore")
-logging.disable(logging.CRITICAL)
 
 schemathesis = pytest.importorskip("schemathesis")
 from hypothesis import HealthCheck, settings  # noqa: E402
@@ -29,6 +28,7 @@ from tests.fuzz_api.remote import REMOTE_ADDR, make_app  # noqa: E402
 
 if "FUZZ_MODE" not in os.environ:
     pytest.skip("set FUZZ_MODE to run the schemathesis fuzzer (see README)", allow_module_level=True)
+logging.disable(logging.CRITICAL)  # only when fuzzing: a skipped file must not silence the tests after it
 MODE = os.environ["FUZZ_MODE"]
 EXAMPLES = int(os.environ.get("FUZZ_EXAMPLES", "100"))
 PUBLIC = {("GET", "/status"), ("GET", "/health"), ("POST", "/pair/claim")}

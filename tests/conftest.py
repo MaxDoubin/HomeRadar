@@ -49,6 +49,16 @@ def _no_mdns_advertisement(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _nothing_known_about_this_mac():
+    """What one test's made-up Mac allowed is forgotten before the next one."""
+    from backend.monitor import lan_access
+
+    lan_access.forget()
+    yield
+    lan_access.forget()
+
+
+@pytest.fixture(autouse=True)
 def _address_check_ignores_this_machine(monkeypatch):
     """The address check never looks at the machine running the tests: no `ip`, no Docker
     marker, no resolver files. It then uses ``protection.lan_ipv4()``, which tests replace."""

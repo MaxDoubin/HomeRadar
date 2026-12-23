@@ -10,17 +10,22 @@ export const getProtectionStatus = () => api("/protection/status");
 export const getProtectionSetup = () => api("/protection/setup");
 export const runProtectionSelfTest = () => post("/protection/self-test");
 export const confirmAddress = (address) => post("/protection/address/confirm", { address });
+export const checkLanAccess = () => post("/protection/lan-access/check");
 export const setAddressReserved = (address, reserved) => post("/protection/address/reserved", { address, reserved });
 
 // True while the filter runs. When it doesn't, no address would work, so that problem comes first.
 const running = (status) => Boolean(status?.dns?.listening) && status.level !== "off";
 
+// True while the Mac that Home Radar runs on doesn't let it talk to the devices at home. That
+// comes before everything else, also while the filter is off: Home Radar can't find devices either.
+export const macHoldsBack = (status) => status?.lan_access?.state === "held_back";
+
 // True when this computer's address changed and the router may still send devices to the old one.
-export const addressMoved = (status) => running(status) && status.address?.state === "moved";
+export const addressMoved = (status) => running(status) && !macHoldsBack(status) && status.address?.state === "moved";
 
 // After "Yes, I moved it", until the first device asks at the new address:
 // { old, since, overdue }. `overdue` means it is time to check the router again.
-export const addressWaiting = (status) => (running(status) && status.address?.waiting) || null;
+export const addressWaiting = (status) => (running(status) && !macHoldsBack(status) && status.address?.waiting) || null;
 
 export const getHealthStatus = () => api("/internet-health/status");
 export const getHealthHistory = (range = "24h") => api(`/internet-health/history?range=${encodeURIComponent(range)}`);

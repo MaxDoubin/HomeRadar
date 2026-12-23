@@ -60,7 +60,7 @@ from backend import config, protection, services
 from backend.db import models
 from backend.insights import device_display_name
 from backend.db.blockstats import THREAT, classify_block
-from backend.monitor import address_guard
+from backend.monitor import address_guard, lan_access
 from backend.insights.vulnerabilities import check_household
 
 MAX_POINTS = {
@@ -312,7 +312,11 @@ def household_grade(conn, devices: list[dict] | None = None) -> dict:
             v_status, v_reason = "good", "No devices match actively exploited vulnerabilities."
 
     # --- DNS filtering (one protection_status call per grade)
-    protection_info = protection.protection_status(conn, services.dns_proxy)
+    held_back = lan_access.held_back()
+    protection_info = (
+        protection.protection_status(conn, services.dns_proxy, past_the_mac=True) if held_back
+        else protection.protection_status(conn, services.dns_proxy)
+    )
     level = protection_info.get("level") or "off"
     if not config.DNS_ENABLED:
         level = "off"
@@ -329,6 +333,9 @@ def household_grade(conn, devices: list[dict] | None = None) -> dict:
     else:
         dns_status = "ok"
         dns_reason = protection_info.get("headline") or "DNS filtering is on but no device is using it; point your router at Home Radar."
+
+    if held_back and level != "off":  # costs no points, but "protected" would be too much
+        dns_status, dns_reason = "ok", protection.HELD_BACK_HEADLINE
 
     # --- blocklists
     loaded = services.blocklists.count > 0
@@ -464,6 +471,11 @@ def _actions(pending, attention, base_points, dev_points, crit_alerts, warn_aler
 
     if not config.DNS_ENABLED:
         add("enable-dns", "Turn on DNS filtering", "Enable DNS filtering so bad domains are blocked.",
+            MAX_POINTS["dns_filtering"] - dns_points, "dns")
+    elif dns_points < MAX_POINTS["dns_filtering"] and lan_access.held_back():
+        # A router pointed at a Mac that can't answer would leave the home without websites.
+        add("free-mac-then-point-dns", "Let Home Radar through on your Mac, then send your devices through it",
+            "Your Mac is holding Home Radar back. Follow the steps on the Protection page before you change your router.",
             MAX_POINTS["dns_filtering"] - dns_points, "dns")
     elif dns_points < MAX_POINTS["dns_filtering"]:
         add("point-dns", "Point your devices at Home Radar",

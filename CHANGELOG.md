@@ -25,6 +25,9 @@ the finding in that record that the change addresses.
 - **Never lose the internet because of Home Radar.** It notices when its own address
   changes, says once and plainly what to change in the router, and helps you keep the
   address. A one-page rescue card for the fridge explains how to undo everything.
+- **A Mac that keeps Home Radar from seeing the home says so.** Since macOS 15 a Mac may refuse
+  to let an app talk to devices at home without telling anyone. Home Radar notices, shows the
+  way to the switch, and finds your devices as soon as you turned it on.
 - **Built for families.** A Family page with people (kid, teen, adult, guest) who own
   devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
 - **New devices can wait for approval.** Optional quarantine mode holds unknown devices
@@ -132,6 +135,11 @@ the finding in that record that the change addresses.
 
 **Device discovery**
 
+- `backend/monitor/lan_access.py` tells after every scan whether this Mac lets Home Radar talk
+  to the devices at home (`lan_access` in `GET /protection/status`,
+  `POST /protection/lan-access/check` to look again). `POST /scan` says it too, so a scan on
+  such a Mac is not passed off as the whole home. The Mac's own question gives the reason in
+  English and Spanish, and the setup wizard says to choose Allow.
 - Richer mDNS/SSDP identity, concurrent name resolution and more robust ARP scanning.
 - Source-priority merging of discovery results, subnet filtering, better device naming,
   gentler scanning and a first-scan summary.

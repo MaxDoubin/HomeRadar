@@ -252,6 +252,32 @@ describe("Run scan feedback", () => {
     await screen.findByText(/scan complete.*no devices responded/i);
   });
 
+  it.each([0, 1])("doesn't pass %i devices off as the home while a Mac holds Home Radar back", async (found) => {
+    let lanAccess = "held_back";
+    mocks.api.mockImplementation(async (path, options = {}) => {
+      if (path === "/scan") return { devices_found: found, devices: [], lan_access: "held_back" };
+      const result = await defaultApiImpl(path, options);
+      return path === "/dashboard" ? { ...result, status: { ...result.status, lan_access: lanAccess } } : result;
+    });
+    await renderApp();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^run scan$/i }));
+
+    const text = "Your Mac is holding Home Radar back, so this scan couldn't find most of your devices.";
+    const toast = (await screen.findByRole("button", { name: "Dismiss notification" })).closest(".toast");
+    expect(toast).toHaveTextContent(text);
+    expect(toast).not.toHaveClass("toast-success");
+    await waitFor(() => expect(document.querySelector(".scan-result")).toHaveTextContent("Your Mac is holding Home Radar back"));
+    expect(screen.queryByText(/scan complete|scan finished/i)).toBeNull();
+
+    await user.click(within(toast).getByRole("button", { name: "See how to fix it" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Am I protected?" })).toBeInTheDocument();
+    // The Mac lets it through: the old result is no longer true.
+    lanAccess = "ok";
+    act(() => mocks.dashboardSocket.mock.calls.at(-1)[0]({ status: { lan_access: "ok" } }));
+    await waitFor(() => expect(document.querySelector(".scan-result")).toBeNull());
+  });
+
   it("says a demo does not scan, instead of blaming the Wi-Fi", async () => {
     mocks.api.mockImplementation((path, options) => (path === "/scan"
       ? Promise.resolve({ devices_found: 0, devices: [], simulated: true })

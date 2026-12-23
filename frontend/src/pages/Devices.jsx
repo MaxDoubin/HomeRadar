@@ -6,6 +6,7 @@ import { t, tc } from "../lib/i18n";
 import { deviceCount, resultCount } from "../components/counts";
 import { stateLabel, trustRank } from "../lib/status";
 import { DeviceRow } from "../components/DeviceRow";
+import { MacHidesDevices } from "../components/MacHoldsBack";
 
 const bare = (value) => String(value).toLowerCase().replace(/[^a-f0-9]/g, "");
 
@@ -86,7 +87,8 @@ function saveDeviceView(view) {
   }
 }
 
-export function Devices({ devices, onSelect, onScan, busy }) {
+// `heldBack`: the Mac that Home Radar runs on keeps it from finding the devices at home.
+export function Devices({ devices, onSelect, onScan, busy, heldBack = false, onNavigate }) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState(loadDeviceView);
   const [people, setPeople] = useState({});
@@ -115,6 +117,7 @@ export function Devices({ devices, onSelect, onScan, busy }) {
       <div><h1>{t("Devices")}</h1><p className="subtle">{pending ? t("{devices} on your network, {pending} waiting for your review.", { devices: deviceCount(devices.length), pending }) : t("{devices} on your network.", { devices: deviceCount(devices.length) })}</p></div>
       <button className="primary" onClick={onScan} disabled={busy}><Icon name="scan" />{busy ? t("Scanning…") : t("Scan network")}</button>
     </div>
+    {heldBack && <MacHidesDevices onNavigate={onNavigate} />}
     <div className="search"><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search name, IP, MAC, vendor, or type…")} aria-label={t("Search devices")} /><span>{resultCount(filtered.length)}</span></div>
     <div className="device-view">
       <div className="chips" role="group" aria-label={t("Filter devices")}>

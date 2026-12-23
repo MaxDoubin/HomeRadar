@@ -336,7 +336,7 @@ export function vendorHint(vendor) {
 // `protection` is the coverage level from lib/blockStats.js coverage(): "off",
 // "unprotected", "partial", "protected", or null while it is unknown. The headline only
 // says the home "is protected" when devices really are; otherwise it says what is true.
-export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts, protection = null } = {}) {
+export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts, protection = null, held = false } = {}) {
   const threats = alerts.some((alert) => alert.severity === "critical" && !isAddressAlert(alert));
   const moved = alerts.find(isAddressAlert);
   const pending = devices.filter((device) => device.is_authorized === 0).length;
@@ -350,6 +350,7 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
       ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
       : t("Home Radar caught something. {count}\u00a0alerts need you.", { count: open }) };
   }
+  if (held) return { tone: "warn", held, text: t("Home Radar needs a quick fix.") };
   if (moved) return { tone: "warn", text: onOtherNetwork(moved) ? t("Home Radar is on a different network.") : t("Home Radar needs a quick fix.") };
   if (open) {
     return { tone: "warn", text: `${lead} ${open === 1 ? t("{count}\u00a0alert needs your review.", { count: open }) : t("{count}\u00a0alerts need your review.", { count: open })}` };

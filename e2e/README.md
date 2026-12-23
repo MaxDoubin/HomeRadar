@@ -5,7 +5,8 @@ from `frontend/dist`, then drive it in Chromium. Covers first-run setup, the Hom
 a simulated alert on the Alerts page (via `POST /demo/simulate-attack`), console errors, and horizontal
 overflow at 390x844 (`smoke.spec.js`); the Protection, Internet health, What happened and Privacy "Your data"
 pages plus the language picker and theme toggle (`tour.spec.js`); choosing what to block for the home and
-for a person (`what-to-block.spec.js`); and the wall display in English and Spanish,
+for a person (`what-to-block.spec.js`); a Mac that doesn't let Home Radar talk to the home, with
+made-up answers (`mac-holds-back.spec.js`); and the wall display in English and Spanish,
 including the short `/status` an unpaired remote device gets (`kiosk.spec.js`). `quickstart.spec.js` starts
 `scripts/demo.py` itself and does the eight steps of [docs/EVALUATOR_QUICKSTART.md](../docs/EVALUATOR_QUICKSTART.md).
 

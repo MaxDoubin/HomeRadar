@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from backend import protection, services
 from backend.api.deps import require_token
 from backend.db import get_conn
-from backend.monitor import address_guard
+from backend.monitor import address_guard, lan_access
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -39,6 +39,22 @@ def run_self_test():
         with get_conn() as conn:
             address_guard.note_self_test_passed(conn)
     return result
+
+
+@router.post(
+    "/protection/lan-access/check",
+    summary="Look again whether this Mac lets Home Radar talk to the devices at home",
+    dependencies=[Depends(require_token)],
+)
+def check_lan_access():
+    """Answers the `lan_access` block of GET /protection/status.
+
+    `state` is `ok`, `held_back`, `no_network` or `unknown`. Only macOS 15 and newer can hold
+    Home Radar back; everywhere else nothing is sent and the state is `unknown`.
+    """
+    with get_conn() as conn:
+        lan_access.look(conn)
+        return lan_access.describe(conn, address_guard.describe(conn)["address"])
 
 
 class _ShownAddress(BaseModel):

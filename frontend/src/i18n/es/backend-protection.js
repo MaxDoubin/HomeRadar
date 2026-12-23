@@ -15,6 +15,8 @@ export default {
   "The rest still need to be pointed at Home Radar.": "Los demás todavía tienen que apuntar a Home Radar.",
   "Home Radar's address changed from {old} to {new}, so devices that still use the old one can't look up websites.": "La dirección de Home Radar cambió de {old} a {new}, así que los dispositivos que todavía usan la anterior no pueden consultar sitios web.",
   "This computer isn't connected to your home network right now, so it can't protect your devices. Check its cable or Wi-Fi.": "Esta computadora no está conectada a la red de tu casa en este momento, así que no puede proteger tus dispositivos. Revisa su cable o su Wi-Fi.",
+  "Your Mac is holding Home Radar back. It won't let Home Radar talk to the devices in your home.": "Tu Mac no le da permiso a Home Radar. No lo deja comunicarse con los dispositivos de tu casa.",
+  "Your Mac is holding Home Radar back, so websites may not open at home.": "Tu Mac no le da permiso a Home Radar, así que quizá no se abran los sitios web en casa.",
   "Waiting for your devices to find the new address. This can take a few minutes.": "Esperando a que tus dispositivos encuentren la dirección nueva. Puede tardar unos minutos.",
   "None of your devices has asked Home Radar at its new address yet, so check your router's settings again.": "Ninguno de tus dispositivos ha consultado todavía a Home Radar en su dirección nueva, así que revisa otra vez la configuración de tu router.",
 

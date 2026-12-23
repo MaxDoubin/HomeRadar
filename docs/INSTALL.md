@@ -19,6 +19,18 @@ The desktop application binds only to `127.0.0.1`, stores data in the operating 
 
 The public builds are not yet commercially code-signed. Verify the checksum before bypassing an Apple Gatekeeper or Microsoft SmartScreen warning.
 
+### On a Mac: let Home Radar see your network
+
+Since macOS 15 a Mac asks before an app may talk to devices at home. When it asks about Home
+Radar, choose **Allow**. Without it Home Radar finds almost nothing.
+
+Did you choose **Don't Allow**, or never see the question? Open the Apple menu, choose
+**System Settings**, then **Privacy & Security**, then **Local Network**, and turn on Home
+Radar. The Protection page tells you when this is needed, and the message goes away by itself.
+
+The app isn't signed with a paid Apple certificate, so after an update your Mac may ask again.
+More help: [Your Mac is holding Home Radar back](TROUBLESHOOTING.md#your-mac-is-holding-home-radar-back).
+
 ## Progressive Web App (no download)
 
 Any running appliance also serves itself as an installable Progressive Web App at its

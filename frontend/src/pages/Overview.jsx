@@ -6,6 +6,7 @@ import { blockStats, coverage } from "../lib/blockStats";
 import { formatNumber } from "../lib/clock";
 import { householdGrade } from "../lib/grade";
 import { t, tc } from "../lib/i18n";
+import { macHoldsBack } from "../lib/protectionApi";
 import { alertInfo } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { useHouseholdChecks } from "../hooks/useHouseholdChecks";
@@ -28,7 +29,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const { status = {}, devices = [], traffic = {} } = data;
   const checks = useHouseholdChecks(devices.length, offline);
   // One answer about protection feeds the banner, the headline and the "protected" tile.
-  const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}:${status.open_alert_count}`);
+  const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}:${status.open_alert_count}:${status.lan_access}`);
   if (loadState !== "ready") return loadState === "loading"
     ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>{t("Checking your home…")}</h1><p>{t("Home Radar is gathering the latest from your network.")}</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
     : <div className="overview-state" data-testid="overview-unreachable"><h1>{t("Can't reach Home Radar")}</h1><p>{t("This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.")}</p>{onRetry && <button className="primary" onClick={onRetry}>{t("Try again")}</button>}</div>;
@@ -40,11 +41,13 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const blocks = blockStats(traffic);
   const cover = coverage(protection, status, deviceCount);
   const openAlerts = status.open_alert_count ?? alerts.length;
-  const headline = overviewHeadline({ alerts, devices, score, openAlerts: status.open_alert_count, protection: cover.level });
+  const held = macHoldsBack(protection);
+  const headline = overviewHeadline({ alerts, devices, score, openAlerts: status.open_alert_count, protection: cover.level, held });
   const watching = deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device.", { count: 1 }) : t("Home Radar is watching {count}\u00a0devices.", { count: deviceCount });
   // Only say websites are being checked when every device really uses Home Radar. When some
   // or none do, the banner right above says so, and once is enough.
-  const lead = !cover.known || cover.level !== "protected" ? watching
+  // With alerts in the headline this line would read as the answer to them.
+  const lead = held && headline.held ? t("Home Radar looks for your devices again as soon as your Mac lets it.") : !cover.known || cover.level !== "protected" ? watching
     : deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking the websites it looks up.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking the websites they look up.", { count: deviceCount });
   const allCovered = cover.known && cover.level === "protected";
   // Anything that changes the grade should refresh the steps for raising it.
@@ -116,7 +119,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     <article className="panel devices-panel">
       <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{devices.length > HOME_DEVICES ? t("See all {count}", { count: devices.length }) : t("See all")}</button></header>
       {devices.slice(0, HOME_DEVICES).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
-      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find the devices on your network.")}</p>}
+      {!devices.length && <p className="empty">{held ? t("No devices found yet. They'll appear here once your Mac lets Home Radar through.") : t("No devices yet. Run a scan to find the devices on your network.")}</p>}
     </article>
   </div>;
 }

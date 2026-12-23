@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -75,3 +78,86 @@ def test_the_backend_prints_a_vendor_and_exits():
         cwd=ROOT, capture_output=True, text=True, timeout=60, check=True,
     )
     assert "apple" in result.stdout.lower()
+
+
+# ---- the question a Mac asks about the local network -----------------------------------
+
+REASON = "NSLocalNetworkUsageDescription"
+MAC_LANGUAGE = ROOT / "desktop" / "mac-language"
+STRINGS = re.compile(r'^"(\w+)" = "([^"]+)";$', re.MULTILINE)
+
+
+def _mac_sentence(language: str) -> str:
+    return dict(STRINGS.findall((MAC_LANGUAGE / f"{language}.lproj" / "InfoPlist.strings").read_text(encoding="utf-8")))[REASON]
+
+
+def test_the_mac_question_is_packed_in_both_languages():
+    mac = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["build"]["mac"]
+    assert {"from": "mac-language", "to": "."} in mac["extraResources"]
+    assert _mac_sentence("en") == mac["extendInfo"][REASON]
+    # Electron brings an es_419 folder of its own, so a Mac in Latin American Spanish looks there first.
+    assert _mac_sentence("es") == _mac_sentence("es_419") != _mac_sentence("en")
+
+
+@pytest.fixture
+def packed_app(tmp_path, monkeypatch):
+    """A made-up HomeRadar.app and a stand-in for `plutil`, which only a Mac has."""
+    contents = tmp_path / "HomeRadar.app" / "Contents"
+    shutil.copytree(MAC_LANGUAGE, contents / "Resources")
+    (contents / "Info.plist").write_text(f'"{REASON}" = "{_mac_sentence("en")}";\n', encoding="utf-8")
+    plutil = tmp_path / "bin" / "plutil"
+    plutil.parent.mkdir()
+    # plutil -extract KEY raw -o - FILE
+    plutil.write_text('#!/bin/sh\nsed -n "s/^\\"$2\\" = \\"\\(.*\\)\\";$/\\1/p" "$6" | grep .\n', encoding="utf-8")
+    plutil.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{plutil.parent}{os.pathsep}{os.environ['PATH']}")
+    return contents
+
+
+def _check_question(contents: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["bash", str(ROOT / "scripts" / "check_mac_question.sh"), str(contents.parent)],
+                          capture_output=True, text=True, check=False)
+
+
+def test_the_check_of_the_packed_app_passes_and_shows_every_sentence(packed_app):
+    done = _check_question(packed_app)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.count(_mac_sentence("es")) == 2 and done.stdout.count(_mac_sentence("en")) == 2
+
+
+@pytest.mark.parametrize("break_it", [
+    lambda c: (c / "Info.plist").write_text('"CFBundleName" = "Home Radar";\n', encoding="utf-8"),
+    lambda c: (c / "Resources" / "es.lproj" / "InfoPlist.strings").unlink(),
+    lambda c: shutil.rmtree(c / "Resources" / "es_419.lproj"),
+    lambda c: (c / "Resources" / "es.lproj" / "InfoPlist.strings").write_text("", encoding="utf-8"),
+    lambda c: shutil.copy(c / "Resources" / "en.lproj" / "InfoPlist.strings", c / "Resources" / "es.lproj"),
+])
+def test_the_check_of_the_packed_app_fails_when_a_sentence_is_missing(packed_app, break_it):
+    break_it(packed_app)
+    done = _check_question(packed_app)
+    assert done.returncode == 1 and done.stderr
+
+
+# ---- the check of the packaged program --------------------------------------------------
+
+@pytest.mark.parametrize("answer, fine", [
+    ({"lan_access": {"state": "ok"}}, True), ({"lan_access": {"state": "held_back"}}, True),
+    ({"lan_access": {"state": "no_network"}}, True), ({"lan_access": {"state": "unknown"}}, True),
+    ({"lan_access": {}}, False), ({}, False),
+])
+def test_the_smoke_test_prints_the_local_network_state_and_fails_only_without_one(monkeypatch, capsys, answer, fine):
+    spec = importlib.util.spec_from_file_location("smoke", ROOT / "scripts" / "smoke_packaged_backend.py")
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+    answers = {
+        "/pair/local-token": {"token": "t"}, "/bedtime/timezone": {"timezone": "America/Los_Angeles"},
+        "/backups": {"backup": {"size_bytes": 1}}, "/dns/categories": {"categories": [1] * 5},
+        "/protection/status": answer,
+    }
+    monkeypatch.setattr(smoke, "fetch_json", lambda port, path, *rest: answers.get(path, {}))
+    if fine:
+        smoke.check_features(1)
+        assert f"Local network: {answer['lan_access']['state']}" in capsys.readouterr().out
+    else:
+        with pytest.raises(RuntimeError, match="local network"):
+            smoke.check_features(1)

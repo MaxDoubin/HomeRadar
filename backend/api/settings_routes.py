@@ -21,6 +21,7 @@ from backend.db import get_conn, models
 from backend.dns import essential
 from backend.dns.policy import resolve_timezone
 from backend.family import DEFAULT_WAKE_TIME
+from backend.monitor import lan_access
 from backend.security import loopback_trusted
 
 router = APIRouter()
@@ -284,6 +285,8 @@ def get_setup_status(request: Request):
         "requirements": {
             "dns_restart_required": True,
             "router_change_required": True,
+            # Told by the computer Home Radar runs on: the browser may be on another one.
+            "mac_asks_about_network": lan_access.asks_first(),
         },
     }
 

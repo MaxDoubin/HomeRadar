@@ -47,7 +47,13 @@
       "gatekeeperAssess": false,
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Home Radar shows the devices in your home and protects them. Without this it cannot see or answer them."
-      }
+      },
+      "extraResources": [
+        {
+          "from": "mac-language",
+          "to": "."
+        }
+      ]
     },
     "win": {
       "target": [

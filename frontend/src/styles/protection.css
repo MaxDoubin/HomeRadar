@@ -79,6 +79,7 @@
 .address-steady .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
 .address-confirmed { margin: 0 0 20px; }
 .address-confirmed, .keep-address .address-steady { scroll-margin: 90px 0; } /* clear of the top bar when it gets the focus */
+.protection-hero h2 { scroll-margin-top: 106px; }
 .address-confirmed > p { margin: 0; }
 .address-reprint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; color: var(--text); }
 .address-reprint p { margin: 0; font-size: 15px; }
@@ -88,6 +89,8 @@
 .address-choice-buttons button { min-height: 44px; font-family: var(--mono); font-size: 17px; }
 .address-moved .isp-note { margin: 0; background: var(--surface); }
 .address-moved-help { margin-top: 12px; }
+.mac-hides-devices { margin: 0 0 16px; }
+.mac-hides-devices .link-button { padding: 0; }
 .protection-hero .rescue-hint { margin: 10px 0 0; }
 .keep-address > p, .rescue-offer > p { margin: 0 0 12px; }
 .keep-address .step-list { margin-bottom: 12px; }

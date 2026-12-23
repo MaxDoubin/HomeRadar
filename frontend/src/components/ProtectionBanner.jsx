@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
-import { addressMoved, addressWaiting, getProtectionStatus } from "../lib/protectionApi";
+import { addressMoved, addressWaiting, getProtectionStatus, macHoldsBack } from "../lib/protectionApi";
 import { tServer } from "../lib/backendText";
 
 // Something is wrong with Home Radar itself, so the count of devices would miss the point:
@@ -10,6 +10,7 @@ const broken = (status) => status.level !== "off" && Boolean(status.headline)
   && (status.dns?.listening === false || status.address?.state === "no_network" || Boolean(addressWaiting(status)));
 
 export function bannerMessage(status) {
+  if (macHoldsBack(status)) return tServer(status.headline);
   if (addressMoved(status)) return status.address.other_network
     ? t("Home Radar is on a different network than before.")
     : t("Home Radar's address changed, so websites may not open at home.");
@@ -42,8 +43,10 @@ export function ProtectionBanner({ onNavigate, status: provided, controlled = pr
   const status = controlled ? provided : fetched;
   if (!status || !["off", "unprotected", "partial"].includes(status.level)) return null;
   const moved = addressMoved(status);
-  const fix = moved || addressWaiting(status)?.overdue;
-  return <aside className={`protection-banner ${moved && !status.address.other_network ? "moved" : status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
+  const held = macHoldsBack(status);
+  const fix = held || moved || addressWaiting(status)?.overdue;
+  const urgent = held ? status.lan_access.in_use : moved && !status.address.other_network;
+  return <aside className={`protection-banner ${urgent ? "moved" : status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
     <Icon name="shield" />
     <p>{bannerMessage(status)}</p>
     <button className="primary" onClick={() => onNavigate?.("Protection")}>{fix ? t("See how to fix it") : status.level === "off" || broken(status) ? t("Review protection") : t("Finish setup")}</button>

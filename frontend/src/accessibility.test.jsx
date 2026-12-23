@@ -132,7 +132,8 @@ describe("Page titles", () => {
     setup(false);
     render(<App />);
     const wizard = await screen.findByRole("dialog");
-    expect(document.title).toBe("Setup · Home Radar");
+    // The dialog is on the page a moment before the effect that names the tab has run.
+    await vi.waitFor(() => expect(document.title).toBe("Setup · Home Radar"));
     fireEvent.change(within(wizard).getByRole("combobox"), { target: { value: "es" } });
     expect(document.title).toBe("Configuración inicial · Home Radar");
     fireEvent.click(within(wizard).getByRole("button", { name: "Continuar" }));
