@@ -428,6 +428,7 @@ def test_a_feature_changes_the_rules_of_every_device_and_none_are_stored(conn, h
 @pytest.mark.parametrize("name, before", [
     ("alive.homeradar.home.arpa", "alive"), ("ALIVE.HomeRadar.Home.ARPA.", "alive"),
     ("abc123.check.homeradar.home.arpa", "abc123.check"), ("homeradar.home.arpa", ""),
+    ("alive.homeradar.home.arpa.homeradar.home.arpa", ""),
     ("alive.homeradar.home.arpa.lan", ""), ("homeradar.home.arpa.attlocal.net", ""),
     ("xhomeradar.home.arpa.example", None), ("alive.xhomeradar.home.arpa", None), ("homeradar.home.arpax", None),
     ("home.arpa", None), ("homeradar.lan", None), ("school.example", None),

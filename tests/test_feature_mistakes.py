@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from backend import family, features, maintenance
 from backend.db import lifetime, models
-from backend.db.not_kept import NOT_KEPT
+from backend.db.not_kept import NOT_KEPT, reduce_row
 from backend.dns import allowlist, categories, context
 from backend.dns.decision import BLOCK, Decision, QueryContext
 from backend.dns.hooks import DnsHooks
@@ -306,6 +306,29 @@ def test_a_dangerous_website_is_kept_by_name_whatever_a_feature_says(conn, home,
     assert "school.example" not in {row[0] for row in conn.execute("SELECT domain FROM traffic_logs")}
     alert, = conn.execute("SELECT title FROM alerts").fetchall()
     assert "danger.example" in alert[0]
+
+
+def test_a_row_without_its_facts_still_says_what_was_dangerous():
+    row = {"device_id": 1, "domain": "danger.example", "block_category": "malware", "was_blocked": 1,
+           "threat_level": "high", "created_at": "2026-05-04T10:20:30+00:00"}
+    assert reduce_row(row) == row
+    harmless = reduce_row({**row, "domain": "school.example", "block_category": None, "threat_level": "none"})
+    assert harmless["domain"] == NOT_KEPT and harmless["created_at"].startswith("2026-05-04T10:00")
+
+
+def test_what_a_feature_counts_is_saved_with_the_row_or_not_at_all(conn, monkeypatch):
+    def count(conn, row):
+        conn.execute("INSERT INTO settings (key, value, updated_at) VALUES ('test_counted', 'yes', '')")
+        return row
+
+    plant(monkeypatch, conn, "count_test", log_row=count)
+    conn.commit()
+    models.log_traffic(conn, device_id=None, domain="school.example")
+    stored, = conn.execute("SELECT domain FROM traffic_logs").fetchone()
+    assert (stored, models.get_setting(conn, "test_counted")) == ("school.example", "yes")
+    conn.rollback()  # the power went before the row was saved
+    assert models.get_setting(conn, "test_counted") is None
+    assert conn.execute("SELECT count(*) FROM traffic_logs").fetchone()[0] == 0
 
 
 def test_a_website_that_is_not_kept_is_not_the_most_looked_up(conn, home, monkeypatch, auth_headers):
