@@ -50,7 +50,7 @@ const SLOTS = {
   who: { show: (value, h, opens) => h.called(value, opens) },
   address: { show: (value, h, opens) => h.called(value, opens) },
   // "Den TV, Espressif smart device ×2"
-  list: { show: (value, h) => value.split(", ").map((item) => { const [, name, times = ""] = /^(.+?)( ×\d+)?$/s.exec(item) || [, item]; return h.name(name) + times; }).join(", ") },
+  list: { show: (value, h) => value.split(", ").map((item) => { const times = / ×\d+$/.exec(item)?.[0] || ""; return h.name(item.slice(0, item.length - times.length)) + times; }).join(", ") },
   title: { show: (value, h) => h.tr(value) },
   message: { show: (value, h) => h.tr(value) },
   // One kind of device, never the "(80% sure)" or the sentences that may follow it.

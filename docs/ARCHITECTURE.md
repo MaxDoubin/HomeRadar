@@ -49,7 +49,7 @@ backend/
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
 ├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
-├── alerts/              email_digest, smtp_settings, digest_scheduler
+├── alerts/              email_digest, digest_spanish, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
 ```
@@ -240,7 +240,8 @@ endpoint requires the token.
 
 ### Weekly digest (`alerts/`)
 
-`email_digest.py` builds the message, `smtp_settings.py` stores mail settings, and
+`email_digest.py` builds the message in English, `digest_spanish.py` puts it into Spanish
+when the family chose that (`digest_language`), `smtp_settings.py` stores mail settings, and
 `digest_scheduler.py` decides when to send. Delivery is at-most-once per scheduled
 moment: the moment is claimed in `settings` before sending. A failed send releases the
 claim, records `digest_last_error`, and retries no sooner than one hour later.

@@ -128,7 +128,6 @@ export function QuarantineControls() {
       ? <p className="subtle">{mode === "off" ? t("Nothing is waiting. New devices get online right away.") : t("No devices are waiting for approval.")}</p>
       : <ul className="quarantine-list" aria-labelledby="quarantine-waiting-title">{devices.map((device) => {
         const name = deviceName(device);
-        const maker = deviceMaker(device);
         const rowBusy = busy === `row-${device.id}`;
         const onPass = device.status === "guest_pass";
         return <li key={device.id}>

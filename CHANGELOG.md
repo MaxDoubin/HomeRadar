@@ -92,6 +92,8 @@ the finding in that record that the change addresses.
   device-policy changes are now written to the activity log.
 - Weekly digest email: mail-server settings, test send and a weekly schedule, in Settings
   and through the API. A send is attempted at most once per scheduled moment.
+  The email can be written in English or Spanish, and it leaves out internet addresses and
+  website names, which stay in the dashboard.
 
 **Network health and privacy**
 
