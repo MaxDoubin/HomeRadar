@@ -89,6 +89,7 @@ _ALERTS = _rules({
     r"Type your email password again": "Escribe otra vez la contraseña de tu correo",
     r"Home Radar found (\d+) devices? on your network":
         lambda m, _: f"Home Radar encontró {_count(m[1], 'dispositivo', 'dispositivos')} en tu red",
+    r"Many unknown devices appeared at once": "Aparecieron muchos dispositivos desconocidos a la vez",
     r"Suspicious connection": "Conexión sospechosa",
     r"Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
     r"Blocked a dangerous website": "Se bloqueó un sitio web peligroso",

@@ -512,18 +512,29 @@ def test_two_devices_answering_on_one_address_are_both_kept(home, monkeypatch):
 
 
 def test_a_phone_with_a_new_private_address_is_still_recognised(home, monkeypatch):
-    """Handing over the address must not lose the hint that this may be the same phone."""
+    """Handing over the address must not lose the hint that this may be the same phone.
+
+    The hint comes from the name the phone announces, not from the address: routers give
+    old addresses to strangers (tests/test_hostile_devices.py)."""
     scan_runner = _new_scan(
         monkeypatch, arp=[{"ip": "192.168.1.30", "mac": NEW_MAC, "source": "arp"}]
     )
+    seen_as = scan_runner.fingerprint_device
+    monkeypatch.setattr(
+        scan_runner, "fingerprint_device", lambda *seen: {**seen_as(*seen), "friendly_name": "Sofias iPhone"}
+    )
     with models.get_conn(home.db) as conn:
-        old = models.upsert_device(conn, OLD_MAC, "192.168.1.30", "sofias-phone", None)
-        conn.execute("UPDATE devices SET mac_randomized = 1 WHERE id = ?", (old,))
+        old = models.upsert_device(conn, OLD_MAC, "192.168.1.30", "Sofias iPhone", None)
+        conn.execute(
+            "UPDATE devices SET mac_randomized = 1, last_seen = '2026-01-01T00:00:00+00:00' WHERE id = ?",
+            (old,),
+        )
         scan_runner.run_discovery_scan(conn)
+        assert models.get_device(conn, old)["ip"] is None
         alert = conn.execute(
             "SELECT description FROM alerts WHERE title = 'New device connected'"
         ).fetchone()
-    assert "sofias-phone" in alert["description"]
+    assert "It uses the same name as Sofias iPhone" in alert["description"]
 
 
 def test_an_address_that_moves_stays_in_both_histories(home):

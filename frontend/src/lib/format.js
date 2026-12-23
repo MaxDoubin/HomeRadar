@@ -24,5 +24,5 @@ export function friendlyError(err, fallback = t("Something went wrong. Please tr
   if (!message || /^Request failed \(\d+\)$/.test(typeof err === "string" ? err : rawMessage(err)) || /^failed to fetch$/i.test(message)) {
     return err.status >= 500 ? t("Home Radar had a problem. Try again in a moment.") : fallback;
   }
-  return message;
+  return t(message); // a sentence from the server, when it has a translation
 }

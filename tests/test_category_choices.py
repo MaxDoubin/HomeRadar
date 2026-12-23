@@ -584,7 +584,7 @@ def test_every_screen_says_whether_anything_is_really_blocked(home, monkeypatch)
     assert answers() == {False}
 
 
-def test_the_outside_connections_list_follows_the_choice_of_one_person(home):
+def test_the_outside_connections_list_follows_the_choice_of_one_person(home, monkeypatch):
     def adult():
         body = home.client.get("/privacy/connections", headers=home.headers).json()
         return next(c for c in body["connections"] if c["id"] == "category-adult")
@@ -597,6 +597,8 @@ def test_the_outside_connections_list_follows_the_choice_of_one_person(home):
     with models.get_conn(home.db) as conn:
         assert cat.ADULT in services.categories.wanted(conn)
     assert adult()["state"] == "in_use" and "somewhere at home" in entry["purpose"]
+    monkeypatch.setattr(config, "LIST_DOWNLOADS", False)
+    assert adult()["state"] == "off" and "switched off" in adult()["purpose"]
 
 
 # --- overview numbers and history -----------------------------------------------------------

@@ -114,6 +114,15 @@ async def shutdown_snapshot_hub() -> None:
         await asyncio.gather(task, return_exceptions=True)
 
 
+# Browsers cannot send headers with a WebSocket, so the dashboard offers two
+# protocols, this name and its token, and the server picks this one.
+_PROTOCOL = "homeradar"
+
+
+def _offered_protocols(websocket: WebSocket) -> list[str]:
+    return [p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+
+
 def _websocket_token(websocket: WebSocket) -> str | None:
     token = websocket.query_params.get("token")
     if not token:
@@ -123,8 +132,9 @@ def _websocket_token(websocket: WebSocket) -> str | None:
         scheme, separator, value = authorization.partition(" ")
         if separator and scheme.lower() == "bearer":
             token = value.strip()
-    if not token:
-        token = websocket.cookies.get("homeradar_token")
+    offered = _offered_protocols(websocket)
+    if not token and len(offered) == 2 and offered[0] == _PROTOCOL:
+        token = offered[1]
     return token or None
 
 
@@ -167,7 +177,7 @@ async def dashboard_websocket(websocket: WebSocket):
     receiver: asyncio.Task | None = None
     getter: asyncio.Task | None = None
     try:
-        await websocket.accept()
+        await websocket.accept(subprotocol=_PROTOCOL if _PROTOCOL in _offered_protocols(websocket) else None)
         while True:
             if receiver is None:
                 receiver = asyncio.ensure_future(websocket.receive_text())

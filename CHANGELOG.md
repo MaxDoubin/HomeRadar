@@ -265,7 +265,7 @@ the finding in that record that the change addresses.
 - The "new alert" highlight now clears on its own (`FE-01`).
 - The live connection reconnects with backoff, stops when the page closes and sends you
   back to pairing when the phone is signed out (`FE-02`).
-- A restored sign-in token is set again as the cookie the live connection needs (`FE-03`).
+- The live connection works again after the browser restores a saved sign-in (`FE-03`).
 - Failed actions no longer disappear silently (`FE-09`).
 - New alerts are announced to screen readers (`FE-10`).
 - Home no longer shows grade A or "Your home is protected" before data loads or when Home
@@ -354,8 +354,7 @@ the finding in that record that the change addresses.
 - WebSocket `Origin` check and a cap of 50 connections (`API-02`, `FZ-02`).
 - Household reads under `/scores`, `/protection`, `/internet-health`, `/router-checkup`,
   `/timeline`, `/impact`, `/people` and `/demo` require the pairing token for remote
-  clients. Host syntax is strict, and the dashboard cookie is ignored on requests from
-  another origin.
+  clients. Host syntax is strict.
 - Pairing lockout is counted under a lock per client address (5 guesses) with a global cap
   (20) (`FZ-04`).
 - Demo mode uses an allow-list: remote visitors can read and fire the two simulated-event
@@ -385,7 +384,18 @@ the finding in that record that the change addresses.
   (`DNS-FZ-22`); list lines that look like broken IP addresses are not stored
   (`DNS-FZ-23`); a damaged rule list no longer lets a device's lookups through unchecked
   (`DNS-FZ-24`).
-- Upstream DNS is still plaintext, and the dashboard is plain HTTP on the home network. See
+- A second review of the finished code: hostile DNS packets, devices that stall or flood
+  discovery, reused addresses, names that skip approval or rename a device, the disk
+  filling up, leftovers of deleted history and of the access token in files, the mail
+  password, and the upgrade script. [SECURITY.md](SECURITY.md) has each fix and its test.
+- The access token is no longer kept in a cookie, which other web services on the same
+  machine could read. Scripts that sent the cookie must send `X-HomeRadar-Token`.
+- The weekly email no longer contains websites or addresses, and the Privacy page lists
+  every download. `HOMERADAR_LIST_DOWNLOADS=false` stops them all.
+- "Delete history" also cleans the disk and, if you want, replaces older backups. A device
+  can be forgotten from its details.
+- Upstream DNS is still plaintext, the dashboard is plain HTTP on the home network, and the
+  phone apps cannot yet tell the appliance from another machine at its address. See
   [SECURITY.md](SECURITY.md).
 
 ### Docs

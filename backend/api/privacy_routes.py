@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from backend import maintenance, privacy
-from backend.api.deps import require_token
+from backend import config, maintenance, privacy
+from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
 
 router = APIRouter(tags=["Privacy"], dependencies=[Depends(require_token)])
@@ -28,6 +29,7 @@ class DeleteRequest(BaseModel):  # noqa
 
 class DeleteConfirm(DeleteRequest):
     confirmation_token: str = Field(min_length=1, max_length=200)
+    delete_backups: bool = False
 
 
 def _retention_payload(conn) -> dict:
@@ -86,7 +88,17 @@ def delete_history(body: DeleteConfirm):
         except privacy.DeleteRefused as exc:
             conn.commit()  # an expired code is cleared even though the delete is refused
             raise HTTPException(status_code=exc.status, detail=exc.message) from None
-        return {"deleted": privacy.delete_history(conn, scope), "scope": sorted(scope)}
+        deleted = privacy.delete_history(conn, scope)
+    with get_conn() as conn:
+        erased = maintenance.erase_deleted_data(conn)
+    result = {"deleted": deleted, "scope": sorted(scope), "erased_from_disk": erased, "backups_deleted": 0}
+    if body.delete_backups:
+        try:
+            result["backups_deleted"] = maintenance.replace_copies(config.DB_PATH, config.BACKUP_DIR)
+        except (OSError, RuntimeError, sqlite3.Error):
+            logger.exception("History was deleted, but older backups could not be replaced")
+            result["backups_deleted"] = None  # not done: the older backups are still there
+    return result
 
 
 @router.get("/privacy/export", summary="Export all stored data as JSON or a CSV zip")

@@ -89,6 +89,9 @@ BLOCKLIST_UPDATE_HOURS = int(os.environ.get("HOMERADAR_BLOCKLIST_UPDATE_HOURS", 
 BLOCKLIST_AUTO_UPDATE = os.environ.get(
     "HOMERADAR_BLOCKLIST_AUTO_UPDATE", "false"
 ).lower() in {"1", "true", "yes"}
+# False: Home Radar never downloads a public list by itself, not even once when it is
+# missing. The update buttons in the app still work.
+LIST_DOWNLOADS = os.environ.get("HOMERADAR_LIST_DOWNLOADS", "true").lower() in {"1", "true", "yes"}
 BLOCKLIST_URLS = [
     url.strip()
     for url in os.environ.get(

@@ -8,6 +8,8 @@ from backend.db import models
 
 
 def test_build_digest_with_seeded_device_and_alert(db_path):
+    """The email names what happened but carries no website or address: it leaves the
+    home and stays in mailboxes. The dashboard has the details."""
     with models.get_conn(db_path) as conn:
         models.upsert_device(
             conn,
@@ -19,7 +21,7 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
         )
         models.create_alert(
             conn,
-            None,
+            1,
             "warning",
             "Suspicious connection: 6.6.6.6",
             "Something bad happened",
@@ -30,11 +32,43 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
     assert config.HOUSEHOLD_NAME in subject or "Home" in subject
     assert "New devices: 1" in body
     assert "kitchen-cam" in body
-    # Email leaves the home: it says what happened, and the dashboard has the details.
-    assert "192.168.1.20" not in body
     assert "camera" in body
-    assert "- [WARNING] Suspicious connection\n" in body
-    assert "6.6.6.6" not in body and "Something bad happened" not in body
+    assert "[WARNING] Suspicious connection (kitchen-cam)" in body
+    for private in ("192.168.1.20", "AA:BB", "6.6.6.6", "Something bad happened"):
+        assert private not in body
+    assert "Open Home Radar to see the details." in body
+
+
+def test_digest_never_names_a_device_by_its_address(db_path):
+    """A device that announces nothing used to appear in the summary under its IP address."""
+    with models.get_conn(db_path) as conn:
+        silent = models.upsert_device(conn, "00:00:5E:DD:EE:02", "192.168.77.2", None, None)
+        named = models.upsert_device(conn, "02:00:00:DD:EE:03", "192.168.77.3", "sm-t510", None)
+        models.set_device_custom_name(conn, named, "Emma's tablet")
+        for device_id, times in ((silent, 3), (named, 1)):
+            for _ in range(times):
+                models.log_traffic(conn, device_id=device_id, domain="bad.example", was_blocked=True,
+                                   block_category="threat")
+        _, body = build_digest(conn)
+        assert "Most came from Unknown device." in body
+        assert "2 new devices joined your network: Emma's tablet, Unknown device." in body
+        for _ in range(5):
+            models.log_traffic(conn, device_id=named, domain="bad.example", was_blocked=True,
+                               block_category="threat")
+        _, later = build_digest(conn)
+        assert "Most came from Emma's tablet." in later
+        spanish = build_digest(conn, "es")
+    spanish_text = " ".join(spanish)
+    for text in (body, later, spanish_text):
+        assert "192.168." not in text and "DD:EE" not in text and "sm-t510" not in text
+
+
+def test_digest_lists_a_limited_number_of_new_devices(db_path):
+    with models.get_conn(db_path) as conn:
+        for i in range(45):
+            models.upsert_device(conn, f"02:00:00:00:00:{i:02X}", f"192.168.1.{i}", f"d{i}", None)
+        _, body = build_digest(conn)
+    assert body.count("\n- d") == 20 and "- and 25 more" in body
 
 
 def test_build_digest_with_nothing_seeded_uses_fallback_text(db_path):

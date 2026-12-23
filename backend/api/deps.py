@@ -17,6 +17,7 @@ import logging
 from typing import Annotated
 
 from fastapi import Path
+from pydantic import Field
 
 from backend.pairing import require_token
 
@@ -24,5 +25,7 @@ logger = logging.getLogger("homeradar.api")
 
 # Row ids in URLs: bounded so a huge integer is a 422, not an SQLite OverflowError.
 PathId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+# The same bound for row ids in query strings and request bodies.
+RowId = Annotated[int, Field(ge=1, le=2**31 - 1)]
 
-__all__ = ["PathId", "logger", "require_token"]
+__all__ = ["PathId", "RowId", "logger", "require_token"]

@@ -8,11 +8,13 @@ from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend import protection, services
+from backend.activity import record_event
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.dns import essential
 from backend.dns.blocklists import normalize_domain
 from backend.dns.policy import is_valid_clock
+from backend.insights import device_display_name
 from backend.insights.naming import clean_custom_name
 from backend.monitor import habits
 from backend.monitor.exposure_audit import audit_device
@@ -90,7 +92,7 @@ def update_device_authorization(device_id: PathId, update: AuthorizationUpdate):
 
 
 @router.patch("/devices/{device_id}/name", dependencies=[Depends(require_token)])
-def update_device_name(device_id: int, update: DeviceNameUpdate):
+def update_device_name(device_id: PathId, update: DeviceNameUpdate):
     """Rename a device; a null or blank name reverts to the automatic one."""
     if update.name is not None and not isinstance(update.name, str):
         raise HTTPException(status_code=422, detail="name must be a string or null")
@@ -106,6 +108,22 @@ def update_device_name(device_id: int, update: DeviceNameUpdate):
         if not models.set_device_custom_name(conn, device_id, name or None):
             raise HTTPException(status_code=404, detail="Device not found")
         return models.get_device(conn, device_id)
+
+
+@router.delete(
+    "/devices/{device_id}",
+    summary="Forget one device with its rules and history",
+    dependencies=[Depends(require_token)],
+)
+def forget_device(device_id: PathId):
+    """For devices that are gone for good. If it connects again, it is a new device."""
+    with get_conn() as conn:
+        device = models.get_device(conn, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found")
+        models.forget_device(conn, device_id)
+        record_event(conn, "device_forgotten", f"Forgot {device_display_name(device)}")
+    return {"forgotten": device_id}
 
 
 @router.get("/devices/{device_id}/traffic", summary="Recent connections for one device")

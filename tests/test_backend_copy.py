@@ -50,6 +50,7 @@ _SERVICE = "the name of a help service; tests/test_essential_help.py checks its 
 _CHECKED_AT = "the pages where an entry of the help list was confirmed; only programs read it"
 _QUERY = "part of a database query"
 NOT_ON_SCREEN_TEXT: dict[str, str] = {
+    "the device took too long to answer": "the router checkup then reports the page as not answering",
     "backing off after a failed send": _LOG,
     "another worker holds this send": _LOG,
     "This week at a glance": _EMAIL,

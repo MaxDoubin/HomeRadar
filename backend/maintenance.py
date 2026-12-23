@@ -19,6 +19,11 @@ from backend.db.timeutil import cutoff_iso
 
 logger = logging.getLogger("homeradar.maintenance")
 
+# setup.sh copies the whole database here before an upgrade. For its first day that copy
+# stays complete, so that an upgrade that went wrong can be undone without pairing again.
+_UPGRADE_COPIES = "pre-upgrade-*.db"
+_UPGRADE_COPY_STAYS_COMPLETE = timedelta(days=1)
+_SIDE_FILES = ("-wal", "-shm")
 _BACKUP_NAME = re.compile(r"^homeradar-\d{8}T\d{6}(?:\d{6})?Z\.db$")
 # Written into the header of a copy made by _copy_without_secrets ("HRbk"), so that it is
 # recognised later and not rewritten at every start.
@@ -32,6 +37,18 @@ _SECRET_SETTING_KEYS = (
     "smtp_password",
     "history_delete_token",
 )
+
+
+def _drop_triggers_and_views(conn) -> None:
+    """Drop what a genuine Home Radar database never holds. A prepared backup could bring a
+    trigger that puts an access token its author knows back in after it was removed."""
+    conn.execute("PRAGMA secure_delete = ON").fetchone()
+    extras = conn.execute(
+        "SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')"
+    ).fetchall()
+    for kind, name in extras:
+        conn.execute('DROP {} "{}"'.format(kind.upper(), name.replace('"', '""')))
+    conn.commit()
 
 
 def _strip_secrets(conn) -> None:
@@ -69,6 +86,7 @@ def _copy_without_secrets(source: sqlite3.Connection, target: Path) -> None:
     source.execute("PRAGMA secure_delete = ON").fetchone()  # the new file inherits it
     source.execute("VACUUM INTO ?", (str(target),))
     with closing(sqlite3.connect(target, timeout=30)) as copy:
+        _drop_triggers_and_views(copy)  # first: a trigger could undo the next line
         _strip_secrets(copy)
         copy.execute(f"PRAGMA application_id = {_CLEAN_COPY_MARK}")
         check = copy.execute("PRAGMA quick_check").fetchone()[0]
@@ -139,6 +157,56 @@ def backup_path(name: str, backup_dir: Path = config.BACKUP_DIR) -> Path | None:
     except OSError:
         return None
     return None
+
+
+def _full_copies(source_path: str, backup_dir: Path) -> list[list[Path]]:
+    """Copies of the whole database made before an upgrade, a restore or a schema change,
+    one newest-first list for each kind. Unlike backups, these can hold everything."""
+    data = Path(source_path)
+    groups = (
+        backup_dir.glob(_UPGRADE_COPIES),
+        (data.parent / "pre-restore").glob("pre-restore-*.db"),
+        data.parent.glob(f"{data.name}.pre-v*.bak"),
+    )
+    return [
+        sorted((p for p in group if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+        for group in groups
+    ]
+
+
+def _remove_copy(path: Path) -> None:
+    for suffix in ("", *_SIDE_FILES):
+        path.with_name(path.name + suffix).unlink(missing_ok=True)
+
+
+FULL_COPY_KEEP_DAYS = 30
+
+
+def prune_full_copies(source_path: str = config.DB_PATH, backup_dir: Path = config.BACKUP_DIR) -> int:
+    """Delete those full copies after a month, keeping the newest of each kind."""
+    cutoff = time.time() - FULL_COPY_KEEP_DAYS * 86400
+    old = [p for group in _full_copies(source_path, backup_dir) for p in group[1:] if p.stat().st_mtime < cutoff]
+    for path in old:
+        _remove_copy(path)
+    return len(old)
+
+
+def copies_with_history(source_path: str = config.DB_PATH, backup_dir: Path = config.BACKUP_DIR) -> list[Path]:
+    """Every file next to the database that still holds the household's history."""
+    return [
+        *(backup_dir / item["name"] for item in list_backups(backup_dir)),
+        *(p for group in _full_copies(source_path, backup_dir) for p in group),
+    ]
+
+
+def replace_copies(source_path: str = config.DB_PATH, backup_dir: Path = config.BACKUP_DIR) -> int:
+    """Swap every older copy for one fresh backup, so deleted history is gone from all of
+    them. The new backup is made first: the household is never left without one."""
+    old = copies_with_history(source_path, backup_dir)
+    create_backup(source_path, backup_dir)
+    for path in old:
+        _remove_copy(path)
+    return len(old)
 
 
 def prune_backups(
@@ -250,12 +318,15 @@ def prune_group_f(conn) -> dict:
         (_iso_ago(days=max(1, config.WARNING_ALERT_EXPIRE_DAYS)),),
     ).rowcount
     # Hard cap: if unresolved non-critical alerts still exceed the cap (e.g. a
-    # DGA-style flood), auto-resolve the oldest ones. Critical alerts are kept.
+    # DGA-style flood), auto-resolve the oldest ones, notes before warnings. Critical
+    # alerts are kept, and so are those about a device that still waits for approval.
     expired += conn.execute(
         """UPDATE alerts SET is_resolved = 1 WHERE id IN (
                SELECT id FROM alerts
-               WHERE is_resolved = 0 AND severity != 'critical'
-               ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?
+               WHERE is_resolved = 0 AND severity != 'critical' AND NOT EXISTS (
+                   SELECT 1 FROM device_quarantine q
+                   WHERE q.device_id = alerts.device_id AND q.quarantined = 1)
+               ORDER BY severity = 'warning' DESC, created_at DESC, id DESC LIMIT -1 OFFSET ?
            )""",
         (max(1, config.MAX_OPEN_ALERTS),),
     ).rowcount
@@ -294,10 +365,60 @@ def _delete_in_batches(conn, table: str, where: str, params: tuple) -> int:
         time.sleep(DELETE_BATCH_PAUSE_SECONDS)
 
 
+def erase_deleted_data(conn) -> bool:
+    """Rewrite the database file so deleted rows are really gone from the disk.
+
+    False when it could not be done now (another task is using the database, or there is
+    no room for the copy); the rows are deleted either way."""
+    conn.commit()
+    try:
+        conn.execute("VACUUM")
+        busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    except sqlite3.OperationalError as exc:
+        logger.warning("Deleted history could not be erased from the disk yet: %s", exc)
+        return False
+    return not busy
+
+
+# About a month of a busy home. Without a limit, a device that asks for new names all day
+# could fill the disk long before the rows are old enough to delete.
+TRAFFIC_MAX_ROWS = 2_000_000
+
+
+# Phones that came by once and devices that never came back. Anything the family approved,
+# blocked, named or gave rules is kept for ever.
+STRANGER_VISIT_DAYS = 30
+STRANGER_KEEP_DAYS = 90
+STRANGER_CROWD = 500
+
+
+def forget_old_strangers(conn) -> int:
+    """Forget devices nobody reviewed and that have been away for a long time."""
+    strangers = """d.is_authorized = 0 AND d.custom_name IS NULL AND d.person_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM device_policies p WHERE p.device_id = d.id)
+        AND NOT EXISTS (SELECT 1 FROM device_category_overrides c WHERE c.device_id = d.id)
+        AND NOT EXISTS (SELECT 1 FROM device_safesearch_overrides s WHERE s.device_id = d.id)
+        AND NOT EXISTS (SELECT 1 FROM dns_allowlist w WHERE w.device_id = d.id)"""
+    count = conn.execute(f"SELECT COUNT(*) FROM devices d WHERE {strangers}").fetchone()[0]  # nosec B608
+    # A crowd of strangers is somebody inventing devices, so short visits go sooner.
+    visit_days = 1 if count > STRANGER_CROWD else STRANGER_VISIT_DAYS
+    ids = [row[0] for row in conn.execute(
+        f"""SELECT d.id FROM devices d WHERE {strangers} AND (d.last_seen < ?
+               OR (d.last_seen < ? AND julianday(d.last_seen) - julianday(d.first_seen) < 1.0 / 24))""",  # nosec B608
+        (_iso_ago(days=STRANGER_KEEP_DAYS), _iso_ago(days=visit_days)),
+    )]
+    from backend.db import models
+
+    for device_id in ids:
+        models.forget_device(conn, device_id)
+        conn.commit()
+    return len(ids)
+
+
 def _reclaim_space(conn) -> None:
     """Truncate the WAL and, only for databases created with
-    auto_vacuum=INCREMENTAL, hand freed pages back to the filesystem. Existing
-    databases are never VACUUMed."""
+    auto_vacuum=INCREMENTAL, hand freed pages back to the filesystem. It never
+    VACUUMs: only ``erase_deleted_data`` does, after the family deleted something."""
     conn.commit()
     if conn.execute("PRAGMA auto_vacuum").fetchone()[0] == 2:
         free = conn.execute("PRAGMA freelist_count").fetchone()[0]
@@ -440,7 +561,16 @@ def cleanup_database(conn) -> dict:
         "created_at < ? AND id <= ?",
         (cutoff_iso(days=retention["traffic_days"]), counted),
     )
-    _forget_old_websites(conn, cutoff_iso(days=retention["traffic_days"]))
+    # The row limit takes rows that are not old yet; the websites in them go as well.
+    forget_before = cutoff_iso(days=retention["traffic_days"])
+    newest = conn.execute("SELECT MAX(id) FROM traffic_logs").fetchone()[0] or 0
+    too_many = min(counted, newest - TRAFFIC_MAX_ROWS)
+    if too_many > 0:
+        traffic += _delete_in_batches(conn, "traffic_logs", "id <= ?", (too_many,))
+        oldest = conn.execute("SELECT created_at FROM traffic_logs ORDER BY id LIMIT 1").fetchone()
+        if oldest:
+            forget_before = max(forget_before, oldest[0])
+    _forget_old_websites(conn, forget_before)
     alerts = _delete_in_batches(
         conn,
         "alerts",
@@ -463,6 +593,7 @@ def cleanup_database(conn) -> dict:
             (cutoff_iso(days=retention["alert_days"]),),
         ).rowcount
     prune_group_f(conn)  # Group F: events / trust history / findings / stale info alerts
+    forget_old_strangers(conn)
     conn.commit()
     if traffic or alerts or cache or health:
         _reclaim_space(conn)
@@ -491,12 +622,7 @@ def sweep_stale_backup_temp_files(backup_dir: Path = config.BACKUP_DIR, max_age_
     return removed
 
 
-_SIDE_FILES = ("-wal", "-shm")
 _scrubbed_backups: set[str] = set()
-# setup.sh copies the whole database here before an upgrade. For its first day that copy
-# stays complete, so that an upgrade that went wrong can be undone without pairing again.
-_UPGRADE_COPIES = "pre-upgrade-*.db"
-_UPGRADE_COPY_STAYS_COMPLETE = timedelta(days=1)
 
 
 def _may_still_undo_upgrade(path: Path) -> bool:
@@ -577,6 +703,7 @@ def backup_if_due(
     backup_dir: Path = config.BACKUP_DIR,
 ) -> Path | None:
     sweep_stale_backup_temp_files(backup_dir)
+    prune_full_copies(source_path, backup_dir)
     scrub_older_backups(backup_dir)
     now = datetime.now(timezone.utc)
     # Ignore backups dated in the future (clock stepped backwards after boot);
@@ -587,6 +714,11 @@ def backup_if_due(
     ]
     dated = [stamp for stamp in dated if stamp <= now + timedelta(minutes=5)]
     if dated and now - max(dated) < timedelta(hours=24):
+        return None
+    backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    source = Path(source_path)
+    if source.exists() and shutil.disk_usage(backup_dir).free < 2 * source.stat().st_size:
+        logger.warning("Skipped the daily backup: there is not enough free disk space")
         return None
     result = create_backup(source_path, backup_dir)
     prune_backups(backup_dir)
@@ -626,6 +758,13 @@ def health_report(conn) -> dict:
         warnings.append("less than 500 MB disk space remains")
     if config.DNS_ENABLED and not config.BLOCKLIST_PATH.exists():
         warnings.append("DNS is enabled but no downloaded blocklist is present")
+    from backend.discovery.scan_runner import scans_stalled
+
+    if scans_stalled():
+        warnings.append(
+            "Home Radar has not finished looking for devices for several minutes, "
+            "so new devices may be missing. Restart Home Radar."
+        )
     from backend.monitor.blocklist_status import FAILED, NEVER_DOWNLOADED, blocklist_status
 
     blocklist_state = blocklist_status(conn)
@@ -772,6 +911,10 @@ _write_state: dict = {
     "last_failure_at": None,
     "last_error": None,
 }
+# /health is open to everyone on the network, so a probe that worked is reused for a
+# moment instead of writing to the disk (often an SD card) for every request.
+WRITE_PROBE_SECONDS = 10.0
+_last_probe: dict[str, float] = {}
 
 
 def record_write_failure(exc: BaseException) -> None:
@@ -783,6 +926,10 @@ def record_write_failure(exc: BaseException) -> None:
 
 def write_health(conn) -> dict:
     """Try a tiny heartbeat write; report whether the database is writable."""
+    path = str(conn.execute("PRAGMA database_list").fetchone()[2])
+    recent = path and time.monotonic() - _last_probe.get(path, float("-inf")) < WRITE_PROBE_SECONDS
+    if recent and not _write_state["consecutive_failures"]:
+        return {"writable": True, **_write_state}
     now = datetime.now(timezone.utc).isoformat()
     try:
         conn.execute(
@@ -793,6 +940,7 @@ def write_health(conn) -> dict:
         conn.commit()
         _write_state["consecutive_failures"] = 0
         _write_state["last_success_at"] = now
+        _last_probe[path] = time.monotonic()
         writable = True
     except sqlite3.Error as exc:
         with contextlib.suppress(sqlite3.Error):

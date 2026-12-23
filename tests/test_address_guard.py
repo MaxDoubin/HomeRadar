@@ -714,7 +714,8 @@ def test_the_rescue_card_knows_whether_a_phone_can_open_the_dashboard(client, ne
 
 def test_the_docker_image_says_that_its_dashboard_is_on_the_network():
     dockerfile = (Path(__file__).parents[1] / "docker/Dockerfile").read_text(encoding="utf-8")
-    assert "--host 0.0.0.0" in dockerfile
+    # backend.main listens where this variable says, and the rescue card reads the same one.
+    assert re.search(r"^CMD .*python3 -m backend\.main", dockerfile, re.M)
     assert re.search(r"^\s+HOMERADAR_API_HOST=0\.0\.0\.0 \\$", dockerfile, re.M)
 
 

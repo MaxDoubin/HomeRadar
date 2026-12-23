@@ -18,10 +18,10 @@ def test_loopback_detection_does_not_trust_private_lan_addresses():
     assert not is_local_host(None)
 
 
-def test_token_extraction_supports_header_bearer_and_cookie():
+def test_token_extraction_supports_header_and_bearer():
     assert extract_presented_token({"x-homeradar-token": "direct"}) == "direct"
     assert extract_presented_token({"authorization": "Bearer bearer-token"}) == "bearer-token"
-    assert extract_presented_token({}, {"homeradar_token": "cookie-token"}) == "cookie-token"
+    assert extract_presented_token({"cookie": "homeradar_token=cookie-token"}) is None
     assert extract_presented_token({}) is None
 
 

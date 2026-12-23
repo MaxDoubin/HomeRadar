@@ -63,8 +63,8 @@ export function Connections() {
 
 const FIELDS = [
   { key: "traffic_days", label: "Website lookups", hint: "How long to remember which websites each device looked up.", min: 1, max: 365 },
-  { key: "alert_days", label: "Alerts", hint: "How long to keep alerts that have been handled.", min: 7, max: 730 },
-  { key: "health_days", label: "Internet checks", hint: "How long to keep internet speed and outage history.", min: 1, max: 90 },
+  { key: "alert_days", label: "Alerts", hint: "Alerts you have dealt with are removed after this many days. Open ones stay until you resolve them or they expire.", min: 7, max: 730 },
+  { key: "health_days", label: "Internet checks", hint: "How long to keep connection checks and outage history.", min: 1, max: 90 },
 ];
 
 export function RetentionControls() {
@@ -136,7 +136,7 @@ export function DownloadData() {
     } finally { setBusy(""); }
   };
   return <div>
-    <p className="subtle">{t("Get a copy of what Home Radar has stored: devices, family rules, alerts, website lookups and settings. It holds the newest 200,000 entries of each kind. Passwords and keys are never included.")}</p>
+    <p className="subtle">{t("Get a copy of what Home Radar has stored: devices, family members and rules, alerts, website lookups and settings. It holds the newest 200,000 entries of each kind. Passwords and keys are never included.")}</p>
     <div className="hero-actions">
       <button onClick={() => go("json")} disabled={Boolean(busy)}>{busy === "json" ? t("Preparing…") : t("Download as JSON")}</button>
       <button onClick={() => go("csv")} disabled={Boolean(busy)}>{busy === "csv" ? t("Preparing…") : t("Download as spreadsheets (ZIP)")}</button>
@@ -147,12 +147,12 @@ export function DownloadData() {
 
 const SCOPES = [
   { key: "traffic", label: "Website lookups", hint: "Which sites your devices looked up" },
-  { key: "alerts", label: "Alerts", hint: "Past alerts, including resolved ones" },
-  { key: "events", label: "Device events", hint: "Devices joining, leaving and changing" },
-  { key: "health", label: "Internet checks", hint: "Speed tests and outage history" },
+  { key: "alerts", label: "Alerts", hint: "Past alerts, including resolved ones, and their lines in What happened" },
+  { key: "events", label: "What happened", hint: "Device, family and alert activity, kept for 90 days" },
+  { key: "health", label: "Internet checks", hint: "Connection checks and outage history" },
 ];
 const TABLE_LABELS = {
-  traffic_logs: "website lookups", alerts: "alerts", events: "device events", health_samples: "internet checks", health_outages: "outage records",
+  traffic_logs: "website lookups", alerts: "alerts", events: "entries in What happened", health_samples: "internet checks", health_outages: "outage records",
   seen_domains: "remembered website names", device_habits: "learned habits", habit_flagged_hours: "unusual hours",
 };
 const tableLabel = (name) => (TABLE_LABELS[name] ? t(TABLE_LABELS[name]) : name.replace(/_/g, " "));
@@ -160,6 +160,7 @@ const tableLabel = (name) => (TABLE_LABELS[name] ? t(TABLE_LABELS[name]) : name.
 export function DeleteHistory() {
   const [scope, setScope] = useState([]);
   const [pending, setPending] = useState(null);
+  const [backupsToo, setBackupsToo] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState({ tone: "", text: "" });
   const confirmTitle = useRef(null);
@@ -177,6 +178,7 @@ export function DeleteHistory() {
     setStatus({ tone: "", text: "" });
     try {
       setPending(await requestDeleteHistory(scope));
+      setBackupsToo(true);
     } catch (err) {
       setStatus({ tone: "bad", text: err.message ? t("Couldn't prepare the deletion: {message}", { message: err.message }) : t("Couldn't prepare the deletion. Try again.") });
     } finally { setBusy(false); }
@@ -185,9 +187,13 @@ export function DeleteHistory() {
   const confirm = async () => {
     setBusy(true);
     try {
-      const result = await confirmDeleteHistory(pending.confirmation_token, pending.scope);
+      const alsoBackups = olderBackups > 0 && backupsToo;
+      const result = await confirmDeleteHistory(pending.confirmation_token, pending.scope, alsoBackups);
       const total = Object.values(result.deleted || {}).reduce((a, b) => a + Number(b || 0), 0);
-      setStatus({ tone: "good", text: t("Deleted {items}. Your devices and settings were not touched.", { items: plural(total, "item") }) });
+      const notes = [t("Deleted {items}. Your devices and settings were not touched.", { items: plural(total, "item") })];
+      if (alsoBackups && result.backups_deleted === null) notes.push(t("The older backups could not be replaced, so they still hold this history. Try again later."));
+      if (result.erased_from_disk === false) notes.push(t("Home Radar was busy, so traces may stay on the disk for a while. Delete again later to clear them."));
+      setStatus({ tone: notes.length > 1 ? "bad" : "good", text: notes.join(" ") });
       setPending(null);
       setScope([]);
     } catch (err) {
@@ -195,10 +201,11 @@ export function DeleteHistory() {
       setPending(null);
     } finally { setBusy(false); }
   };
+  const olderBackups = Number(pending?.older_backups || 0);
   const counts = pending ? Object.entries(pending.will_delete || {}).filter(([, n]) => Number(n) > 0) : [];
   const totalCount = counts.reduce((a, [, n]) => a + Number(n || 0), 0);
   return <div>
-    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.")} {t("So are the totals on Home, which are only numbers and name no website or device.")}</p>
+    <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.")} {t("So are the totals on Home, which are only numbers and name no website or device.")}</p>
     {!pending && <>
       <fieldset className="scope-picker" ref={scopes} tabIndex={-1}><legend>{t("What should be deleted?")}</legend>
         {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{t(s.label)}</b><small>{t(s.hint)}</small></span></label>)}
@@ -209,6 +216,8 @@ export function DeleteHistory() {
       <h4 id="delete-confirm-title" ref={confirmTitle} tabIndex={-1}>{t("Delete this history for good?")}</h4>
       <p id="delete-confirm-desc">{totalCount ? t("This will permanently delete:") : t("There's nothing stored in that history, so there's nothing to delete.")}</p>
       {totalCount > 0 && <ul>{counts.map(([name, n]) => <li key={name}><b>{Number(n).toLocaleString()}</b> {tableLabel(name)}</li>)}</ul>}
+      {olderBackups > 0 && <label className="scope-option"><input type="checkbox" checked={backupsToo} onChange={(e) => setBackupsToo(e.target.checked)} /><span><b>{t("Also delete older backups")}</b>
+        <small>{olderBackups === 1 ? t("1 backup on this computer still holds this history. Home Radar makes a fresh one first.") : t("{count} backups on this computer still hold this history. Home Radar makes a fresh one first.", { count: olderBackups })}</small></span></label>}
       <p className="subtle">{t("You have a few minutes to confirm. After that, you'll need to review again.")}</p>
       <div className="hero-actions">
         <button className="danger-button" onClick={confirm} disabled={busy || !totalCount}>{busy ? t("Deleting…") : t("Delete permanently")}</button>

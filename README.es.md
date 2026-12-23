@@ -113,7 +113,7 @@ Home Radar es un proyecto comunitario de código abierto y todavía no está fir
 
 - **Mac:** abre el DMG, arrastra Home Radar a Aplicaciones, luego haz clic derecho sobre la app y elige **Abrir**. Si macOS la bloquea, ve a **Configuración del Sistema → Privacidad y seguridad → Abrir de todos modos**.
 - **Windows:** SmartScreen puede decir que no reconoce la app. Verifica la suma de verificación, elige **Más información** y luego **Ejecutar de todas formas**.
-- **Linux (AppImage):** ejecuta `chmod +x HomeRadar-Linux-x86_64.AppImage` y ábrelo.
+- **Linux (AppImage):** ejecuta `chmod +x HomeRadar-Linux-x86_64.AppImage` y ábrelo. En Ubuntu 23.10 y posteriores, el sistema no permite que una AppImage use el aislamiento del navegador, así que la app se abre sin esa capa adicional. Solo muestra tu propio panel local. El paquete `.deb` configura el permiso necesario; en Ubuntu y Debian es la mejor opción.
 - **Android:** permite instalar apps desde el navegador o el administrador de archivos que usaste para descargar el APK.
 
 ---

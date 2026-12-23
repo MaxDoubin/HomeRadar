@@ -120,6 +120,8 @@ export default {
   "Input should be less than or equal to {max}": "Debe ser {max} o menos",
   "Input should be greater than or equal to {min}": "Debe ser {min} o más",
   "String should have at most {max} characters": "Puede tener como máximo {max} caracteres",
+  "Type the email password again to use a different server.": "Escribe otra vez la contraseña del correo para usar un servidor distinto.",
+  "A scan is already running. Try again in a minute.": "Ya hay un análisis en curso. Inténtalo de nuevo en un minuto.",
   "String should have at least 1 character": "No puede estar vacío",
   "Input should be a valid integer, unable to parse string as an integer": "Debe ser un número entero",
   "Input should be a valid string": "Debe ser un texto",

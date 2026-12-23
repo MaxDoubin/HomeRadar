@@ -206,16 +206,24 @@ def loopback_trusted(headers: Mapping[str, str], client_host: str | None) -> boo
 
 
 class _RedactTokenFilter(logging.Filter):
-    """Keep ``?token=`` secrets, and the website someone typed into "Check a website"
-    (``?domain=``), out of uvicorn's access log."""
+    """Keep ``?token=`` secrets, the website someone typed into "Check a website"
+    (``?domain=``) and very long addresses out of uvicorn's access log.
+
+    Anyone on the network can ask for a 60 KB address again and again; in full, those
+    lines would fill the disk."""
 
     _pattern = re.compile(r"([?&](?:token|domain)=)[^&\s\"]*", re.IGNORECASE)
+    _max_chars = 300
+
+    def _clean(self, value: str) -> str:
+        value = self._pattern.sub(r"\1[redacted]", value)
+        return value if len(value) <= self._max_chars else value[: self._max_chars] + "...[cut]"
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple):
             record.args = tuple(
-                self._pattern.sub(r"\1[redacted]", a) if isinstance(a, str) else a for a in args
+                self._clean(a) if isinstance(a, str) else a for a in args
             )
         if isinstance(record.msg, str):
             record.msg = self._pattern.sub(r"\1[redacted]", record.msg)
@@ -244,18 +252,13 @@ def is_local_host(host: str | None) -> bool:
         return False
 
 
-def extract_presented_token(
-    headers: Mapping[str, str],
-    cookies: Mapping[str, str] | None = None,
-) -> str | None:
+def extract_presented_token(headers: Mapping[str, str]) -> str | None:
     token = headers.get("x-homeradar-token")
     authorization = headers.get("authorization", "")
     if not token and authorization:
         scheme, separator, value = authorization.partition(" ")
         if separator and scheme.lower() == "bearer":
             token = value.strip()
-    if not token and cookies:
-        token = cookies.get("homeradar_token")
     return token or None
 
 
@@ -300,14 +303,6 @@ def _apply_security_headers(response: Response) -> Response:
     return response
 
 
-def _drop_cookies(request: Request) -> None:
-    """Remove the Cookie header for this request and everything downstream."""
-    scope = request.scope
-    scope["headers"] = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"cookie"]
-    for cached in ("_headers", "_cookies"):
-        request.__dict__.pop(cached, None)
-
-
 class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
     """Require pairing authentication for non-local appliance API access."""
 
@@ -324,11 +319,6 @@ class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
         path = str(request.scope.get("path") or "/").rstrip("/") or "/"
         client_host = request.client.host if request.client else None
         local = loopback_trusted(request.headers, client_host)
-        if not origin_allowed(request.headers.get("origin"), request.headers.get("host")):
-            # A page on another origin (another site, or another port on this
-            # host) may not ride on the dashboard's cookie. Explicit header
-            # tokens still work: only a caller that knows the token can send one.
-            _drop_cookies(request)
         if config.DEMO_MODE_ENABLED and not local:
             if demo_denies(request.method, path):
                 return _apply_security_headers(
@@ -359,7 +349,7 @@ class ApplianceSecurityMiddleware(BaseHTTPMiddleware):
             )
         token_valid = False
         if path_requires_auth(path) or path in _PUBLIC_PATHS:
-            token = extract_presented_token(request.headers, request.cookies)
+            token = extract_presented_token(request.headers)
             if token:
                 with get_conn() as conn:
                     try:

@@ -124,7 +124,7 @@ Home Radar builds are currently open-source community builds and are not yet sig
 
 - **macOS:** Open the DMG, drag Home Radar to Applications, then right-click the app and choose **Open**. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway**.
 - **Windows:** Microsoft SmartScreen may show an unrecognized-app warning. Verify the checksum, choose **More info**, then **Run anyway**.
-- **Linux AppImage:** Run `chmod +x HomeRadar-Linux-x86_64.AppImage`, then open it.
+- **Linux AppImage:** Run `chmod +x HomeRadar-Linux-x86_64.AppImage`, then open it. On Ubuntu 23.10 and later the system does not let an AppImage use the browser sandbox, so the app starts without that extra layer. It only ever shows your own local dashboard. The `.deb` package sets up the permission it needs; prefer it on Ubuntu and Debian.
 - **Android:** Enable installation from the browser or file manager you used to download the APK. The companion app must be paired with a Home Radar appliance.
 
 ---
@@ -152,6 +152,7 @@ On a Linux appliance:
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   --network host \
   --cap-drop ALL \
@@ -244,7 +245,7 @@ Every device has a trust score that starts at 100 and drops only for evidence: l
 
 ### Keep control inside the home
 
-Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional. The Privacy page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
+Network history and device inventory stay in the appliance's local SQLite database. AbuseIPDB checks and email delivery are optional, and `HOMERADAR_LIST_DOWNLOADS=false` stops all automatic list downloads. The Privacy page lists every outside service the appliance contacts. Every browser or phone other than the appliance's own screen must be paired before it can read or change anything.
 
 ---
 

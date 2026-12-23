@@ -139,15 +139,10 @@ def test_malformed_host_header_is_not_mistaken_for_a_known_name(client, host):
     assert client.get("/status", headers={"Host": host}).status_code == 421
 
 
-def test_cookie_is_ignored_for_requests_from_another_origin(client, auth_token):
-    """Another port on the same host is the same *site* for SameSite cookies."""
-    client.cookies.set("homeradar_token", auth_token)
+def test_a_page_on_another_port_needs_the_token_itself(client, auth_token):
     foreign = {"Origin": "http://testserver:3000"}
     assert client.post("/trust/recalculate", headers=foreign).status_code == 401
     assert client.get("/dashboard", headers=foreign).status_code == 401
-    # Same origin, and callers that present the token explicitly, are unaffected.
-    assert client.post("/trust/recalculate", headers={"Origin": "http://testserver"}).status_code == 200
-    assert client.post("/trust/recalculate").status_code == 200
     explicit = {**foreign, "X-HomeRadar-Token": auth_token}
     assert client.post("/trust/recalculate", headers=explicit).status_code == 200
 

@@ -35,7 +35,9 @@ self.addEventListener("activate", (event) => {
 });
 
 function isAppShellRequest(request, url) {
-  if (request.mode === "navigate") return true;
+  // Only the app's own page. Opening an address such as /privacy/export or a backup in a
+  // tab must not leave a copy of that private data in the browser's cache.
+  if (request.mode === "navigate") return url.pathname === "/" || url.pathname === "/index.html";
   return (
     url.pathname.startsWith("/assets/") ||
     url.pathname.startsWith("/icons/") ||

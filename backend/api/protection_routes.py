@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from backend import category_choices, protection, services
 from backend.activity import record_event
-from backend.api.deps import logger, require_token
+from backend.api.deps import RowId, logger, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories, category_lists, essential
 from backend.dns.blocklists import normalize_domain
@@ -116,7 +116,7 @@ def _is_held(decision) -> bool:
 
 
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
-def check_domain(domain: str = Query(...), device_id: int | None = None):
+def check_domain(domain: str = Query(...), device_id: RowId | None = None):
     clean = normalize_domain(domain)
     if not clean:
         raise HTTPException(status_code=400, detail=_BAD_DOMAIN)
@@ -218,7 +218,7 @@ def _is_listed_as_dangerous(domain: str, sources) -> bool:
 class AllowRequest(BaseModel):
     domain: str
     scope: str = "household"
-    device_id: int | None = None
+    device_id: RowId | None = None
     minutes: int | None = None
     confirm_threat: bool = False
     note: str | None = None
@@ -293,7 +293,7 @@ def allow_domain(body: AllowRequest):
     dependencies=[Depends(require_token)],
 )
 def remove_allowed_domain(
-    domain: str, scope: str = "household", device_id: int | None = None
+    domain: str, scope: str = "household", device_id: RowId | None = None
 ):
     clean = normalize_domain(domain)
     if not clean:

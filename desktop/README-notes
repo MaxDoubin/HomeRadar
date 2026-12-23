@@ -3,14 +3,13 @@ Desktop notes (track G1)
 Linux sandbox (Ubuntu 23.10+/24.04)
   Ubuntu restricts unprivileged user namespaces through AppArmor, which makes
   Chromium's sandbox abort at startup. afterPack.js replaces the Linux
-  executable with a small launcher that checks
-  /proc/sys/kernel/apparmor_restrict_unprivileged_userns; when it is 1 and
-  chrome-sandbox is not setuid-root, it prints a warning to stderr and starts
-  the real binary with --no-sandbox. Manual workarounds:
-    ./Home_Radar-*.AppImage --no-sandbox
+  executable with a small launcher. It adds --no-sandbox (and says so on stderr)
+  only when /proc/sys/kernel/apparmor_restrict_unprivileged_userns is 1,
+  chrome-sandbox is not setuid-root and no AppArmor profile covers the app.
+  The .deb's install script loads such a profile, so it keeps the sandbox; the
+  AppImage cannot. Manual workarounds:
     sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
   Not verified on a real Ubuntu 24.04 machine from this environment.
-  No AppArmor profile is shipped in the deb.
 
 Backend lifecycle
   Electron passes HOMERADAR_PARENT_PID to the backend; backend/runtime_helpers.py

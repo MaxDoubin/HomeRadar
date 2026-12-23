@@ -49,6 +49,7 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_BLOCKLIST_PATH` | `<data dir>/blocklist.txt` | path | Normalized blocklist file the proxy loads. |
 | `HOMERADAR_BLOCKLIST_UPDATE_HOURS` | `24` | int | Hours between automatic blocklist refreshes. |
 | `HOMERADAR_BLOCKLIST_AUTO_UPDATE` | `false` | bool | Refresh blocklists from inside the running service. Off by default; the systemd timer or the API update them otherwise. |
+| `HOMERADAR_LIST_DOWNLOADS` | `true` | bool | Set `false` and Home Radar never downloads a public list (blocklists, categories, the CISA catalog) by itself. The update buttons in the app still work. |
 | `HOMERADAR_BLOCKLIST_URLS` | `https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts,https://big.oisd.nl/domainswild2` | list (comma-separated) | Comma-separated blocklist sources (hosts or domain-list format). Defaults to StevenBlack and OISD. |
 | `HOMERADAR_ABUSEIPDB_API_KEY` | (empty) | str | Optional AbuseIPDB key. Without it no IP reputation lookups happen. Never commit it. |
 | `HOMERADAR_ABUSEIPDB_MIN_CONFIDENCE` | `70` | int | Minimum AbuseIPDB confidence score (0-100) treated as malicious. |
@@ -94,4 +95,4 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_ALLOWED_HOSTS` | (unset) | list (comma-separated) | Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. Read in `backend/security.py`. |
 | `HOMERADAR_TRUST_PROXY` | (unset) | any non-empty value | Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`. Read in `backend/main.py`. |
 
-87 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
+88 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.

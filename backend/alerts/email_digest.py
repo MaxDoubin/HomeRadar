@@ -227,4 +227,5 @@ def send_digest(conn, recipient: str | None = None, language: str | None = None)
         raise ValueError("Email addresses can't contain line breaks or control characters.")
     subject, body = build_digest(conn, language)
     deliver(cfg, build_message(cfg, recipient, subject, body))
+    smtp_settings.record_use(conn)
     return {"sent": True, "recipient": recipient, "subject": subject}

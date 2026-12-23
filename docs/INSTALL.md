@@ -93,6 +93,7 @@ On a Linux appliance (host networking, so discovery can see the whole LAN):
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   --network host \
   --cap-drop ALL \
@@ -118,6 +119,7 @@ Home Radar quickly anywhere, publish the ports instead:
 docker run -d \
   --name homeradar \
   --restart unless-stopped \
+  --log-opt max-size=10m --log-opt max-file=3 \
   --init \
   -p 8000:8000 -p 53:53/udp -p 53:53/tcp \
   --cap-drop ALL \
@@ -166,8 +168,9 @@ sudo systemctl status homeradar
 3. Complete household name, DNS resolver, optional digest address, and notification settings.
 4. Run discovery and review detected devices.
 5. Under **Settings → Phones & tablets**, click **Generate pairing code** for each additional browser or mobile device.
-6. Enter the code on that device. Normal pairing codes expire after ten minutes and are single-use.
-7. If a paired device is lost, use **Sign out every phone** on the same card. It replaces the secret key, so every other device has to pair again.
+6. On a phone, check that the app shows the same address as the one beside the code. Another device on the Wi-Fi could use the same name. If it differs, type the address yourself.
+7. Enter the code on that device. Normal pairing codes expire after ten minutes and are single-use.
+8. If a paired device is lost, use **Sign out every phone** on the same card. It replaces the secret key, so every other device has to pair again.
 
 Do not expose port 8000 directly to the public internet. Home Radar is intended for a trusted home LAN or a properly secured private VPN.
 
@@ -192,9 +195,9 @@ Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filte
 
 `GET /health` remains public so container and systemd health checks can operate. Inventory, alerts, settings, traffic, backups, and all modifying endpoints require a paired session when accessed remotely.
 
-Home Radar retains DNS and traffic metadata for 30 days and resolved alerts for 180 days by default. It creates one integrity-checked SQLite backup per day and retains the latest seven. Backup downloads require authentication.
+Home Radar retains DNS and traffic metadata for 30 days and resolved alerts for 180 days by default. It creates one integrity-checked SQLite backup per day and retains the latest seven. Backup downloads require authentication. The daily backup is skipped when less than twice the size of the database is free.
 
-Further retention (override with `HOMERADAR_*` environment variables): events 90 days, the newest 200 trust-score rows per device, resolved exposure findings 30 days, unresolved `info` alerts auto-resolve after 30 days and `warning` alerts after 90, and at most 5,000 open non-critical alerts are kept.
+Further retention (override with `HOMERADAR_*` environment variables): events 90 days, the newest 200 trust-score rows per device, resolved exposure findings 30 days, unresolved `info` alerts auto-resolve after 30 days and `warning` alerts after 90, and at most 5,000 open non-critical alerts are kept. At most 2 million lookups are kept. Devices nobody reviewed, named or gave rules are forgotten 90 days after they were last seen, or 30 days after a short visit.
 
 ### Restoring a backup
 
@@ -223,7 +226,9 @@ docker start homeradar
 
 Add `--dry-run` to check a backup without restoring it. A backup you downloaded has to be copied to the appliance first, for example with `docker cp`.
 
-The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens and the email password are not stored in backups, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`. The setup script also saves the whole database as `backups/pre-upgrade-<date>.db` before an upgrade. You can restore that file the same way.
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens and the email password are not stored in backups and are removed from any file you restore, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`.
+
+The setup script saves the whole database as `backups/pre-upgrade-<date>.db` before an upgrade. You can restore that file the same way. It is complete for its first day; after that Home Radar takes the passwords and the access token out. The copies in `pre-restore/` and the `.bak` files stay complete, so do not share them. The appliance deletes all of these after 30 days, except the newest of each kind.
 
 ### API limits
 
@@ -248,7 +253,7 @@ machine's hostname and the host in `HOMERADAR_PUBLIC_URL`. Add more with `HOMERA
 (comma-separated); other `Host` headers get HTTP 421. Forwarded headers (`X-Forwarded-*`, `Forwarded`, `Via`)
 are ignored by default, and a loopback request carrying any of them is not trusted as "the appliance itself", so
 a same-host reverse proxy cannot give remote users a no-token session. Behind a proxy, clients must pair. Set
-`HOMERADAR_TRUST_PROXY=1` only if the proxy overwrites `X-Forwarded-For`.
+`HOMERADAR_TRUST_PROXY=1` only if the proxy overwrites `X-Forwarded-For`. Without it, all visitors through the proxy count as one client, so five wrong pairing codes lock pairing for all of them for five minutes.
 
 ## Safety and privacy
 

@@ -8,22 +8,12 @@ let inMemoryToken = null;
 let authPromise = null;
 let pairingOverlay = null;
 
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 365 * 5; // the token only changes on re-pairing
-
-// The WebSocket cannot send headers, so it authenticates with this cookie. Written
-// whenever a token is set AND once on load, so a token restored from localStorage
-// (cookie expired or cleared) still works for the live connection.
-function writeTokenCookie(token) {
-  try {
-    const secure = typeof window !== "undefined" && window.location?.protocol === "https:" ? "; Secure" : "";
-    if (token) {
-      document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Strict${secure}`;
-    } else {
-      document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
-    }
-  } catch {
-    // Cookies can be unavailable in restricted webviews.
-  }
+// Older versions also kept the token in a cookie. Browsers send cookies to every port
+// of the same computer, so other programs could read it: remove what is left of it.
+try {
+  document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict`;
+} catch {
+  // Cookies can be unavailable in restricted webviews.
 }
 
 try {
@@ -31,7 +21,6 @@ try {
 } catch {
   inMemoryToken = null;
 }
-if (inMemoryToken) writeTokenCookie(inMemoryToken);
 
 export function getStoredToken() {
   return inMemoryToken;
@@ -45,7 +34,6 @@ export function setStoredToken(token) {
   } catch {
     // Storage can be unavailable in private browsing or restricted webviews.
   }
-  writeTokenCookie(token);
 }
 
 const esc = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -263,9 +251,9 @@ export function dashboardSocket(onSnapshot) {
     if (wrapper.closed) return;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const root = import.meta.env.VITE_WS_ROOT || `${protocol}//${window.location.host}`;
-    // Browser WebSocket APIs cannot set custom headers. Authentication is sent
-    // through the strict same-site cookie, keeping the token out of URLs/logs.
-    const socket = new WebSocket(`${root}/ws`);
+    // Browser WebSocket APIs cannot set custom headers. The token travels as a second
+    // protocol name, which keeps it out of URLs, logs and cookies.
+    const socket = inMemoryToken ? new WebSocket(`${root}/ws`, ["homeradar", inMemoryToken]) : new WebSocket(`${root}/ws`);
     wrapper.socket = socket;
     socket.onmessage = (event) => {
       let payload;

@@ -98,6 +98,11 @@ struct ConnectView: View {
                     }
                 }
 
+                if discovery.discovered.count > 1 {
+                    Text("More than one device calls itself HomeRadar. Pick the address your HomeRadar screen shows.")
+                        .foregroundStyle(.red)
+                }
+
                 ForEach(discovery.discovered) { candidate in
                     Button {
                         address = candidate.addressString
@@ -144,6 +149,15 @@ struct ConnectView: View {
 
     private var codeStep: some View {
         Form {
+            // Any device on the Wi-Fi can call itself HomeRadar, and it would receive the code.
+            Section {
+                Text(address.trimmingCharacters(in: .whitespacesAndNewlines)).font(.headline)
+            } header: {
+                Text("Check the address")
+            } footer: {
+                Text("Your HomeRadar screen shows this address next to the code. If it shows another one, go back and type that address.")
+            }
+
             Section {
                 TextField("123456", text: $code)
                     .keyboardType(.numberPad)

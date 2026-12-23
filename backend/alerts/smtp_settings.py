@@ -6,12 +6,16 @@ database, protected by file permissions), so the SMTP password is stored the
 same way, as the ``smtp_password`` settings row. It is never returned by any
 API response, is redacted from logs and error messages, and is left out of backups
 and exports. A home restored from a backup therefore has no password: the copy says so
-(``PASSWORD_LOST_KEY``), email waits, and the owner is asked to type it again.
+(``PASSWORD_LOST_KEY``), email waits, and the owner is asked to type it again. It is
+also only ever sent to the server it was typed for: pointing the settings at another
+server, or turning encryption off, needs the password again. Otherwise anyone holding a
+paired phone could read it by naming a server of their own.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from backend import config
 from backend.db import models
@@ -110,8 +114,23 @@ def load(conn) -> SmtpSettings:
     )
 
 
-def save(conn, updates: dict, password: str | None = None) -> None:
-    """Persist non-None ``updates``; ``password`` None keeps, "" clears."""
+def needs_password_again(saved: SmtpSettings, changes: dict) -> bool:
+    """True when ``changes`` would send the saved password somewhere it was not typed for."""
+    def changed(name: str) -> bool:
+        return changes.get(name) is not None and changes[name] != getattr(saved, name)
+
+    return bool(saved.password) and (
+        changed("host") or changed("port") or (changed("tls_mode") and changes["tls_mode"] == "none")
+    )
+
+
+def save(conn, updates: dict, password: str | None = None) -> bool:
+    """Persist non-None ``updates``; ``password`` None keeps, "" clears.
+
+    Returns True when the saved password was dropped because the server changed."""
+    dropped = password is None and needs_password_again(load(conn), updates)
+    if dropped:
+        password = ""
     values = {_KEYS[k]: str(v) for k, v in updates.items() if v is not None}
     if password is not None:
         # An empty string is stored as an explicit blank so it also overrides
@@ -124,6 +143,12 @@ def save(conn, updates: dict, password: str | None = None) -> None:
             models.resolve_alert(conn, row["id"])
     if values:
         models.set_settings(conn, values)
+    return dropped
+
+
+def record_use(conn) -> None:
+    """Note when an email was last sent, for the list of outside connections."""
+    models.set_settings(conn, {"email_last_used_at": datetime.now(timezone.utc).isoformat()})
 
 
 def remind_after_restore(conn) -> bool:

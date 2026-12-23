@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   try { globalThis.localStorage.setItem("homeradar_token", "restored-token"); } catch { /* ignore */ }
-  // Pretend the cookie has expired / was cleared while the token survived in storage.
-  document.cookie = "homeradar_token=; Path=/; Max-Age=0";
+  // An older version left the token in a cookie as well.
+  document.cookie = "homeradar_token=old-copy; Path=/";
 });
 
 import { api, dashboardSocket, getStoredToken, reauthenticate } from "./api";
 
-describe("token cookie restore (FE-03)", () => {
-  it("re-writes the cookie on module load from a token restored from localStorage", () => {
+describe("token restored from storage (FE-03)", () => {
+  it("keeps the stored token and removes the cookie of an older version", () => {
     expect(getStoredToken()).toBe("restored-token");
-    expect(document.cookie).toContain("homeradar_token=restored-token");
+    expect(document.cookie).not.toContain("homeradar_token");
   });
 });
 

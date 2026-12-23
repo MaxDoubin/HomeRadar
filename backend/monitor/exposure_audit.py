@@ -50,7 +50,7 @@ def assess_device(device: dict) -> list[Finding]:
                 "warning",
                 "Unidentified device",
                 "Home Radar cannot confidently identify this device yet.",
-                "Confirm who owns it. Authorize it only after matching its MAC address.",
+                "Find out whose device this is before you approve it.",
                 [f"fingerprint confidence {round(float(device.get('fingerprint_confidence') or 0) * 100)}%"],
             )
         )

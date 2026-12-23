@@ -108,8 +108,8 @@ describe("Privacy - Your data", () => {
   });
 
   it("deletes history only after a two-step confirmation", async () => {
-    const request = vi.fn(() => ({ confirmation_token: "tok1", expires_at: "x", scope: ["alerts", "traffic"], will_delete: { traffic_logs: 1200, alerts: 3 } }));
-    const confirm = vi.fn(() => ({ deleted: { traffic_logs: 1200, alerts: 3 }, scope: ["alerts", "traffic"] }));
+    const request = vi.fn(() => ({ confirmation_token: "tok1", expires_at: "x", scope: ["alerts", "traffic"], will_delete: { traffic_logs: 1200, alerts: 3 }, older_backups: 4 }));
+    const confirm = vi.fn(() => ({ deleted: { traffic_logs: 1200, alerts: 3 }, scope: ["alerts", "traffic"], erased_from_disk: true, backups_deleted: 4 }));
     setup({ "POST /privacy/delete-history/request": request, "POST /privacy/delete-history": confirm });
     render(<Privacy />);
     const review = await screen.findByRole("button", { name: "Review what will be deleted" });
@@ -120,11 +120,24 @@ describe("Privacy - Your data", () => {
     expect(await screen.findByText("Delete this history for good?")).toBeInTheDocument();
     expect(screen.getByText(/1,200/)).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
+    expect(screen.getByText(/^4 backups on this computer still hold this history/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Also delete older backups/)).toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
     expect(await screen.findByText(/Deleted 1,203 items|Deleted 1203 items/)).toBeInTheDocument();
     // The confirmation is gone; the keyboard stays with the choices instead of the page top.
     expect(screen.getByRole("group", { name: "What should be deleted?" })).toHaveFocus();
-    expect(JSON.parse(confirm.mock.calls[0][0].body)).toEqual({ confirmation_token: "tok1", scope: ["alerts", "traffic"] });
+    expect(JSON.parse(confirm.mock.calls[0][0].body)).toEqual({ confirmation_token: "tok1", scope: ["alerts", "traffic"], delete_backups: true });
+  });
+
+  it("says so when old backups or traces on the disk could not be removed", async () => {
+    const request = vi.fn(() => ({ confirmation_token: "tok1", scope: ["health"], will_delete: { health_samples: 5 }, older_backups: 1 }));
+    const confirm = vi.fn(() => ({ deleted: { health_samples: 5 }, erased_from_disk: false, backups_deleted: null }));
+    setup({ "POST /privacy/delete-history/request": request, "POST /privacy/delete-history": confirm });
+    render(<Privacy />);
+    await userEvent.click(await screen.findByLabelText(/^Internet checks/, { selector: "input[type=checkbox]" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review what will be deleted" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText(/older backups could not be replaced.*traces may stay on the disk/)).toBeInTheDocument();
   });
 
   it("names every kind of history in plain words and leaves out the empty ones", async () => {

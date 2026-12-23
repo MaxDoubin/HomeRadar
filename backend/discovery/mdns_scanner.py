@@ -18,6 +18,7 @@ from typing import Any
 from zeroconf import ServiceListener
 
 from backend import config
+from backend.insights.naming import clean_announced
 
 logger = logging.getLogger("homeradar.mdns")
 
@@ -57,6 +58,9 @@ SERVICE_TYPES = (
 
 MAX_RESOLVE_WORKERS = 8
 RESOLVE_DRAIN_SECONDS = 3.0
+# Limits on what one device can put into its record.
+MAX_ITEMS = 32
+MAX_VALUE_LENGTH = 160
 
 # Services whose TXT records describe the device itself, best first.
 _MODEL_SERVICE_PRIORITY = (
@@ -103,7 +107,8 @@ def _friendly_candidates(
         for key in ("room", "friendlyname", "bridgeid"):
             if properties.get(key):
                 found.append((3, properties[key]))
-    return [(rank, value.strip()[:160]) for rank, value in found if value and value.strip()]
+    cleaned_names = [(rank, clean_announced(value)) for rank, value in found]
+    return [(rank, value) for rank, value in cleaned_names if value]
 
 
 def _service_rank(service_type: str) -> int:
@@ -116,10 +121,10 @@ def _service_rank(service_type: str) -> int:
 
 def _decode_properties(properties: dict[Any, Any] | None) -> dict[str, str]:
     decoded: dict[str, str] = {}
-    for raw_key, raw_value in (properties or {}).items():
+    for raw_key, raw_value in list((properties or {}).items())[:MAX_ITEMS]:
         key = raw_key.decode("utf-8", "replace") if isinstance(raw_key, bytes) else str(raw_key)
         value = raw_value.decode("utf-8", "replace") if isinstance(raw_value, bytes) else str(raw_value)
-        decoded[key.lower()] = value
+        decoded[key.lower()[:MAX_VALUE_LENGTH]] = clean_announced(value, MAX_VALUE_LENGTH)
     return decoded
 
 
@@ -127,7 +132,7 @@ def _model_from_properties(properties: dict[str, str]) -> str | None:
     for key in ("model", "modelname", "md", "am", "ty", "product"):
         value = properties.get(key)
         if value:
-            return value[:160]
+            return value[:MAX_VALUE_LENGTH]
     return None
 
 
@@ -168,8 +173,8 @@ class _Listener(ServiceListener):
                 return
             addresses = info.parsed_scoped_addresses()
             properties = _decode_properties(info.properties)
-            server = _clean_server_name(getattr(info, "server", None))
-            instance = name.removesuffix(f".{service_type}")
+            server = _clean_server_name(clean_announced(getattr(info, "server", None)))
+            instance = clean_announced(name.removesuffix(f".{service_type}"), MAX_VALUE_LENGTH)
             candidates = _friendly_candidates(service_type, name, properties)
             ipv4 = [ip for ip in addresses if ":" not in ip]
             ipv6 = [ip for ip in addresses if ":" in ip]
@@ -177,15 +182,21 @@ class _Listener(ServiceListener):
                 with self.lock:
                     result = self.results[ip]
                     result["mdns_services"].add(service_type)
-                    result["service_names"].add(instance)
+                    if len(result["service_names"]) < MAX_ITEMS:
+                        result["service_names"].add(instance)
                     for key, value in properties.items():
-                        result["properties"].setdefault(key, value)
-                    result["properties_by_service"].setdefault(service_type, {}).update(properties)
+                        if len(result["properties"]) < MAX_ITEMS:
+                            result["properties"].setdefault(key, value)
+                    details = result["properties_by_service"].setdefault(service_type, {})
+                    for key, value in properties.items():
+                        if key in details or len(details) < MAX_ITEMS:
+                            details[key] = value
                     if server and not result["server_name"]:
                         result["server_name"] = server
-                    result["friendly"].extend(candidates)
+                    if len(result["friendly"]) < MAX_ITEMS:
+                        result["friendly"].extend(candidates)
                     for addr in ipv6:
-                        if addr not in result["ipv6"]:
+                        if addr not in result["ipv6"] and len(result["ipv6"]) < MAX_ITEMS:
                             result["ipv6"].append(addr)
         except Exception:
             logger.debug("Could not resolve mDNS service %s", name, exc_info=True)

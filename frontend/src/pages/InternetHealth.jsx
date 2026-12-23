@@ -146,7 +146,7 @@ export function RouterCheckupCard() {
   const run = async () => {
     setRunning(true);
     setError("");
-    try { setReport(await runRouterCheckup()); } catch { setError(t("The checkup couldn't run. Try again in a moment.")); } finally { setRunning(false); }
+    try { setReport(await runRouterCheckup()); } catch (e) { setError(e?.status === 409 ? t("A router checkup is already running. Give it a minute, then try again.") : t("The checkup couldn't run. Try again in a moment.")); } finally { setRunning(false); }
   };
   const findings = report?.findings || [];
   return <article className="panel router-checkup">

@@ -80,7 +80,7 @@ def _alerts(conn) -> Iterator[str]:
         ({**host, "vendor": "Espressif", "device_type": "iot_device", "confidence": 0.62}, None),
         ({**host, "device_type": "nas"}, None),
         ({**hidden, "device_type": "phone", "confidence": 0.8}, PHONE),
-        (hidden, "an existing device"),
+        (hidden, None),
     ]
     # A device whose address another one has taken since is named without an address.
     arrivals += [({**arrivals[number][0], "ip": None}, None) for number in (0, 1, 2)]
@@ -92,6 +92,8 @@ def _alerts(conn) -> Iterator[str]:
                 mock.patch.object(quarantine, "is_quarantined", return_value=mode != "off"):
             for info, hint in arrivals:
                 scan_runner.create_new_device_alert(conn, device_id, info, rotation_hint=hint)
+            scan_runner.create_flood_alert(conn)
+            conn.execute("UPDATE alerts SET is_resolved = 1")  # so that the next mode raises it again
     for alert in conn.execute("SELECT title, description FROM alerts").fetchall():
         yield from (alert["title"], alert["description"])
     yield deauth_description(34, 40, True)
@@ -354,13 +356,21 @@ def _bedtimes(_conn) -> Iterator[str]:
 def _outside_connections(conn) -> Iterator[str]:
     from backend import config, privacy
     from backend.db import models
+    from backend.dns import category_lists
     from backend.insights import trackers
 
     mailbox = "home@example.com"
-    # The weekly email switched on, set up but off, and not set up at all.
-    for smtp_host, weekly, probe in (("smtp.example.com", "true", "https://example.com/"), ("smtp.example.com", "false", ""), ("", "false", "")):
-        models.set_settings(conn, {"digest_enabled": weekly})
+    # The weekly email switched on, set up but off, and not set up at all; the lists updated by
+    # themselves, downloaded once, and never downloaded.
+    for smtp_host, weekly, probe, blocked, updates, downloads in (
+        ("smtp.example.com", "true", "https://example.com/", True, True, True),
+        ("smtp.example.com", "false", "", True, False, True), ("", "false", "", True, False, False), ("", "false", "", False, False, True),
+    ):
+        models.set_settings(conn, {
+            "digest_enabled": weekly, category_lists.SETTING_KEY: json.dumps(dict.fromkeys(category_lists.SOURCES, blocked)),
+        })
         with mock.patch.multiple(config, SMTP_HOST=smtp_host, SMTP_FROM=mailbox, SMTP_TO=mailbox, HEALTH_HTTPS_PROBE_URL=probe,
+                                 BLOCKLIST_AUTO_UPDATE=updates, LIST_DOWNLOADS=downloads,
                                  BLOCKLIST_URLS=["https://lists.example/hosts"], DNS_UPSTREAMS=["1.1.1.1"]):
             report = privacy.build_connections(conn)
         for item in report["connections"]:
@@ -654,6 +664,8 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "noun": ("devices",),
     "description": ("",),
     "note": ("",),
+    "device_display_name(device)": (PHONE,),
+    "name": ("Den TV",),
     "ip": ("192.168.1.20",),
     "check": ("malformed",),
     "cfg.to": ("ana@example.com",),
@@ -669,6 +681,10 @@ SAMPLES: dict[str, tuple[str, ...]] = {
 # Texts an update leaves behind in the database, in the words of the version that wrote
 # them. Nothing in backend/ says them any more, but a family still reads them.
 WRITTEN_BEFORE = (
+    "Phone (private address) joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and looks like a phone (80% sure)."
+    " It uses a private (randomized) Wi-Fi address, which phones and laptops do by default."
+    " It may be Ana's iPhone reconnecting with a new private address.",
+    "It may be an existing device reconnecting with a new private address.",
     "Your internet was down for 40 minutes at 9:05 AM",
     "Your internet was slow for 12 minutes at 1:15 PM",
     "Your internet was slow for 12 minutes at 9:15 AM",

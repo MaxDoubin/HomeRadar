@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from backend import pairing
+from backend import pairing, protection
 from backend.api.deps import require_token
 from backend.db import get_conn
 
@@ -18,9 +18,13 @@ class PairClaimRequest(BaseModel):
 @router.post("/pair/start", summary="Issue a short-lived pairing code")
 def start_pairing():
     """Issue a short-lived pairing code, meant to be read off the dashboard
-    or kiosk screen and typed into a mobile device to claim an API token."""
+    or kiosk screen and typed into a mobile device to claim an API token.
+
+    The address is shown beside the code, so people can check that the phone
+    found this appliance and not another machine using the same name."""
     with get_conn() as conn:
-        return pairing.issue_pairing_code(conn)
+        issued = pairing.issue_pairing_code(conn)
+    return {**issued, "address": protection.dashboard_address(), "local_only": protection.local_only()}
 
 
 @router.get("/pair/status", summary="Current pairing status")

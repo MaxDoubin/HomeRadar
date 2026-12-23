@@ -117,7 +117,38 @@ function RenameDevice({ device, onUpdate }) {
   </form>;
 }
 
-function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
+// Removes a device that is gone for good, after a second tap.
+function ForgetDevice({ device, onForget }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const keep = useRef(null);
+  useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
+  const forget = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/devices/${device.id}`, { method: "DELETE" });
+      onForget(device);
+    } catch {
+      setError(t("Couldn't remove this device. Try again."));
+      setBusy(false);
+    }
+  };
+  return <section className="forget-device">
+    {!asking && <button type="button" className="link-button" onClick={() => setAsking(true)}>{t("Forget this device")}</button>}
+    {asking && <div role="group" aria-label={t("Forget this device")}>
+      <p>{t("Its name, rules, block and history are removed. If it connects again, it shows up as a new device.")}</p>
+      <div className="rename-actions">
+        <button type="button" className="danger-button" onClick={forget} disabled={busy}>{busy ? t("Removing…") : t("Forget it")}</button>
+        <button type="button" ref={keep} onClick={() => setAsking(false)} disabled={busy}>{t("Keep it")}</button>
+      </div>
+    </div>}
+    {error && <p className="inline-error" role="alert">{error}</p>}
+  </section>;
+}
+
+function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }) {
   const [trust, trustStatus] = useDeviceResource(device.id, "trust");
   const [traffic, trafficStatus] = useDeviceResource(device.id, "traffic?limit=30");
   const [findings, findingsStatus] = useDeviceResource(device.id, "findings");
@@ -237,14 +268,15 @@ function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
     <Group id="privacy" title={t("Privacy")}>
       <DevicePrivacy deviceId={device.id} />
     </Group>
+    {onForget && <ForgetDevice device={device} onForget={onForget} />}
   </>;
 }
 
 // `devices`: everything on the network, because a finding on the router can name another device.
-export function DeviceDrawer({ device, devices, onClose, onUpdate, onNavigate }) {
+export function DeviceDrawer({ device, devices, onClose, onUpdate, onForget, onNavigate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
   return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
-    <DrawerBody key={device.id} device={device} devices={devices} onClose={onClose} onUpdate={onUpdate} onNavigate={onNavigate} />
+    <DrawerBody key={device.id} device={device} devices={devices} onClose={onClose} onUpdate={onUpdate} onForget={onForget} onNavigate={onNavigate} />
   </Modal>;
 }

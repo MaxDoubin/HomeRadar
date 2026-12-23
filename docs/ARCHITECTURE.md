@@ -210,6 +210,13 @@ blocks. The blocked reply and the log entry are the usual ones, with the reason 
 becomes an empty truncated reply, so the client retries over TCP. `ANY` over UDP is answered
 locally with one small HINFO record (RFC 8482).
 
+Record counts are checked before a packet is parsed, because parsing a hostile one can take
+half a second. When several devices are stored with one address, it belongs to the one seen
+there last; a lookup from an unknown address triggers one background read of the neighbour
+table (`_learn_address`). Names that only exist in a home (`is_home_name`) are not forwarded
+unless every upstream is a private address, and `upstream_query` forwards only the question
+and the EDNS size and DNSSEC flag.
+
 Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all fixed, are in
 [SECURITY.md](../SECURITY.md#fixed), and each has a regression test in
 `tests/fuzz/test_dns_fuzz_regressions.py`.
@@ -251,7 +258,8 @@ Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all 
   policy compares at decision time, so expiry needs no background job.
 - **`quarantine.py`**: household setting `quarantine_mode` = `off` | `block` |
   `guest_limited`, default `off`. It only affects devices first seen after it is turned
-  on; known devices, the appliance and the gateway are never quarantined, and switching
+  on; known devices, the appliance and the gateway (by its address in the routing table, not
+  by its device type) are never quarantined, and switching
   back to `off` releases everything. An unexpired guest pass lifts quarantine temporarily.
 - **`activity.py`**: `record_event()` inserts into `events` with a plain-English
   `detail` and optional JSON `meta`. Family, quarantine and other features log through it.
@@ -372,7 +380,7 @@ main.jsx            Mounts <App>, imports styles/index.css and accessibility.css
                     initialises the theme, registers the service worker (public/sw.js)
 App.jsx             App shell: /dashboard load + live socket, page switching, demo story,
                     alert notifications, sidebar/top bar, device drawer, report, setup
-api.js              fetch wrapper, token storage and cookie, pairing, dashboard socket
+api.js              fetch wrapper, token storage (never a cookie), pairing, dashboard socket
 insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,

@@ -75,6 +75,7 @@ MEANINGS = {
     "HOMERADAR_DNS_CACHE_MAX_TTL": "Upper bound (seconds) on how long an answer is cached.",
     "HOMERADAR_BLOCKLIST_PATH": "Normalized blocklist file the proxy loads.",
     "HOMERADAR_BLOCKLIST_UPDATE_HOURS": "Hours between automatic blocklist refreshes.",
+    "HOMERADAR_LIST_DOWNLOADS": "Set `false` and Home Radar never downloads a public list (blocklists, categories, the CISA catalog) by itself. The update buttons in the app still work.",
     "HOMERADAR_BLOCKLIST_AUTO_UPDATE": "Refresh blocklists from inside the running service. Off by default; the systemd timer or the API update them otherwise.",
     "HOMERADAR_BLOCKLIST_URLS": "Comma-separated blocklist sources (hosts or domain-list format). Defaults to StevenBlack and OISD.",
     "HOMERADAR_ABUSEIPDB_API_KEY": "Optional AbuseIPDB key. Without it no IP reputation lookups happen. Never commit it.",

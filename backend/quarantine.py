@@ -16,7 +16,11 @@ All functions take an optional injectable ``now`` (timezone-aware datetime).
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
+import subprocess  # nosec B404 - fixed argv, no shell, used only to read the route table
+import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 from backend.activity import record_event
@@ -121,7 +125,40 @@ def get_settings(conn) -> dict:
 # ---- infrastructure detection (self / gateway) ---------------------------
 
 def _gateway_ips() -> set[str]:
-    """Default-gateway IPv4 addresses from the kernel routing table (Linux)."""
+    """Default-gateway IPv4 addresses, from the system's own routing table."""
+    return _gateway_ips_linux() or _gateway_ips_from_command()
+
+
+# Desktop installs run on macOS and Windows, which have no /proc. The answer is kept for
+# a while: this is asked once per new device, and starting a program is slow.
+_GATEWAY_COMMANDS: dict[str, tuple[tuple[str, ...], str]] = {
+    "darwin": (("route", "-n", "get", "default"), r"gateway:\s*(\d+\.\d+\.\d+\.\d+)"),
+    "win32": (("route", "print", "-4", "0.0.0.0"), r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)"),  # nosec B104 - an argument, nothing listens
+}
+_GATEWAY_CACHE_SECONDS = 60.0
+_gateway_cache: tuple[float, frozenset[str]] = (0.0, frozenset())
+
+
+def _gateway_ips_from_command() -> set[str]:
+    global _gateway_cache
+    if sys.platform not in _GATEWAY_COMMANDS:
+        return set()
+    if time.monotonic() < _gateway_cache[0]:
+        return set(_gateway_cache[1])
+    command, pattern = _GATEWAY_COMMANDS[sys.platform]
+    try:
+        out = subprocess.run(  # nosec B603 B607 - fixed argv, reads the routing table
+            command, capture_output=True, text=True, timeout=3, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    found = frozenset(re.findall(pattern, out))
+    _gateway_cache = (time.monotonic() + _GATEWAY_CACHE_SECONDS, found)
+    return set(found)
+
+
+def _gateway_ips_linux() -> set[str]:
     found: set[str] = set()
     try:
         with open("/proc/net/route", encoding="ascii") as handle:
@@ -149,10 +186,43 @@ def _local_ips() -> set[str]:
 
 
 def is_infrastructure(ip: str | None, device_type: str | None) -> bool:
-    """True for the router/gateway or the appliance itself (never quarantined)."""
-    if device_type == "router":
+    """True for the router/gateway or the appliance itself (never quarantined).
+
+    The router is recognised by its address in this machine's routing table. The device
+    type does not count: it comes from what a device says about itself, so any guest
+    could skip approval by calling itself a router. Only when the system will not say
+    which device the router is does the type decide, because holding the real router
+    could take the whole home offline.
+    """
+    gateways = _gateway_ips()
+    if not gateways and device_type == "router":
         return True
-    return bool(ip) and (ip in _gateway_ips() or ip in _local_ips())
+    return bool(ip) and (ip in gateways or ip in _local_ips())
+
+
+# ---- new devices that are not in the list yet -----------------------------
+
+# Addresses of devices the scanner has seen but not stored: a flood of invented devices
+# makes real ones wait. They live in memory only, so a flood cannot fill the database.
+_unlisted: frozenset[str] = frozenset()
+
+
+def hold_unlisted(addresses: set[str]) -> None:
+    """Replace the addresses of the new devices that still wait to be stored."""
+    global _unlisted
+    # Only read the routing table when somebody is waiting: this runs after every scan.
+    _unlisted = frozenset(addresses - _gateway_ips() - _local_ips()) if addresses else frozenset()
+
+
+def release_unlisted(ip: str) -> None:
+    """A device we already know turned out to be at this address."""
+    global _unlisted
+    _unlisted = _unlisted - {ip}
+
+
+def held_addresses(conn) -> frozenset[str]:
+    """Addresses without internet until their device is stored and somebody approves it."""
+    return _unlisted if get_mode(conn) == "block" else frozenset()
 
 
 # ---- lifecycle ------------------------------------------------------------
@@ -309,6 +379,10 @@ def dns_decision(conn, device_id: int | None, domain: str, now: datetime | None 
         return None
     if get_mode(conn) == "guest_limited":
         return guest_limited_policy(conn, device_id, domain, now)
+    return waiting_decision()
+
+
+def waiting_decision() -> PolicyDecision:
     return QuarantineDecision(True, WAITING_REASON, QUARANTINE_CATEGORY)
 
 

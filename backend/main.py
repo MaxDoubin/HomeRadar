@@ -20,11 +20,12 @@ from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
 from backend.api.websocket import router as websocket_router, shutdown_snapshot_hub
 from backend.db import get_conn, init_db, migrations, models
-from backend.discovery.scan_runner import run_discovery_scan
+from backend.discovery.scan_runner import run_discovery_scan, watch_for_stalls
 from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database, forget_help_history
+from backend.protection import dashboard_address, lan_ipv4 as _lan_ipv4
 from backend.monitor import address_guard
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
@@ -52,6 +53,7 @@ def _record_loop(name: str, error: Exception | None = None) -> None:
 
 
 async def _discovery_loop():
+    watch_for_stalls()
     while True:
         try:
             await asyncio.to_thread(_run_discovery)
@@ -135,6 +137,8 @@ async def _health_loop():
 def _blocklist_refresh_sync() -> bool | None:
     """Download whatever lists are due. True = all fine, False = something failed,
     None = nothing was due. Runs in a worker thread."""
+    if not config.LIST_DOWNLOADS:
+        return None
     with get_conn() as conn:
         wanted = services.categories.wanted(conn)
     community, due_categories = blocklist_schedule.wanted_downloads(
@@ -200,6 +204,8 @@ async def _blocklist_loop():
 
 
 def _refresh_kev() -> None:
+    if not config.LIST_DOWNLOADS:
+        return
     with get_conn() as conn:
         refresh_catalog_if_stale(conn)
 
@@ -310,17 +316,12 @@ def _prepare_first_run_pairing() -> None:
     logger.warning("=" * 72)
     logger.warning("HOME RADAR FIRST-RUN PAIRING CODE: %s", result["code"])
     logger.warning("Enter this code in the dashboard within 30 minutes.")
+    address = dashboard_address()
+    if address:
+        logger.warning("Dashboard address: http://%s", address)
     logger.warning("Docker: docker logs homeradar | grep 'PAIRING CODE'")
     logger.warning("systemd: journalctl -u homeradar | grep 'PAIRING CODE'")
     logger.warning("=" * 72)
-
-
-def _lan_ipv4() -> str | None:
-    # A UDP connect does a routing lookup without sending anything.
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect(("192.0.2.1", 9))
-        address = probe.getsockname()[0]
-    return None if address.startswith("127.") else address
 
 
 def _start_mdns_advertisement(address: str | None = None):
@@ -347,6 +348,12 @@ def _start_mdns_advertisement(address: str | None = None):
         except Exception:
             zeroconf.close()
             raise
+        if not info.name.startswith(f"HomeRadar on {hostname}._http"):
+            logger.warning(
+                "Another device on the network already uses the name 'HomeRadar on %s'. "
+                "When pairing a phone, check that it shows the address %s:%s.",
+                hostname, address, config.API_PORT,
+            )
         logger.info("Advertising Home Radar over mDNS at %s:%s", address, config.API_PORT)
         return zeroconf, info
     except Exception:
@@ -463,6 +470,7 @@ async def lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        watch_for_stalls(False)
         await shutdown_snapshot_hub()
         if dns_proxy:
             dns_proxy.stop()
@@ -545,4 +553,5 @@ if __name__ == "__main__":
         port=config.API_PORT,
         reload=False,
         proxy_headers=bool(os.environ.get("HOMERADAR_TRUST_PROXY")),
+        server_header=False,
     )

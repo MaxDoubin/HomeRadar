@@ -1,6 +1,11 @@
 """Router checkup: all HTTP, SOAP and SSDP traffic is mocked."""
 from __future__ import annotations
 
+import contextlib
+import socket
+import threading
+import time
+
 import pytest
 
 from backend.db import models
@@ -223,3 +228,57 @@ def test_an_address_two_rows_hold_belongs_to_the_newest(patched_db, net, current
         report = rc.run_checkup(conn)
     assert report["gateway_device_id"] == gateway
     assert [mapping["device_id"] for mapping in report["upnp"]["mappings"]] == [current]
+
+
+# ---- a router (or a device posing as one) that answers to cause trouble -------------------
+
+def test_title_is_found_whatever_its_case_and_attributes():
+    assert rc._title("<html><TITLE a=b> Router\n login</Title>") == "Router login"
+    assert rc._title("<title>\u0130\u0130\u0130 Router</title>") == "\u0130\u0130\u0130 Router"
+    assert rc._title("<title>no end") is None and rc._title("plain") is None and rc._title("") is None
+
+
+def test_a_page_of_unclosed_titles_does_not_stall_the_checkup():
+    started = time.perf_counter()
+    assert rc._title("<title>" * (rc.MAX_BODY // 7)) is None
+    assert time.perf_counter() - started < 0.2
+
+
+def test_a_dripping_router_is_cut_off(monkeypatch):
+    monkeypatch.setattr(rc, "REQUEST_SECONDS", 0.6)
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def drip():
+        conn, _ = server.accept()
+        with conn, contextlib.suppress(OSError):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+            for _ in range(100):
+                conn.sendall(b"x")
+                time.sleep(0.1)
+
+    threading.Thread(target=drip, daemon=True).start()
+    started = time.perf_counter()
+    answer = rc.http_request("GET", f"http://127.0.0.1:{server.getsockname()[1]}/")
+    server.close()
+    assert answer["status"] is None and time.perf_counter() - started < 3
+
+
+def test_reading_the_open_ports_stops_after_a_while(net, monkeypatch):
+    net["location"] = f"http://{GW}/desc.xml"
+    net["mappings"] = [(1000 + i, "192.168.1.9", 80) for i in range(60)]
+    clock = [0.0]
+
+    def tick():
+        clock[0] += 5
+        return clock[0]
+
+    monkeypatch.setattr(rc.time, "monotonic", tick)
+    found = rc.check_upnp(GW, [{"ip": GW, "fingerprint": {"ssdp_location": net["location"]}}])
+    assert 0 < len(found["mappings"]) < 10
+
+
+def test_only_one_checkup_at_a_time(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(rc, "find_gateway_ip", lambda: None)
+    with rc._running:
+        assert client.post("/router-checkup", headers=auth_headers).status_code == 409
+    assert client.post("/router-checkup", headers=auth_headers).status_code == 200

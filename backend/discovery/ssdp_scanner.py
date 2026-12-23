@@ -7,12 +7,13 @@ import re
 import socket
 import time
 import urllib.parse
-import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 
 from backend import config
+from backend.insights.naming import clean_announced
+from backend.lan_http import lan_request
 
 logger = logging.getLogger("homeradar.ssdp")
 
@@ -31,6 +32,13 @@ SEND_INTERVAL = 0.3
 DESCRIPTION_TIMEOUT = 2.0
 DESCRIPTION_MAX_BYTES = 64 * 1024
 DESCRIPTION_WORKERS = 4
+# Limits on what one device (or one scan full of forged addresses) can cost us.
+DESCRIPTION_TOTAL_SECONDS = 4.0  # one description, headers and body together
+DESCRIPTION_PHASE_SECONDS = 12.0  # no new description is started after this
+MAX_LOCATIONS_PER_DEVICE = 3
+MAX_TYPES_PER_DEVICE = 32
+MAX_TYPE_LENGTH = 128
+MAX_RESPONDERS = 512
 
 try:  # optional hardened parser
     from defusedxml import ElementTree as _safe_et  # type: ignore[import-not-found]
@@ -119,16 +127,10 @@ def parse_description(xml_bytes: bytes) -> dict[str, str]:
     out: dict[str, str] = {}
     for child in device:
         key = wanted.get(re.sub(r"^\{.*\}", "", child.tag).lower())
-        if key and child.text and child.text.strip() and key not in out:
-            out[key] = child.text.strip()[:160]
+        value = clean_announced(child.text) if key else ""
+        if key and value and key not in out:
+            out[key] = value
     return out
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse redirects: a responder must not bounce us to another host."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
-        return None
 
 
 def fetch_description(location: str, responder_ip: str) -> dict[str, str]:
@@ -136,27 +138,14 @@ def fetch_description(location: str, responder_ip: str) -> dict[str, str]:
     if not _location_allowed(location, responder_ip):
         return {}
     try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-        deadline = time.monotonic() + DESCRIPTION_TIMEOUT * 2
-        chunks: list[bytes] = []
-        total = 0
-        with opener.open(location, timeout=DESCRIPTION_TIMEOUT) as response:  # noqa: S310
-            if getattr(response, "status", 200) != 200:
-                return {}
-            while total <= DESCRIPTION_MAX_BYTES and time.monotonic() < deadline:
-                chunk = response.read(min(8192, DESCRIPTION_MAX_BYTES + 1 - total))
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                total += len(chunk)
-            else:
-                if total <= DESCRIPTION_MAX_BYTES:
-                    return {}  # overall deadline hit (slow trickle)
-        data = b"".join(chunks)
+        status, _headers, data = lan_request(
+            "GET", location, timeout=DESCRIPTION_TIMEOUT,
+            total_seconds=DESCRIPTION_TOTAL_SECONDS, max_bytes=DESCRIPTION_MAX_BYTES + 1,
+        )
     except Exception:
         logger.debug("SSDP description fetch failed for %s", location, exc_info=True)
         return {}
-    if len(data) > DESCRIPTION_MAX_BYTES:
+    if status != 200 or len(data) > DESCRIPTION_MAX_BYTES:
         return {}
     return parse_description(data)
 
@@ -198,21 +187,30 @@ def discover(
                 continue
             except OSError:
                 break
+            if address[0] not in results and len(results) >= MAX_RESPONDERS:
+                continue
             headers = parse_response(payload)
             result = results[address[0]]
-            if headers.get("st"):
-                result["ssdp_types"].add(headers["st"])
+            kind = clean_announced(headers.get("st"), MAX_TYPE_LENGTH)
+            if kind and len(result["ssdp_types"]) < MAX_TYPES_PER_DEVICE:
+                result["ssdp_types"].add(kind)
             for key in ("server", "usn", "location"):
                 if headers.get(key) and not result.get(key):
                     result[key] = headers[key][:512]
             loc = headers.get("location")
-            if loc and loc[:512] not in locations[address[0]]:
-                locations[address[0]].append(loc[:512])
+            if loc:
+                known = locations[address[0]]
+                if len(known) < MAX_LOCATIONS_PER_DEVICE and loc[:512] not in known:
+                    known.append(loc[:512])
 
     descriptions: dict[str, dict[str, str]] = {}
     if fetch_descriptions and locations:
+        phase_ends = time.monotonic() + DESCRIPTION_PHASE_SECONDS
+
         def _fetch(ip: str) -> tuple[str, dict[str, str]]:
             for loc in locations[ip]:
+                if time.monotonic() >= phase_ends:
+                    break
                 info = fetch_description(loc, ip)
                 if info:
                     return ip, info

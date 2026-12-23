@@ -10,9 +10,8 @@ import json
 import logging
 
 from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
@@ -204,9 +203,30 @@ async def _http_exception_handler(request: Request, exc: StarletteHTTPException)
     )
 
 
+_MAX_ERRORS = 20
+_MAX_LOC_CHARS = 100
+_MAX_MSG_CHARS = 300
+
+
+def _public_errors(exc: RequestValidationError) -> list[dict]:
+    """What was wrong and where, without the value that was sent.
+
+    The value can be megabytes long, or something JSON cannot carry (NaN, a lone
+    surrogate), and it may be a password. The field and the reason are enough."""
+    return [
+        {
+            "type": str(error.get("type", ""))[:_MAX_LOC_CHARS],
+            "loc": [p if isinstance(p, int) else str(p)[:_MAX_LOC_CHARS] for p in error.get("loc", ())[:10]],
+            "msg": str(error.get("msg", "Invalid request"))[:_MAX_MSG_CHARS],
+        }
+        for error in exc.errors()[:_MAX_ERRORS]
+    ]
+
+
 async def _validation_handler(request: Request, exc: RequestValidationError):
-    errors = jsonable_encoder(exc.errors())
-    return JSONResponse(error_body(422, errors), status_code=422)
+    # json.dumps escapes everything outside ASCII, so this can always be encoded.
+    body = json.dumps(error_body(422, _public_errors(exc)))
+    return Response(body, status_code=422, media_type="application/json")
 
 
 async def _unhandled_handler(request: Request, exc: Exception):

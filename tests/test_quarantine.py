@@ -53,6 +53,8 @@ def test_default_off_and_new_device_not_quarantined(db_path):
 
 
 def test_new_device_quarantined_only_when_on_and_exemptions(db_path):
+    """Only the real gateway address and the appliance are exempt. Looking like a router
+    is not enough: the type comes from what a device announces about itself."""
     pre = _add(db_path, "AA:00:00:00:00:02", "10.0.0.51")
     _mode(db_path, "block")
     new = _add(db_path, "AA:00:00:00:00:03", "10.0.0.52")
@@ -61,7 +63,8 @@ def test_new_device_quarantined_only_when_on_and_exemptions(db_path):
     myself = _add(db_path, "AA:00:00:00:00:06", "10.0.0.2")
     with models.get_conn(db_path) as conn:
         assert quarantine.is_quarantined(conn, new) is True
-        for exempt in (pre, gateway_ip, router, myself):
+        assert quarantine.is_quarantined(conn, router) is True
+        for exempt in (pre, gateway_ip, myself):
             assert quarantine.is_quarantined(conn, exempt) is False
         assert quarantine.get_settings(conn)["activated_at"] == T0.isoformat()
         # Turning it off releases everyone.
@@ -70,6 +73,43 @@ def test_new_device_quarantined_only_when_on_and_exemptions(db_path):
         assert conn.execute("SELECT COUNT(*) FROM device_quarantine WHERE quarantined = 1").fetchone()[0] == 0
         types = [r["event_type"] for r in conn.execute("SELECT event_type FROM events")]
         assert "device_quarantined" in types
+
+
+def test_router_type_counts_only_when_the_gateway_is_unknown(db_path, monkeypatch):
+    """Holding the real router could take the home offline, so when the system cannot say
+    which device it is, one that looks like a router is let in, with a warning."""
+    monkeypatch.setattr(quarantine, "_gateway_ips", lambda: set())
+    _mode(db_path, "block")
+    router = _add(db_path, "AA:00:00:00:00:15", "10.0.0.60", device_type="router")
+    phone = _add(db_path, "AA:00:00:00:00:16", "10.0.0.61", device_type="phone")
+    with models.get_conn(db_path) as conn:
+        assert quarantine.is_quarantined(conn, router) is False
+        assert quarantine.is_quarantined(conn, phone) is True
+        create_new_device_alert(
+            conn, router, {"device_type": "router", "ip": "10.0.0.60", "mac": "AA:00:00:00:00:15",
+                           "mac_randomized": True, "hostname": "my-router"})
+        assert models.list_alerts(conn)[0]["severity"] == "warning"
+
+
+@pytest.mark.parametrize("platform, output", [
+    ("darwin", "   route to: default\ndestination: default\n    gateway: 192.168.1.1\n  interface: en0\n"),
+    ("win32", "IPv4-Routentabelle\n     0.0.0.0          0.0.0.0      192.168.1.1     192.168.1.50     25\n"),
+])
+def test_gateway_is_found_on_desktop_systems(monkeypatch, platform, output):
+    monkeypatch.undo()
+    calls = []
+
+    def run(command, **_kwargs):
+        calls.append(command)
+        return type("Done", (), {"stdout": output})()
+
+    monkeypatch.setattr(quarantine, "_gateway_ips_linux", lambda: set())
+    monkeypatch.setattr(quarantine, "_gateway_cache", (0.0, frozenset()))
+    monkeypatch.setattr(quarantine.sys, "platform", platform)
+    monkeypatch.setattr(quarantine.subprocess, "run", run)
+    assert quarantine._gateway_ips() == {"192.168.1.1"}
+    assert quarantine._gateway_ips() == {"192.168.1.1"}
+    assert len(calls) == 1  # remembered for a while
 
 
 def test_approve_lifts_and_block_stays_blocked(db_path):

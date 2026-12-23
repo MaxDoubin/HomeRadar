@@ -113,13 +113,17 @@ Lo que debes saber:
   a la familia sin sus equipos de casa inteligente o de trabajo.
 - Al encenderlo solo afecta a los dispositivos que se ven por primera vez **después** de
   encenderlo. Los que ya estaban en tu red, la computadora de Home Radar y tu router nunca
-  quedan detenidos.
+  quedan detenidos. Un punto de acceso adicional o un equipo mesh cuenta como dispositivo
+  nuevo: apruébalo una vez.
 - Marcar un dispositivo como de confianza lo libera. Volver a "Dejar que los
   dispositivos nuevos se conecten de inmediato" libera a todos de una vez.
 - Un **pase de invitado** deja conectarse a un dispositivo en espera por 1 hora, 4 horas
   o 1 día. Cuando se acaba, el dispositivo vuelve a esperar. Puedes
   terminar el pase antes.
 - Recibes una alerta de dispositivo nuevo en espera de aprobación.
+- Home Radar reconoce a un dispositivo por su dirección de red (MAC), que se puede copiar.
+  La aprobación detiene a los invitados comunes, no a una persona decidida. Si tienes
+  dudas, cambia la contraseña del Wi-Fi.
 
 **Dónde está:** en **Configuración**, sección Protección, en "Aprobación de dispositivos
 nuevos". Ahí mismo se listan los dispositivos en espera, con botones para **aprobar**,
@@ -477,16 +481,19 @@ con las que se comunican tus dispositivos y cuántas de esas solicitudes bloque�
 - **Cuánto tiempo guardar el historial**: búsquedas de sitios (30 días de forma
   predeterminada), alertas (180 días) y revisiones de internet (14 días). Cambia el número
   de días o elige el valor recomendado. El historial más viejo se borra más o
-  menos cada hora. Las alertas abiertas se quedan hasta que alguien las atiende.
-- **Descargar mis datos**: una copia de lo guardado (dispositivos, reglas de la familia,
+  menos cada hora. Las alertas abiertas se quedan hasta que alguien las atiende o caducan
+  (las notas a los 30 días, los avisos a los 90).
+- **Descargar mis datos**: una copia de lo guardado (dispositivos, familia y reglas,
   alertas, búsquedas de sitios y configuración, hasta las 200,000 entradas más recientes
   de cada tipo) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
   contraseñas ni claves.
-- **Eliminar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
-  dispositivos, revisiones de internet), revisa y confirma. La confirmación caduca, y una
-  caducada no borra nada. Tus dispositivos y tu configuración no se tocan. Las copias de
-  seguridad anteriores conservan el historial hasta que otras más nuevas las reemplazan
-  (Home Radar guarda las siete más recientes, más o menos una semana).
+- **Eliminar historial**: elige qué borrar (búsquedas de sitios, alertas, la actividad de
+  "Qué pasó", revisiones de internet), revisa y confirma. La confirmación caduca, y una
+  caducada no borra nada. Deja marcada la casilla de las copias de seguridad anteriores
+  para que el historial desaparezca también de ellas. Si no, lo conservan hasta que otras
+  más nuevas las reemplazan (Home Radar guarda las siete más recientes, más o menos una
+  semana). Las copias que guardaste en otro lugar tienes que borrarlas tú. Tus
+  dispositivos y tu configuración no se tocan.
 
 Una nota para las familias: el historial de búsquedas muestra qué sitios visitó cada
 dispositivo. Vale la pena hablarlo abiertamente con los hijos mayores, y acortar el

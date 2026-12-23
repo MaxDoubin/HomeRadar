@@ -51,7 +51,7 @@ describe("Privacy in Spanish", () => {
     expect(await screen.findByText("Aún no hay nada que contar")).toBeInTheDocument();
     expect(await screen.findByText("Home Radar nunca envía")).toBeInTheDocument();
     expect(await screen.findByLabelText("Consultas de sitios web")).toBeInTheDocument();
-    expect(screen.getByText("Cuánto tiempo guardar las alertas que ya se atendieron. (de 7 a 730 días)")).toBeInTheDocument();
+    expect(screen.getByText("Las alertas que ya atendiste se eliminan después de estos días. Las abiertas se quedan hasta que las resuelvas o caduquen. (de 7 a 730 días)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Usar los recomendados" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Descargar como JSON" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "¿Qué quieres eliminar?" })).toBeInTheDocument();

@@ -68,10 +68,12 @@ def _utc_iso(value: str | datetime | None) -> str | None:
     if value is None or value == "":
         return None
     if isinstance(value, str):
+        text = value
         try:
-            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise ValueError(f"not a valid date/time: {value!r}") from exc
+            return _utc_iso(datetime.fromisoformat(text.replace("Z", "+00:00")))
+        except (ValueError, OverflowError) as exc:
+            # Overflow: a date at the edge of the calendar that UTC would push past it.
+            raise ValueError(f"not a valid date/time: {text[:40]!r}") from exc
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).isoformat()
@@ -740,7 +742,7 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
     ]
     if summary["highlights"]:
         lines.append("Highlights")
-        lines += [f"  - {h}" for h in summary["highlights"]]
+        lines += [f"  - {' '.join(h.split())}" for h in summary["highlights"]]  # names stay on one line
         lines.append("")
     lines += [
         "The week in numbers",

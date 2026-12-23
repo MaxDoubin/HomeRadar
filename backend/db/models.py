@@ -92,6 +92,9 @@ def init_db(db_path: str = config.DB_PATH) -> None:
         for column, definition in _DEVICE_COLUMNS.items():
             if column not in existing:
                 conn.execute(f"ALTER TABLE devices ADD COLUMN {column} {definition}")
+        # Older releases stored everything a device announced, without a limit, and read
+        # it back every few seconds. The next scan fills in the real list again.
+        conn.execute("UPDATE devices SET services = '[]' WHERE length(services) > 16384")
         traffic_existing = {
             row[1] for row in conn.execute("PRAGMA table_info(traffic_logs)").fetchall()
         }
@@ -227,6 +230,16 @@ def _record_address(conn, device_id: int, old: str | None, new: str | None, now:
     record_event(conn, "ip_changed", f"{old or 'none'} -> {new or 'none (now used by another device)'}", device_id=device_id, created_at=now)
 
 
+def _take_address(conn, mac: str, ip: str, now: str) -> None:
+    """The device with ``mac`` is at ``ip`` now, so whoever held that address before has
+    gone. Left in place, the old device's rules and history would follow the address."""
+    for (old_id,) in conn.execute(
+        "SELECT id FROM devices WHERE ip = ? AND mac != ?", (ip, mac)
+    ).fetchall():
+        conn.execute("UPDATE devices SET ip = NULL WHERE id = ?", (old_id,))
+        _record_address(conn, old_id, ip, None, now)
+
+
 def upsert_device(
     conn,
     mac: str,
@@ -245,13 +258,7 @@ def upsert_device(
     now = _now()
     mac = mac.upper()
     if ip:
-        # The router handed this address to a new device: whoever held it before has gone.
-        # Left in place, the old device's rules and history would follow the address.
-        for (old_id,) in conn.execute(
-            "SELECT id FROM devices WHERE ip = ? AND mac != ?", (ip, mac)
-        ).fetchall():
-            conn.execute("UPDATE devices SET ip = NULL WHERE id = ?", (old_id,))
-            _record_address(conn, old_id, ip, None, now)
+        _take_address(conn, mac, ip, now)
     row = conn.execute(
         "SELECT id, ip, device_type FROM devices WHERE mac = ?",
         (mac,),
@@ -300,7 +307,9 @@ def upsert_device(
                ip = ?,
                hostname = COALESCE(?, hostname),
                vendor = COALESCE(?, vendor),
-               model = COALESCE(?, model),
+               -- What an approved device is called must not change because of what
+               -- something on the network announces.
+               model = CASE WHEN is_authorized = 1 THEN COALESCE(model, ?) ELSE COALESCE(?, model) END,
                device_type = CASE WHEN ? = 'unknown' THEN device_type ELSE ? END,
                fingerprint_confidence = CASE
                    WHEN ? = 'unknown' THEN fingerprint_confidence ELSE ?
@@ -312,7 +321,7 @@ def upsert_device(
                last_seen = ?
            WHERE id = ?""",
         (
-            ip, hostname, vendor, model, device_type, device_type,
+            ip, hostname, vendor, model, model, device_type, device_type,
             device_type, confidence,
             ports_json, services_json, sources_json, fingerprint_json, now, device_id,
         ),
@@ -606,6 +615,22 @@ def find_device_by_ip(conn, ip: str) -> dict | None:
     return _device_dict(row) if row else None
 
 
+def move_known_device(conn, mac: str, ip: str) -> bool:
+    """Record that a device already known by MAC address is at ``ip`` now.
+
+    False for an unknown device: the next scan identifies those first.
+    """
+    row = conn.execute("SELECT id, ip FROM devices WHERE mac = ?", (mac.upper(),)).fetchone()
+    if row is None:
+        return False
+    now = _now()
+    _take_address(conn, mac.upper(), ip, now)
+    conn.execute("UPDATE devices SET ip = ?, last_seen = ? WHERE id = ?", (ip, now, row["id"]))
+    if row["ip"] != ip:
+        _record_address(conn, row["id"], row["ip"], ip, now)
+    return True
+
+
 def log_traffic(
     conn,
     *,
@@ -840,6 +865,37 @@ def get_device_policy(conn, device_id: int) -> dict:
             "pause_source": None,
             "schedule_source": None,
         }
+    return _policy_dict(row)
+
+
+_DEVICE_ROWS = (
+    "events", "traffic_logs", "trust_scores", "behavior_baselines", "device_policies",
+    "exposure_findings", "device_habits", "seen_domains", "habit_flagged_hours",
+    "device_quarantine", "device_safesearch_overrides", "dns_allowlist",
+    "device_category_overrides", "device_category_person",
+)
+
+
+def forget_device(conn, device_id: int) -> bool:
+    """Delete one device with its rules and history. Its alerts stay, as handled: their
+    text says what happened, and they follow the alert retention."""
+    conn.execute(
+        "UPDATE alerts SET device_id = NULL, is_resolved = 1 WHERE device_id = ?", (device_id,)
+    )
+    for table in _DEVICE_ROWS:
+        conn.execute(f"DELETE FROM {table} WHERE device_id = ?", (device_id,))  # nosec B608
+    return conn.execute("DELETE FROM devices WHERE id = ?", (device_id,)).rowcount == 1
+
+
+def get_device_policies(conn) -> dict[int, dict]:
+    """The stored policy of every device that has one, in one query."""
+    return {
+        row["device_id"]: _policy_dict(row)
+        for row in conn.execute("SELECT * FROM device_policies").fetchall()
+    }
+
+
+def _policy_dict(row) -> dict:
     policy = dict(row)
     policy["internet_enabled"] = bool(policy["internet_enabled"])
     for field in ("blocked_domains", "allowed_domains"):

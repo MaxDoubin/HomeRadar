@@ -13,6 +13,7 @@ import { LanguagePicker } from "./components/LanguagePicker";
 import { WhatsNew, markWhatsNewSeen, whatsNewPending } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
 import { blockedText } from "./lib/dnsApi";
+import { deviceName } from "./insights";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
@@ -132,7 +133,7 @@ function AppShell() {
       else toast.info(t("Scan finished, but no devices answered. Check that this computer is on your home network."));
       await load();
     } catch (err) {
-      setScanMessage(t("Scan failed: {error}", { error: err.message }));
+      setScanMessage(t("Scan failed: {error}", { error: t(err.message) }));
       setScanFailed(true);
       toast.error(t("Couldn't finish the scan. {error}", { error: friendlyError(err) }));
     } finally {
@@ -243,7 +244,7 @@ function AppShell() {
         {page === "Settings" && <Settings section={openSection} onNavigate={navigate} onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>
-    <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} />
+    <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} onForget={(gone) => { setSelected(null); toast.success(t("{name} was forgotten.", { name: deviceName(gone) })); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}

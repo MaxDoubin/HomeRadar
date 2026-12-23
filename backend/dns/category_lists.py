@@ -258,6 +258,15 @@ def device_modes(conn, device_id: int | None) -> dict[str, str]:
     return {row["category"]: row["mode"] for row in rows if row["mode"] in MODES}
 
 
+def all_device_modes(conn) -> dict[int, dict[str, str]]:
+    """``device_modes`` for every device that has any, in one query."""
+    found: dict[int, dict[str, str]] = {}
+    for row in conn.execute("SELECT device_id, category, mode FROM device_category_overrides").fetchall():
+        if row["mode"] in MODES:
+            found.setdefault(row["device_id"], {})[row["category"]] = row["mode"]
+    return found
+
+
 def set_device_mode(conn, device_id: int, category: str, mode: str | None) -> None:
     """Store a device's own override; ``None`` goes back to following the household.
 

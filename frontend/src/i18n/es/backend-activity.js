@@ -24,6 +24,15 @@ export default {
     "Usa una dirección Wi-Fi privada (aleatoria), algo que los teléfonos y las laptops hacen por defecto.",
   "It may be {who} reconnecting with a new private address.": "Puede ser {who} que se volvió a conectar con otra dirección privada.",
   "It may be an existing device reconnecting with a new private address.": "Puede ser un dispositivo que ya conocías, que se volvió a conectar con otra dirección privada.",
+  "It uses the same name as {who}, but names can be copied, so check that device before you approve this one.": "Usa el mismo nombre que {who}, pero los nombres se pueden copiar, así que revisa ese dispositivo antes de aprobar este.",
+  "This device now calls itself {name}. Rename it if that is right.": "Este dispositivo ahora se presenta como {name}. Cámbiale el nombre si es correcto.",
+  "Forgot {who}": "Se olvidó {who}",
+  "Many unknown devices appeared at once": "Aparecieron muchos dispositivos desconocidos a la vez",
+  "Home Radar found more new devices in one scan than a home normally gets, so it is adding them a few at a time.": "Home Radar encontró en un solo análisis más dispositivos nuevos de los que suele tener un hogar, así que los va agregando poco a poco.",
+  "A real new device can take an hour or more to appear in your list.": "Un dispositivo nuevo de verdad puede tardar una hora o más en aparecer en tu lista.",
+  "One device pretending to be many can cause this.": "Puede ser un solo dispositivo que se hace pasar por muchos.",
+  "If you do not have a lot of visitors, change your Wi-Fi password.": "Si no tienes muchas visitas, cambia la contraseña de tu Wi-Fi.",
+  "New devices that are not in your list yet have no internet, because you approve new devices first.": "Los dispositivos nuevos que todavía no están en tu lista no tienen internet, porque tú apruebas primero los dispositivos nuevos.",
   "{who} joined your network and is waiting for approval; it has no internet until you approve it.":
     "{who} se conectó a tu red y espera tu aprobación; no tiene internet hasta que lo apruebes.",
   "{who} joined your network and is waiting for approval; it has limited guest access until you approve it.":

@@ -11,6 +11,12 @@ services:
     image: ghcr.io/maxdoubin/homeradar:latest
     container_name: homeradar
     restart: unless-stopped
+    # Docker keeps container logs for ever by default; this caps them at 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     network_mode: host
     cap_drop:
@@ -47,6 +53,7 @@ services:
       HOMERADAR_CORS_ORIGINS: "${HOMERADAR_CORS_ORIGINS:-}"
       HOMERADAR_DEMO_MODE: "${HOMERADAR_DEMO_MODE:-false}"
       HOMERADAR_BLOCKLIST_AUTO_UPDATE: "true"
+      HOMERADAR_LIST_DOWNLOADS: "${HOMERADAR_LIST_DOWNLOADS:-true}"
       HOMERADAR_TRAFFIC_MONITOR_ENABLED: "${HOMERADAR_TRAFFIC_MONITOR_ENABLED:-false}"
       HOMERADAR_TRAFFIC_INTERFACE: "${HOMERADAR_TRAFFIC_INTERFACE:-}"
       HOMERADAR_TRAFFIC_RETENTION_DAYS: "${HOMERADAR_TRAFFIC_RETENTION_DAYS:-30}"

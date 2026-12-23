@@ -75,18 +75,23 @@ if [[ "${was_active}" == true ]]; then
   # If anything below fails, bring the previous version back up.
   trap restore_on_failure EXIT
 fi
+# Everything in the data folder belongs to the service user, so work there as that user.
+# As root, a link planted in the folder could make this script overwrite or hand over any
+# file on the machine.
+as_service() { runuser -u "${service_user}" -- "$@"; }
+
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
-  install -d -m 0700 -o "${service_user}" -g "${service_group}" "${backup_dir}"
+  as_service install -d -m 0700 "${backup_dir}"
   backup_file="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
   # A complete copy, passwords included, so nobody else may read it, however loose the
   # mode of the database was. The app takes the passwords out after a day.
   for suffix in "" -wal -shm; do
     if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
-      (umask 077 && cp --preserve=timestamps "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}")
+      # shellcheck disable=SC2016  # expanded by the inner shell
+      as_service bash -c 'umask 077; cp --preserve=timestamps -- "$1" "$2"' _ "${data_root}/homeradar.db${suffix}" "${backup_file}${suffix}"
     fi
   done
-  chown "${service_user}:${service_group}" "${backup_file}"*
   echo "Database backed up to ${backup_file}"
 fi
 
@@ -165,6 +170,16 @@ fi
 systemctl enable homeradar.service homeradar-blocklists.timer
 systemctl restart homeradar.service
 systemctl start homeradar-blocklists.timer
+
+# These copies can hold everything, the access token included, so keep only the newest three.
+# The list is read once the new version is running.
+if [[ -d "${data_root}/backups" ]]; then
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  as_service bash -c '
+    ls -1t "$1"/pre-upgrade-*.db 2>/dev/null | tail -n +4 | while IFS= read -r old; do
+      rm -f -- "${old}" "${old}-wal" "${old}-shm"
+    done' _ "${data_root}/backups"
+fi
 
 port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
 appliance_ip="$(hostname -I | awk '{print $1}')"

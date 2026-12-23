@@ -119,7 +119,7 @@ def uses_private_address(device: dict) -> bool:
 
 def clean_hostname(value) -> str | None:
     """Return a presentable hostname, or None when it is junk."""
-    name = clean_custom_name(_s(value))
+    name = clean_announced(_s(value))
     if not name:
         return None
     name = _HOST_SUFFIX.sub("", name).strip()
@@ -234,6 +234,17 @@ def clean_custom_name(value) -> str:
             out.append(ch)
     text = "".join(out)
     return re.sub(r" +", " ", text).strip()
+
+
+def clean_announced(value, limit: int = MAX_PRESENTED_NAME) -> str:
+    """One short, single-line text from something a device says about itself.
+
+    Every announced name and model goes through here where it enters (SSDP, mDNS,
+    reverse DNS), so line breaks, invisible characters and links cannot reach an
+    alert or the weekly email.
+    """
+    text = clean_custom_name(str(value or "")[: limit * 4])
+    return text.replace("://", " ")[:limit].strip()
 
 
 def _own_name(device: dict) -> str | None:

@@ -300,7 +300,7 @@ def _setup_sh_copy(tmp_path, db_path, name):
     quoted = {k: shlex.quote(v) for k, v in {"root": str(data), "name": name}.items()}
     prelude = (
         f"set -euo pipefail; data_root={quoted['root']}; service_user=$(id -un); service_group=$(id -gn); "
-        f"date() {{ echo {quoted['name']}; }}\n"
+        f"date() {{ echo {quoted['name']}; }}; as_service() {{ \"$@\"; }}\n"
     )
     subprocess.run(["bash", "-c", prelude + part], check=True, capture_output=True, timeout=60)
     return data / "backups"

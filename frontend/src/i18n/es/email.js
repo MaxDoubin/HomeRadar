@@ -71,4 +71,5 @@ export default {
   "Use a port between 1 and 65535.": "Usa un puerto entre 1 y 65535.",
   "This can't contain line breaks.": "Esto no puede contener saltos de línea.",
   "Choose one of the listed options.": "Elige una de las opciones de la lista.",
+  "Saved. The mail server changed, so type the email password again and save.": "Guardado. El servidor de correo cambió, así que escribe otra vez la contraseña del correo y guarda.",
 };
