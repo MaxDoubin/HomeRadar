@@ -12,6 +12,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
 import { WhatsNew, markWhatsNewSeen, whatsNewPending } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
+import { deviceName } from "./insights";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";

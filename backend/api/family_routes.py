@@ -151,7 +151,7 @@ def update_person(person_id: PathId, body: PersonUpdate):
 @router.delete("/people/{person_id}", summary="Remove a family member", dependencies=[Depends(require_token)])
 def delete_person(person_id: PathId):
     with get_conn() as conn:
-        person = _person_or_404(conn, person_id)
+        _person_or_404(conn, person_id)
         unassigned = [
             r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))
         ]

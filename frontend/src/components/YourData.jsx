@@ -116,7 +116,7 @@ export function DownloadData() {
     } finally { setBusy(""); }
   };
   return <div>
-    <p className="subtle">{t("Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.")}</p>
+    <p className="subtle">{t("Get a copy of everything Home Radar has stored: devices, family members and rules, alerts, website lookups and settings. Passwords and keys are never included.")}</p>
     <div className="hero-actions">
       <button onClick={() => go("json")} disabled={Boolean(busy)}>{busy === "json" ? t("Preparing…") : t("Download as JSON")}</button>
       <button onClick={() => go("csv")} disabled={Boolean(busy)}>{busy === "csv" ? t("Preparing…") : t("Download as spreadsheets (ZIP)")}</button>

@@ -57,7 +57,7 @@ export default {
   "Use recommended": "Usar los recomendados",
 
   // Your data: download
-  "Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.": "Obtén una copia de todo lo que Home Radar ha guardado: dispositivos, alertas, consultas de sitios web y ajustes. Las contraseñas y las claves nunca se incluyen.",
+  "Get a copy of everything Home Radar has stored: devices, family members and rules, alerts, website lookups and settings. Passwords and keys are never included.": "Obtén una copia de todo lo que Home Radar ha guardado: dispositivos, familia y reglas, alertas, consultas de sitios web y ajustes. Las contraseñas y las claves nunca se incluyen.",
   "Preparing…": "Preparando…",
   "Download as JSON": "Descargar como JSON",
   "Download as spreadsheets (ZIP)": "Descargar como hojas de cálculo (ZIP)",

@@ -125,7 +125,7 @@ def _gateway_ips() -> set[str]:
 # a while: this is asked once per new device, and starting a program is slow.
 _GATEWAY_COMMANDS: dict[str, tuple[tuple[str, ...], str]] = {
     "darwin": (("route", "-n", "get", "default"), r"gateway:\s*(\d+\.\d+\.\d+\.\d+)"),
-    "win32": (("route", "print", "-4", "0.0.0.0"), r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)"),
+    "win32": (("route", "print", "-4", "0.0.0.0"), r"0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)"),  # nosec B104 - an argument, nothing listens
 }
 _GATEWAY_CACHE_SECONDS = 60.0
 _gateway_cache: tuple[float, frozenset[str]] = (0.0, frozenset())

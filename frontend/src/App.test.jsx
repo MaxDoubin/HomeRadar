@@ -297,6 +297,18 @@ describe("Alerts resolve action", () => {
 // ---- device authorize / block actions -----------------------------------
 
 describe("Device drawer authorize/block/reset actions", () => {
+  it("closes the drawer and names the device that was forgotten", async () => {
+    const { container } = await renderApp();
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /devices/i }));
+    await screen.findByRole("button", { name: /^scan network$/i });
+    await user.click(within(container.querySelector(".devices-panel.full")).getByText("unknown-iot"));
+    await user.click(await screen.findByRole("button", { name: "Forget this device" }));
+    await user.click(screen.getByRole("button", { name: "Forget it" }));
+    expect(await screen.findByText("unknown-iot was forgotten.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens the drawer and PATCHes /devices/{id}/authorization with the right state", async () => {
     const { container } = await renderApp();
     const user = userEvent.setup();
