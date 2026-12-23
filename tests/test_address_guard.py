@@ -241,6 +241,19 @@ def test_holding_an_address_is_checked_on_this_computer():
     assert ag._is_ours("192.0.2.77") is False
 
 
+@pytest.mark.parametrize("address", ["", "0.0.0.0", "::", "::0", "homeradar.local", "192.168.1.300"])
+def test_an_empty_or_every_address_is_never_ours(address):
+    """Binding to "every address" always works, so it must not count as proof."""
+    assert ag._is_ours(address) is False
+
+
+def test_a_setting_of_every_address_does_not_hide_the_real_one(monkeypatch):
+    monkeypatch.setattr(ag.sys, "platform", "darwin")
+    monkeypatch.setattr(ag, "_ip_json", REAL_IP_JSON)
+    monkeypatch.setattr(protection, "lan_ipv4", lambda: NEW)
+    assert ag.read_network(["0.0.0.0"]).address == NEW
+
+
 # ---- state changes ----------------------------------------------------------------------
 
 def test_states_of_a_calm_home(home):
