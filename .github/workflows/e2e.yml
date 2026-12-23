@@ -15,7 +15,8 @@ concurrency:
 jobs:
   browser:
     name: Browser E2E (Chromium)
-    runs-on: ubuntu-latest
+    # Playwright supports named Ubuntu releases, so do not follow "latest".
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

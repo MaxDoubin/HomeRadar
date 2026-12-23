@@ -1,0 +1,5 @@
+# Made-up passwords in tests, checked by hand. They were never real.
+# The secret scan reads the whole history, so the old commits are listed here;
+# the tests themselves now use text the scanner does not question.
+3b5959e8fa57502d83b040c9b551dd05f2b4267a:tests/test_digest_email.py:generic-api-key:229
+ae1f9ed7d326847034fa30bc0c78db5d89051137:tests/test_privacy.py:generic-api-key:11

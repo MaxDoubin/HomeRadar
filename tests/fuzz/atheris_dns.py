@@ -1,7 +1,8 @@
 """Coverage-guided fuzzing (libFuzzer via atheris) of the DNS parse/decide/cache path.
 
-    python -m tests.fuzz.atheris_dns -max_total_time=300 -fork=4 -timeout=5 -rss_limit_mb=2048
+python -m tests.fuzz.atheris_dns -max_total_time=300 -fork=4 -timeout=5 -rss_limit_mb=2048
 """
+
 import sys
 import tempfile
 from pathlib import Path
@@ -17,7 +18,16 @@ with atheris.instrument_imports():
 _bm = BlocklistManager(Path(tempfile.mkdtemp()) / "bl.txt")
 _bm.replace({"blocked.test", "evil.net"})
 _cache = DNSCache(8, 60)
-OK = {"DNSError", "DNSLabelError", "ValueError", "IndexError", "error", "UnicodeError", "UnicodeDecodeError", "BufferError"}
+OK = {
+    "DNSError",
+    "DNSLabelError",
+    "ValueError",
+    "IndexError",
+    "error",
+    "UnicodeError",
+    "UnicodeDecodeError",
+    "BufferError",
+}
 
 
 def one(data: bytes):
@@ -26,9 +36,12 @@ def one(data: bytes):
     raw = fdp.ConsumeBytes(fdp.remaining_bytes())
     try:
         if sel == 0:
-            P.inspect_query(raw, _bm); P.error_response(raw); P.truncate_for_udp(raw, raw)
+            P.inspect_query(raw, _bm)
+            P.error_response(raw)
+            P.truncate_for_udp(raw, raw)
         elif sel == 1:
-            _cache.put(cache_key(raw), raw); _cache.get(cache_key(raw), 1)
+            _cache.put(cache_key(raw), raw)
+            _cache.get(cache_key(raw), 1)
         else:
             parse_blocklist(raw.decode("utf-8", "replace"))
     except Exception as e:
