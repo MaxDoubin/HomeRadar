@@ -1,6 +1,8 @@
 """Trust score correctness: one computation, factors add up, immediate refresh."""
 from __future__ import annotations
 
+import pytest
+
 from backend.db import models
 from backend.monitor.trust_scoring import refresh_device_trust, score_device
 
@@ -133,6 +135,20 @@ def test_info_findings_and_simulated_alerts_ignored(db_path):
         result = refresh_device_trust(conn, did)
     assert result.score == 88 and result.status == "needs_attention"
     assert result.factor_list[1]["label"] == "Network exposure: remote admin port open"
+
+
+@pytest.mark.parametrize(("title", "shown"), [
+    ("Telnet management exposed", "telnet management exposed"),
+    ("SMB file sharing exposed", "SMB file sharing exposed"),
+])
+def test_exposure_reason_keeps_abbreviations_whole(db_path, title, shown):
+    with models.get_conn(db_path) as conn:
+        did = _device(conn, mac="AA:BB:CC:00:10:0A")
+        conn.execute(
+            """INSERT INTO exposure_findings (device_id, finding_key, severity, title, description,
+               recommendation, first_seen, last_seen) VALUES (?, 'k', 'warning', ?, 'd', 'r', 'now', 'now')""",
+            (did, title))
+        assert refresh_device_trust(conn, did).factor_list[1]["label"] == f"Network exposure: {shown}"
 
 
 def test_score_is_clamped_sum_and_recalculate_idempotent(db_path):

@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { RescueCardButton } from "../components/RescueCard";
+import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
-import { plural } from "../insights";
+import { entryName, plural } from "../insights";
 import { addressMoved, addressWaiting, getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 import { timeAgo } from "../lib/time";
 
 // One calm description per level. "off" never claims anything is protected.
@@ -38,7 +39,7 @@ export function DeviceCoverageList({ devices }) {
   return <ul className="coverage-list">{sorted.map((device) => {
     const info = COVERAGE[device.coverage] || COVERAGE.unknown;
     return <li key={device.device_id}>
-      <span><strong>{device.name}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? t("last website lookup {when}", { when: timeAgo(device.last_query_at) }) : t("no website lookups seen yet")}</small></span>
+      <span><strong>{entryName(device)}</strong><small>{device.ip}{device.ip ? " · " : ""}{device.last_query_at ? t("last website lookup {when}", { when: timeAgo(device.last_query_at) }) : t("no website lookups seen yet")}</small></span>
       <span className={`coverage-pill ${info.tone}`}>{t(info.label)}</span>
     </li>;
   })}</ul>;
@@ -119,6 +120,17 @@ export function Protection({ openAlerts = 0 }) {
   // Choosing between two addresses: a card printed before showed the first one.
   const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
 
+  const page = useRef(null);
+  const goToSetup = () => {
+    const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
+    if (!heading) return;
+    const folded = heading.closest("details");
+    if (folded) folded.open = true;
+    heading.tabIndex = -1;
+    heading.scrollIntoView?.({ block: "start" });
+    heading.focus({ preventScroll: true });
+  };
+
   const level = LEVELS[status?.level] || LEVELS.off;
   const devices = status?.devices || [];
   const total = status?.total_devices ?? devices.length;
@@ -132,7 +144,7 @@ export function Protection({ openAlerts = 0 }) {
   // A new address means new setup steps, so the guide loads them again.
   const guideKey = `${status?.address?.address}:${status?.address?.expected}`;
 
-  return <section className="protection-page" data-testid="protection-page">
+  return <section ref={page} className="protection-page" data-testid="protection-page">
     <p className="sr-only" role="status" data-testid="protection-news">{news}</p>
     <div className="page-heading">
       <div><h1>{t("Am I protected?")}</h1><p className="subtle">{t("Home Radar blocks ads, trackers and dangerous sites for devices that use it for website lookups.")}</p></div>
@@ -153,6 +165,8 @@ export function Protection({ openAlerts = 0 }) {
       </div>}
 
       {choices.length > 1 && <AddressChoice choices={choices} onChosen={onChosen} />}
+
+      <WhatToBlock onSetUp={goToSetup} />
 
       <div className="panel protection-count">
         <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
@@ -175,7 +189,7 @@ export function Protection({ openAlerts = 0 }) {
 
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
-        : <DnsSetupGuide key={guideKey} onAddressChange={load} />}
+        : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} />}
     </>}
   </section>;
 }

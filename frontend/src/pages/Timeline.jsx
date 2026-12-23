@@ -3,8 +3,8 @@ import { Icon } from "../icons";
 import { t, getLanguage } from "../lib/i18n";
 import { clockTime, localeFor } from "../lib/clock";
 import { parseTimestamp } from "../lib/time";
-import { serverText } from "../lib/serverText";
-import { explainAlert } from "../insights";
+import { translateBackend } from "../lib/backendText";
+import { entryName, explainAlert } from "../insights";
 import { fetchTimeline } from "../lib/timelineApi";
 
 // Filter chips map to the backend's kind groups.
@@ -63,7 +63,7 @@ export function groupByDay(items, now = new Date()) {
 // Alert descriptions are written case by case by the backend. When one has no
 // translation, show the plain explanation the Alerts page uses rather than English.
 function detailText(item) {
-  const text = serverText(item.detail);
+  const text = translateBackend(item.detail, item.device);
   if (text !== item.detail || getLanguage() === "en" || item.kind !== "alert_raised") return text;
   return explainAlert({ title: String(item.title || "").replace(/^New alert: /, "") }).meaning;
 }
@@ -137,11 +137,11 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
       <h2 id={`timeline-day-${group.key}`} className="timeline-day-title">{group.label}</h2>
       <ol className="timeline-list">
         {group.items.map(({ item, date }) => <li key={item.id} className={`timeline-item ${item.severity || "info"}`}>
-          <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "radar"} /></span>
+          <span className="timeline-icon" aria-hidden="true"><Icon name={ICONS[item.kind] || "live"} /></span>
           <div className="timeline-body">
-            <p className="timeline-title">{serverText(item.title)}</p>
+            <p className="timeline-title">{translateBackend(item.title, item.device)}</p>
             {item.detail && item.detail !== item.title && <p className="timeline-detail subtle">{detailText(item)}</p>}
-            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: item.device_name }) : t("Open device")}</button>}
+            {item.device_id != null && onOpenDevice && <button className="text-button timeline-open" onClick={() => onOpenDevice(item.device_id)}>{item.device_name ? t("Open {name}", { name: entryName({ ...item.device, device_id: item.device_id, name: item.device_name }) }) : t("Open device")}</button>}
           </div>
           {date && <time className="timeline-time" dateTime={date.toISOString()}>{timeOfDay(date)}</time>}
         </li>)}

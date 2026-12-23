@@ -44,12 +44,35 @@ describe("QuarantineControls", () => {
     expect(document.body.textContent).not.toMatch(/quarantine/i);
   });
 
+  it("calls an unnamed device what Devices calls it, in the reader's language", async () => {
+    const unnamed = { ...waiting, hostname: null, custom_name: null, vendor: "Espressif Inc.", vendor_name: "Espressif", device_type: "iot_device", display_name: "Espressif smart device" };
+    const hidden = { ...onPass, hostname: null, custom_name: null, device_type: "phone", display_name: "Phone (private address)", uses_private_address: true };
+    routes["GET /quarantine/devices"] = [unnamed, hidden];
+    const { unmount } = render(<QuarantineControls />);
+    expect(await screen.findByText("Espressif smart device")).toBeInTheDocument();
+    expect(screen.getByText("Phone (private address)")).toBeInTheDocument();
+    expect(screen.queryByText(/Espressif Inc/)).toBeNull();
+    unmount();
+    setLanguage("es");
+    render(<QuarantineControls />);
+    expect(await screen.findByText("Dispositivo inteligente Espressif")).toBeInTheDocument();
+    expect(screen.getByText("Teléfono (dirección privada)")).toBeInTheDocument();
+  });
+
   it("ignores a mode it has no words for instead of showing a raw value", async () => {
     routes["GET /settings/quarantine"] = { ...settings("off"), modes: ["off", "block", "guest_limited", "future_mode"] };
     render(<QuarantineControls />);
     await screen.findByText("new-phone");
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.queryByText("future_mode")).toBeNull();
+  });
+
+  it("names a phone that hides its address by its type, in the reader's language", async () => {
+    setLanguage("es");
+    routes["GET /quarantine/devices"] = [{ ...waiting, hostname: null, vendor: "Private / randomized MAC", device_type: "phone" }];
+    render(<QuarantineControls />);
+    expect(await screen.findByText("Teléfono (dirección privada)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/randomized/);
   });
 
   it("changes the mode with PUT", async () => {

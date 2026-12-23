@@ -12,7 +12,7 @@ const bare = (value) => String(value).toLowerCase().replace(/[^a-f0-9]/g, "");
 // Only what a person sees on a device row is searchable: never raw JSON keys or unrelated fields.
 export function deviceSearchFields(device) {
   const state = stateLabel(device);
-  return [deviceName(device), device.display_name, device.hostname, device.ip, device.mac, device.vendor, device.device_type, deviceTypeLabel(device.device_type), state.key, state.label]
+  return [deviceName(device), device.display_name, device.hostname, device.ip, device.mac, device.vendor, device.vendor_name, device.device_type, deviceTypeLabel(device.device_type), state.key, state.label]
     .filter((value) => value != null && value !== "")
     .map(String);
 }

@@ -1,4 +1,5 @@
 import { t } from "./lib/i18n";
+import { translateBackend } from "./lib/backendText";
 
 const API_ROOT = import.meta.env.VITE_API_ROOT || "";
 const TOKEN_KEY = "homeradar_token";
@@ -129,7 +130,7 @@ function pairingScreen() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.token) {
-        throw new Error(payload.detail || t("That code is invalid or expired."));
+        throw new Error(translateBackend(describeDetail(payload.detail).message) || t("That code is invalid or expired."));
       }
       setStoredToken(payload.token);
       cleanup();
@@ -188,23 +189,36 @@ export async function tokenReady() {
 }
 
 // FastAPI validation errors (422) arrive as a list of {loc, msg}. Turn them
-// into one readable sentence plus a per-field map for inline messages.
-export function describeDetail(detail) {
+// into one readable sentence plus a per-field map for inline messages, each run
+// through `say`.
+export function describeDetail(detail, say = (text) => text) {
   if (!Array.isArray(detail)) {
-    return { message: typeof detail === "string" ? detail : "", fields: {} };
+    return { message: typeof detail === "string" ? say(detail) : "", fields: {} };
   }
   const fields = {};
   const messages = detail.map((item) => {
     const text = String(item?.msg || "").replace(/^Value error, /, "");
+    const shown = say(text);
     const loc = Array.isArray(item?.loc) ? item.loc : [];
     const field = loc[loc.length - 1];
-    if (typeof field === "string" && field !== "body") fields[field] = text;
-    return text;
+    if (typeof field === "string" && field !== "body") fields[field] = shown;
+    return shown;
   }).filter(Boolean);
   return { message: [...new Set(messages)].join(" "), fields };
 }
 
 export const UNREACHABLE_MESSAGE = "Can't reach Home Radar. Check that it is running and that you're on the same network.";
+
+// What the server said no to, ready to show. `message` and `fields` are in the interface
+// language; `raw` and `rawFields` keep the server's own words for code that has to
+// recognise a particular refusal (see rawMessage() in lib/format.js).
+function refusal(status, detail) {
+  const fallback = `Request failed (${status})`;
+  const server = describeDetail(detail);
+  const shown = describeDetail(detail, translateBackend);
+  const error = new Error(shown.message || t("Request failed ({status})", { status }));
+  return Object.assign(error, { status, fields: shown.fields, raw: server.message || fallback, rawFields: server.fields });
+}
 
 export async function api(path, options = {}) {
   await ensureToken();
@@ -229,11 +243,7 @@ export async function api(path, options = {}) {
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    const { message, fields } = describeDetail(payload.detail);
-    const error = new Error(message || `Request failed (${response.status})`);
-    error.status = response.status;
-    error.fields = fields;
-    throw error;
+    throw refusal(response.status, payload.detail);
   }
   if (response.status === 204) return null;
   return response.json();

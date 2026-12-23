@@ -34,7 +34,7 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
         body: JSON.stringify({ ...policy, block_start: next.block_start || null, block_end: next.block_end || null }),
       });
       onPolicySaved?.(saved);
-      setMessage(next.block_start ? t("Bedtime saved: {window}.", { window: clockRange(next.block_start, next.block_end) }) : t("Bedtime turned off."));
+      setMessage(next.block_start ? endSentence(t("Bedtime saved: {window}.", { window: clockRange(next.block_start, next.block_end) })) : t("Bedtime turned off."));
     } catch (err) {
       setError(err.fields?.block_start || err.fields?.block_end || err.message || t("Couldn't save the bedtime."));
     } finally {

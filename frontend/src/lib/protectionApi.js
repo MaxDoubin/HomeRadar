@@ -2,6 +2,7 @@
 // router-checkup and privacy endpoints. Keeping the paths here means pages and tests
 // share one spelling of each URL.
 import { api, getStoredToken, tokenReady } from "../api";
+import { t } from "./i18n";
 
 const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) });
 
@@ -43,7 +44,7 @@ export async function downloadExport(format = "json") {
     headers: token ? { "X-HomeRadar-Token": token } : {},
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`Download failed (${response.status})`);
+  if (!response.ok) throw new Error(t("Download failed ({status})", { status: response.status }));
   const blob = await response.blob();
   const filename = format === "csv" ? "homeradar-export.zip" : "homeradar-export.json";
   const url = URL.createObjectURL(blob);

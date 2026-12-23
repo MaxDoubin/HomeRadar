@@ -7,7 +7,7 @@ import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
 import { localeFor } from "../lib/clock";
 import { t, tc } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
@@ -299,7 +299,7 @@ function NightActivity({ event, device }) {
   return <div className="investigation" aria-live="polite">
     <p className="panel-kicker">{t("Unusual for this device")}</p>
     <h2>{t("{name} is active at an odd hour", { name: device ? deviceName(device) : t("A device") })}</h2>
-    <p className="subtle">{habits.explanation || explainAlert(event.alert).meaning}</p>
+    <p className="subtle">{translateBackend(habits.explanation, device) || explainAlert(event.alert).meaning}</p>
     <HabitProfile hours={habits.typical_active_hours} highlightHour={hour} />
     <p className="small-note subtle">{t("Bars show when this device is normally active.")}{hour != null && ` ${t("The highlighted bar is {hour}, when this happened.", { hour: hourLabel(hour) })}`}</p>
     {habits.score != null && <dl className="facts"><div><dt>{t("How unusual")}</dt><dd>{t("{score} / 100", { score: Math.round(habits.score * 100) })}</dd></div></dl>}
@@ -312,7 +312,7 @@ function Timeline({ alerts, deviceCount }) {
     <p className="panel-kicker">{t("Recent detections")}</p>
     {alerts.length ? <ol>{alerts.slice(0, 6).map((alert) => <li key={alert.id}>
       <i className={`sev ${alert.severity}`} aria-hidden="true" />
-      <div><b>{serverText(alert.title)}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? ` · ${t("simulated")}` : ""}</small></div>
+      <div><b>{translateBackend(alert.title, alert.device)}</b><small>{timeAgo(alert.created_at)}{explainAlert(alert).simulated ? ` · ${t("simulated")}` : ""}</small></div>
     </li>)}</ol> : <p className="subtle">{deviceCount === 1 ? t("Nothing suspicious lately. Home Radar is watching 1\u00a0device.") : t("Nothing suspicious lately. Home Radar is watching {count}\u00a0devices.", { count: deviceCount })}</p>}
   </div>;
 }

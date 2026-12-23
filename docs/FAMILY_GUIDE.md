@@ -126,7 +126,8 @@ time. It is an estimate: Home Radar counts the 5-minute stretches of the day in 
 of the person's devices looked up a website, so background chatter can overcount and long
 reading sessions can undercount.
 
-Removing a device from a person removes the bedtime and pause that came from that person.
+Removing a device from a person removes the bedtime, the pause and the choices of what to
+block that came from that person.
 
 **Where to find it:** the **Family** page (under **More** on a phone). Add a person, pick
 their devices, and use the pause and bedtime controls described in the next section. **What
@@ -185,8 +186,8 @@ by site.
 - **For everyone at home:** the **Protection** page, under **What to block**. Each kind has a
   switch that says "Blocked" or "Allowed", with who has a different choice and how many
   website lookups were blocked in the last 24 hours (opening one site can cause several).
-  A change is saved right away. If a list has not been downloaded yet, an **Update lists**
-  button appears below.
+  A change is saved right away. If a list has not been downloaded yet, the panel says so
+  at the top and offers an **Update lists** button.
 - **For one person:** the **Family** page, **What to block** on their card. Each kind can be
   "Same as home", "Block" or "Allow". It applies to all of that person's devices, including
   ones you add later.
@@ -271,7 +272,8 @@ a moment for devices to notice.
 A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.
 Set it up in **Settings** under "Weekly email":
 
-1. Enter the address under "Send the summary to" and save. With no address the email stays
+1. Enter the address under "Send the summary to", choose the language of the email (English
+   or Spanish), and save. With no address the email stays
    off.
 2. Home Radar sends through your own mail provider, so it needs that provider's server
    details. Fill in "Email server" in the same section (your provider's help pages list the

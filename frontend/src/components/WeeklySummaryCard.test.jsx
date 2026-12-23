@@ -13,7 +13,7 @@ import { WeeklySummaryCard } from "./WeeklySummaryCard";
 const source = readFileSync(resolve(process.cwd(), "../backend/timeline.py"), "utf8");
 const body = source.slice(source.indexOf("def _highlights("), source.indexOf("def render_weekly_summary_text("));
 const sentenceFor = (key) => {
-  const line = [...body.matchAll(/(?:line = |out\.append\()f"([^"]+)"/g)].map((match) => match[1]).find((text) => text.includes(`c['${key}']`));
+  const line = [...body.matchAll(/(?:line = |out\.append\(|else )f"([^"]+)"/g)].map((match) => match[1]).find((text) => text.includes(`c['${key}']`));
   return line?.replace(/\{_plural\([^,]+, '([^']+)'\)\}/g, "4 $1s").replace(/\{[^}]+\}/g, "4");
 };
 const CHIPS = { threats_stopped: "4 threats stopped", trackers_blocked: "4 trackers blocked", new_devices: "4 new devices", alerts_raised: "4 alerts", pauses: "4 pauses" };

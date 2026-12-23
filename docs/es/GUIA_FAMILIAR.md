@@ -133,8 +133,8 @@ Es una estimación: Home Radar cuenta los tramos de 5 minutos del día en que al
 dispositivos buscó un sitio web, así que la actividad de fondo puede contar de más y una
 lectura larga puede contar de menos.
 
-Si quitas un dispositivo de una persona, se le quitan la hora de dormir y la pausa que
-venían de esa persona.
+Si quitas un dispositivo de una persona, se le quitan la hora de dormir, la pausa y las
+elecciones de qué bloquear que venían de esa persona.
 
 **Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
 persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
@@ -198,7 +198,7 @@ sitio por sitio.
   interruptor que dice "Bloqueado" o "Permitido", para quién es distinto y cuántas
   búsquedas de sitios se bloquearon en las últimas 24 horas (abrir un solo sitio puede
   causar varias). Los cambios se guardan de inmediato. Si falta descargar
-  alguna lista, abajo aparece el botón **Actualizar listas**.
+  alguna lista, el panel lo avisa arriba y te ofrece el botón **Actualizar listas**.
 - **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
   puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
   dispositivos, también a los que agregues después.
@@ -288,7 +288,8 @@ puede tardar un momento en notarse en los dispositivos.
 Un resumen corto de la semana enviado a un solo buzón: dispositivos nuevos, amenazas
 bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal":
 
-1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
+1. Escribe la dirección en "Enviar el resumen a", elige el idioma del correo (inglés o
+   español) y guarda. Sin dirección, el correo queda
    apagado.
 2. Home Radar envía por medio de tu propio proveedor de correo, así que necesita los datos
    del servidor de ese proveedor. Llena "Servidor de correo" en esa misma sección (las

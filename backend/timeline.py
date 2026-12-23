@@ -21,10 +21,13 @@ query has a LIMIT of ``limit + 1``.
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.dns import categories
+from backend.insights.naming import identities
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -57,11 +60,6 @@ _EVENT_KIND_SQL = """CASE
     WHEN e.event_type LIKE '%paused' OR e.event_type LIKE '%resumed'
          OR e.event_type LIKE 'bedtime%' OR e.event_type LIKE 'pause%' THEN 'pause'
     ELSE 'activity' END"""
-
-_DEVICE_NAME_SQL = (
-    "COALESCE(NULLIF(d.hostname, ''), CASE WHEN d.vendor IS NOT NULL AND d.vendor != '' "
-    "THEN d.vendor || ' device' END, d.ip, d.mac)"
-)
 
 
 def _utc_iso(value: str | datetime | None) -> str | None:
@@ -151,15 +149,19 @@ def _meta(raw: str | None) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _who(name: str | None) -> str:
-    return name or "A device"
+def _who(device: dict | None) -> str:
+    return _name_of(device) or "A device"
+
+
+def _name_of(device: dict | None) -> str | None:
+    return device["display_name"] if device else None
 
 
 def _humanize(event_type: str) -> str:
     return event_type.replace("_", " ").capitalize()
 
 
-def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, meta) -> dict[str, Any]:
+def _item(item_id, ts, kind, severity, title, detail, device_id, device, meta) -> dict[str, Any]:
     return {
         "id": item_id,
         "ts": ts,
@@ -168,20 +170,77 @@ def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, me
         "title": title,
         "detail": detail,
         "device_id": device_id,
-        "device_name": device_name,
+        "device_name": _name_of(device),
+        "device": device,  # how the name in the sentences came about: see naming.identities()
         "meta": meta,
     }
 
 
-def _event_item(row) -> dict[str, Any]:
+# How long a pause lasts, by the code the pause button sends (family.DURATIONS).
+PAUSE_WORDS = {
+    "15m": "for 15 minutes",
+    "1h": "for 1 hour",
+    "tomorrow": "until tomorrow",
+    "until_resumed": "until someone turns it back on",
+}
+# Notes as earlier versions stored them, codes and all.
+_OLD_PAUSE = re.compile(r"^Paused internet for (.+) \((\w+)\)$", re.S)
+_OLD_ALLOWED = re.compile(r"^(\S+) is now (for a while|always) allowed for (.+)$", re.S)
+
+
+def _reworded(note: str) -> str:
+    """An older stored note in today's words, so nobody reads "(until_resumed)"."""
+    if (match := _OLD_PAUSE.match(note)) and match[2] in PAUSE_WORDS:
+        return f"Paused internet for {match[1]} {PAUSE_WORDS[match[2]]}"
+    if match := _OLD_ALLOWED.match(note):
+        how = "always allowed" if match[2] == "always" else "allowed for a while"
+        where = "for the whole household" if match[3] == "the whole household" else f"on {match[3]}"
+        return f"{match[1]} is now {how} {where}"
+    return note
+
+
+def _device_note(event_type: str, who: str, raw: str, meta: dict[str, Any]) -> tuple[str, str] | None:
+    """(title, detail) for events that store only a short note ("ended early", or a bare name)."""
+    if event_type == "device_paused":
+        how_long = PAUSE_WORDS.get(str(meta.get("duration")), "for a while")
+        title = f"Paused the internet on {who} {how_long}"
+        return title, title
+    if event_type == "device_resumed":
+        title = f"Turned the internet back on for {who}"
+        return title, title
+    if event_type == "renamed":
+        title = (f"{who} went back to its automatic name" if raw == "reverted to automatic name"
+                 else f"A device is now called \"{raw}\"")
+        return title, title
+    if event_type == "device_quarantined":
+        return f"{who} is waiting for approval", "It has not been approved yet."
+    if event_type == "device_approved":
+        title = f"{who} no longer has to wait for approval"
+        return title, title
+    if event_type == "guest_pass_started":
+        hours = raw.split(" ", 1)[0]
+        title = f"{who} got a guest pass for {hours} {'hour' if hours == '1' else 'hours'}"
+        return title, "It can use the internet until the pass runs out."
+    if event_type == "guest_pass_expired":
+        title = f"{who}'s guest pass was ended early" if raw == "ended early" else f"{who}'s guest pass ran out"
+        return title, "It is waiting for your approval again."
+    return None
+
+
+def _devices(conn, rows) -> dict[int, dict]:
+    """The devices behind ``rows``, named as the Devices page names them."""
+    return identities(conn, (row["device_id"] for row in rows))
+
+
+def _event_item(row, device: dict | None) -> dict[str, Any]:
     kind = row["kind"]
-    name = row["device_name"]
-    who = _who(name)
-    raw = row["detail"] or ""
+    who = _who(device)
+    raw = _reworded(row["detail"] or "")
+    meta = _meta(row["meta"])
     severity = "info"
     if kind == "new_device":
         title = f"{who} joined your network"
-        detail = "A new device showed up. Check that you recognise it."
+        detail = "A new device showed up. Check that you recognize it."
         severity = "notice"
     elif kind == "approval":
         title, detail = f"{who} was approved", "You said this device is allowed on your network."
@@ -198,12 +257,13 @@ def _event_item(row) -> dict[str, Any]:
         title = "A protection setting changed"
         detail = raw or "A protection setting was changed."
         severity = "notice"
+    elif raw and (note := _device_note(row["event_type"], who, raw, meta)):
+        title, detail = note
     else:  # pause and anything another track records
-        title = raw or _humanize(row["event_type"])
-        detail = raw or _humanize(row["event_type"])
+        title = detail = raw or _humanize(row["event_type"])
     return _item(
         f"event:{row['id']}", row["ts"], kind, severity, title, detail,
-        row["device_id"], name, {**_meta(row["meta"]), "event_type": row["event_type"]},
+        row["device_id"], device, {**meta, "event_type": row["event_type"]},
     )
 
 
@@ -212,7 +272,7 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
     rs, rp = _range("e.created_at", since, until)
     sql = (
         f"SELECT e.id, e.created_at AS ts, e.event_type, e.detail, e.meta, e.device_id, "  # nosec B608: fixed fragments only
-        f"{_EVENT_KIND_SQL} AS kind, {_DEVICE_NAME_SQL} AS device_name "
+        f"{_EVENT_KIND_SQL} AS kind "
         "FROM events e LEFT JOIN devices d ON d.id = e.device_id "
         f"WHERE e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})"
     )
@@ -237,7 +297,9 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
     order = "DESC" if direction == "before" else "ASC"
     sql += f" ORDER BY e.created_at {order}, e.id {order} LIMIT ?"
     params.append(n)
-    return [_event_item(r) for r in conn.execute(sql, params).fetchall()]
+    rows = conn.execute(sql, params).fetchall()
+    devices = _devices(conn, rows)
+    return [_event_item(r, devices.get(r["device_id"])) for r in rows]
 
 
 def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
@@ -247,7 +309,7 @@ def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, sin
     rs, rp = _range("a.created_at", since, until)
     sql = (
         "SELECT a.id, a.created_at AS ts, a.severity, a.title, a.description, a.device_id, "  # nosec B608: fixed fragments only
-        f"a.is_resolved, {_DEVICE_NAME_SQL} AS device_name "
+        "a.is_resolved "
         "FROM alerts a LEFT JOIN devices d ON d.id = a.device_id WHERE 1 = 1"
     )
     params: list[Any] = []
@@ -263,15 +325,34 @@ def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, sin
     sql += f" ORDER BY a.created_at {order}, a.id {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
+    rows = conn.execute(sql, params).fetchall()
+    devices = _devices(conn, rows)
+    for r in rows:
+        device = devices.get(r["device_id"])
         severity = "warning" if r["severity"] in ("warning", "critical") else "info"
         items.append(_item(
             f"alert:{r['id']}", r["ts"], "alert_raised", severity,
             f"New alert: {r['title']}", r["description"] or r["title"],
-            r["device_id"], r["device_name"],
+            r["device_id"], device,
             {"alert_id": r["id"], "alert_severity": r["severity"], "resolved": bool(r["is_resolved"])},
         ))
     return items
+
+
+_REASON = re.compile(r"^(?:Network exposure: (?=\D))?(.+): ([+-]\d+)$", re.S)
+
+
+def _score_reasons(stored: str) -> list[str]:
+    """"Network exposure: telnet exposed: -5; Open security alert: -10" in plain words."""
+    out = []
+    for part in filter(None, stored.split("; ")):
+        if match := _REASON.match(part):
+            # Earlier versions lowercased the first letter of "RTSP" and "SMB" too.
+            label = re.sub(r"^[a-z](?=[A-Z]{2})", lambda first: first[0].upper(), match[1])
+            points = abs(int(match[2]))
+            part = f"{label[:1].upper()}{label[1:]} ({_plural(points, 'point')} off)"
+        out.append(part)
+    return out
 
 
 def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
@@ -291,8 +372,7 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
         params.append(device_id)
     order = "DESC" if direction == "before" else "ASC"
     sql = (
-        "SELECT x.id, x.created_at AS ts, x.score, x.prev_score, x.reason, x.device_id, "  # nosec B608: fixed fragments only
-        f"{_DEVICE_NAME_SQL} AS device_name "
+        "SELECT x.id, x.created_at AS ts, x.score, x.prev_score, x.reason, x.device_id "  # nosec B608: fixed fragments only
         f"FROM ({inner}) x LEFT JOIN devices d ON d.id = x.device_id "
         f"WHERE x.prev_score IS NOT NULL AND ABS(x.score - x.prev_score) >= {SCORE_CHANGE_MIN}"
     )
@@ -302,18 +382,24 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
     sql += f" ORDER BY x.created_at {order}, x.id {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
-        who = _who(r["device_name"])
+    rows = conn.execute(sql, params).fetchall()
+    devices = _devices(conn, rows)
+    for r in rows:
+        device = devices.get(r["device_id"])
+        who = _who(device)
         delta = r["score"] - r["prev_score"]
         went = "improved" if delta > 0 else "dropped"
         severity = "notice" if delta <= -15 else "info"
         detail = f"It {went} from {r['prev_score']} to {r['score']}."
-        if r["reason"]:
-            detail += f" Reason: {r['reason']}."
+        if reasons := _score_reasons(r["reason"] or ""):
+            # What is stored with a score is everything that lowers it now, so after a
+            # rise it is what is left to fix, not the reason the score went up.
+            lead = "Still lowering it" if delta > 0 else "Reason" if len(reasons) == 1 else "Reasons"
+            detail += f" {lead}: {'; '.join(reasons)}."
         items.append(_item(
             f"score:{r['id']}", r["ts"], "score_change", severity,
             f"{who}'s trust score {went} to {r['score']}", detail,
-            r["device_id"], r["device_name"],
+            r["device_id"], device,
             {"old_score": r["prev_score"], "new_score": r["score"], "reason": r["reason"]},
         ))
     return items
@@ -339,7 +425,7 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     sql = (
         "SELECT substr(t.created_at, 1, 13) || ':00:00+00:00' AS ts, MIN(t.id) AS gid, "  # nosec B608: fixed fragments only
         "t.device_id AS device_id, COUNT(*) AS n, COUNT(DISTINCT t.domain) AS domains, "
-        f"MIN(t.domain) AS example, {_DEVICE_NAME_SQL} AS device_name "
+        "MIN(t.domain) AS example "
         "FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id "
         "WHERE t.block_category = ?"
     )
@@ -372,8 +458,11 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     sql += f" ORDER BY ts {order}, gid {order} LIMIT ?"
     params.append(n)
     items = []
-    for r in conn.execute(sql, params).fetchall():
-        who = _who(r["device_name"])
+    rows = conn.execute(sql, params).fetchall()
+    devices = _devices(conn, rows)
+    for r in rows:
+        device = devices.get(r["device_id"])
+        who = _who(device)
         count = r["n"]
         noun = "dangerous connection" if count == 1 else "dangerous connections"
         detail = (
@@ -384,9 +473,9 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             detail += f" Example: {r['example']}."
         items.append(_item(
             f"threat:{r['gid']}", r["ts"], "threat_blocked", "warning",
-            f"Stopped {count} {noun}" + (f" from {who}" if r["device_name"] else ""),
+            f"Stopped {count} {noun}" + (f" from {who}" if device else ""),
             detail + " It was blocked before it could cause harm.",
-            r["device_id"], r["device_name"],
+            r["device_id"], device,
             {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
         ))
     return items
@@ -488,7 +577,7 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     The period is the half-open interval ``[now - 7 days, now)``: something that
     happened exactly at ``start`` counts, something exactly at ``end`` does not.
     Returns ``{"period": {"start", "end"}, "counts": {...}, "highlights": [<=5 str],
-    "headline": str}``. Cost: one grouped query per source, all index-range scans.
+    "headline": str, "devices": [...]}``. Cost: one grouped query per source, all index-range scans.
     """
     end_dt = now or datetime.now(timezone.utc)
     if end_dt.tzinfo is None:
@@ -498,19 +587,21 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     counts = dict.fromkeys(_COUNT_KEYS, 0)
 
     for r in conn.execute(
-        f"""SELECT {_EVENT_KIND_SQL} AS kind, e.event_type AS event_type, COUNT(*) AS n
+        f"""SELECT {_EVENT_KIND_SQL} AS kind, e.event_type AS event_type, COUNT(*) AS n,
+                   COUNT(DISTINCT COALESCE(e.device_id, -e.id)) AS devices
             FROM events e WHERE e.created_at >= ? AND e.created_at < ?
             AND e.event_type NOT IN ({','.join('?' * len(_NOISE_EVENTS))})
             GROUP BY kind, e.event_type""",  # nosec B608
         [start, end, *_NOISE_EVENTS],
     ).fetchall():
         kind, n = r["kind"], r["n"]
+        # "2 new devices" means two devices, not one that was removed and came back.
         if kind == "new_device":
-            counts["new_devices"] += n
+            counts["new_devices"] += r["devices"]
         elif kind == "approval":
-            counts["approvals"] += n
+            counts["approvals"] += r["devices"]
         elif kind == "block":
-            counts["blocks"] += n
+            counts["blocks"] += r["devices"]
         elif kind == "alert_resolved":
             counts["alerts_resolved"] += n
         elif kind == "protection_change":
@@ -539,11 +630,13 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
         (start, end),
     ).fetchone()[0]
 
+    highlights, devices = _highlights(conn, counts, start, end)
     return {
         "period": {"start": start, "end": end},
         "counts": counts,
-        "highlights": _highlights(conn, counts, start, end),
+        "highlights": highlights,
         "headline": _headline(counts),
+        "devices": devices,  # those the highlights name: see naming.identities()
     }
 
 
@@ -563,31 +656,43 @@ def _headline(c: dict[str, int]) -> str:
     return "A quiet week: nothing needed your attention."
 
 
-def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
+def _listed(names: list[str], total: int) -> str:
+    """"Den TV, Espressif smart device \u00d72, and 9 more"."""
+    text = ", ".join(name if times == 1 else f"{name} \u00d7{times}" for name, times in Counter(names).items())
+    return text + (f", and {total - len(names)} more" if total > len(names) else "")
+
+
+def _highlights(conn, c: dict[str, int], start: str, end: str) -> tuple[list[str], list[dict]]:
+    """(sentences, the devices they name)."""
     out: list[str] = []
+    named: list[dict] = []
     if c["threats_stopped"]:
         top = conn.execute(
-            f"""SELECT {_DEVICE_NAME_SQL} AS name, COUNT(*) AS n
-               FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id
-               WHERE t.block_category = ? AND t.created_at >= ? AND t.created_at < ?
-               GROUP BY t.device_id ORDER BY n DESC LIMIT 1""",  # nosec B608
+            """SELECT device_id, COUNT(*) AS n FROM traffic_logs
+               WHERE block_category = ? AND created_at >= ? AND created_at < ?
+               GROUP BY device_id ORDER BY n DESC LIMIT 1""",
             (categories.THREAT, start, end),
         ).fetchone()
         line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
-        if top and top["name"] and top["n"] < c["threats_stopped"]:
-            line += f" Most came from {top['name']}."
+        device = _devices(conn, [top]).get(top["device_id"]) if top else None
+        if device and c["threats_stopped"] / 2 < top["n"] < c["threats_stopped"]:
+            named.append(device)
+            line += f" Most came from {device['display_name']}."
         out.append(line)
     if c["new_devices"]:
-        names = [
-            r[0] for r in conn.execute(
-                f"""SELECT {_DEVICE_NAME_SQL} FROM events e LEFT JOIN devices d ON d.id = e.device_id
-                    WHERE e.event_type = 'new_device' AND e.created_at >= ? AND e.created_at < ?
-                    ORDER BY e.created_at DESC, e.id DESC LIMIT 3""",  # nosec B608
-                (start, end),
-            ).fetchall()
-        ]
+        joined = conn.execute(
+            """SELECT device_id FROM events
+               WHERE event_type = 'new_device' AND created_at >= ? AND created_at < ?
+                 AND device_id IS NOT NULL
+               GROUP BY device_id ORDER BY MAX(created_at) DESC, MAX(id) DESC LIMIT 3""",
+            (start, end),
+        ).fetchall()
+        by_id = _devices(conn, joined)
+        arrived = [by_id[row["device_id"]] for row in joined if row["device_id"] in by_id]
+        named += arrived
+        names = [device["display_name"] for device in arrived]
         line = f"{_plural(c['new_devices'], 'new device')} joined your network"
-        out.append(line + (f": {', '.join(n for n in names if n)}." if names else "."))
+        out.append(line + (f": {_listed(names, c['new_devices'])}." if names else "."))
     if c["blocks"]:
         out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
     if c["alerts_raised"]:
@@ -604,8 +709,9 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
     if c["score_changes"]:
         out.append(f"{_plural(c['score_changes'], 'change')} in device trust scores worth a look.")
     if c["trackers_blocked"]:
-        out.append(f"{c['trackers_blocked']:,} ad and tracking requests were blocked.")
-    return out[:5]
+        out.append("1 ad or tracking request was blocked." if c["trackers_blocked"] == 1
+                   else f"{c['trackers_blocked']:,} ad and tracking requests were blocked.")
+    return out[:5], named
 
 
 def render_weekly_summary_text(summary: dict[str, Any]) -> str:

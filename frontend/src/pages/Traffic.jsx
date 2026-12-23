@@ -10,7 +10,7 @@ export function Traffic({ traffic }) {
     <div className="page-heading"><div><h1>{t("Traffic")}</h1><p className="subtle">{t("Which websites your devices look up, and what Home Radar stopped.")}</p></div></div>
     <WebsiteCheck />
     <section className="summary compact" aria-label={t("Traffic summary")}>
-      <div className="fact"><b>{formatNumber(traffic.queries)}</b><span>{t("lookups in the last 24 hours")}</span></div>
+      <div className="fact"><b>{formatNumber(traffic.lookups ?? traffic.queries)}</b><span>{t("lookups in the last 24 hours")}</span></div>
       <div className="fact"><b className="warn-text">{formatNumber(traffic.blocked)}</b><span>{t("blocked threats and trackers")}</span></div>
       <div className="fact"><b>{formatNumber(kilobytes)} KB</b><span>{t("of traffic observed")}</span></div>
     </section>

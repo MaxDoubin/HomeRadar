@@ -1,4 +1,5 @@
 import { clockRange, clockTime, endSentence } from "./clock";
+import { entryName } from "../insights";
 import { t } from "./i18n";
 
 // Says what GET /bedtime knows about one device, in the reader's language. The backend's
@@ -48,7 +49,7 @@ export function bedtimeNow(entry) {
 
 // One line for the report card.
 export function bedtimeSentence(entry) {
-  const name = entry.name;
+  const name = entryName(entry);
   const now = bedtimeBroken(entry) || entry.internet_enabled === false ? bedtimeNow(entry) : "";
   const nights = Array.isArray(entry.nights) ? entry.nights : [{ when: "every", start: entry.block_start, end: entry.block_end }];
   const window = (when) => { const night = nights.find((item) => item.when === when); return night ? clockRange(night.start, night.end) : ""; };

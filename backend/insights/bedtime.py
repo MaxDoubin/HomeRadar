@@ -20,6 +20,7 @@ from backend.dns.policy import (
     upcoming_window,
 )
 from backend.insights import device_display_name
+from backend.insights.naming import identity_fields
 
 
 def _clock(value: time | datetime) -> str:
@@ -104,6 +105,7 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
     if not paused and not window and not invalid and not same:
         return None
     entry = {
+        **identity_fields(device),
         "device_id": device["id"],
         "name": device_display_name(device),
         "block_start": window[0].isoformat() if window and weekly else (policy.get("block_start") if window else None),

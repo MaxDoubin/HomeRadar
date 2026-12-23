@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bedtimeNights, bedtimeNow, bedtimeSentence } from "./bedtime";
-import { clockRange, clockTime, dateTimeLabel, formatNumber, hourLabel, localeFor } from "./clock";
+import { clockRange, clockTime, dateTimeLabel, endSentence, formatNumber, hourLabel, localeFor } from "./clock";
 import { setLanguage } from "./i18n";
 
 const NB = "\u00a0";
@@ -23,10 +23,10 @@ describe("one way to write a time", () => {
   });
 
   it("ends a sentence with one full stop, also after \"a.m.\"", () => {
-    const entry = { name: "Tablet", nights: [{ when: "every", start: "20:30", end: "07:00" }] };
-    expect(bedtimeSentence(entry)).toMatch(/7:00\sAM\.$/);
+    expect(endSentence(`Every night, ${clockRange("20:30", "07:00")}.`)).toMatch(/7:00\sAM\.$/);
     setLanguage("es");
-    expect(bedtimeSentence(entry)).toMatch(/7:00\sa\.m\.$/);
+    expect(endSentence(`Todas las noches, ${clockRange("20:30", "07:00")}.`)).toMatch(/7:00\sa\.m\.$/);
+    expect(endSentence("Sin punto")).toBe("Sin punto.");
   });
 
   it("does not switch to a 24-hour clock or another language with the browser", () => {
@@ -52,7 +52,7 @@ describe("bedtimes in words", () => {
   });
 
   it("says what is happening now, in the reader's language", () => {
-    const base = { name: "Tablet", block_start: "20:30", block_end: "07:00", nights: every, schedule_valid: true, internet_enabled: true };
+    const base = { device_id: 4, name: "Tablet", block_start: "20:30", block_end: "07:00", nights: every, schedule_valid: true, internet_enabled: true };
     expect(bedtimeNow({ ...base, active_now: false, summary: "Goes offline at 8:30 PM" })).toBe("");
     expect(plain(bedtimeNow({ ...base, active_now: true, next_change_at: "2026-01-06T07:00:00-05:00" }))).toBe("Offline until 7:00 AM");
     expect(plain(bedtimeNow({ ...base, active_now: true, summary: "Internet paused", paused_until: "2026-01-05T16:15:00-05:00" }))).toBe("Internet paused until 4:15 PM");

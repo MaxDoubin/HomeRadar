@@ -76,6 +76,23 @@ def test_settings_change_records_protection_event(client, auth_headers, db_path)
     assert [r[0] for r in rows] == ["Security notifications were turned off"]
 
 
+@pytest.mark.parametrize("event_type,note,title,detail", [
+    ("renamed", "Printer", 'A device is now called "Printer"', None),
+    ("renamed", "reverted to automatic name", "host1 went back to its automatic name", None),
+    ("device_quarantined", "waiting for approval", "host1 is waiting for approval", "It has not been approved yet."),
+    ("device_approved", "quarantine lifted", "host1 no longer has to wait for approval", None),
+    ("guest_pass_started", "1 hour(s)", "host1 got a guest pass for 1 hour", "It can use the internet until the pass runs out."),
+    ("guest_pass_started", "24 hour(s)", "host1 got a guest pass for 24 hours", "It can use the internet until the pass runs out."),
+    ("guest_pass_expired", "ended early", "host1's guest pass was ended early", "It is waiting for your approval again."),
+    ("guest_pass_expired", "returned to quarantine", "host1's guest pass ran out", "It is waiting for your approval again."),
+])
+def test_bare_event_notes_become_sentences(conn, event_type, note, title, detail):
+    device = add_device(conn)
+    record_event(conn, event_type, note, device_id=device)
+    item = timeline.get_timeline(conn, limit=1)["items"][0]
+    assert (item["title"], item["detail"]) == (title, detail or title)
+
+
 # --- feed ---------------------------------------------------------------------
 
 
@@ -112,7 +129,7 @@ def test_feed_ordering_kinds_and_item_shape(conn):
     assert stamps == sorted(stamps, reverse=True)
     item = page["items"][0]
     assert set(item) == {"id", "ts", "kind", "severity", "title", "detail",
-                         "device_id", "device_name", "meta"}
+                         "device_id", "device_name", "device", "meta"}
     assert item["id"].startswith("score:")
     assert "dropped to 60" in item["title"] and item["device_name"] == "Emma's iPad"
     by_kind = {i["kind"]: i for i in page["items"]}
@@ -409,7 +426,7 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
         dev = add_device(c)
         add_threats(c, dev, 2, datetime.now(timezone.utc).isoformat())
     weekly = client.get("/timeline/weekly-summary").json()
-    assert set(weekly) == {"period", "counts", "highlights", "headline"}
+    assert set(weekly) == {"period", "counts", "highlights", "headline", "devices"}
     assert weekly["counts"]["threats_stopped"] == 2
     text = client.get("/timeline/weekly-summary?format=text").json()
     assert "Threats stopped:      2" in text["text"]
@@ -420,3 +437,60 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
     assert impact["threats_stopped"]["value"] == 2
     assert impact["devices_protected"]["value"] == 1
     assert impact["days_protected"]["value"] >= 1
+
+
+def test_a_phone_with_a_private_address_is_not_named_after_a_placeholder(conn):
+    dev = models.upsert_device(conn, mac="02:11:22:33:44:55", ip="192.168.1.9", hostname=None,
+                               vendor="Private / randomized MAC")
+    models.set_device_authorization(conn, dev, 1)
+    titles = [item["title"] for item in timeline.get_timeline(conn, limit=10)["items"]]
+    assert "Device (private address) was approved" in titles
+    assert not any("randomized" in title for title in titles)
+
+
+def test_most_came_from_needs_a_real_majority(db_path):
+    from backend import timeline
+    from backend.db import models
+    from backend.dns import categories
+
+    with models.get_conn(db_path) as conn:
+        ids = [models.upsert_device(conn, f"AA:BB:CC:DD:EE:0{n}", f"192.168.1.{n}", f"dev{n}", None) for n in (1, 2)]
+
+        def hit(device_id):
+            models.log_traffic(conn, device_id=device_id, domain="bad.example", was_blocked=True,
+                               block_category=categories.THREAT)
+        for device_id in ids:
+            hit(device_id)
+        assert "Most came from" not in timeline.weekly_summary(conn)["highlights"][0]
+        hit(ids[1])
+        assert "Most came from Dev2" in timeline.weekly_summary(conn)["highlights"][0].replace("dev2", "Dev2")
+
+
+# --- plain words ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stored, shown", [
+    ("Paused internet for Mia (until_resumed)", "Paused internet for Mia until someone turns it back on"),
+    ("Paused internet for Mia (1h)", "Paused internet for Mia for 1 hour"),
+    ("Paused internet for Mia (soon)", "Paused internet for Mia (soon)"),
+    ("a.example is now for a while allowed for Den TV", "a.example is now allowed for a while on Den TV"),
+    ("a.example is now always allowed for the whole household", "a.example is now always allowed for the whole household"),
+])
+def test_notes_from_earlier_versions_lose_their_codes(conn, stored, shown):
+    record_event(conn, "protection_changed", stored)
+    item = timeline.get_timeline(conn, limit=1)["items"][0]
+    assert item["detail"] == shown
+
+
+def test_a_pause_says_how_long_it_lasts(conn):
+    dev = add_device(conn)
+    for code in timeline.PAUSE_WORDS:
+        record_event(conn, "device_paused", "Paused", device_id=dev, meta={"duration": code})
+    titles = [item["title"] for item in timeline.get_timeline(conn, limit=10)["items"]]
+    assert "Paused the internet on host1 until someone turns it back on" in titles
+    assert not any("_" in title or "(" in title for title in titles)
+
+
+def test_score_reasons_keep_their_capitals_and_count_points():
+    reasons = timeline._score_reasons("Network exposure: RTSP exposed: -5; Network exposure: rTSP exposed: -1; Open security alert: -10")
+    assert reasons == ["RTSP exposed (5 points off)", "RTSP exposed (1 point off)", "Open security alert (10 points off)"]

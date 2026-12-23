@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "./lib/i18n";
-import { deviceMaker, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, usesPrivateAddress, vendorHint, vulnerabilitySummary } from "./insights";
+import { distinctNames, deviceMaker, entryName, deviceMakerLabel, deviceName, deviceSubtitle, deviceTypeLabel, explainAlert, formatClock, friendlyError, gradeVerdict, letterGrade, overviewHeadline, plural, reportTips, usesPrivateAddress, vendorHint, vulnerabilitySummary } from "./insights";
 
 describe("deviceTypeLabel", () => {
   it("formats device types for people, keeping acronyms intact", () => {
@@ -221,18 +221,39 @@ describe("deviceName", () => {
     const tv = { ...base, vendor: "Samsung Electronics Co.,Ltd", device_type: "smart_tv", display_name: "Samsung TV" };
     const hidden = { ...base, vendor: null, device_type: "unknown", display_name: "Unknown device", uses_private_address: true };
     const junkHost = { ...base, hostname: "unknown", vendor: "Dell", device_type: "laptop", display_name: "Dell device" };
+    // English readers get the backend's wording, so no page names one device two ways.
     expect(deviceName(plug)).toBe("Espressif smart device");
-    expect(deviceName(tv)).toBe("Samsung smart TV");
+    expect(deviceName(tv)).toBe("Samsung TV");
     expect(deviceName(hidden)).toBe("Device (private address)");
-    expect(deviceName(junkHost)).toBe("Dell laptop");
+    expect(deviceName(junkHost)).toBe("Dell device");
     expect(deviceName({ ...base, vendor: null, device_type: "printer", display_name: "Printer" })).toBe("Printer");
     expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Unknown device");
     expect(usesPrivateAddress(hidden)).toBe(true);
     expect(deviceSubtitle(hidden)).toBe("Unknown · Uses a private Wi-Fi address");
     setLanguage("es");
     expect(deviceName(plug)).toBe("Dispositivo inteligente Espressif");
+    expect(deviceName(junkHost)).toBe("Laptop Dell");
     expect(deviceName(hidden)).toBe("Dispositivo (dirección privada)");
+    expect(deviceName({ ...base, vendor: "LCFC(HeFei) Electronics Technology co., ltd", vendor_name: "Lenovo", device_type: "computer", display_name: "Lenovo computer" })).toBe("Computadora Lenovo");
+    expect(deviceName({ ...base, vendor: "Espressif", brand: "Shelly", device_type: "iot_device", display_name: "Shelly smart device" })).toBe("Dispositivo inteligente Shelly");
+    expect(deviceName({ ...base, vendor: "Acme, Inc.", vendor_name: "Acme", device_type: "unknown", display_name: "Acme device" })).toBe("Dispositivo Acme");
+    expect(deviceName({ ...base, vendor: null, device_type: "phone", display_name: "Phone (private address)", uses_private_address: true })).toBe("Teléfono (dirección privada)");
     expect(deviceName({ ...base, vendor: null, device_type: "unknown", display_name: "Unknown device" })).toBe("Dispositivo desconocido");
+  });
+
+  it("shows the maker as people say it, not the company's registered name", () => {
+    expect(deviceMaker({ vendor: "Apple, Inc.", vendor_name: "Apple" })).toBe("Apple");
+    expect(deviceSubtitle({ device_type: "laptop", vendor: "LCFC(HeFei) Electronics Technology co., ltd", vendor_name: "Lenovo" })).toBe("Laptop · Lenovo");
+  });
+
+  it("names a report row like the device it is about", () => {
+    const row = { device_id: 4, name: "Phone (private address)", display_name: "Phone (private address)", custom_name: null, hostname: null, device_type: "phone", uses_private_address: true };
+    expect(entryName(row)).toBe("Phone (private address)");
+    expect(entryName({ device_id: 4, name: "Kitchen" })).toBe("Kitchen");
+    setLanguage("es");
+    expect(entryName(row)).toBe("Teléfono (dirección privada)");
+    expect(entryName({ device_id: null, name: "Unrecognized device" })).toBe("Dispositivo no reconocido");
+    expect(entryName({ ...row, name: "Mom's phone", custom_name: "Mom's phone", display_name: "Mom's phone" })).toBe("Mom's phone");
   });
 
   it("translates the generated names into Spanish", () => {
@@ -241,5 +262,18 @@ describe("deviceName", () => {
     expect(deviceName({ device_type: "unknown", mac_randomized: 1 })).toBe("Dispositivo (dirección privada)");
     expect(deviceName({ vendor: "Apple", device_type: "phone" })).toBe("Teléfono Apple");
     expect(deviceSubtitle({ device_type: "phone", mac_randomized: 1 })).toBe("Teléfono · Usa una dirección Wi-Fi privada");
+  });
+});
+
+describe("names and makers", () => {
+  const twin = { vendor: "Espressif", brand: "Espressif", device_type: "iot_device", custom_name: null, display_name: "Espressif smart device" };
+  it("tells two devices with one name apart by their address, and only those", () => {
+    expect(distinctNames([{ ...twin, ip: "192.168.1.5" }, { ...twin, ip: "192.168.1.6" }, { display_name: "Lamp", custom_name: "Lamp", ip: "192.168.1.7" }]))
+      .toEqual(["Espressif smart device · 192.168.1.5", "Espressif smart device · 192.168.1.6", "Lamp"]);
+    expect(distinctNames(undefined)).toEqual([]);
+  });
+  it("keeps a maker's own name when there is no nicer one", () => {
+    expect(deviceMaker({ vendor: "Nintendo Co.,Ltd" })).toMatch(/^Nintendo/);
+    expect(deviceName({ vendor: "Nintendo Co.,Ltd", device_type: "game_console" })).toMatch(/^Nintendo.* game console$/i);
   });
 });

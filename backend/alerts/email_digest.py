@@ -10,10 +10,12 @@ from email.message import EmailMessage
 
 from backend import config
 from backend.alerts import smtp_settings
+from backend.alerts.digest_spanish import to_spanish
 from backend.alerts.smtp_settings import SmtpSettings
 from backend.db import models
 from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
+from backend.insights.naming import TYPE_NOUNS, clean_custom_name
 from backend.monitor.trust_scoring import household_score
 from backend.tls import https_context
 
@@ -47,10 +49,11 @@ def friendly_error(exc: BaseException, cfg: SmtpSettings) -> str:
         return f"The mail server at {where} closed the connection unexpectedly"
     if isinstance(exc, TimeoutError):
         return f"Timed out connecting to {where}"
-    if isinstance(exc, OSError):
-        return f"Couldn't connect to {where}"
+    # Before OSError, which SMTPException is a kind of: the server did answer.
     if isinstance(exc, smtplib.SMTPException):
         return "The mail server returned an error"
+    if isinstance(exc, OSError):
+        return f"Couldn't connect to {where}"
     return "Couldn't send the email"
 
 
@@ -103,47 +106,91 @@ def _clean_header(value: str, limit: int = 200) -> str:
     return _CONTROL.sub(" ", str(value)).strip()[:limit]
 
 
-def build_digest(conn) -> tuple[str, str]:
+MAX_LISTED_DEVICES = 20
+LANGUAGES = ("en", "es")
+
+
+def _device_name(row) -> str:
+    """A device's name on one line: it can come from the device itself."""
+    return clean_custom_name(device_display_name(dict(row)))
+
+
+def _device_line(row) -> str:
+    name, kind = _device_name(row), TYPE_NOUNS.get(row["device_type"] or "")
+    return f"- {name} ({kind})" if kind and kind.lower() not in name.lower() else f"- {name}"
+
+
+def _alert_line(row) -> str:
+    """One alert without the website or internet address in it.
+
+    Email leaves the home and stays in mailboxes, so it says what happened and on which
+    device; the dashboard has the rest. Titles keep those details after a colon."""
+    title = _clean_header(row["title"].split(": ")[0])
+    device = _device_name(row) if row["mac"] else ""
+    return f"- [{row['severity'].upper()}] {title}" + (f" ({device})" if device and device not in title else "")
+
+
+def digest_language(conn) -> str:
+    """The language the family chose for the weekly email."""
+    chosen = models.get_setting(conn, "digest_language", "en")
+    return chosen if chosen in LANGUAGES else "en"
+
+
+def build_digest(conn, language: str | None = None) -> tuple[str, str]:
+    """(subject, body), in ``language`` or else the one chosen in Settings."""
+    subject, body = _compose(conn)
+    if (language or digest_language(conn)) == "es":
+        devices = [dict(row) for row in conn.execute("SELECT * FROM devices").fetchall()]
+        subject, body = (to_spanish(text, devices) for text in (subject, body))
+    return subject, body
+
+
+def _compose(conn) -> tuple[str, str]:
     household_name = models.get_setting(conn, "household_name", config.HOUSEHOLD_NAME)
     score = household_score(conn)
+    # The same events the weekly summary below (and the dashboard) counts, so one email
+    # never gives two different answers to "how many new devices".
+    joined = conn.execute(
+        """SELECT COUNT(DISTINCT COALESCE(device_id, -id)) FROM events
+           WHERE event_type = 'new_device' AND created_at >= ?""",
+        (cutoff_iso(days=7),),
+    ).fetchone()[0]
     new_devices = conn.execute(
-        """SELECT * FROM devices
-           WHERE julianday(first_seen) >= julianday('now', '-7 days')
-           ORDER BY first_seen DESC"""
+        """SELECT * FROM devices WHERE id IN (
+               SELECT device_id FROM events WHERE event_type = 'new_device' AND created_at >= ?)
+           ORDER BY first_seen DESC""",
+        (cutoff_iso(days=7),),
     ).fetchall()
     traffic = models.traffic_summary(conn, hours=24 * 7)
     alerts = conn.execute(
-        """SELECT severity, title, description FROM alerts
-           WHERE created_at >= ?
-           ORDER BY created_at DESC LIMIT 20""",
+        """SELECT d.*, a.severity, a.title FROM alerts a LEFT JOIN devices d ON d.id = a.device_id
+           WHERE a.created_at >= ?
+           ORDER BY a.created_at DESC LIMIT 20""",
         (cutoff_iso(days=7),),
     ).fetchall()
     subject = f"{_clean_header(household_name or '')} Home Radar digest: security score {score['score']}"
     lines = [
-        f"{household_name} weekly security digest",
+        f"{_clean_header(household_name or '')} weekly security digest",
         "=" * 42,
         f"Household security score: {score['score']}/100",
-        f"DNS queries observed: {traffic['queries']}",
-        f"Threats and trackers blocked: {traffic['blocked']}",
-        f"New devices: {len(new_devices)}",
+        f"Website lookups checked: {traffic['lookups']}",
+        f"Dangerous connections stopped: {traffic['threats_blocked']}",
+        f"Ads and trackers blocked: {traffic['trackers_blocked']}",
+        f"New devices: {joined}",
         "",
         "New devices",
         "-----------",
     ]
-    lines.extend(
-        f"- {device_display_name(dict(row))} "
-        f"({row['device_type']}, {row['ip']})"
-        for row in new_devices
-    )
-    if not new_devices:
+    lines.extend(_device_line(row) for row in new_devices[:MAX_LISTED_DEVICES])
+    if len(new_devices) > MAX_LISTED_DEVICES:
+        lines.append(f"- and {len(new_devices) - MAX_LISTED_DEVICES} more")
+    if not joined:
         lines.append("- None")
+    elif joined > len(new_devices):
+        lines.append("- Others were removed from your list since")
     lines.extend(["", "Recent alerts", "-------------"])
-    lines.extend(
-        f"- [{row['severity'].upper()}] {row['title']}: {row['description'] or ''}"
-        for row in alerts
-    )
-    if not alerts:
-        lines.append("- None")
+    lines.extend(_alert_line(row) for row in alerts)
+    lines.append("Open Home Radar to see the details." if alerts else "- None")
     lines.extend(_weekly_summary_section(conn))
     lines.extend(
         [
@@ -171,13 +218,13 @@ def build_message(cfg: SmtpSettings, recipient: str, subject: str, body: str) ->
     return message
 
 
-def send_digest(conn, recipient: str | None = None) -> dict:
+def send_digest(conn, recipient: str | None = None, language: str | None = None) -> dict:
     cfg = smtp_settings.load(conn)
     recipient = recipient or cfg.to
     if not cfg.host or not cfg.from_addr or not recipient:
         raise RuntimeError("SMTP host, sender, and recipient must be configured")
     if _CONTROL.search(recipient) or _CONTROL.search(cfg.from_addr):
         raise ValueError("Email addresses can't contain line breaks or control characters.")
-    subject, body = build_digest(conn)
+    subject, body = build_digest(conn, language)
     deliver(cfg, build_message(cfg, recipient, subject, body))
     return {"sent": True, "recipient": recipient, "subject": subject}

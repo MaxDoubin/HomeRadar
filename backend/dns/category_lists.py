@@ -229,14 +229,23 @@ def household_choices(settings: dict[str, str] | None) -> dict[str, bool]:
     return choices
 
 
-def save_household_choice(conn, category: str, enabled: bool) -> None:
+def save_household_choice(conn, category: str, enabled: bool) -> bool:
+    """Switch one category for the home and return what it was before.
+
+    All the switches share one setting, so the write lock is taken before reading it:
+    two browsers changing different switches at the same moment both keep their change.
+    """
     from backend.db import models
 
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     choices = household_choices(models.get_settings(conn))
+    before = choices[category]
     choices[category] = enabled
     models.set_settings(conn, {SETTING_KEY: json.dumps(
         {c: choices[c] for c in ORDER if c != cat.THREAT}
     )})
+    return before
 
 
 def device_modes(conn, device_id: int | None) -> dict[str, str]:
@@ -249,7 +258,15 @@ def device_modes(conn, device_id: int | None) -> dict[str, str]:
 
 
 def set_device_mode(conn, device_id: int, category: str, mode: str | None) -> None:
-    """Store a per-device override; ``None`` goes back to following the household."""
+    """Store a device's own override; ``None`` goes back to following the household.
+
+    The row is the device's own from here on, so any note that a family profile wrote it
+    (``device_category_person``, see ``backend/category_choices.py``) is dropped.
+    """
+    conn.execute(
+        "DELETE FROM device_category_person WHERE device_id = ? AND category = ?",
+        (device_id, category),
+    )
     if mode is None:
         conn.execute(
             "DELETE FROM device_category_overrides WHERE device_id = ? AND category = ?",
@@ -431,7 +448,9 @@ class CategoryManager:
 
     # -- downloads
     def wanted(self, conn=None) -> list[str]:
-        """Categories worth downloading: malware plus anything switched on anywhere."""
+        """Categories worth downloading: malware plus anything switched on anywhere.
+
+        That includes a person without devices yet: the list is there when they get one."""
         wanted = [cat.THREAT]
         settings: dict[str, str] = {}
         overridden: set[str] = set()
@@ -441,7 +460,8 @@ class CategoryManager:
             settings = models.get_settings(conn)
             overridden = {
                 row["category"] for row in conn.execute(
-                    "SELECT DISTINCT category FROM device_category_overrides WHERE mode = 'on'"
+                    """SELECT category FROM device_category_overrides WHERE mode = 'on'
+                       UNION SELECT category FROM person_category_choices WHERE mode = 'on'"""
                 ).fetchall()
             }
         choices = household_choices(settings)

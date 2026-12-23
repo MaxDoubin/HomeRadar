@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
 import { addressMoved, addressWaiting, getProtectionStatus } from "../lib/protectionApi";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 
 // Something is wrong with Home Radar itself, so the count of devices would miss the point:
 // the filter isn't running, the network is gone, or no device has found the new address yet.

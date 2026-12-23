@@ -3,29 +3,33 @@ from __future__ import annotations
 
 import logging
 import smtplib
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.alerts.email_digest import build_digest, send_digest
+from backend.alerts.email_digest import build_digest, digest_language, send_digest
 from backend.api.deps import require_token
 from backend.db import get_conn
 
 logger = logging.getLogger("homeradar.api")
 router = APIRouter(tags=["Settings"])
+# Without one, the language chosen in Settings is used.
+Language = Literal["en", "es"] | None
 
 
 @router.get("/digest/preview", summary="Preview the security digest email")
-def preview_digest():
+def preview_digest(language: Language = None):
     with get_conn() as conn:
-        subject, body = build_digest(conn)
-    return {"subject": subject, "body": body}
+        chosen = language or digest_language(conn)
+        subject, body = build_digest(conn, chosen)
+    return {"subject": subject, "body": body, "language": chosen}
 
 
 @router.post("/digest/send", summary="Send the security digest email now", dependencies=[Depends(require_token)])
-def send_security_digest():
+def send_security_digest(language: Language = None):
     try:
         with get_conn() as conn:
-            return send_digest(conn)
+            return send_digest(conn, language=language)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (ValueError, smtplib.SMTPException, OSError) as exc:

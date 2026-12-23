@@ -7,7 +7,8 @@ downloaded, stores a verbatim excerpt of it. Every simulated DNS row carries the
 duplicating it.
 
 It also showcases the 2.0 features: three family profiles (Mom, Leo, Sofia)
-with devices assigned and school-night/weekend bedtimes for the kids, a few
+with devices assigned, school-night/weekend bedtimes and age-based category
+choices for the kids, a few
 timeline events (``meta.simulated``), 24 hours of internet-health samples with
 one short outage (``"simulated"`` in their JSON detail), and one household
 allowlist entry (note starts with "Simulated"). All of it is replaced, never
@@ -26,7 +27,7 @@ import random
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from backend import family
+from backend import category_choices, family
 from backend.activity import record_event
 from backend.db import models
 from backend.dns import categories
@@ -88,6 +89,8 @@ _PEOPLE = (
     ("Leo", "\U0001F996", "#16a34a", "kid", ("tablet",), ("20:30", "07:00"), ("21:30", "08:00")),
     ("Sofia", "\U0001F984", "#db2777", "teen", ("laptop",), ("22:00", "06:30"), ("23:30", "08:00")),
 )
+# The same starting points a parent can pick on the Family page.
+_PRESETS = {"Leo": "young_child", "Sofia": "teen"}
 SIMULATED_META = {"simulated": True}
 _SIMULATED_LIKE = '%"simulated"%'
 DEMO_ALLOW_DOMAIN = "khanacademy.org"
@@ -255,6 +258,10 @@ def _seed_people(conn, device_ids: dict[str, int]) -> list[dict]:
         )
         # assign_devices also fans the schedule out to each device's policy.
         family.assign_devices(conn, person_id, [device_ids[key] for key in keys])
+        if name in _PRESETS:
+            family.set_person_categories(
+                conn, person_id, {c: "on" for c in category_choices.PRESETS[_PRESETS[name]]}
+            )
         out.append({
             "person_id": person_id, "name": name, "emoji": emoji, "role": role,
             "device_ids": [device_ids[key] for key in keys],

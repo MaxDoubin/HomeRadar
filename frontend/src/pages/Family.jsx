@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName } from "../insights";
-import { friendlyError } from "../lib/format";
+import { PersonCategories } from "../components/PersonCategories";
+import { deviceName, distinctNames } from "../insights";
 import { bedtimeNights, pausedUntil } from "../lib/bedtime";
+import { categoryList, choiceDevice } from "../lib/categories";
+import { friendlyError } from "../lib/format";
 import { t } from "../lib/i18n";
 
 export const ROLES = [
@@ -45,10 +47,29 @@ export function pauseLabel(person) {
   return pausedUntil(person.paused_indefinitely ? null : person.paused_until);
 }
 
+// One honest line for the card: what is *set* to be blocked, the home's choices included.
+// An older Home Radar doesn't send it, and then the card says nothing.
+export function blockedLine(person) {
+  if (!Array.isArray(person.blocked_categories)) return "";
+  return person.blocked_categories.length
+    ? t("Set to block: {list}", { list: categoryList(person.blocked_categories) })
+    : t("Set to block: only malware and phishing");
+}
+
+// The card's blocked line is about the person, so say when a device of theirs is different.
+export function differsLine(person) {
+  const different = person.differing_devices || [];
+  if (!different.length) return "";
+  const name = different.length === 1 && choiceDevice(different[0]);
+  return name ? t("{device} is different.", { device: name })
+    : different.length === 1 ? t("1 device is different.") : t("{count} devices are different.", { count: different.length });
+}
+
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {
   const set = (key, value) => onChange({ ...draft, [key]: value });
   const toggleDevice = (id) => set("device_ids", draft.device_ids.includes(id) ? draft.device_ids.filter((item) => item !== id) : [...draft.device_ids, id]);
   const ownerOf = (deviceId) => people.find((person) => person.id !== draft.id && (person.device_ids || []).includes(deviceId));
+  const names = distinctNames(devices);
   const title = draft.id ? t("Edit {name}", { name: draft.name || t("person") }) : t("Add a person");
 
   return <form className="panel family-form" aria-label={title} onSubmit={(event) => { event.preventDefault(); onSave(); }}>
@@ -76,12 +97,12 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
       {devices.length === 0
         ? <p className="subtle">{t("No devices found yet. Run a scan, then come back.")}</p>
         : <ul className="family-device-list">
-          {devices.map((device) => {
+          {devices.map((device, index) => {
             const owner = ownerOf(device.id);
             return <li key={device.id}>
               <label className="family-check">
                 <input type="checkbox" checked={draft.device_ids.includes(device.id)} onChange={() => toggleDevice(device.id)} />
-                <span>{deviceName(device)}</span>
+                <span>{names[index]}</span>
                 {owner && <small className="subtle">{t("Now with {name}", { name: owner.name })}</small>}
               </label>
             </li>;
@@ -110,7 +131,7 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
   </form>;
 }
 
-function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume }) {
+function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock }) {
   const [confirming, setConfirming] = useState(false);
   const [pausing, setPausing] = useState(false);
   const pauseButton = useRef(null);
@@ -148,10 +169,12 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
       <h3><Icon name="moon" />{t("Bedtime")}</h3>
       <ul>{bedtimes.map((line) => <li key={line}>{line}</li>)}</ul>
     </div>}
+    {blockedLine(person) && <p className="family-blocked subtle">{blockedLine(person)}{differsLine(person) && ` · ${differsLine(person)}`}</p>}
     <div className="family-actions">
       {person.paused
         ? <button ref={pauseButton} className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
         : <button ref={pauseButton} disabled={busy} aria-expanded={pausing} onClick={() => setPausing((open) => !open)}>{t("Pause internet")}</button>}
+      {blockedLine(person) && <button disabled={busy} aria-haspopup="dialog" aria-label={t("What to block for {name}", { name: person.name })} onClick={() => onBlock(person)}>{t("What to block")}</button>}
       <button disabled={busy} data-edit-person={person.id} onClick={() => onEdit(person)}>{t("Edit")}</button>
       <button ref={removeButton} disabled={busy} onClick={() => setConfirming(true)}>{t("Remove")}</button>
     </div>
@@ -168,7 +191,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
   </li>;
 }
 
-export function Family() {
+export function Family({ onNavigate }) {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -176,6 +199,7 @@ export function Family() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageError, setPageError] = useState("");
+  const [blocking, setBlocking] = useState(null);
 
   const page = useRef(null);
   // Closing the form or removing someone takes the focused control away with it: go to that
@@ -282,7 +306,8 @@ export function Family() {
       </ol>
     </div>}
     {status === "ready" && people.length > 0 && <ul className="family-list">
-      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} />)}
+      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
     </ul>}
+    {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} onSetUp={onNavigate && (() => { setBlocking(null); onNavigate("Protection"); })} />}
   </section>;
 }
