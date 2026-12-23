@@ -2,6 +2,10 @@
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
+[tool.coverage.report]
+# The installer's tests build small copies of the program in temporary folders.
+omit = ["*/pytest-of-*/*"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 100
