@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { categoryInline } from "../lib/categories";
+import { categoryInline, reasonFor } from "../lib/categories";
 import { formatClock } from "../insights";
 import { t } from "../lib/i18n";
 import { serverText } from "../lib/serverText";
@@ -31,6 +31,9 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const warningRef = useRef(null);
   useEffect(() => { if (confirming) warningRef.current?.focus(); }, [confirming]);
 
+  // The appliance's own reason, never in English under a Spanish page.
+  const explain = (err, fallback) => setError(reasonFor(err, fallback) || fallback);
+
   const run = async (value, forDevice = null, again = false) => {
     const text = value.trim();
     if (!again) setResult(null); // asking again for another device keeps the answer (and the menu) in place
@@ -51,7 +54,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       if (ask !== latest.current) return;
       setResult(null);
       if (isMissing(err) && !/device/i.test(err.message || "")) setMissing(true);
-      else setError(err.message || t("Couldn't check that website just now. Try again in a moment."));
+      else explain(err, t("Couldn't check that website just now. Try again in a moment."));
     } finally {
       if (ask === latest.current) setBusy(false);
     }
@@ -81,7 +84,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       onAllowed?.(result.domain);
     } catch (err) {
       if (err.status === 409 && /malware|phishing|scam/i.test(err.message || "")) setConfirming(true);
-      else setError(err.message || t("Couldn't allow that website. Try again."));
+      else explain(err, t("Couldn't allow that website. Try again."));
     } finally {
       setAllowing(false);
     }

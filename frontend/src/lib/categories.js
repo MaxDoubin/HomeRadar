@@ -48,8 +48,9 @@ export const isBlocked = (row, follow = row.household_enabled) => row.always_on 
 
 // The reason a request failed, for the end of a sentence. The appliance writes its reasons in
 // English, so one without a translation is left out ("") instead of mixing two languages.
-export function reasonFor(err) {
-  const reason = friendlyError(err);
+// `fallback` is what to say when the failure itself says nothing.
+export function reasonFor(err, fallback) {
+  const reason = friendlyError(err, fallback);
   const translated = serverText(reason);
   return getLanguage() !== "en" && reason === err?.message && translated === reason ? "" : translated;
 }

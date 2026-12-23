@@ -496,6 +496,34 @@ describe("Check a website, by kind and by whose choice", () => {
     expect(container.querySelector(".website-result").textContent).not.toMatch(/\b(the|this|your|blocked|because)\b/i);
   });
 
+  // Checking and allowing can be refused too, with a reason the appliance writes in English.
+  it.each([
+    ["That doesn't look like a website address. Try something like example.com.", 400, /^Eso no parece una dirección web/],
+    ["That device wasn't found.", 404, /^No se encontró ese dispositivo\.$/],
+    ["Service unavailable", 503, /^No se pudo revisar ese sitio ahora/],
+  ])("says in Spanish why a check failed: %s", async (reason, status, sentence) => {
+    setLanguage("es");
+    route({ "GET /dns/check?domain=instagram.com&device_id=7": () => failure(reason, status) });
+    const { container } = show(<WebsiteCheck deviceId={7} autoCheck initialDomain="instagram.com" />);
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(reason);
+  });
+
+  it.each([
+    ["This device's internet is paused, so allowing a website won't help until you turn its internet back on.", /^El internet de este dispositivo está en pausa/],
+    ["This device is blocked by your household, so allowing a website won't help. Approve the device first.", /^Este dispositivo está bloqueado por tu hogar.*Primero aprueba el dispositivo\.$/],
+    ["Something new and unknown.", /^No se pudo permitir ese sitio/],
+  ])("says in Spanish why it could not be allowed: %s", async (reason, sentence) => {
+    setLanguage("es");
+    route({
+      "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: { scope: "home" } }),
+      "POST /dns/allow": () => failure(reason, 409),
+    });
+    show(<WebsiteCheck deviceId={7} autoCheck initialDomain="instagram.com" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Permitir este sitio web" }));
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+  });
+
   it("explains an exemption and that protection is off", async () => {
     route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ blocked: false, category: null, protection_on: false, exempt: { category: "social", decided_by: { scope: "person", person_name: "Mia" } } }) });
     await check({ deviceId: 7 });
