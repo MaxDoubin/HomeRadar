@@ -8,6 +8,7 @@ import pytest
 
 from backend import family
 from backend.db import models
+from backend.dns import policy as dns_policy
 from backend.dns.policy import PAUSE_FOREVER, evaluate_policy
 from backend.insights.bedtime import list_bedtimes
 
@@ -229,6 +230,28 @@ def test_weekly_window_selection_by_night():
     assert blocked(2026, 1, 11, 21, 30)     # Sun night is a school night
     assert blocked(2026, 1, 12, 6, 59)      # Mon morning after Sun night: ends 07:00
     assert not blocked(2026, 1, 12, 7, 0)
+
+
+def test_the_next_bedtime_after_midnight_is_announced_for_the_right_night():
+    night_owl = {"school_start": "21:00", "school_end": "07:00",
+                 "weekend_start": "00:30", "weekend_end": "09:00"}
+    after_midnight = (time(0, 30), time(9, 0))
+    # Friday 13 March 2026, 8 PM: nothing until half past midnight, on Saturday's date.
+    friday = datetime(2026, 3, 13, 20, 0)
+    assert dns_policy.active_span(night_owl, friday) is None
+    assert dns_policy.upcoming_window(night_owl, friday) == after_midnight
+    assert dns_policy.next_window_change(night_owl, friday) == datetime(2026, 3, 14, 0, 30)
+    # Ten minutes past midnight the same bedtime is still ahead.
+    assert dns_policy.upcoming_window(night_owl, datetime(2026, 3, 14, 0, 10)) == after_midnight
+    opens, closes, _ = dns_policy.active_span(night_owl, datetime(2026, 3, 15, 1, 0))
+    assert (opens, closes) == (datetime(2026, 3, 15, 0, 30), datetime(2026, 3, 15, 9, 0))
+    # After Saturday night comes Sunday, a school night.
+    assert dns_policy.next_window_change(night_owl, datetime(2026, 3, 15, 9, 0)) == datetime(2026, 3, 15, 21, 0)
+    # One bedtime for every night means the same as before.
+    every_night = {"block_start": "00:30", "block_end": "06:00"}
+    for day in range(9, 16):
+        assert dns_policy.active_span(every_night, datetime(2026, 3, day, 3, 0))
+        assert dns_policy.next_window_change(every_night, datetime(2026, 3, day, 12, 0)) == datetime(2026, 3, day + 1, 0, 30)
 
 
 def test_old_single_bedtime_unchanged_and_weekly_fallback(client, auth_headers, patched_db):

@@ -18,7 +18,7 @@ from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCOD
 from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
 from backend.discovery import neighbor_scanner
-from backend.dns import bypass, essential
+from backend.dns import bypass, connection_test, essential
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import (
     DNSCache, alias_targets, echo_question, may_have_aliases, question_end,
@@ -568,7 +568,9 @@ def alias_decision(
     A site the family allowlisted keeps working even when it is served through an
     ad or tracking host (that is what the allowlist entry is for); only a
     dangerous (THREAT) alias still blocks it. Help that is always reachable is
-    treated the same way, whatever state the device is in.
+    treated the same way, whatever state the device is in. A phone's own test of the
+    Wi-Fi was let through a pause or bedtime, so the names behind it are too (Apple's
+    points to another name); every other rule still counts for them.
     """
     always = decision.source == essential.SOURCE
     allowlisted = always or decision.source in _ALLOWLIST_SOURCES
@@ -576,6 +578,9 @@ def alias_decision(
         # Only the danger lists matter from here on; a blocked or waiting device
         # would otherwise be answered before they are ever consulted.
         ctx = replace(ctx, device={"id": (ctx.device or {}).get("id")}, quarantine=None)
+    elif decision.source == connection_test.SOURCE:
+        awake = {**(ctx.policy or {}), "internet_enabled": True, "paused_until": None}
+        ctx = replace(ctx, now=None, policy=awake)
     for target in targets[:_MAX_ALIASES]:
         if target == ctx.domain:
             continue

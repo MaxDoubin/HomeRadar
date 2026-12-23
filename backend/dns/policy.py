@@ -175,12 +175,13 @@ def next_schedule_change(start: time, end: time, now: datetime) -> datetime:
 # open-ended "until resumed" pause uses this far-future sentinel.
 PAUSE_FOREVER = "9999-12-31T23:59:59+00:00"
 
-# Night-of-week mapping for weekly bedtimes. A "night" is named for the
-# calendar day on which its window STARTS (so 02:00 Saturday belongs to
-# Friday night). Python weekday(): Mon=0 ... Sun=6.
+# Night-of-week mapping for weekly bedtimes. A "night" is named for the evening
+# it follows: 02:00 on Saturday belongs to Friday night, and so does a bedtime
+# that only starts at 00:30. Python weekday(): Mon=0 ... Sun=6.
 #   school nights  = Sun, Mon, Tue, Wed, Thu evenings (weekday 6, 0, 1, 2, 3)
 #   weekend nights = Fri, Sat evenings                (weekday 4, 5)
 WEEKEND_NIGHTS = frozenset({4, 5})
+SMALL_HOURS_END = time(6)  # a window starting before this is a late bedtime, not a morning
 
 
 def parse_instant(value: str | None) -> datetime | None:
@@ -210,7 +211,7 @@ def has_weekly_schedule(policy: dict | None) -> bool:
 
 
 def night_window(policy: dict | None, night: date) -> tuple[time, time] | None:
-    """The window that starts on ``night``'s evening, or None.
+    """The window of ``night`` (see WEEKEND_NIGHTS), or None.
 
     With weekly fields set, school-night and weekend pairs are used (a missing
     or invalid pair falls back to the legacy single block_start/block_end).
@@ -232,8 +233,10 @@ def night_window(policy: dict | None, night: date) -> tuple[time, time] | None:
 
 
 def _span(night: date, window: tuple[time, time]) -> tuple[datetime, datetime]:
-    """Naive wall-clock [open, close) for the window that starts on ``night``."""
+    """Naive wall-clock [open, close) for the window of ``night``."""
     start, end = window
+    if start < SMALL_HOURS_END and start < end:
+        night += timedelta(days=1)  # Friday night's 00:30 is on Saturday's date
     opens = datetime.combine(night, start)
     closes = datetime.combine(night + timedelta(days=1 if end <= start else 0), end)
     return opens, closes
@@ -274,7 +277,7 @@ def upcoming_window(policy: dict | None, now: datetime) -> tuple[time, time] | N
     if span:
         return span[2]
     wall = now.replace(tzinfo=None)
-    for offset in range(0, 9):
+    for offset in range(-1, 9):  # at 00:10 last night's 00:30 is still ahead
         night = wall.date() + timedelta(days=offset)
         window = night_window(policy, night)
         if window and _span(night, window)[0] > wall:

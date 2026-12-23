@@ -161,6 +161,16 @@ describe("Always reachable, elsewhere", () => {
     expect(screen.queryByText(/always-allowed list/)).toBeNull();
   });
 
+  it.each([
+    ["en", "Phones use this name to test your Wi-Fi. It keeps working during a pause or bedtime, so that the phone doesn't take your Wi-Fi for broken and switch to mobile data. Everything else stays closed."],
+    ["es", "Los teléfonos usan este nombre para probar tu Wi-Fi. Sigue funcionando durante una pausa o la hora de dormir, para que el teléfono no crea que tu Wi-Fi falla y se pase a los datos móviles. Todo lo demás sigue cerrado."],
+  ])("Check a website explains why a phone's Wi-Fi test is open (%s)", async (language, line) => {
+    setLanguage(language);
+    api.mockResolvedValue({ domain: "captive.apple.com", blocked: false, allowed_by: "connection test" });
+    render(<ToastProvider><WebsiteCheck initialDomain="captive.apple.com" autoCheck /></ToastProvider>);
+    expect(await screen.findByText(line)).toBeVisible();
+  });
+
   it("a refused block rule is explained in Spanish", () => {
     setLanguage("es");
     expect(translateBackend("rainn.org is always reachable, so it can't be blocked. Nothing was saved. Remove it, then save again."))

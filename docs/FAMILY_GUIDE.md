@@ -163,7 +163,8 @@ The Home page lists your bedtimes in one place.
   Timed pauses end on their own.
 - **School-night and weekend bedtimes**: each person can have two windows. School nights
   are Sunday to Thursday evenings; weekend nights are Friday and Saturday. A night is named
-  for the evening it starts, so 2 AM on Saturday still belongs to Friday night. Each
+  for the evening it starts, so 2 AM on Saturday still belongs to Friday night, and a
+  weekend bedtime of 12:30 AM covers the nights after Friday and Saturday evening. Each
   window needs both a start and an end.
 - Pausing a person, or changing their bedtimes, is copied to every device assigned to them
   and is recorded in the household activity log.
@@ -177,6 +178,14 @@ except [help that is always reachable](#help-that-is-always-reachable).
 **Honest limits.** A pause or bedtime stops new website lookups. An app that is already connected, or
 a video that is already playing, can carry on for a little while. A phone that switches to
 mobile data is no longer on your network at all.
+
+**Phones with a mobile plan.** A phone tests now and then whether your Wi-Fi works, and it may
+use mobile data when it thinks the Wi-Fi is broken. So a pause or bedtime leaves two names
+alone: the one iPhones use for this test (`captive.apple.com`) and the first of the two that
+Android uses (`connectivitycheck.gstatic.com`). They open nothing else. Android's second test
+goes to Google's own website, which a pause does close, so an Android phone may still switch.
+If your child's phone has a mobile plan, set limits on the phone as well: Screen Time on an
+iPhone, Family Link on an Android phone.
 
 ## Help that is always reachable
 
