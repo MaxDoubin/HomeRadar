@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import random
 from datetime import timedelta, timezone
+from pathlib import Path
 
 import pytest
 from dnslib import CNAME, QTYPE, RR, A, DNSRecord
@@ -199,7 +200,7 @@ def test_a_feature_stands_at_its_place_and_never_opens_a_dangerous_website(home,
     plant(monkeypatch, conn, "dinner_test", DNS=DnsHooks(before_pause=dinner))
     said = check_matches_proxy(conn, tablet, "school.example", NOON)
     assert stages(said) == ["wifi_calling", "blocked", "waiting", "help", "dinner_test"]
-    assert said["steps"][-1]["vars"] == {"until": until}
+    assert said["steps"][-1]["vars"] == {"until": "2026-03-11T12:30:00-07:00"}, "on the household's own clock"
     said = check_matches_proxy(conn, tablet, "captive.apple.com", NOON)
     assert not said["blocked"] and step(said, "dinner_test")["code"] == "dinner", "a phone keeps the Wi-Fi"
     assert not check_matches_proxy(conn, tablet, "988lifeline.org", NOON)["blocked"]
@@ -309,3 +310,8 @@ def test_one_question_as_a_device_asks_it(home):
     conn, found = home
     reply = ask(services.dns_proxy, found.addresses["phone"], "school.example")
     assert str(reply.rr[0].rdata) == "203.0.113.10"
+
+
+def test_the_dashboard_has_words_for_every_step():
+    page = (Path(__file__).resolve().parent.parent / "frontend/src/components/DecisionSteps.jsx").read_text("utf-8")
+    assert [stage for stage in (*STAGES, "wifi_test", "redirect") if f"\n  {stage}: (" not in page] == []

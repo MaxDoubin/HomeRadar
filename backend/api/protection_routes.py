@@ -17,7 +17,7 @@ from backend.dns.blocklists import normalize_domain
 from backend.dns.decision import (
     ALLOW, DECIDED, PASSED, REASON_PAUSED, REASON_QUARANTINE, REWRITE, SKIPPED, QueryContext, add_step, decide,
 )
-from backend.dns.policy import active_span, household_now
+from backend.dns.policy import active_span, household_now, parse_instant
 from backend.dns.proxy import alias_decision, decide_or_allow, lookup_context, read_snapshot
 from backend.insights.naming import identity_fields
 
@@ -230,8 +230,17 @@ def check_domain(
     if trace:
         # [{"stage", "outcome": "passed" | "skipped" | "decided", "code", "vars"}], in the order
         # the steps ran. The words for them are in the dashboard (components/DecisionSteps.jsx).
-        result["steps"] = steps
+        result["steps"] = [_in_household_time(step, household.settings.get("household_timezone")) for step in steps]
     return result
+
+
+def _in_household_time(step: dict, zone: str | None) -> dict:
+    """The end of a pause or an allowance on the household's own clock, like its bedtimes."""
+    said = step["vars"].get("until")
+    until = parse_instant(said) if isinstance(said, str) else None
+    if until is None:
+        return step
+    return {**step, "vars": {**step["vars"], "until": until.astimezone(household_now(zone).tzinfo).isoformat()}}
 
 
 def _today_at(clock: str, zone: str | None) -> datetime:

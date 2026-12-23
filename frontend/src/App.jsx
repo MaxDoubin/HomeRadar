@@ -266,7 +266,7 @@ function AppShell() {
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Family" && <Family onNavigate={navigate} />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
-        {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} />}
+        {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} simulated={Boolean(data.status?.simulated_household)} />}
         {page === "Protection" && <Protection openAlerts={data.status?.open_alert_count ?? alertCount} />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}

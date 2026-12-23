@@ -5,10 +5,10 @@ import { t, tc } from "./i18n";
 // Says what GET /bedtime knows about one device, in the reader's language. The backend's
 // own `summary` is an English sentence, so the words are built here from its data.
 
-const wallClock = (stamp) => (/^\d{4}-\d{2}-\d{2}T/.test(String(stamp || "")) ? String(stamp).slice(11, 16) : "");
+export const wallClock = (stamp) => (/^\d{4}-\d{2}-\d{2}T/.test(String(stamp || "")) ? String(stamp).slice(11, 16) : "");
 
 // "until 7:00 AM": Spanish says "hasta las 7:00", but "hasta la 1:00".
-const until = (time) => (/^1:/.test(time) ? tc("one o'clock", "{time}", { time }) : tc("o'clock", "{time}", { time }));
+export const atTime = (time) => (/^1:/.test(time) ? tc("one o'clock", "{time}", { time }) : tc("o'clock", "{time}", { time }));
 
 // The schedule itself: ["Every night, 8:30 PM to 7:00 AM"], or one line each for school
 // nights and weekends when they differ.
@@ -27,7 +27,7 @@ export function bedtimeNights(entry) {
 // the bedtimes beside it, so a phone set to another time zone shows the same time everywhere.
 export function pausedUntil(stamp) {
   const time = clockTime(wallClock(stamp));
-  return time ? t("Internet paused until {time}", { time: until(time) }) : t("Internet paused until you resume");
+  return time ? t("Internet paused until {time}", { time: atTime(time) }) : t("Internet paused until you resume");
 }
 
 export const bedtimeBroken = (entry) => entry?.schedule_valid === false;
@@ -48,7 +48,7 @@ export function bedtimeNow(entry) {
   if (!entry.active_now) return "";
   const time = clockTime(wallClock(entry.next_change_at) || String(entry.block_end || ""));
   // The device stays on the Wi-Fi and always-allowed websites open, so it isn't "offline".
-  return time ? t("Bedtime until {time}", { time: until(time) }) : t("Bedtime now");
+  return time ? t("Bedtime until {time}", { time: atTime(time) }) : t("Bedtime now");
 }
 
 // One line for the report card.

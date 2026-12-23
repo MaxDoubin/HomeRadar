@@ -6,17 +6,19 @@ import { categoryInline, reasonFor } from "../lib/categories";
 import { rawMessage } from "../lib/format";
 import { t } from "../lib/i18n";
 import { allowDomain, blockReason, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
+import { DecisionSteps } from "./DecisionSteps";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
 // (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed,
-// devices (the dashboard's list; fetched when it is needed and not given), onNavigate.
+// devices (the dashboard's list; fetched when it is needed and not given), onNavigate,
+// simulated (the household is a demo).
 //
 // Rules differ per device, so without a fixed device the person can choose one, and an
 // answer about the whole home always names the devices it does not hold for.
-export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, devices: given, onNavigate, onAllowed }) {
+export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, devices: given, onNavigate, onAllowed, simulated = false }) {
   const toast = useToast();
   const [domain, setDomain] = useState(initialDomain);
   const [result, setResult] = useState(null);
@@ -184,6 +186,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {allowed && <Notice tone="good" text={t("Allowed. It may take a moment for devices to notice.")} />}
       {autoCheck && deviceId == null && checkFor !== "" && <button type="button" className="link-button website-back" disabled={busy} onClick={() => pickDevice("")}>{t("Back to all devices")}</button>}
     </div>}
+    {result && !allowed && <DecisionSteps result={result} simulated={simulated} />}
   </article>;
 }
 
@@ -238,8 +241,8 @@ function nothingBlocksIt(result, wasBlocked) {
 }
 
 // A small "Allow" button used beside blocked domains; expands the same check-and-allow flow.
-export function AllowButton({ domain, deviceId = null, devices, onNavigate }) {
+export function AllowButton({ domain, deviceId = null, devices, onNavigate, simulated = false }) {
   const [open, setOpen] = useState(false);
-  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck wasBlocked initialDomain={domain} deviceId={deviceId} devices={devices} onNavigate={onNavigate} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
+  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck wasBlocked initialDomain={domain} deviceId={deviceId} devices={devices} onNavigate={onNavigate} simulated={simulated} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
   return <button type="button" className="small-button" onClick={() => setOpen(true)} aria-label={t("Allow {domain}", { domain })}>{t("Allow")}</button>;
 }
