@@ -488,40 +488,42 @@ def server(tmp_path, patched_db, monkeypatch):
 
 
 def test_dead_upstream_never_delays_blocked_or_cached_answers(server, monkeypatch):
-    # The guarantee: an answer that needs no upstream never waits for one. Every lookup
-    # stuck on the dead upstream holds a worker for DNS_TIMEOUT_SECONDS, so an answer that
-    # queued behind them could not arrive in less than that. The timeout is the production
-    # 3 s and the bound is half of it: far from both the failure being guarded against and
-    # the plain CPU time the 3,000-packet flood costs on a busy test machine (it used to
-    # be 1 s against a 1 s timeout, which a loaded machine could miss with nothing wrong).
-    upstream_timeout = 3.0
-    limit = upstream_timeout / 2
-    monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", upstream_timeout)
+    # The guarantee: an answer that needs no upstream never waits for one. This upstream says
+    # nothing until the test lets it, so whatever is answered before that has not waited.
+    # Sent this fast, some questions are lost on any machine that is busy for a moment. The
+    # test then does what every device does: it asks again.
+    monkeypatch.setattr(config, "DNS_TIMEOUT_SECONDS", 60.0)
     monkeypatch.setattr(config, "DNS_RATE_LIMIT_QPS", 0)
-    dead = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # bound, never answers
-    dead.bind(("127.0.0.1", 0))
+    speak = threading.Event()
+
+    def silent(data):
+        speak.wait()
+        return [answer_for(data)]
+
+    upstream = FakeUpstream(silent)
+    srv = server(upstream=("127.0.0.1", upstream.port))
     try:
-        srv = server(upstream=("127.0.0.1", dead.getsockname()[1]))
         cached = question("cached.example")
         srv.proxy.cache.put(cache_key(cached), answer_for(cached, ttl=300))
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as flood:
             for index in range(3000):
                 flood.sendto(question(f"miss{index}.example"), ("127.0.0.1", srv.port))
                 if index % 150 == 149:
-                    time.sleep(0.01)  # a burst, but not one bigger than any kernel buffer
-        begin = time.monotonic()
-        reply = srv.udp(question("malware.example"))
-        assert reply is not None, srv.proxy.stats()
-        blocked = DNSRecord.parse(reply)
-        assert blocked.header.rcode == RCODE.NXDOMAIN
-        assert time.monotonic() - begin < limit
-        begin = time.monotonic()
-        assert DNSRecord.parse(srv.udp(cached)).rr
-        assert time.monotonic() - begin < limit
-        # ...and the upstream really was saturated while those two were answered.
+                    time.sleep(0.01)
+        for payload, rcode in ((question("malware.example"), RCODE.NXDOMAIN), (cached, RCODE.NOERROR)):
+            reply = next(filter(None, (srv.udp(payload, timeout=1.0) for _ in range(20))), None)
+            assert reply is not None, srv.proxy.stats()["dropped"]
+            answer = DNSRecord.parse(reply)
+            assert answer.header.rcode == rcode and bool(answer.rr) == (rcode == RCODE.NOERROR)
+        # ...and every upstream worker was stuck the whole time.
         assert srv.proxy.stats()["dropped"]["upstream_busy"] > 0
+        assert srv.proxy.stats()["queues"]["upstream_pending"] == config.DNS_QUEUE_SIZE // 4
     finally:
-        dead.close()
+        speak.set()
+        deadline = time.monotonic() + 10  # let the stuck lookups end before the next test
+        while srv.proxy._inflight and time.monotonic() < deadline:
+            time.sleep(0.02)
+        upstream.close()
 
 
 def test_tcp_round_trip_and_pipelining(server):
