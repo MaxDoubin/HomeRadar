@@ -164,7 +164,9 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 - **Hora de dormir en noches de escuela y de fin de semana**: cada persona puede tener dos
   horarios. Las noches de escuela son las de domingo a jueves; las de fin de semana son
   viernes y sábado. Una noche lleva el nombre del día en que empieza, así que las 2 AM del
-  sábado todavía son parte de la noche del viernes. Cada horario necesita inicio y fin.
+  sábado todavía son parte de la noche del viernes, y una hora de dormir de fin de semana a
+  las 12:30 AM vale para la noche del viernes y la del sábado. Cada horario necesita inicio
+  y fin.
 - Pausar a una persona, o cambiar sus horas de dormir, se copia a todos sus dispositivos y
   queda anotado en el registro de actividad de la casa.
 - Las horas de dormir y las pausas siguen el reloj del hogar. Pon tu zona horaria en "Reloj

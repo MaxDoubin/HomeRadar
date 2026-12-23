@@ -153,7 +153,8 @@ The Home page lists your bedtimes in one place.
   Timed pauses end on their own.
 - **School-night and weekend bedtimes**: each person can have two windows. School nights
   are Sunday to Thursday evenings; weekend nights are Friday and Saturday. A night is named
-  for the evening it starts, so 2 AM on Saturday still belongs to Friday night. Each
+  for the evening it starts, so 2 AM on Saturday still belongs to Friday night, and a
+  weekend bedtime of 12:30 AM covers the nights after Friday and Saturday evening. Each
   window needs both a start and an end.
 - Pausing a person, or changing their bedtimes, is copied to every device assigned to them
   and is recorded in the household activity log.
