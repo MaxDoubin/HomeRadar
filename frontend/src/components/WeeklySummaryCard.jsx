@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
 import { fetchWeeklySummary } from "../lib/timelineApi";
 
 // Counts worth showing, in order; zero counts are left out so the card stays calm.
@@ -31,11 +32,11 @@ export function WeeklySummaryCard({ onNavigate }) {
     {!summary && !failed && <p className="subtle" role="status">{t("Loading…")}</p>}
     {failed && <p className="subtle" role="status">{t("We couldn't load this week's summary right now.")}</p>}
     {summary && <>
-      {summary.headline && <p className="weekly-headline">{summary.headline}</p>}
+      {summary.headline && <p className="weekly-headline">{translateBackend(summary.headline)}</p>}
       {stats.length > 0 ? <ul className="weekly-stats">
         {stats.map(([key, one, many]) => <li key={key}>{t(Number(counts[key]) === 1 ? one : many, { count: Number(counts[key]) })}</li>)}
       </ul> : <p className="subtle">{t("A quiet week. Nothing needed your attention.")}</p>}
-      {highlights.length > 0 && <ul className="weekly-highlights">{highlights.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
+      {highlights.length > 0 && <ul className="weekly-highlights">{highlights.map((line, index) => <li key={`${index}-${line}`}>{translateBackend(line)}</li>)}</ul>}
     </>}
   </section>;
 }

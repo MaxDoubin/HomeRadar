@@ -11,8 +11,10 @@ Type=simple
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
+# HOMERADAR_API_PORT in the file below replaces this default.
+Environment=HOMERADAR_API_PORT=8000
 EnvironmentFile=-/etc/homeradar/homeradar.env
-ExecStart=/opt/homeradar/.venv/bin/python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-server-header
+ExecStart=/opt/homeradar/.venv/bin/python -m uvicorn backend.main:app --host 0.0.0.0 --port ${HOMERADAR_API_PORT} --no-server-header
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

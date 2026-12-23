@@ -80,20 +80,20 @@ structure-aware mutator and reference oracles, and a wire-level harness that sta
 real appliance against a local fake upstream and runs phases such as garbage, slowloris,
 connection flood, slow upstream, failover, cache poisoning, reflection and UDP flood.
 
-Result: 21 findings, DNS-FZ-01 to DNS-FZ-21, each with a test in
-`tests/fuzz/test_dns_fuzz_regressions.py`. **Seventeen are fixed. Four are still open**
-and marked `xfail(strict=True)`, so the suite fails the moment one is fixed without the
-marker being removed:
+Result: 24 findings, DNS-FZ-01 to DNS-FZ-24. **All are fixed**, each with a passing
+regression test in `tests/fuzz/test_dns_fuzz_regressions.py`. The last seven to land:
 
-| ID | Open issue |
-|---|---|
-| DNS-FZ-03 | A stored per-device rule in wildcard or leading-dot form never matches |
-| DNS-FZ-13 | CNAME cloaking: names inside a reply are not checked against the block lists |
-| DNS-FZ-15 | Cached replies do not echo the query's letter case (0x20) |
-| DNS-FZ-20 | A small EDNS query can get a UDP reply about 88 times larger |
+| ID | What was wrong | Now |
+|---|---|---|
+| DNS-FZ-03 | A stored per-device rule in wildcard or leading-dot form never matched | Read as "this site and everything under it" |
+| DNS-FZ-13 | CNAME cloaking: names inside a reply were not checked | Every name a reply points at is checked for the asking device; a family's own allow is respected, except for dangerous names |
+| DNS-FZ-15 | Cached replies did not echo the query's letter case (0x20) | Every reply copies the question as asked |
+| DNS-FZ-20 | A small EDNS query could get a UDP reply about 88 times larger | UDP replies are at most 1232 bytes (512 without EDNS); longer ones move to TCP; `ANY` gets one small local record |
+| DNS-FZ-22 | The packet handler answered a stray response packet from outside the home (not reachable over the network) | Response packets are never answered |
+| DNS-FZ-23 | List lines like `999.999.999.999` were stored as domains | Not stored |
+| DNS-FZ-24 | A damaged stored rule list made every check for that device fail | Unreadable entries are ignored |
 
-[SECURITY.md](../../SECURITY.md) explains who each one matters to. If this table and the
-test file disagree, the test file is right.
+[SECURITY.md](../../SECURITY.md) explains who each one mattered to.
 
 ### Mutation testing: [../quality/MUTATION_TESTING.md](../quality/MUTATION_TESTING.md)
 
@@ -140,10 +140,8 @@ capacity figures above describe the old code and there is no after-fix capacity 
 
 ## What is still open
 
-- The four DNS findings in the table above.
 - Upstream DNS is plain port 53; there is no DNS-over-TLS, DNS-over-HTTPS or DNSSEC
   validation. The dashboard is plain HTTP on the LAN.
-- The category switches have no dashboard screen.
 - The endurance and failure drills listed above, and a re-run of the load harness.
 - Mutation testing beyond the four modules in the table.
 - The iOS companion changes were written without a Swift toolchain and have not been run

@@ -3,10 +3,8 @@
 Una guía en lenguaje sencillo para mamás y papás. No necesitas saber de redes.
 Read in English: [Family guide](../FAMILY_GUIDE.md).
 
-Todo lo que lees aquí describe lo que hace el código de este repositorio. Cuando una
-función existe en el motor de Home Radar pero no tiene pantalla en el panel, esta guía te
-lo dice en una línea que empieza con "Estado en el panel". En la versión 2.0 eso pasa con
-una sola cosa: los interruptores de tipos de sitios web.
+Todo lo que lees aquí describe lo que Home Radar 2.0 hace hoy, con los nombres que ves en la
+pantalla. También decimos lo que no puede hacer, en "Límites, con honestidad".
 
 ## La idea que debes entender primero
 
@@ -22,8 +20,8 @@ búsquedas. De ahí salen dos cosas:
 
 ## La calificación de seguridad
 
-**Cada dispositivo tiene una puntuación de salud de 0 a 100.** Todos empiezan en 100, y
-solo se restan puntos por un problema concreto que puedes atender:
+**Cada dispositivo tiene una puntuación de confianza de 0 a 100, que muestra qué tan sano
+está.** Todos empiezan en 100, y solo se restan puntos por un problema concreto que puedes atender:
 
 | Lo que vio Home Radar (últimas 24 horas, o sigue abierto) | Puntos que resta |
 |---|---|
@@ -50,16 +48,15 @@ seis partes:
 | Filtrado de sitios web | 12 | Tus dispositivos de verdad usan Home Radar para sus búsquedas |
 | Listas de bloqueo | 8 | Hay una lista cargada y se actualizó en los últimos 14 días |
 
-De 97 en adelante es A+, 90 es A, 80 es B, 70 es C, 60 es D y menos que eso es F. El panel
-muestra la misma puntuación con una letra más fina (por ejemplo B+ desde 87, A- de 90 a
-92). Hasta que revises tu primer dispositivo, y mientras no haya nada mal, el motor de Home
-Radar reporta la casa como "empezando" en lugar de calificarla.
+De 97 en adelante es A+, 90 es A, 80 es B, 70 es C, 60 es D y menos que eso es F. Hasta que
+revises tu primer dispositivo, y mientras no haya nada mal, Inicio dice que todavía no hay
+calificación en lugar de ponerte una letra.
 
 Algunas cosas que son a propósito:
 
 - Los anuncios y rastreadores nunca bajan la calificación, por muchos que se bloqueen.
 - Un dispositivo que bloqueaste nunca te cuesta puntos. Bloquear a un intruso solo ayuda.
-- "Nuevo dispositivo conectado" es una invitación a revisarlo, no una amenaza.
+- "Se conectó un dispositivo nuevo" es una invitación a revisarlo, no una amenaza.
 - Muchas advertencias pequeñas no pueden pesar más que una amenaza real.
 
 Una calificación baja significa "mira esto y lee los motivos", nunca "te hackearon".
@@ -79,6 +76,8 @@ Abre cualquier dispositivo y lee "Por qué esta puntuación de confianza" para v
 motivos exactos. Las puntuaciones se recalculan cada 5 minutos de forma predeterminada.
 Más detalles (en inglés): [TRUST_SCORE.md](../TRUST_SCORE.md).
 
+![El panel de una tableta simulada: puntuación 91 y, en "Por qué esta puntuación de confianza", el motivo: se bloqueó 3 veces al intentar entrar en sitios de malware conocidos, lo que resta 9 puntos, con lo que conviene hacer.](../images/device-es-dark.webp)
+
 ## Revisar dispositivos nuevos
 
 Los dispositivos nuevos aparecen en la página **Dispositivos** marcados como "Por revisar".
@@ -95,42 +94,38 @@ volver a aparecer como dispositivo nuevo.
 ## Aprobar antes de dar acceso y pases de invitado
 
 Home Radar puede detener los dispositivos nuevos hasta que tú los apruebes. El ajuste de la
-casa tiene tres modos:
+casa tiene tres opciones:
 
-| Modo | Qué recibe un dispositivo nuevo |
+| Tu elección en Configuración | Qué recibe un dispositivo nuevo |
 |---|---|
-| `off` (predeterminado) | Acceso normal. Lo revisas cuando quieras. |
-| `block` | Ninguna búsqueda de sitios hasta que lo apruebes. |
-| `guest_limited` | Acceso limitado de invitado hasta que lo apruebes. En esta versión eso significa que se aplican las reglas del propio dispositivo (pausa, sitios bloqueados, hora de dormir); está previsto un filtro de invitado más estricto. |
+| Dejar que los dispositivos nuevos se conecten de inmediato (al empezar) | Acceso normal. Lo revisas cuando quieras. |
+| Retener los dispositivos nuevos hasta que yo los apruebe | Ninguna búsqueda de sitios hasta que lo apruebes. |
+| Dejar que se conecten y pedirme que los revise | Acceso hasta que lo revises. En esta versión solo se aplican las reglas del propio dispositivo (pausa, sitios bloqueados, hora de dormir); está previsto un filtro de invitado más estricto. |
 
 Lo que debes saber:
 
-- Viene **apagado**, porque un dispositivo que de pronto se queda sin internet puede dejar
+- Retenerlos viene **apagado**, porque un dispositivo que de pronto se queda sin internet puede dejar
   a la familia sin sus equipos de casa inteligente o de trabajo.
 - Al encenderlo solo afecta a los dispositivos que se ven por primera vez **después** de
   encenderlo. Los que ya estaban en tu red, la computadora de Home Radar y tu router nunca
   quedan detenidos.
-- Marcar un dispositivo como de confianza lo libera. Volver al modo `off` libera a todos de
-  una vez.
-- Un **pase de invitado** deja conectarse a un dispositivo en espera por un tiempo fijo, de
-  1 hora hasta 168 horas (7 días). Cuando se acaba, el dispositivo vuelve a esperar. Puedes
+- Marcar un dispositivo como de confianza lo libera. Volver a "Dejar que los
+  dispositivos nuevos se conecten de inmediato" libera a todos de una vez.
+- Un **pase de invitado** deja conectarse a un dispositivo en espera por 1 hora, 4 horas
+  o 1 día. Cuando se acaba, el dispositivo vuelve a esperar. Puedes
   terminar el pase antes.
 - Recibes una alerta de dispositivo nuevo en espera de aprobación.
 
 **Dónde está:** en **Configuración**, sección Protección, en "Aprobación de dispositivos
-nuevos". Las tres opciones aparecen como "Dejar que los dispositivos nuevos se conecten de
-inmediato" (`off`), "Retener los dispositivos nuevos hasta que yo los apruebe" (`block`) y
-"Dejar que se conecten y pedirme que los revise" (`guest_limited`). Ahí mismo se listan
-los dispositivos en espera, con botones para **aprobar**, **bloquear** y dar un pase de
-invitado de 1 hora, 4 horas o 1 día. La alerta de dispositivo nuevo en espera también trae
-sus propios botones de aprobar y bloquear. Los pases de otra duración, hasta 7 días, se
-pueden poner con la API (`/devices/{id}/guest-pass`).
+nuevos". Ahí mismo se listan los dispositivos en espera, con botones para **aprobar**,
+**bloquear** y dar un pase de invitado. La alerta de dispositivo nuevo en espera también trae
+sus propios botones de aprobar y bloquear.
 
 ## Perfiles de la familia
 
 Un perfil agrupa los dispositivos de una persona para que una regla se aplique a todos.
 Cada persona tiene un nombre (hasta 40 caracteres), un emoji y un color opcionales, y un
-rol: niño (`kid`), adolescente (`teen`), adulto (`adult`) o invitado (`guest`). Un
+rol: niño o niña, adolescente, adulto o invitado. Un
 dispositivo pertenece a una sola persona a la vez; si lo asignas a otra, se mueve.
 
 El perfil también te da un resumen de "hoy" de esa persona, con un tiempo activo estimado.
@@ -143,7 +138,8 @@ venían de esa persona.
 
 **Dónde está:** en la página **Familia** (en **Más** si usas el teléfono). Agrega a una
 persona, elige sus dispositivos y usa los controles de pausa y hora de dormir que se
-explican en la siguiente sección.
+explican en la siguiente sección. **Qué bloquear**, en la tarjeta de la persona, se explica
+[más abajo](#bloquear-tipos-de-sitios-web).
 
 ## Pausar el internet y la hora de dormir
 
@@ -168,8 +164,7 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 - **Hora de dormir en noches de escuela y de fin de semana**: cada persona puede tener dos
   horarios. Las noches de escuela son las de domingo a jueves; las de fin de semana son
   viernes y sábado. Una noche lleva el nombre del día en que empieza, así que las 2 AM del
-  sábado todavía son parte de la noche del viernes. Las horas usan reloj de 24 horas
-  (`21:00`) y cada horario necesita inicio y fin.
+  sábado todavía son parte de la noche del viernes. Cada horario necesita inicio y fin.
 - Pausar a una persona, o cambiar sus horas de dormir, se copia a todos sus dispositivos y
   queda anotado en el registro de actividad de la casa.
 - Las horas de dormir y las pausas siguen el reloj del hogar. Pon tu zona horaria en "Reloj
@@ -195,8 +190,35 @@ sitio por sitio.
 | Videojuegos | Apagada | Tiendas y servicios de juegos en línea como Steam, Roblox y Xbox |
 | Streaming | Apagada | Video y música en línea como Netflix, YouTube y Spotify |
 
-Cada categoría se puede cambiar para toda la casa, y un dispositivo puede tener un ajuste
-distinto (por ejemplo, redes sociales apagadas solo en la tableta de un niño).
+![El panel Qué bloquear, con un interruptor para cada tipo de sitio. Malware y phishing está siempre activada, los anuncios y rastreadores se bloquean y lo demás se permite. Datos simulados.](../images/what-to-block-es-light.webp)
+
+**Dónde está:**
+
+- **Para todos en casa:** en la página **Protección**, en **Qué bloquear**. Cada tipo tiene un
+  interruptor que dice "Bloqueado" o "Permitido", para quién es distinto y cuántas
+  búsquedas de sitios se bloquearon en las últimas 24 horas (abrir un solo sitio puede
+  causar varias). Los cambios se guardan de inmediato. Si falta descargar
+  alguna lista, abajo aparece el botón **Actualizar listas**.
+- **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
+  puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
+  dispositivos, también a los que agregues después.
+- **Para un dispositivo:** abre el dispositivo y ve a **Qué bloquear**, en "Reglas y hora de
+  dormir".
+
+Puedes empezar por la edad y cambiar después lo que quieras:
+
+| Punto de partida | Bloquea | Todo lo demás |
+|---|---|---|
+| Niño o niña | Anuncios y rastreadores, contenido para adultos, apuestas, redes sociales | Igual que en casa |
+| Adolescente | Contenido para adultos, apuestas | Igual que en casa |
+| Adulto | Nada más | Igual que en casa |
+
+**¿Qué elección cuenta?** La más cercana: la del dispositivo, luego la de la persona y luego
+la de la casa. Entre una persona y su dispositivo, manda la más reciente. Si permites las
+redes sociales en la tableta de Mia después de bloquearlas para Mia, la tableta las conserva
+hasta que cambies otra vez las redes sociales para Mia. Su tarjeta avisa cuando un
+dispositivo es distinto, y ahí mismo, en **Qué bloquear**, se ve en qué. Cuando un
+dispositivo deja de ser de una persona, o quitas a la persona, vuelve a lo que tenía antes.
 
 Límites, con honestidad:
 
@@ -205,18 +227,20 @@ Límites, con honestidad:
   [Revisar un sitio web](#sitios-siempre-permitidos-y-revisar-un-sitio-web) para ver por
   qué está bloqueado un sitio y permitirlo.
 - Videojuegos y streaming usan una lista corta incluida, solo con los servicios más
-  grandes.
+  grandes; es posible que otros menos conocidos sí abran.
 - Solo un bloqueo de "Malware y phishing" se describe como amenaza. Todo lo demás es una
   decisión de tu familia y se cuenta aparte.
-- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; una
-  categoría recién encendida puede tardar unos minutos en llenarse la primera vez. Las
-  listas y sus licencias están en el
+- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; cuando
+  empiezas a bloquear una categoría, para la casa, una persona o un dispositivo, su lista
+  comienza a descargarse en segundos. Hasta que llegue, lo que puede tardar unos minutos,
+  solo se bloquean los sitios más conocidos de ese tipo, y la página te lo avisa. Las listas
+  y sus licencias están en el
   [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
-
-**Estado en el panel:** los interruptores de categorías están en el motor
-(`/dns/categories`, `/devices/{id}/dns/categories`) pero no tienen pantalla en esta
-versión. Si no cambias nada, se bloquean malware y phishing y anuncios y rastreadores, y lo
-demás no.
+- Bloquear redes sociales, videojuegos o streaming también puede afectar a apps que usan los
+  mismos servidores. Si algo que necesitas deja de funcionar, elige "Permitir" para esa
+  persona o ese dispositivo.
+- Las elecciones se guardan aunque la protección esté apagada, pero no se bloquea nada hasta
+  que esté encendida.
 
 ## SafeSearch y el Modo restringido de YouTube
 
@@ -282,17 +306,18 @@ Inicio.
 
 ## ¿Estoy protegido? y configuración del DNS
 
-La página **¿Estoy protegido?** responde una sola pregunta: ¿cada
-dispositivo de verdad está usando Home Radar? Muestra cuántos dispositivos están
-protegidos, y **Probar mi protección** pide un sitio normal y uno que
-debería bloquearse, y comprueba las dos respuestas. Tarda unos segundos.
+Abre **Protección** en el menú (en **Más** si usas el teléfono). La página se titula "¿Estoy
+protegido?" y responde una sola pregunta: ¿cada dispositivo de verdad está usando Home
+Radar? Muestra cuántos dispositivos están protegidos, y **Probar mi protección** pide un
+sitio normal y uno que debería bloquearse, y comprueba las dos respuestas. Tarda unos
+segundos.
 
 **Configura la protección** te da una sola dirección para escribir
 como servidor DNS, con un botón para copiarla:
 
-- **La mejor forma: cambia tu router una vez.** Quedan cubiertos todos los dispositivos,
+- **La mejor opción: cambia tu router una sola vez.** Quedan cubiertos todos los dispositivos,
   incluso los que no puedes cambiar tú.
-- **O ponlo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
+- **O configúralo en un solo dispositivo.** Hay pasos para Windows, Mac, iPhone/iPad, Android,
   Chromebook y consolas de videojuegos.
 - **Imprimir las instrucciones** te da una hoja de una página para llevar junto al router.
 
@@ -312,7 +337,7 @@ Equipos como el Cox Panoramic Wifi suelen bloquear este ajuste. Tienes tres opci
 teléfonos pueden mandar sus búsquedas por una ruta privada que Home Radar no ve. Tres
 interruptores cierran esos huecos:
 
-- *Evitar que las apps apaguen el DNS*: les dice a los navegadores y a los dispositivos
+- *Evita que las apps desactiven el DNS*: les dice a los navegadores y a los dispositivos
   Apple que el DNS privado no está disponible en esta red. Efectos: iCloud Private Relay
   deja de funcionar en casa y Firefox deja de usar su propio DNS cifrado. Viene encendido
   en instalaciones nuevas; apagado después de una actualización hasta que lo enciendas.
@@ -332,7 +357,7 @@ es otra cosa. Muestra uno de estos estados: funciona, lento o poco confiable, o 
 Debajo hay tres revisiones:
 
 - **Tu router**: ¿está respondiendo?
-- **Búsquedas de sitios**: ¿se están encontrando los nombres de los sitios? Si no, las
+- **Consultas de sitios web**: ¿se están encontrando los nombres de los sitios? Si no, las
   páginas no cargan aunque haya conexión.
 - **Conexión web**: ¿funcionó una conexión segura de prueba? Si no, tu proveedor de
   internet puede estar fallando.
@@ -362,7 +387,7 @@ con las que se comunican tus dispositivos y cuántas de esas solicitudes bloque�
 - **Descargar mis datos**: una copia de todo lo guardado (dispositivos, alertas, búsquedas
   de sitios y configuración) en JSON o como hojas de cálculo en un ZIP. Nunca se incluyen
   contraseñas ni claves.
-- **Borrar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
+- **Eliminar historial**: elige qué borrar (búsquedas de sitios, alertas, eventos de
   dispositivos, revisiones de internet), revisa y confirma. La confirmación caduca, y una
   caducada no borra nada. Tus dispositivos y tu configuración no se tocan.
 
@@ -375,8 +400,8 @@ historial es una decisión razonable.
 - **Un sitio no abre.** Tráfico y luego "Revisar un sitio web".
 - **Quiero el panel en español.** Usa el selector de idioma al final del menú lateral, o en
   Configuración. El modo oscuro está al lado.
-- **Un dispositivo ignora las reglas.** Mira "¿Estoy protegido?" y luego los interruptores
-  de "Evita que las apps se salten Home Radar". Un teléfono con datos móviles está fuera de
+- **Un dispositivo ignora las reglas.** Abre **Protección** en el menú y luego revisa los
+  interruptores de "Evita que las apps se salten Home Radar" en Configuración. Un teléfono con datos móviles está fuera de
   tu red.
 - **Bajó la calificación.** Abre la página de Alertas y cualquier dispositivo "Por
   revisar".

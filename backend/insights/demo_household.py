@@ -1,10 +1,9 @@
 """Seed clearly-labeled simulated household activity for demonstrations.
 
 Demo mode only. Adds a smart TV, a kid's tablet, a phone, a laptop, and (if the
-inventory has none) a router, with 24 hours of DNS lookups (including real, well-known tracking hosts from insights.trackers),
-puts the tablet on a 9 PM to 7 AM bedtime, and, only when the CISA catalog has
-never been downloaded, stores a verbatim excerpt of it. Every simulated DNS row
-carries the same ``threat_reason`` marker so re-seeding replaces it instead of
+inventory has none) a router, with 24 hours of DNS lookups (including real, well-known
+tracking hosts from insights.trackers), and, only when the CISA catalog has never been
+downloaded, stores a verbatim excerpt of it. Every simulated DNS row carries the same ``threat_reason`` marker so re-seeding replaces it instead of
 duplicating it.
 
 It also showcases the 2.0 features: three family profiles (Mom, Leo, Sofia)
@@ -409,15 +408,15 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
 
     tablet_id: int = next(item["device_id"] for item in seeded if item["key"] == "tablet")
     current = models.get_device_policy(conn, tablet_id)
+    # The tablet's bedtime is Leo's. A second one of its own would only contradict it.
     models.set_device_policy(
         conn,
         tablet_id,
         internet_enabled=True,
-        block_start="21:00",
-        block_end="07:00",
         blocked_domains=current.get("blocked_domains") or [],
         allowed_domains=current.get("allowed_domains") or [],
     )
+    leo_start, leo_end = next(person[5] for person in _PEOPLE if "tablet" in person[4]) or (None, None)
     scores = _rescore(conn, [item["device_id"] for item in seeded])
     return {
         "simulated": True,
@@ -428,7 +427,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         ],
         "dns_queries": dns_total,
         "tracker_requests": tracker_total,
-        "bedtime": {"device_id": tablet_id, "block_start": "21:00", "block_end": "07:00"},
+        "bedtime": {"device_id": tablet_id, "block_start": leo_start, "block_end": leo_end},
         "kev_sample_added": _seed_kev_sample(conn),
         "people": people,
         "timeline_events": event_count,

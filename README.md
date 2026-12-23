@@ -15,7 +15,12 @@ See every device on your Wi-Fi, block dangerous and unwanted websites, set bedti
 
 **Third place, 2026 Congressional App Challenge, Nevada District 3.** Version 2.0 is the post-competition overhaul.
 
-<img src="docs/images/dashboard.jpg" alt="The Home Radar dashboard showing an A security grade, 10 protected devices, and no open alerts" width="860">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-en-dark.webp">
+  <img src="docs/images/home-en-light.webp" alt="Home Radar's home page for a simulated household: security grade A, 4 of 5 devices protected, 3 threats stopped today, and the steps that would raise the grade." width="860">
+</picture>
+
+<sub>All pictures show the demo household. Its devices and activity are simulated.</sub>
 
 </div>
 
@@ -25,37 +30,47 @@ See every device on your Wi-Fi, block dangerous and unwanted websites, set bedti
 
 Home Radar runs on a spare computer at home. Once your devices use it to look up website names (one setting on your router), it can:
 
-- **Show you everything on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language health score and the reasons behind it.
-- **Stop known malware and phishing sites**, and block ads and trackers. You can also switch off whole kinds of sites: adult content, gambling, social media, gaming, streaming.
+- **Show you everything on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language trust score and the reasons behind it.
+- **Stop known malware and phishing sites**, and block ads and trackers. You can also switch off whole kinds of sites for the home, one person or one device: adult content, gambling, social media, gaming, streaming.
 - **Give kids a bedtime and a pause button.** Per device, or per person across all of their devices, with separate school-night and weekend times.
 - **Turn on SafeSearch** for Google, Bing and DuckDuckGo, and Restricted Mode for YouTube, on every browser and app with nothing to install.
 - **Hold new devices until you approve them** (optional), with guest passes for visitors.
 - **Tell you what happened**, in order and in ordinary words, and answer "is it the Wi-Fi or the internet?" when things are slow.
 - **Keep your family's data at home.** History stays in a file on your own computer. You choose how long it is kept, and you can download or delete it.
 
+| On a phone | One person's devices | Who is tracking you |
+|---|---|---|
+| <img src="docs/images/home-phone-en-light.webp" alt="Home page on a phone: grade A, 4 of 5 devices protected and a button to finish the setup. Simulated data." width="250"> | <img src="docs/images/family-phone-en-dark.webp" alt="Family page on a phone in dark mode: cards for Mom and Leo with their devices, bedtimes and what is blocked, and buttons to pause the internet. Simulated data." width="250"> | <img src="docs/images/privacy-phone-en-light.webp" alt="Privacy page on a phone: 7 tracking companies seen in the last 24 hours, with how many requests each made and how many were blocked. Simulated data." width="250"> |
+
 New to this? Start with the **[family guide for parents](docs/FAMILY_GUIDE.md)** ([en español](docs/es/GUIA_FAMILIAR.md)). It explains each feature without networking terms, and is honest about what Home Radar cannot do.
 
 ---
 
-## Try it in 60 seconds (demo mode)
+## Try it with a pretend household
 
-No network setup, no pairing. With Docker installed:
+One command starts the real Home Radar with five simulated devices, on your own computer only. It leaves your network alone (from the internet it only fetches public lists and checks that the connection works), needs no pairing, and deletes everything it made when you stop it with Ctrl+C. It needs Python 3.11 or newer and, the first time, Node.js 20 or newer to build the dashboard:
 
 ```bash
-docker run --rm -p 8000:8000 \
+git clone https://github.com/MaxDoubin/HomeRadar.git
+cd HomeRadar
+python3 scripts/demo.py
+```
+
+Your browser opens by itself. On Windows, type `python` instead of `python3`.
+
+With Docker instead:
+
+```bash
+docker run --rm -p 127.0.0.1:8000:8000 \
   -e HOMERADAR_DEMO_MODE=true \
+  -e HOMERADAR_DEMO_SEED=true \
   -e HOMERADAR_DNS_ENABLED=false \
-  -e TZ=America/Los_Angeles \
   ghcr.io/maxdoubin/homeradar:latest
 ```
 
-**Set your timezone:** replace `America/Los_Angeles` with your own [IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) so quiet hours and bedtimes follow your clock.
+Then open <http://127.0.0.1:8000>. A visitor of this version can look at everything but not change settings. The published image has the pretend household from version 2.0 on; until 2.0 is released, build the image from this folder first (`docker build -t homeradar -f docker/Dockerfile .`) and put `homeradar` in place of the last line.
 
-Open <http://127.0.0.1:8000>, then go to **Settings, Presentation mode** and click **Play demo story** or **Load sample household activity**. Everything demo mode adds is labelled *Simulated*.
-
-No Docker? [`render.yaml`](render.yaml) deploys the same demo to Render's free tier. **Cold start:** the free plan sleeps when idle, so the first load can take about a minute.
-
-Judging or reviewing? The [evaluator quick start](docs/EVALUATOR_QUICKSTART.md) lists what to click, what is real versus simulated, and where the tests are. [What the 2.0 overhaul changed and how it was verified](docs/overhaul/RESULTS.md) is a one-page summary.
+**Judging, teaching or reviewing?** The [five-minute quick start](docs/EVALUATOR_QUICKSTART.md) says what to click, what each click proves, and what is real versus simulated ([en español](docs/es/RECORRIDO_RAPIDO.md)). Learning to code? The [code tour](docs/CODE_TOUR.md) walks through the project in ten stops ([en español](docs/es/RECORRIDO_CODIGO.md)).
 
 ---
 
@@ -65,12 +80,12 @@ After the competition the whole project was audited area by area ([audit record]
 
 - **Honest numbers.** Only real threats are called threats. Blocked ads and trackers, bedtimes and pauses are counted separately as household choices. Device scores start at 100 and lose points only for specific, fixable problems, and the household grade shows what would raise it.
 - **Protection you can check.** A Protection page shows which devices are really using Home Radar, runs a self-test, and walks through DNS setup step by step. **Check a website** tells you whether a site would be blocked and why, and lets you allow it.
-- **Family controls.** People with their devices, timed pauses, school-night and weekend bedtimes, new-device approval and guest passes, SafeSearch and YouTube Restricted Mode, and blocking by category.
+- **Family controls.** People with their devices, timed pauses, school-night and weekend bedtimes, new-device approval and guest passes, SafeSearch and YouTube Restricted Mode, and **What to block**: kinds of websites switched on or off for the home, a person or a device.
 - **Harder to get around.** Detects devices reaching for outside encrypted DNS, and can block it.
 - **What happened, and is the internet OK?** An activity timeline, a weekly summary and email, internet health with outage history, and a read-only router checkup.
 - **Your data.** See every outside service Home Radar talks to, set how long history is kept, export it, delete it.
 - **Spanish, dark mode, phones, accessibility.** A language picker (English and Spanish), automatic/light/dark themes, a phone layout that reaches every page, keyboard focus and screen-reader support.
-- **A security review of Home Radar itself.** The management interface was attacked with two fuzzing harnesses and hardened; [SECURITY.md](SECURITY.md) lists what was fixed and the four DNS findings still being tracked.
+- **A security review of Home Radar itself.** The management interface was attacked with two fuzzing harnesses and hardened; [SECURITY.md](SECURITY.md) lists what was found and fixed.
 
 ---
 
@@ -99,9 +114,9 @@ Every running appliance also serves itself as an installable **Progressive Web A
 
 Service worker registration (and therefore installability/offline support) requires a secure browsing context — HTTPS, or `http://localhost`. It silently does nothing on a plain `http://<lan-ip>:8000` address, which is how most households reach their appliance; the dashboard itself works identically either way, with or without the installable layer.
 
-### Just want to see it running, with nothing to set up?
+### A public link for a presentation
 
-[`render.yaml`](render.yaml) deploys the real Home Radar appliance to Render's free tier for exactly this: a public link for a demo or presentation, no local network required. It turns on `HOMERADAR_DEMO_MODE`, which adds **Demo scenarios** to Settings under Presentation mode: one click fires a dashboard-visible alert (a Wi-Fi deauth attempt or a malicious connection) through the same code a genuine detection would use, labelled *Simulated*, without needing real attack traffic. Demo mode also lets visitors read the dashboard without pairing, so it is off by default and must never be turned on for a real household; a real appliance should never be able to fabricate its own alerts.
+[`render.yaml`](render.yaml) puts the same demo on Render's free tier, for a link that others can open. The free plan sleeps when idle, so the first load can take about a minute. Demo mode lets visitors read the dashboard without pairing and adds buttons that make up alerts (always labelled *Simulated*), so it is off by default and must never be turned on for a real household.
 
 ### First launch notes
 
@@ -153,7 +168,7 @@ docker run -d \
   ghcr.io/maxdoubin/homeradar:latest
 ```
 
-**Set your timezone.** Change `TZ` to your own zone; containers default to UTC, which shifts quiet hours and bedtimes. Docker Compose reads `TZ` from your shell or `.env` (default UTC).
+**Set your timezone.** Change `TZ` to your own [zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones); containers default to UTC, which shifts quiet hours and bedtimes. Docker Compose reads `TZ` from your shell or `.env` (default UTC). You can also choose the zone in the dashboard, under **Settings → Household clock**.
 
 The container switches to an unprivileged user at startup and keeps only `NET_BIND_SERVICE` and `NET_RAW`; the other three capabilities are used for that switch and then dropped. Host networking is Linux-only. On Docker Desktop (Mac/Windows), replace `--network host` with `-p 8000:8000 -p 53:53/udp -p 53:53/tcp` (see [troubleshooting](docs/TROUBLESHOOTING.md) if port 53 is taken). The dashboard and DNS filtering work the same, but LAN discovery is limited to the container's network (see the [install guide](docs/INSTALL.md#published-docker-image)).
 
@@ -165,17 +180,15 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-The installer builds the dashboard, stores data in `/var/lib/homeradar`, installs systemd services, and creates `/etc/homeradar/homeradar.env` for optional email and threat-intelligence settings.
+Debian 13 works as it comes; elsewhere Node.js 20 or newer has to be installed first. The installer builds the dashboard, stores data in `/var/lib/homeradar`, installs systemd services, and creates `/etc/homeradar/homeradar.env` for optional settings. Run it again after `git pull` to upgrade.
 
 See the complete [installation and rollback guide](docs/INSTALL.md) and the beginner-friendly [old laptop guide](docs/OLD_LAPTOP_GUIDE.md).
 
 ---
 
----
-
 ## How it works
 
-Home Radar is one program with two jobs. It watches the local network to build a list of devices, and it acts as the DNS server for the home: the service every device asks to turn a name like `example.com` into an address. Answering, refusing or redirecting those lookups is how blocking, bedtimes, pauses and SafeSearch work. It does not sit between your devices and the router, so if the Home Radar computer is switched off, the internet keeps working once devices fall back to another DNS server.
+Home Radar is one program with two jobs. It watches the local network to build a list of devices, and it acts as the DNS server for the home: the service every device asks to turn a name like `example.com` into an address. Answering, refusing or redirecting those lookups is how blocking, bedtimes, pauses and SafeSearch work. It does not sit between your devices and the router, so apart from those lookups nothing you send passes through it. The price: while the Home Radar computer is switched off, devices that use only Home Radar cannot look up new websites. Setting the router's DNS back takes a minute, and [the guide](docs/TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback) has the steps.
 
 ### See every device
 
@@ -195,7 +208,7 @@ The local DNS proxy answers over UDP and TCP, with upstream failover, caching an
 8. SafeSearch and YouTube Restricted Mode (a redirect to the provider's own "safe" address)
 9. Otherwise, allow
 
-An always-allowed entry cannot unblock a known-malware site unless you confirmed it despite the warning. Blocked lookups are answered "no such site" (`NXDOMAIN`). If a decision stage fails, the lookup is resolved normally and the error is logged, so a bug cannot take the household offline.
+An always-allowed entry cannot unblock a known-malware site unless you confirmed it despite the warning. Names that a website's answer points at (its aliases) go through the same decision, so a tracker hiding behind a harmless name is blocked too. Blocked lookups are answered "no such site" (`NXDOMAIN`). If a decision stage fails, the lookup is resolved normally and the error is logged, so a bug cannot take the household offline.
 
 ### Categories
 
@@ -209,7 +222,9 @@ An always-allowed entry cannot unblock a known-malware site unless you confirmed
 | Gaming | Off | Built-in list of major services only |
 | Streaming | Off | Built-in list of major services only |
 
-Each category can be set for the household and overridden for one device. The built-in lists cover well-known services only; the downloaded lists are much larger. See [Block lists and their licences](#block-lists-and-their-licences).
+<img src="docs/images/what-to-block-en-light.webp" alt="The What to block panel on the Protection page: malware and phishing always on, ads and trackers blocked, and switches for adult content, gambling, social media, gaming and streaming. Simulated data." width="760">
+
+You choose them in the **What to block** panel: for the whole home on the Protection page, for one device in its details, or for all of a person's devices on the Family page. The built-in lists cover well-known services only; the downloaded lists are much larger. See [Block lists and their licences](#block-lists-and-their-licences).
 
 ### SafeSearch and YouTube Restricted Mode
 
@@ -224,7 +239,7 @@ Other search engines are not covered. If the filtered address cannot be reached,
 
 ### Explain risk instead of producing mystery scores
 
-Every device has a health score that starts at 100 and drops only for evidence: lookups blocked as malware, matches against threat intelligence, open security alerts, out-of-character behaviour, and exposed services. Whether you trust a device is shown separately and does not change the number. The household grade is built from six parts that add up to 100 (devices reviewed, open threats, exposure findings, known-exploited vulnerabilities, DNS protection coverage, block-list freshness) and lists the actions that would raise it. [How the scores are calculated](docs/TRUST_SCORE.md) has every factor and its points.
+Every device has a trust score that starts at 100 and drops only for evidence: lookups blocked as malware, matches against threat intelligence, open security alerts, out-of-character behaviour, and exposed services. Whether you trust a device is shown separately and does not change the number. The household grade is built from six parts that add up to 100 (devices reviewed, open threats, exposure findings, known-exploited vulnerabilities, DNS protection coverage, block-list freshness) and lists the actions that would raise it. [How the scores are calculated](docs/TRUST_SCORE.md) has every factor and its points.
 
 ### Keep control inside the home
 
@@ -234,11 +249,11 @@ Network history and device inventory stay in the appliance's local SQLite databa
 
 ## Included features
 
-**Dashboard pages:** Home (household report card), Live view, Devices, Alerts, What happened, Protection, Privacy, Traffic, Internet health, and Settings, plus pairing and first-run setup.
+**Dashboard pages:** Home (household report card), Live view, Devices, Alerts, Family, What happened, Protection, Privacy, Traffic, Internet health, and Settings, plus pairing and first-run setup.
 
 - English and Spanish interface with a language picker; automatic, light and dark themes; phone layout with five tabs and the rest under **More**; visible keyboard focus and reduced-motion support
 - Local DNS firewall: category block lists, custom local records, caching, TCP, and multiple upstream resolvers with failover
-- Category blocking for the household and per device: malware & phishing, ads & trackers, adult content, gambling, social media, gaming, streaming
+- What to block, for the household, a person or a device: malware & phishing, ads & trackers, adult content, gambling, social media, gaming, streaming
 - SafeSearch (Google, Bing, DuckDuckGo) and YouTube Restricted Mode, for the household with per-device overrides
 - Check a website, and household or per-device always-allowed lists whose entries can expire
 - Bypass protection: optional blocking of the "use my own DNS" canaries and well-known public encrypted-DNS services, with a list of devices that tried and one alert per device per day
@@ -252,7 +267,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Privacy page showing which tracking companies each device contacts, built from its DNS lookups
 - Data controls: outside-connections list, history retention settings, JSON or CSV export, and confirmed history deletion
 - Multi-signal device fingerprinting with confidence and evidence
-- Explainable device health scores and a household grade with "how to raise it"
+- Explainable device trust scores and a household grade with "how to raise it"
 - Keyboard shortcuts with a `?` help dialog (they can be switched off), and a What's new dialog after an update
 - New-device, malicious-destination, threat-block, anomaly, bypass and service-exposure alerts; ad, tracker and bedtime blocks do not raise alerts
 - A vulnerability check that matches device makers against CISA's Known Exploited Vulnerabilities catalog (phrased as "products from this maker", never "this device is vulnerable")
@@ -263,9 +278,9 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Installable Progressive Web App served by the appliance
 - Native Windows, macOS Intel, macOS Apple Silicon and Linux desktop builds; Android and iOS companion app code
 - Docker, native Debian, kiosk, desktop, and live-ISO build paths
-- Demo mode (`HOMERADAR_DEMO_MODE=true`) for presenting without scanning a real network, with clearly labelled simulated events
+- A one-command demo (`python3 scripts/demo.py`) and a demo mode for presentations (`HOMERADAR_DEMO_MODE=true`), with clearly labelled simulated events
 
-**Where the controls are.** People, pauses and school-night bedtimes are on the Family page. Per-device rules (pause, bedtime, blocked and allowed sites, SafeSearch) are in the device panel. Household SafeSearch, the always-allowed list, bypass protection, new-device approval and guest passes, the household clock (time zone and wake-up time) and the weekly email with its mail-server form are in Settings. The per-category switches are the one control without a dashboard screen: they are set through the API (`/dns/categories`), and with nothing changed malware & phishing and ads & trackers are blocked and the other categories are not.
+**Where the controls are.** People, pauses, school-night bedtimes and what to block for a person are on the Family page. Rules for one device (pause, bedtime, what to block, blocked and allowed sites, SafeSearch) are in the device's details. What to block for the whole home is on the Protection page. Household SafeSearch, the always-allowed list, bypass protection, new-device approval and guest passes, the household clock (time zone and wake-up time) and the weekly email with its mail-server form are in Settings.
 
 ---
 
@@ -283,7 +298,7 @@ Home Radar is a security appliance, so its management interface is deliberately 
 
 Home Radar does not attempt passwords, exploit devices, or perform invasive vulnerability scans. Service exposure findings are based on deliberately limited, common home-network ports.
 
-Read [SECURITY.md](SECURITY.md) before exposing the interface beyond a trusted home LAN. It has the threat model, the full access rules, what the 2.0 security work fixed, and the findings that are still open. Home Radar is not designed to be published directly to the internet.
+Read [SECURITY.md](SECURITY.md) before exposing the interface beyond a trusted home LAN. It has the threat model, the full access rules, what the 2.0 security work fixed, and what Home Radar does not protect against. Home Radar is not designed to be published directly to the internet.
 
 ---
 
@@ -318,7 +333,7 @@ Home Radar runs alongside other devices rather than inline between the router an
 - A pause or bedtime stops new lookups. An app that is already connected can carry on for a short while, and a phone on mobile data is not on your network at all.
 - A switched network may not expose every device's unicast packets without port mirroring.
 - ARP discovery is IPv4-specific; other discovery sources still provide additional evidence.
-- If the appliance is unavailable, clients configured only with its DNS address may temporarily lose name resolution. Keep the router's original resolver documented for rollback.
+- While the appliance is off, devices that use only its DNS address cannot look up website names. Keep the router's original DNS setting written down.
 - The desktop applications run without elevated privileges by default, so raw-packet discovery and port-53 DNS service may be limited. A Linux appliance is the recommended protection mode.
 
 ---
@@ -327,12 +342,11 @@ Home Radar runs alongside other devices rather than inline between the router an
 
 Do not point the whole household at Home Radar immediately.
 
-1. Confirm `/health` reports a healthy database and service.
-2. Run discovery and review the device inventory.
-3. Configure one test client to use the appliance IP as DNS.
-4. Open the Protection page and run **Test my protection**: a normal site should resolve and the test block should be refused.
-5. Update the router's DHCP DNS setting only after the test succeeds.
-6. Keep the original DNS setting ready as a rollback option.
+1. Review the device list on the Devices page.
+2. Set one phone or computer to use the appliance's address as its DNS server. The Protection page has the steps.
+3. On the Protection page run **Test my protection**: a normal website must resolve and the test website must be blocked.
+4. Change the router's DNS setting only after the test succeeds.
+5. Keep the original setting written down as your way back.
 
 ---
 
@@ -347,7 +361,7 @@ python3 -m venv .venv
 .venv/bin/python -m backend.main
 ```
 
-On Windows, replace `.venv/bin/` with `.venv/Scripts/`.
+On Windows, replace `.venv/bin/` with `.venv/Scripts/`. [CONTRIBUTING.md](docs/CONTRIBUTING.md) has the rest, and `python3 scripts/demo.py` runs the whole product with a simulated household.
 
 ### Frontend
 
@@ -385,9 +399,7 @@ Home Radar is at version 2.0.0, which is **not released yet**. The 2.0 overhaul 
 
 What is implemented and tested in the appliance: discovery, the DNS decision pipeline with categories, SafeSearch, allow lists and bypass protection, family profiles, pauses, bedtimes, new-device approval and guest passes, honest scores and grade, internet health, the timeline, privacy controls, pairing and the hardened management interface, backups and restore, the Spanish interface, and the desktop, Docker and mobile build paths.
 
-What does not have a dashboard screen: the per-category switches (`/dns/categories`, `/devices/{id}/dns/categories`). Everything else in the feature list is reachable from the dashboard.
-
-Known open items: four DNS findings from fuzzing are tracked with tests and listed in [SECURITY.md](SECURITY.md). Upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device.
+Known open items: upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device.
 
 Before Home Radar is described as production-ready, it still needs documented real-network validation on multiple old machines, physical ISO boot testing, DNS-failure drills, and at least one uninterrupted week-long household reliability test. The load and endurance work so far is incomplete: capacity was measured, but the long endurance run and the outage and restart drills were not ([docs/perf/SUMMARY.md](docs/perf/SUMMARY.md)).
 
@@ -411,7 +423,8 @@ For installing and running:
 
 For judges, reviewers and contributors:
 
-- [Evaluator quick start](docs/EVALUATOR_QUICKSTART.md)
+- [Five-minute quick start](docs/EVALUATOR_QUICKSTART.md) ([en español](docs/es/RECORRIDO_RAPIDO.md))
+- [Code tour: learn from the project in ten stops](docs/CODE_TOUR.md) ([en español](docs/es/RECORRIDO_CODIGO.md))
 - [What the 2.0 overhaul changed and how it was verified](docs/overhaul/RESULTS.md)
 - [2.0 overhaul audit record](docs/overhaul/README.md)
 - [Architecture](docs/ARCHITECTURE.md)

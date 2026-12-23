@@ -272,6 +272,32 @@ def test_self_test_second_candidate_can_prove_blocking(client, auth_headers, mon
     assert body["ok"] is True and body["blocked_test"]["name"] == "b-live.example.net"
 
 
+def test_self_test_recognises_a_real_blocked_answer_from_the_real_filter(client, auth_headers, tmp_path, monkeypatch):
+    """The other tests fake the filter's reply; this one asks the real one, so a change to
+    how blocked answers look can't quietly turn the self-test into one that never passes."""
+    from backend.dns.blocklists import BlocklistManager
+    from backend.dns.proxy import DNSProxy
+
+    path = tmp_path / "list.txt"
+    path.write_text("bad.example.net\n")
+    manager = BlocklistManager(path)
+    manager.load()
+    proxy = DNSProxy(manager)
+    seen = []
+
+    def behaviour(name):
+        if name == "bad.example.net":
+            seen.append(proxy._process(DNSRecord.question(name).pack(), "127.0.0.1"))
+            return seen[-1]
+        return _reply(name, RCODE.NOERROR, True)
+
+    monkeypatch.setattr(services, "blocklists", manager)
+    _patch_dns(monkeypatch, behaviour)
+    body = client.post("/protection/self-test", headers=auth_headers).json()
+    assert seen and DNSRecord.parse(seen[0]).auth, "the filter signs blocked answers with an SOA"
+    assert body["ok"] is True and body["blocked_test"]["name"] == "bad.example.net"
+
+
 def test_self_test_refuses_overlap(client, auth_headers, monkeypatch):
     assert protection._self_test_lock.acquire(blocking=False)
     try:

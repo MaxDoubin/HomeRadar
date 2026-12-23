@@ -10,7 +10,7 @@ from functools import lru_cache
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, Field, field_validator
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 
 from backend import config
 from backend.activity import record_event
@@ -18,6 +18,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.dns.policy import resolve_timezone
 from backend.family import DEFAULT_WAKE_TIME
+from backend.security import loopback_trusted
 
 router = APIRouter()
 
@@ -258,10 +259,15 @@ def update_settings(update: SettingsUpdate):
 
 
 @router.get("/setup")
-def get_setup_status():
+def get_setup_status(request: Request):
     settings = get_settings()
+    # A public-demo visitor may not run setup (security.demo_denies), so asking them to
+    # would trap them in the first-run wizard: for them the demo is already set up.
+    demo_visitor = config.DEMO_MODE_ENABLED and not loopback_trusted(
+        request.headers, request.client.host if request.client else None
+    )
     return {
-        "complete": settings["setup_complete"],
+        "complete": settings["setup_complete"] or demo_visitor,
         "defaults": settings,
         "requirements": {
             "dns_restart_required": True,

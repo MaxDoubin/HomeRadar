@@ -72,6 +72,10 @@ def get_health(request: Request):
 LIVE_ALERT_LIMIT = 25
 
 
+def _is_simulated(device: dict) -> bool:
+    return "demo" in (device.get("discovery_sources") or ())
+
+
 def live_dashboard(conn) -> dict:
     """The part of the dashboard that changes minute to minute.
 
@@ -98,6 +102,9 @@ def live_dashboard(conn) -> dict:
             "threats_blocked": traffic["threats_blocked"],
             "trackers_blocked": traffic["trackers_blocked"],
             "other_blocked": traffic["other_blocked"],
+            "demo_mode": config.DEMO_MODE_ENABLED,
+            # Demo devices are in the list, so the dashboard says what is shown is not real.
+            "simulated_household": config.DEMO_MODE_ENABLED and any(map(_is_simulated, devices)),
         },
         "blocklists": blocklist_state,
         "devices": devices,

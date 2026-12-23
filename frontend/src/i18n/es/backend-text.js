@@ -175,16 +175,16 @@ export default {
     "Descarga una lista pública de sitios conocidos de anuncios, rastreo y virus para que Home Radar pueda bloquearlos.",
   "Nothing about you or your devices. It is a plain download of a public file.":
     "Nada sobre ti ni tus dispositivos. Es solo la descarga de un archivo público.",
-  "Leave automatic blocklist updates off (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). You can still update the lists by hand from the DNS settings.":
-    "Deja desactivadas las actualizaciones automáticas de las listas de bloqueo (HOMERADAR_BLOCKLIST_AUTO_UPDATE=false). Podrás seguir actualizando las listas a mano desde los ajustes de DNS.",
+  "With HOMERADAR_BLOCKLIST_AUTO_UPDATE=false a list is only downloaded when it is missing or when you ask. To never download it, take its address out of HOMERADAR_BLOCKLIST_URLS.":
+    "Con HOMERADAR_BLOCKLIST_AUTO_UPDATE=false, una lista solo se descarga cuando falta o cuando tú lo pides. Para no descargarla nunca, quita su dirección de HOMERADAR_BLOCKLIST_URLS.",
   "CISA known-exploited vulnerabilities catalog":
     "Catálogo de CISA de vulnerabilidades explotadas",
   "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.":
     "Descarga la lista del gobierno de EE. UU. con las fallas de seguridad que los delincuentes están usando, para señalar los dispositivos en riesgo.",
-  "Nothing about you or your devices. It is a plain download, and only when you ask for an update.":
-    "Nada sobre ti ni tus dispositivos. Es solo una descarga, y únicamente cuando pides una actualización.",
-  "Don't press 'update' on the vulnerability catalog, or set HOMERADAR_CISA_KEV_URL to an empty value.":
-    "No presiones “actualizar” en el catálogo de vulnerabilidades, o deja HOMERADAR_CISA_KEV_URL vacío.",
+  "Nothing about you or your devices. It is a plain download, checked by itself about once a week.":
+    "Nada sobre ti ni tus dispositivos. Es solo una descarga, que se revisa sola más o menos una vez por semana.",
+  "Set HOMERADAR_CISA_KEV_URL to an empty value.":
+    "Deja HOMERADAR_CISA_KEV_URL vacío.",
   "AbuseIPDB reputation check":
     "Consulta de reputación en AbuseIPDB",
   "Asks a reputation service whether an internet address your devices talked to is known to be malicious.":

@@ -64,9 +64,10 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_TRAFFIC_FLUSH_SECONDS` | `30` | int | Seconds between flushes of aggregated flows to the database. |
 | `HOMERADAR_CISA_KEV_URL` | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` | str | Source of the CISA Known Exploited Vulnerabilities catalog. |
 | `HOMERADAR_DEMO_MODE` | `false` | bool | Demo mode: exposes the labelled attack simulator and demo household. Never enable on a real appliance. |
+| `HOMERADAR_DEMO_SEED` | `false` | bool | With demo mode on, load the sample household at every start, keep it current, skip first-run setup and leave the network alone (no scan, router check, packet capture or announcement). Does nothing without `HOMERADAR_DEMO_MODE`. |
 | `HOMERADAR_MDNS_ADVERTISE` | `true` | bool | Advertise the appliance over mDNS so phone apps can find it. The desktop app turns this off. |
 | `HOMERADAR_HOUSEHOLD_NAME` | `My Home` | str | Household name shown in the dashboard and digest emails. |
-| `HOMERADAR_PUBLIC_URL` | `http://homeradar.local:8000` | str | Base URL used in links inside digest emails. |
+| `HOMERADAR_PUBLIC_URL` | (unset) | str | Address used for the link in the weekly email. Unset: `http://homeradar.local` with the port from `HOMERADAR_API_PORT`. |
 | `HOMERADAR_SMTP_HOST` | (empty) | str | SMTP server for the weekly digest. Empty disables email. |
 | `HOMERADAR_SMTP_PORT` | `587` | int | SMTP port. |
 | `HOMERADAR_SMTP_USERNAME` | (empty) | str | SMTP login name. |
@@ -93,4 +94,4 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_ALLOWED_HOSTS` | (unset) | list (comma-separated) | Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. Read in `backend/security.py`. |
 | `HOMERADAR_TRUST_PROXY` | (unset) | any non-empty value | Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`. Read in `backend/main.py`. |
 
-86 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.
+87 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.

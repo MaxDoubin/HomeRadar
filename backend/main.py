@@ -7,7 +7,7 @@ import logging
 import os
 import socket
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -224,6 +224,56 @@ async def _maintenance_loop():
         await asyncio.sleep(max(300, config.MAINTENANCE_INTERVAL_SECONDS))
 
 
+def _seed_demo_household() -> None:
+    """Fill a demo with the labelled sample household and skip first-run setup.
+
+    Only with HOMERADAR_DEMO_MODE *and* HOMERADAR_DEMO_SEED: a real home must never
+    find simulated devices in its list.
+    """
+    from backend.insights.demo_household import seed_household_activity, seed_household_allowlist
+
+    with get_conn() as conn:
+        if models.get_setting(conn, "setup_complete", "false") != "true":
+            models.set_settings(conn, {"household_name": "Demo household", "setup_complete": "true"})
+        seed_household_activity(conn)
+    seed_household_allowlist()  # opens its own connection, so after the commit
+    logger.info("Demo mode: loaded the simulated sample household")
+
+
+DEMO_REFRESH_SECONDS = 60
+DEMO_RESEED_AFTER = timedelta(hours=24)
+
+
+def _keep_demo_current(seeded_at: datetime, now: datetime | None = None) -> datetime:
+    """One pass of the demo loop; returns when the household was last filled."""
+    from backend.api.protection_routes import check_domain
+    from backend.insights.demo_activity import add_recent_activity
+
+    now = now or datetime.now(timezone.utc)
+    if now - seeded_at >= DEMO_RESEED_AFTER:
+        _seed_demo_household()
+        return now
+    with get_conn() as conn:
+        add_recent_activity(conn, check_domain, now)
+    return seeded_at
+
+
+async def _demo_loop():
+    """Keep the sample household looking lived in. A device counts as protected only while
+    it keeps asking for websites, so without this a demo opened an hour after it started
+    would show a home that nothing protects. Once a day it is filled again from the start.
+    """
+    seeded_at = datetime.now(timezone.utc)
+    while True:
+        try:
+            seeded_at = await asyncio.to_thread(_keep_demo_current, seeded_at)
+            _record_loop("demo")
+        except Exception as exc:
+            logger.exception("Could not refresh the demo household")
+            _record_loop("demo", exc)
+        await asyncio.sleep(DEMO_REFRESH_SECONDS)
+
+
 def _prepare_first_run_pairing() -> None:
     """Create a temporary code for headless first-run installations.
 
@@ -302,6 +352,11 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(_backfill_trust)  # Group F: scoring stays off the event loop
     except Exception:
         logger.exception("Trust backfill failed")
+    if config.simulated_home():
+        try:
+            await asyncio.to_thread(_seed_demo_household)
+        except Exception:
+            logger.exception("Could not load the demo household")
     _prepare_first_run_pairing()
     tasks = [
         asyncio.create_task(_discovery_loop()),
@@ -313,6 +368,8 @@ async def lifespan(app: FastAPI):
     ]
     if config.HEALTH_CHECK_ENABLED:
         tasks.append(asyncio.create_task(_health_loop()))
+    if config.simulated_home():
+        tasks.append(asyncio.create_task(_demo_loop()))
     dns_proxy: DNSProxy | None = None
     dns_thread: threading.Thread | None = None
     traffic_monitor: PassiveTrafficMonitor | None = None
@@ -327,7 +384,7 @@ async def lifespan(app: FastAPI):
             name="homeradar-dns",
         )
         dns_thread.start()
-    if config.TRAFFIC_MONITOR_ENABLED:
+    if config.TRAFFIC_MONITOR_ENABLED and not config.simulated_home():
         traffic_monitor = PassiveTrafficMonitor()
         traffic_thread = threading.Thread(
             target=traffic_monitor.run,
@@ -335,7 +392,8 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
-    mdns = await asyncio.to_thread(_start_mdns_advertisement) if config.MDNS_ADVERTISE else None
+    advertise = config.MDNS_ADVERTISE and not config.simulated_home()
+    mdns = await asyncio.to_thread(_start_mdns_advertisement) if advertise else None
     try:
         yield
     finally:

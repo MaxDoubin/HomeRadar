@@ -2,20 +2,34 @@
 
 ## DNS firewall
 
-`backend/dns/proxy.py` is a concurrent UDP and TCP DNS proxy. It retries truncated UDP
-answers over TCP. For each request it:
+`backend/dns/proxy.py` is a concurrent UDP and TCP DNS proxy. For each request it:
 
-1. parses the DNS question;
-2. attributes the source IP to an inventoried device;
-3. refuses requests from devices the household marked blocked;
-4. checks the exact domain and each parent domain against the in-memory blocklist;
-5. returns `NXDOMAIN` for a blocklist match or forwards the original packet upstream;
-6. records domain, type, byte counts, result, device, and reason in SQLite.
+1. drops packets from outside the home network and clients that ask too fast, then parses
+   the DNS question;
+2. finds the device by its address, together with its rules, the household's settings and
+   its list choices (kept in memory for a few seconds);
+3. asks `decide()` in `backend/dns/decision.py`, the one ordered decision for every lookup:
+   blocked or waiting device, pause, allowed sites, the device's blocked sites, bedtime,
+   ways around the filter, block lists by category, SafeSearch, otherwise allow. The exact
+   order is in [ARCHITECTURE.md](ARCHITECTURE.md#dns-backenddns);
+4. answers a blocked name with `NXDOMAIN`, a SafeSearch name with the provider's own safe
+   address, and anything else from the household's own records, the cache or the upstream
+   servers;
+5. checks the names that answer points at (CNAME and alias records) through the same
+   `decide()`, so a tracker or malware host hiding behind a harmless name is blocked too. A
+   site the family allowed keeps working unless it points at a dangerous name;
+6. sends the reply: the question copied exactly as asked, at most 1232 bytes over UDP
+   (longer answers move to TCP);
+7. hands domain, type, sizes, result, device, category and reason to a background writer
+   for SQLite, so logging never delays an answer.
 
-Remote blocklists are normalized into a deterministic local file and replaced atomically.
-StevenBlack and OISD endpoints are defaults, can be replaced by environment configuration,
-and update through a systemd timer or the API. The proxy keeps serving the previous list
-if a download fails.
+Remote block lists are normalized into a deterministic local file and replaced atomically.
+StevenBlack and OISD are the defaults for ads and trackers and can be replaced with
+`HOMERADAR_BLOCKLIST_URLS`; malware and phishing, adult, gambling and social media have their
+own lists (`backend/dns/category_lists.py`). A missing list is downloaded shortly after the
+start. After that lists are refreshed by the appliance itself
+(`HOMERADAR_BLOCKLIST_AUTO_UPDATE`), by a systemd timer on native installs, or with the
+**Update now** button in Settings. The previous list stays in use if a download fails.
 
 Allowed answers use a bounded TTL-aware memory cache. Simultaneous identical misses are
 coalesced into one upstream request, and multiple resolver IPs fail over in observed
@@ -29,8 +43,10 @@ link-local, multicast, loopback, and reserved addresses never leave the applianc
 
 The CISA Known Exploited Vulnerabilities catalog is stored separately and searchable.
 CISA KEV is a software-vulnerability catalog, not a bad-IP feed; Home Radar does not
-mislabel it as network reputation. It is ready for version-aware device correlation as
-fingerprinting gains firmware details.
+mislabel it as network reputation. `backend/insights/vulnerabilities.py` compares the maker
+and kind of each device with it and says "products from this maker have been attacked, keep
+it updated". It never says that a device is vulnerable, because Home Radar cannot see which
+firmware version a device runs.
 
 ## Traffic observation
 
@@ -60,9 +76,10 @@ Two behavior detectors run alongside each other:
   becomes an alert only when its score is at least 0.70 *and* it is concretely higher than
   the device's own history on a measured dimension, so every alert comes with a
   plain-English reason a family can check.
-- **Statistical baseline.** An online mean/variance baseline tracks hourly query count,
-  unique domains, and observed bytes. After five samples, activity at least three standard
-  deviations above the device's own baseline creates a deduplicated anomaly alert.
+- **Statistical baseline.** An online mean/variance baseline tracks lookups, different
+  websites and observed bytes per completed hour. After 48 hours of samples, an hour that is
+  at least three standard deviations above the device's own level, at least five times that
+  level, and higher by a worthwhile amount creates one deduplicated alert.
 
 The Isolation Forest is a model, but a small, local, explainable one: it uses only
 metadata already stored on the appliance, nothing is sent anywhere, and alerts are

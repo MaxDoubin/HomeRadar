@@ -1,4 +1,5 @@
-# Only backend/, kiosk/, frontend/ and docker/entrypoint.sh are copied into the image.
+# Only backend/, kiosk/, frontend/, docker/entrypoint.sh and scripts/restore_backup.py are
+# copied into the image.
 .git
 .github
 .claude
@@ -18,6 +19,7 @@ iso
 tests
 docs
 deploy
-scripts
+scripts/*
+!scripts/restore_backup.py
 render.yaml
 README.md
