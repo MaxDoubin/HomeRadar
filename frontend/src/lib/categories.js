@@ -1,23 +1,27 @@
 // "What to block": the kinds of websites Home Radar can block, in plain words, and the
 // calls that read and save the choice for the home, a person or one device.
 import { api } from "../api";
+import { friendlyError } from "./format";
 import { getLanguage, t } from "./i18n";
+import { serverText } from "./serverText";
 
-// `label` names a row, `inline` is the same thing inside a sentence ("Blocks social media").
+// `label` names a row, `inline` is the same thing inside a sentence ("Blocks social media"),
+// and `block` names the home switch by what turning it on does.
 export const CATEGORIES = {
   threat: { label: "Malware & phishing", inline: "malware and phishing", about: "Websites known to spread viruses or steal passwords." },
-  ads_trackers: { label: "Ads & trackers", inline: "ads and trackers", about: "Advertising, and companies that follow what you do online." },
-  adult: { label: "Adult content", inline: "adult content", about: "Pornography and other adults-only websites." },
-  gambling: { label: "Gambling", inline: "gambling", about: "Online casinos, betting and poker." },
-  social: { label: "Social media", inline: "social media", about: "Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord and similar." },
-  gaming: { label: "Gaming", inline: "gaming", about: "Game stores and online games such as Steam, Roblox and Xbox." },
-  streaming: { label: "Streaming", inline: "streaming", about: "Video and music such as Netflix, YouTube and Spotify." },
+  ads_trackers: { label: "Ads & trackers", inline: "ads and trackers", block: "Block ads and trackers", about: "Advertising, and companies that follow what you do online." },
+  adult: { label: "Adult content", inline: "adult content", block: "Block adult content", about: "Pornography and other adults-only websites." },
+  gambling: { label: "Gambling", inline: "gambling", block: "Block gambling", about: "Online casinos, betting and poker." },
+  social: { label: "Social media", inline: "social media", block: "Block social media", about: "Facebook, Instagram, TikTok, Snapchat, X, Reddit, Discord and similar." },
+  gaming: { label: "Gaming", inline: "gaming", block: "Block gaming", about: "Well-known game stores and online games, such as Steam, Roblox and Xbox. Smaller ones may still open." },
+  streaming: { label: "Streaming", inline: "streaming", block: "Block streaming", about: "Well-known video and music services, such as Netflix, YouTube and Spotify. Smaller ones may still open." },
 };
 
+// The same words as the profile's own "Kid / Teen / Adult", so a parent finds the match.
 export const PRESETS = {
-  young_child: { label: "Young child" },
-  teen: { label: "Teen" },
-  adult: { label: "Adult" },
+  young_child: { label: "Kid", role: "kid" },
+  teen: { label: "Teen", role: "teen" },
+  adult: { label: "Adult", role: "adult" },
 };
 
 // Blocking one of these can break apps that share the same servers.
@@ -26,16 +30,34 @@ export const isBroad = (id) => BROAD.includes(id);
 
 export const categoryLabel = (id, fallback = id) => t(CATEGORIES[id]?.label || fallback);
 export const categoryAbout = (id, fallback = "") => t(CATEGORIES[id]?.about || fallback);
+export const categoryBlock = (id, fallback = id) => t(CATEGORIES[id]?.block || fallback);
 export const categoryInline = (id) => (CATEGORIES[id] ? t(CATEGORIES[id].inline) : id);
 
 // "ads and trackers, gambling, and social media", joined the way each language does it.
-export function categoryList(ids) {
-  const words = ids.map(categoryInline);
+export const categoryList = (ids) => wordList(ids.map(categoryInline));
+export function wordList(words) {
   try {
     return new Intl.ListFormat(getLanguage(), { style: "long", type: "conjunction" }).format(words);
   } catch {
     return words.join(", "); // browsers without Intl.ListFormat
   }
+}
+
+// Is this kind of website blocked here? `follow` is what applies without an own choice.
+export const isBlocked = (row, follow = row.household_enabled) => row.always_on || (row.mode === "inherit" ? follow : row.mode === "on");
+
+// The reason a request failed, for the end of a sentence. The appliance writes its reasons in
+// English, so one without a translation is left out ("") instead of mixing two languages.
+export function reasonFor(err) {
+  const reason = friendlyError(err);
+  const translated = serverText(reason);
+  return getLanguage() !== "en" && reason === err?.message && translated === reason ? "" : translated;
+}
+export function saveError(err) {
+  const reason = reasonFor(err);
+  return reason
+    ? t("Couldn't save that, so nothing changed. {reason}", { reason })
+    : t("Couldn't save that, so nothing changed. Try again in a moment.");
 }
 
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -47,7 +69,8 @@ export const getDeviceCategories = (deviceId) => api(`/devices/${deviceId}/dns/c
 export const setDeviceCategory = (deviceId, id, mode) => api(`/devices/${deviceId}/dns/categories/${id}`, json("PUT", { mode }));
 
 export const getPersonCategories = (personId) => api(`/people/${personId}/categories`);
-export const setPersonCategories = (personId, choices) => api(`/people/${personId}/categories`, json("PUT", { choices }));
+// `change` is { choices } or the `undo` of an earlier reply, which also holds single devices' choices.
+export const setPersonCategories = (personId, change) => api(`/people/${personId}/categories`, json("PUT", change));
 
 // Downloads the lists in use. Ads & trackers has its own list and its own call, needed only
 // when that list isn't here yet. Resolves to "ok", "partly" or "failed".

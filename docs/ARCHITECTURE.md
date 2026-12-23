@@ -264,7 +264,7 @@ worker thread so the event loop stays free.
 | --- | --- | --- |
 | `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
-| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), starts within seconds when a choice needs a list that is missing (`services.list_downloads`, `wake.py`), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |

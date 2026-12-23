@@ -58,6 +58,14 @@ export const TEMPLATES = [
   "http://{address}/ answered; https://{other}/ did not",
   "page title: {text}",
   "{address} advertises an Internet Gateway Device",
+  // Known vulnerabilities of one device (backend/insights/vulnerabilities.py)
+  "{maker} makes network chips used inside many brands' products, so it doesn't identify this device's brand. Home Radar doesn't match it against the catalog.",
+  "The demo sample of CISA's catalog doesn't cover {maker}. Download the full catalog from Settings for a real check.",
+  "CISA lists no recent actively exploited router issues from {maker}.",
+  "CISA lists no recent actively exploited camera issues from {maker}.",
+  "CISA lists no recent actively exploited NAS issues from {maker}.",
+  "CISA lists no recent actively exploited TV or streaming-device issues from {maker}.",
+  "CISA lists no recent actively exploited printer issues from {maker}.",
   // Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
   "Ad and tracker blocklist ({host})",

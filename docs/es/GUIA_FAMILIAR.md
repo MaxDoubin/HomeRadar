@@ -199,8 +199,9 @@ sitio por sitio.
 **Dónde está:**
 
 - **Para todos en casa:** en la página **Protección**, en **Qué bloquear**. Cada tipo tiene un
-  interruptor y muestra cuántos bloqueos hubo en las últimas 24 horas y cuántos dispositivos
-  y personas tienen su propia elección. Los cambios se guardan de inmediato.
+  interruptor que dice "Bloqueado" o "Permitido", para quién es distinto y cuántas
+  búsquedas de sitios se bloquearon en las últimas 24 horas (abrir un solo sitio puede
+  causar varias). Los cambios se guardan de inmediato.
 - **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
   puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
   dispositivos, también a los que agregues después.
@@ -211,15 +212,15 @@ Puedes empezar por la edad y cambiar después lo que quieras:
 
 | Punto de partida | Bloquea | Todo lo demás |
 |---|---|---|
-| Niña o niño pequeño | Anuncios y rastreadores, contenido para adultos, apuestas, redes sociales | Igual que en casa |
+| Niño o niña | Anuncios y rastreadores, contenido para adultos, apuestas, redes sociales | Igual que en casa |
 | Adolescente | Contenido para adultos, apuestas | Igual que en casa |
 | Adulto | Nada más | Igual que en casa |
 
 **¿Qué elección cuenta?** La más cercana: la del dispositivo, luego la de la persona y luego
 la de la casa. Entre una persona y su dispositivo, manda la más reciente. Si permites las
 redes sociales en la tableta de Mia después de bloquearlas para Mia, la tableta las conserva
-hasta que cambies otra vez las redes sociales para Mia. En su tarjeta se ven los dispositivos
-que son distintos. Cuando un dispositivo deja de ser de una persona, o quitas a la persona,
+hasta que cambies otra vez las redes sociales para Mia. Su tarjeta avisa cuando un
+dispositivo es distinto, y ahí mismo, en **Qué bloquear**, se ve en qué. Cuando un dispositivo deja de ser de una persona, o quitas a la persona,
 vuelve a lo que tenía antes.
 
 Límites, con honestidad:
@@ -229,12 +230,13 @@ Límites, con honestidad:
   [Revisar un sitio web](#sitios-siempre-permitidos-y-revisar-un-sitio-web) para ver por
   qué está bloqueado un sitio y permitirlo.
 - Videojuegos y streaming usan una lista corta incluida, solo con los servicios más
-  grandes.
+  grandes; es posible que otros menos conocidos sí abran.
 - Solo un bloqueo de "Malware y phishing" se describe como amenaza. Todo lo demás es una
   decisión de tu familia y se cuenta aparte.
-- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; una
-  categoría recién encendida puede tardar unos minutos en llenarse la primera vez. Las
-  listas y sus licencias están en el
+- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; cuando
+  empiezas a bloquear una categoría, para la casa, una persona o un dispositivo, su lista
+  comienza a descargarse en segundos. Hasta que llegue, lo que puede tardar unos minutos,
+  solo se bloquean los sitios más conocidos de ese tipo, y la página te lo avisa. Las listas y sus licencias están en el
   [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
 - Bloquear redes sociales, videojuegos o streaming también puede afectar a apps que usan los
   mismos servidores. Si algo que necesitas deja de funcionar, elige "Permitir" para esa

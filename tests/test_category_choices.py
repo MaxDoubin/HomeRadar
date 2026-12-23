@@ -288,15 +288,13 @@ def test_undoing_a_preset_gives_a_device_its_own_choice_back(home, person_mode, 
     home.choose(mia, social=person_mode)
     home.choose_device(tablet, "social", device_mode)
     before = home.client.get(f"/people/{mia}/categories").json()["device_choices"]
-    assert [(c["device_id"], c["mode"]) for c in before] == [(tablet, device_mode)]
 
-    home.choose(mia, social=preset, adult="on")
-    reply = home.client.put(
-        f"/people/{mia}/categories", headers=home.headers, json={
-            "choices": {"social": person_mode, "adult": "inherit"},
-            "device_choices": [{k: c[k] for k in ("device_id", "category", "mode")} for c in before],
-        },
-    )
+    undo = home.choose(mia, social=preset, adult="on")["undo"]
+    assert undo == {
+        "choices": {"social": person_mode, "adult": "inherit"},
+        "device_choices": [{"device_id": tablet, "category": "social", "mode": device_mode}],
+    }
+    reply = home.client.put(f"/people/{mia}/categories", json=undo, headers=home.headers)
     assert reply.status_code == 200, reply.text
     assert reply.json()["device_choices"] == before
     assert home.modes(tablet) == {"social": device_mode}

@@ -58,6 +58,15 @@ export function blockedLine(person) {
     : t("Set to block: only malware and phishing");
 }
 
+// The card's blocked line is about the person, so say when a device of theirs is different.
+export function differsLine(person) {
+  const different = person.differing_devices || [];
+  if (!different.length) return "";
+  return different.length === 1 && different[0].device_name
+    ? t("{device} is different.", { device: different[0].device_name })
+    : different.length === 1 ? t("1 device is different.") : t("{count} devices are different.", { count: different.length });
+}
+
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {
   const set = (key, value) => onChange({ ...draft, [key]: value });
   const toggleDevice = (id) => set("device_ids", draft.device_ids.includes(id) ? draft.device_ids.filter((item) => item !== id) : [...draft.device_ids, id]);
@@ -149,7 +158,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
         : owned.length > 0 ? owned.map(deviceName).join(", ") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}
     </p>
     {bedtimes.length > 0 && <p className="family-bedtimes subtle">{t("Bedtime")}: {bedtimes.join(" · ")}</p>}
-    {blockedLine(person) && <p className="family-blocked subtle">{blockedLine(person)}</p>}
+    {blockedLine(person) && <p className="family-blocked subtle">{blockedLine(person)}{differsLine(person) && ` · ${differsLine(person)}`}</p>}
     <div className="family-actions">
       {person.paused
         ? <button className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
@@ -171,7 +180,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
   </li>;
 }
 
-export function Family() {
+export function Family({ onNavigate }) {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -268,6 +277,6 @@ export function Family() {
     {status === "ready" && people.length > 0 && <ul className="family-list">
       {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
     </ul>}
-    {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} />}
+    {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} onSetUp={onNavigate && (() => { setBlocking(null); onNavigate("Protection"); })} />}
   </section>;
 }

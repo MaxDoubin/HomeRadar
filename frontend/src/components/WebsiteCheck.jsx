@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { categoryInline } from "../lib/categories";
+import { formatClock } from "../insights";
 import { t } from "../lib/i18n";
+import { serverText } from "../lib/serverText";
 import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
@@ -111,7 +113,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {notForEveryone && <p className="subtle">{t("It isn't blocked for everyone at home. It was blocked earlier, so it may be blocked for just one person or device, or a rule has changed since.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && !notForEveryone && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && !notForEveryone && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
-      {result.explanation && <p className="subtle">{result.explanation}</p>}
+      {result.explanation && <p className="subtle">{serverText(result.explanation)}</p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {deviceId == null && devices?.length > 0 && <label className="field check-as"><span>{t("Check it for")}</span>
         <select value={checkAs ?? ""} aria-busy={busy || undefined} onChange={(e) => run(result.domain, e.target.value ? Number(e.target.value) : null, true)}>
@@ -144,15 +146,29 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   </article>;
 }
 
+// The rules of one device that /dns/check names in `reason` (backend/dns/decision.py).
+const POLICY_RULES = {
+  "internet paused for device": "The internet is paused on this device.",
+  "device blocked by household": "This device is blocked from using the internet.",
+  "custom device domain rule": "It's on this device's own list of blocked websites.",
+};
+
 // Names the kind of website and whose choice it was: the home, a person or this device.
 function explainBlock(result) {
-  const why = categoryWords(result.category);
+  const why = t(categoryWords(result.category));
   const by = result.decided_by;
   const vars = { category: categoryInline(result.category), name: by?.person_name };
   if (by?.scope === "home") return t("It's on the {category} list, which is blocked for everyone at home.", vars);
   if (by?.scope === "person") return t("It's on the {category} list, which is blocked for {name}.", vars);
   if (by?.scope === "device") return t("It's on the {category} list, which is blocked for this device only.", vars);
   if (result.category === "threat") return t("It's on {why}, so Home Radar stops devices from reaching it to keep your family safe.", { why });
+  if (result.category === "quarantine") return t("This device is waiting for your approval, so it can't open websites yet.");
+  if (result.category === "policy") {
+    const until = formatClock(result.bedtime_until);
+    if (until) return t("It's bedtime on this device (until {time}).", { time: until });
+    const rule = POLICY_RULES[result.reason];
+    if (rule) return t(rule);
+  }
   return t("It's blocked because of {why}.", { why });
 }
 
@@ -165,11 +181,13 @@ function changeHint(result) {
   return "";
 }
 
-// The home blocks this kind of website, but this device or its owner may visit it.
+// The home or this device's owner is blocked from it, but this device may visit it.
 function exemptText(result) {
   if (!result.exempt) return "";
   const by = result.exempt.decided_by;
   const vars = { category: categoryInline(result.exempt.category), name: by?.person_name };
+  const owner = result.exempt.blocked_for;
+  if (owner?.scope === "person") return t("It's on the {category} list, which is blocked for {name} but allowed on this device.", { ...vars, name: owner.person_name });
   return by?.scope === "person"
     ? t("It's on the {category} list, which is blocked at home but allowed for {name}.", vars)
     : t("It's on the {category} list, which is blocked at home but allowed for this device.", vars);

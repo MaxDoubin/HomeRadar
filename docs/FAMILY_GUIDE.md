@@ -188,8 +188,9 @@ by site.
 **Where to find it:**
 
 - **For everyone at home:** the **Protection** page, under **What to block**. Each kind has a
-  switch, with how many sites were blocked in the last 24 hours and how many devices and
-  people have their own choice. A change is saved right away.
+  switch that says "Blocked" or "Allowed", with who has a different choice and how many
+  website lookups were blocked in the last 24 hours (opening one site can cause several).
+  A change is saved right away.
 - **For one person:** the **Family** page, **What to block** on their card. Each kind can be
   "Same as home", "Block" or "Allow". It applies to all of that person's devices, including
   ones you add later.
@@ -199,14 +200,15 @@ You can start from an age and change anything afterwards:
 
 | Starting point | Blocks | Everything else |
 |---|---|---|
-| Young child | Ads & trackers, adult content, gambling, social media | Same as home |
+| Kid | Ads & trackers, adult content, gambling, social media | Same as home |
 | Teen | Adult content, gambling | Same as home |
 | Adult | Nothing extra | Same as home |
 
 **Which choice counts?** The nearest one: the device's own, then the person's, then the
 home's. Between a person and their device, the later choice wins. If you allow social media
 on Mia's tablet after blocking it for Mia, the tablet keeps it until you change social media
-for Mia again. Her card lists the devices that differ. When a device leaves a person, or you
+for Mia again. Her card says when a device is different, and **What to block** on it lists
+what differs. When a device leaves a person, or you
 remove the person, the device goes back to what it had before.
 
 Honest limits:
@@ -214,11 +216,14 @@ Honest limits:
 - The lists come from volunteer projects. They miss some sites and occasionally block one
   they should not. Use [Check a website](#always-allowed-websites-and-check-a-website) to
   see why a site is blocked and to allow it.
-- Gaming and streaming use a short built-in list of the major services only.
+- Gaming and streaming use a short built-in list of the major services only, so smaller ones
+  may still open.
 - Only a block in "Malware & phishing" is ever described as a threat. Everything else is
   your family's choice and is counted separately.
 - The big lists are downloaded onto your own Home Radar computer from their publishers; a
-  category you switch on may take a few minutes to fill the first time. The lists and
+  category you start blocking, for the home, a person or a device, begins downloading its
+  list within seconds. Until it is here, which can take a few minutes, only the best-known
+  sites of that kind are blocked, and the page says so. The lists and
   their licences are named in the [README](../README.md#block-lists-and-their-licences).
 - Blocking social media, gaming or streaming can also stop apps that share the same
   servers. If something you need breaks, choose "Allow" for that person or device.

@@ -75,8 +75,8 @@ the finding in that record that the change addresses.
 
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
-- What to block per person, applied to all their devices, with age starting points (young
-  child, teen, adult) and an undo. A later choice for one device wins on that device.
+- What to block per person, applied to all their devices, with age starting points (kid,
+  teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
 - Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
   bedtime still works unchanged.

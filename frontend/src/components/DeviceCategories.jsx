@@ -1,20 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { getDeviceCategories, isBroad, setDeviceCategory } from "../lib/categories";
+import { useChoiceSaves } from "../hooks/useChoiceSaves";
+import { useListRefresh, withListStates } from "../hooks/useListRefresh";
+import { getDeviceCategories, isBlocked, isBroad, saveError, setDeviceCategory } from "../lib/categories";
 import { isMissing } from "../lib/dnsApi";
-import { friendlyError } from "../lib/format";
 import { t } from "../lib/i18n";
-import { CategoryPicker, sameAsHome } from "./CategoryPicker";
-import { Notice } from "./Notice";
+import { CategoryPicker, listsMessage, LoadFailed, ProtectionOff, sameAsHome } from "./CategoryPicker";
 
 // "What to block" for one device, in the device drawer. Self-contained: give it a deviceId.
-// A choice made here wins over the person's and the home's.
-export function DeviceCategories({ deviceId }) {
-  const [data, setData] = useState(null);
+// A choice made here wins over the person's and the home's. onSetUp opens the Protection page.
+export function DeviceCategories({ deviceId, onSetUp }) {
+  const [data, setData] = useState(null); // as saved; `pending` lies on top of it
   const [status, setStatus] = useState("loading");
-  const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState({});
   const [errors, setErrors] = useState({});
   const [warned, setWarned] = useState([]);
+  const { pending, submit } = useChoiceSaves();
 
   const load = useCallback(async () => {
     try {
@@ -27,30 +27,30 @@ export function DeviceCategories({ deviceId }) {
   }, [deviceId]);
   useEffect(() => { load(); }, [load]);
 
-  const setMode = (id, mode) => setData((current) => ({ ...current, categories: current.categories.map((row) => (row.id === id ? { ...row, mode } : row)) }));
   const choose = async (row, mode) => {
-    if (busy) return;
-    setBusy(true);
-    setNotes({}); setErrors({});
-    setMode(row.id, mode);
-    try {
+    setNotes({});
+    setErrors((current) => ({ ...current, [row.id]: "" }));
+    setWarned((current) => current.filter((id) => id !== row.id));
+    const { final, error } = await submit({ [row.id]: mode }, async () => {
       await setDeviceCategory(deviceId, row.id, mode);
-      setNotes({ [row.id]: t("Saved.") });
-      setWarned(mode === "on" && isBroad(row.id) ? [row.id] : []);
-    } catch (err) {
-      setMode(row.id, row.mode);
-      setErrors({ [row.id]: t("Couldn't save that, so nothing changed. {reason}", { reason: friendlyError(err) }) });
-    } finally {
-      setBusy(false);
-    }
+      setData((current) => ({ ...current, categories: current.categories.map((item) => (item.id === row.id ? { ...item, mode } : item)) }));
+    });
+    if (!final) return;
+    if (error) { setErrors((current) => ({ ...current, [row.id]: saveError(error) })); return; }
+    setNotes({ [row.id]: t("Saved.") });
+    if (mode === "on" && isBroad(row.id)) setWarned((current) => [...current, row.id]);
   };
 
-  if (status === "missing") return null;
   const person = data?.person;
+  const rows = (data?.categories || []).map((row) => (row.id in pending ? { ...row, mode: pending[row.id] } : row));
+  const theirs = (row) => person?.choices?.[row.id];
+  const lists = listsMessage(rows, (row) => isBlocked(row, theirs(row) ? theirs(row) === "on" : row.household_enabled));
+  useListRefresh(Boolean(lists), () => getDeviceCategories(deviceId).then((reply) => setData((current) => withListStates(current, reply))).catch(() => {}));
+
+  if (status === "missing") return null;
   const followLabel = (row) => {
-    const theirs = person?.choices?.[row.id];
-    if (!theirs) return sameAsHome(row.household_enabled);
-    return theirs === "on" ? t("Same as {name} (blocked)", { name: person.name }) : t("Same as {name} (allowed)", { name: person.name });
+    if (!theirs(row)) return sameAsHome(row.household_enabled);
+    return theirs(row) === "on" ? t("Same as {name} (blocked)", { name: person.name }) : t("Same as {name} (allowed)", { name: person.name });
   };
   return <section className="device-categories" aria-label={t("What to block on this device")}>
     <h3>{t("What to block")}</h3>
@@ -58,10 +58,11 @@ export function DeviceCategories({ deviceId }) {
       ? t("This device belongs to {name}. A choice you make here is only for this device, and it wins until you change the same thing for {name}.", { name: person.name })
       : t("A choice you make here is only for this device.")}</p>
     {status === "loading" && <p className="subtle" role="status">{t("Loading…")}</p>}
-    {status === "error" && <div className="category-failed"><Notice tone="warn" text={t("Couldn't load what is being blocked.")} /><button type="button" onClick={() => { setStatus("loading"); load(); }}>{t("Try again")}</button></div>}
+    {status === "error" && <LoadFailed onRetry={() => { setStatus("loading"); load(); }} />}
     {status === "ready" && <>
-      {data.protection_on === false && <Notice tone="warn" text={t("Protection isn't running, so nothing is blocked right now. Your choices are saved and start working as soon as protection is on.")} />}
-      <CategoryPicker rows={data.categories} idBase={`device-${deviceId}-block`} followLabel={followLabel} busy={busy} notes={notes} errors={errors} warned={warned} onDismissWarning={() => setWarned([])} onChoose={choose} />
+      {data.protection_on === false && <ProtectionOff onSetUp={onSetUp} />}
+      {lists && <p className="category-lists-note">{lists}</p>}
+      <CategoryPicker rows={rows} idBase={`device-${deviceId}-block`} followLabel={followLabel} pending={pending} notes={notes} errors={errors} warned={warned} onDismissWarning={(id) => setWarned((current) => current.filter((item) => item !== id))} onChoose={choose} />
     </>}
   </section>;
 }

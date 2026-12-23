@@ -343,12 +343,20 @@ def get_person_categories(person_id: PathId):
 def set_person_categories(person_id: PathId, body: CategoryChoices):
     """Applies to every device of this person now, and to devices added later. A choice
     already made for one device in these categories is replaced: the later choice wins.
-    To undo a change, send the earlier choices with the ``device_choices`` that were listed
-    before it."""
+    ``undo`` in the reply is the body that puts everything back, those device choices too."""
     modes = {c: None if mode == "inherit" else mode for c, mode in body.choices.items()}
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")  # so "undo" is exactly what this change replaces
         person = _person_or_404(conn, person_id)
         before = category_choices.person_modes(conn, person_id)
+        undo = {
+            "choices": {c: before.get(c, "inherit") for c in modes},
+            "device_choices": [
+                {key: choice[key] for key in ("device_id", "category", "mode")}
+                for choice in category_choices.own_choices_on_devices_of(conn, person_id)
+                if choice["category"] in modes
+            ],
+        }
         family.set_person_categories(
             conn, person_id, modes,
             [(c.device_id, c.category, c.mode) for c in body.device_choices],
@@ -358,7 +366,7 @@ def set_person_categories(person_id: PathId, body: CategoryChoices):
             record_choice(
                 conn, changed, person["name"], modes[changed[0]], person_id=person_id
             )
-        reply = _categories_response(conn, person_id)
+        reply = {**_categories_response(conn, person_id), "undo": undo}
     if "on" in modes.values():
         fetch_missing_lists()
     return reply

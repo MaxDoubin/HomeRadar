@@ -1,6 +1,9 @@
 /* "What to block": the switches on the Protection page and the three-way choices for a person or a device. */
 .what-to-block > .subtle { margin-bottom: 12px; }
-.what-to-block > .notice, .device-categories > .notice, .category-dialog > .notice { margin: 8px 0 12px; }
+.category-dialog .notice, .category-off { margin: 8px 0 12px; }
+.category-off { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.category-off .notice { flex: 1 1 320px; margin: 0; }
+.category-lists-note { margin: 4px 0 10px; font-size: 14px; color: var(--warn); }
 .category-list, .category-exceptions { margin: 0; padding: 0; list-style: none; }
 .category-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
 .category-text { min-width: 0; }
@@ -11,7 +14,7 @@
 .category-extra .category-facts { color: var(--text-2); }
 .category-extra .category-list-note { color: var(--warn); }
 .category-control { justify-self: end; }
-.category-control select { width: auto; min-width: 210px; max-width: 100%; }
+.category-control select { width: 264px; max-width: 100%; }
 .category-note { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--accent); }
 .category-note:empty { display: none; }
 .category-note.inline-error { color: var(--danger); }
@@ -29,8 +32,11 @@
 .switch[aria-checked="true"] .switch-word { color: var(--accent); }
 
 .category-update, .category-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 14px; }
-.category-update { border-top: 1px solid var(--line); }
+.category-update { display: grid; gap: 10px; padding-bottom: 14px; }
+.category-update-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.category-update-result { border-radius: 8px; }
 .category-update p, .category-update .notice, .category-failed .notice { margin: 0; }
+.what-to-block button[aria-disabled="true"], .category-dialog button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 
 .category-dialog-backdrop { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 20px; overflow: auto; background: rgba(20, 20, 15, 0.45); }
 .category-dialog { width: min(680px, 100%); padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
@@ -44,6 +50,8 @@
 .preset { display: grid; align-content: start; justify-items: start; gap: 4px; padding: 12px; text-align: left; white-space: normal; }
 .preset small { font-size: 13.5px; font-weight: 400; line-height: 1.45; color: var(--text-2); }
 .preset[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.preset[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.preset .preset-match { font-weight: 600; }
 .preset[aria-pressed="true"] b { color: var(--accent); }
 .preset[aria-pressed="true"] b::after { content: " ✓"; }
 .category-message p { margin: 12px 0 0; color: var(--accent); }
@@ -53,6 +61,8 @@
 
 .device-categories h3 { margin: 16px 0 4px; font-size: 16px; }
 .device-categories .category-row { padding: 12px 0; }
+/* "Set up protection" jumps here: stay clear of the sticky top bar. */
+.protection-page .dns-guide :is(h2, h3) { scroll-margin-top: 80px; }
 .family-blocked { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .check-as { margin: 6px 0 0; max-width: 340px; }
 
@@ -66,7 +76,13 @@
   .category-dialog { width: 100%; padding: 20px 18px; border-radius: 16px 16px 0 0; }
   .category-dialog .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .category-dialog .category-row:not(:has(.coverage-pill)) .category-control { justify-self: stretch; }
-  .category-dialog .category-control select { width: 100%; min-height: 44px; }
+  .category-dialog .category-control select { width: 100%; }
+  .category-control select, .family-actions button, .category-off button { min-height: 44px; }
+  /* On the Protection page the name and its switch share a line; the rest gets the full width. */
+  .what-to-block .category-text { display: contents; }
+  .what-to-block .category-text b { grid-column: 1; grid-row: 1; }
+  .what-to-block .category-text small { grid-column: 1 / -1; grid-row: 2; }
+  .what-to-block .category-control { grid-column: 2; grid-row: 1; }
   .preset-row { grid-template-columns: 1fr; }
   .category-warning { flex-direction: column; }
   .category-warning .text-button, .category-dialog button, .category-update button, .category-failed button { min-height: 44px; }

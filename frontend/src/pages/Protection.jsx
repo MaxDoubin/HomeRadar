@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
@@ -71,6 +71,17 @@ export function Protection() {
     }
   };
 
+  const page = useRef(null);
+  const goToSetup = () => {
+    const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
+    if (!heading) return;
+    const folded = heading.closest("details");
+    if (folded) folded.open = true;
+    heading.tabIndex = -1;
+    heading.scrollIntoView?.({ block: "start" });
+    heading.focus({ preventScroll: true });
+  };
+
   const level = LEVELS[status?.level] || LEVELS.off;
   const devices = status?.devices || [];
   const total = status?.total_devices ?? devices.length;
@@ -78,7 +89,7 @@ export function Protection() {
   const percent = total ? Math.round((covered / total) * 100) : 0;
   const dns = status?.dns;
 
-  return <section className="protection-page" data-testid="protection-page">
+  return <section ref={page} className="protection-page" data-testid="protection-page">
     <div className="page-heading">
       <div><h1>{t("Am I protected?")}</h1><p className="subtle">{t("Home Radar blocks ads, trackers and dangerous sites for devices that use it for website lookups.")}</p></div>
     </div>
@@ -95,7 +106,7 @@ export function Protection() {
         </div>
       </div>
 
-      <WhatToBlock />
+      <WhatToBlock onSetUp={goToSetup} />
 
       <div className="panel protection-count">
         <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
@@ -118,7 +129,7 @@ export function Protection() {
 
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide headingLevel={3} /></details>
-        : <DnsSetupGuide />}
+        : <DnsSetupGuide notRunning={status.level === "off" || dns?.listening === false} />}
     </>}
   </section>;
 }
