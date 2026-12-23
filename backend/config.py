@@ -147,6 +147,8 @@ MDNS_ADVERTISE = os.environ.get("HOMERADAR_MDNS_ADVERTISE", "true").lower() in {
 
 # Household and digest settings
 HOUSEHOLD_NAME = os.environ.get("HOMERADAR_HOUSEHOLD_NAME", "My Home")
+# Believe the client address in forwarded headers: only behind a proxy that overwrites them.
+TRUST_PROXY = os.environ.get("HOMERADAR_TRUST_PROXY", "false").strip().lower() in {"1", "true", "yes"}
 PUBLIC_BASE_URL = os.environ.get("HOMERADAR_PUBLIC_URL") or f"http://homeradar.local:{API_PORT}"
 SMTP_HOST = os.environ.get("HOMERADAR_SMTP_HOST", "")
 SMTP_PORT = int(os.environ.get("HOMERADAR_SMTP_PORT", "587"))

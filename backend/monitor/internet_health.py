@@ -3,7 +3,8 @@
 Each pass takes one small sample (router reachable? upstream DNS answering and
 how fast? can we fetch a tiny web page?) and stores it in ``health_samples``.
 An outage is opened only after two bad samples in a row so a single dropped
-packet never raises a false alarm. When it ends we create exactly one plain
+packet never raises a false alarm. A new home that has never been online has no outage:
+nothing that worked has stopped working. When it ends we create exactly one plain
 English info alert. Slowdowns need three slow samples in a row; they get an
 alert only if they lasted at least ``SLOWDOWN_ALERT_MINUTES`` (shorter ones are
 recorded in the history but not worth interrupting anybody for).
@@ -360,7 +361,11 @@ def run_health_check(conn, probes: dict | None = None, now: datetime | None = No
     if outage:
         if not _is_bad(latest):
             _close(conn, outage, now, alert=True)
-    elif len(recent) >= OUTAGE_CONFIRM_SAMPLES and all(_is_bad(s) for s in recent[:OUTAGE_CONFIRM_SAMPLES]):
+    elif (
+        len(recent) >= OUTAGE_CONFIRM_SAMPLES
+        and all(_is_bad(s) for s in recent[:OUTAGE_CONFIRM_SAMPLES])
+        and _ever_online(conn)
+    ):
         first = recent[OUTAGE_CONFIRM_SAMPLES - 1]
         _open(conn, "outage", classify_cause(latest), now, first["created_at"],
               {"gateway_ip": latest["gateway_ip"]})
@@ -393,6 +398,7 @@ def current_status(conn, now: datetime | None = None) -> dict:
     outage = _open_row(conn, "outage")
     slow = _open_row(conn, "slowdown")
     open_row = outage or slow
+    never_online = latest is not None and _is_bad(latest) and not outage and not _ever_online(conn)
     if latest is None:
         status, headline = "unknown", "No internet checks have run yet."
     elif outage:
@@ -402,8 +408,7 @@ def current_status(conn, now: datetime | None = None) -> dict:
             "isp": "Your internet is down. Your router is fine, so your internet provider may have a problem.",
             "dns": "Websites are failing to look up addresses. Try switching your upstream DNS server.",
         }.get(outage["cause"], "Your internet is down.")
-    elif _is_bad(latest) and latest["https_ok"] != 1 and not _ever_online(conn):
-        # A new install without internet: nothing that worked has stopped working.
+    elif never_online:
         status = "offline"
         headline = (
             "This computer hasn't reached the internet yet. "
@@ -421,6 +426,7 @@ def current_status(conn, now: datetime | None = None) -> dict:
     return {
         "status": status,
         "headline": headline,
+        "never_online": never_online,
         "simulated_home": config.simulated_home(),
         "last_checked_at": latest["created_at"] if latest else None,
         "gateway": {"ip": latest["gateway_ip"], "ok": _b(latest["gateway_ok"]), "ms": latest["gateway_ms"]} if latest else None,
@@ -431,7 +437,12 @@ def current_status(conn, now: datetime | None = None) -> dict:
 
 
 def _ever_online(conn) -> bool:
-    return conn.execute("SELECT 1 FROM health_samples WHERE dns_ok = 1 LIMIT 1").fetchone() is not None
+    """Has any check ever worked? Old checks are deleted, but an outage only opens after a
+    good one, so a recorded outage answers it too."""
+    return conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM health_samples WHERE dns_ok = 1 OR https_ok = 1)
+               OR EXISTS (SELECT 1 FROM health_outages)"""
+    ).fetchone()[0] == 1
 
 
 def _b(value):

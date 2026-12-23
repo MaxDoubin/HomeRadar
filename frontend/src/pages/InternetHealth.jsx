@@ -15,6 +15,10 @@ const STATUS = {
   offline: { tone: "bad", icon: "stop", title: "Your internet is down" },
   unknown: { tone: "off", icon: "internet", title: "Checking your internet" },
 };
+// A new home: "down" would claim that something stopped working.
+const NEVER_ONLINE = { tone: "warn", icon: "internet", title: "Not connected to the internet yet" };
+// With fewer checks than this, a percentage says more about luck than about the connection.
+const FEW_CHECKS = 12;
 const RANGES = [{ key: "24h", label: "Last 24 hours", seconds: 86400, words: "24 hours" }, { key: "7d", label: "Last 7 days", seconds: 604800, words: "7 days" }];
 
 export function formatDuration(seconds) {
@@ -39,13 +43,24 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
+// Claims no more than the checks show: a share of the period only when they cover most of it.
+function describeAvailability({ buckets, availability_pct: share, bucket_seconds: size }, words, period) {
+  if (typeof share !== "number") return t("Showing {period}.", { period });
+  const checks = buckets.reduce((sum, bucket) => sum + (bucket.samples ?? 0), 0);
+  if (checks < FEW_CHECKS) return t("Not enough checks yet to say how steady your internet is.");
+  const pct = Number(share.toFixed(1));
+  const covered = (buckets.length * size) / RANGES.find((item) => item.words === words).seconds;
+  return covered >= 0.5
+    ? t("Your internet was available {pct}% of {period}.", { pct, period })
+    : t("Your internet worked in {pct}% of the checks Home Radar made in {period}.", { pct, period });
+}
+
 export function describeHistory(history, words) {
   const buckets = history?.buckets || [];
   // "the last 24 hours" / "the last 7 days" are translated whole so Spanish gets the right gender.
   const period = t(`the last ${words}`);
   if (!buckets.length) return t("No internet checks were recorded in {period} yet.", { period });
-  const pct = history.availability_pct;
-  const parts = [typeof pct === "number" ? t("Your internet was available {pct}% of {period}.", { pct: Number(pct.toFixed(1)), period }) : t("Showing {period}.", { period })];
+  const parts = [describeAvailability(history, words, period)];
   const typical = median(buckets.map((b) => b.dns_ms_avg));
   if (typical !== null) parts.push(t("A typical website lookup took {ms} ms.", { ms: Math.round(typical) }));
   const slow = Math.max(...buckets.map((b) => b.https_ms_max ?? 0));
@@ -116,9 +131,16 @@ export function HealthChecks({ status }) {
   </ul>;
 }
 
-export function OutageList({ outages, steady = true }) {
-  // Without a single good check there is nothing to call steady.
-  if (!outages.length) return <p className="subtle">{steady ? t("No outages or slowdowns recorded. Your connection has been steady.") : t("No outages or slowdowns recorded yet.")}</p>;
+// An empty list means "steady" only while the internet works; a home that has never been
+// online has nothing to look back on yet.
+function noOutagesText(status) {
+  if (status?.status === "online") return t("No outages or slowdowns recorded. Your connection has been steady.");
+  if (!status || status.never_online || status.status === "unknown") return t("No outages or slowdowns recorded yet.");
+  return t("No outages or slowdowns recorded.");
+}
+
+export function OutageList({ outages, status }) {
+  if (!outages.length) return <p className="subtle">{noOutagesText(status)}</p>;
   return <ol className="outage-list">{outages.map((o) => <li key={o.id} className={o.ongoing ? "ongoing" : ""}>
     <span className={`coverage-pill ${o.kind === "slowdown" ? "warn" : "bad"}`}>{o.ongoing ? t("Happening now") : o.kind === "slowdown" ? t("Slowdown") : t("Outage")}</span>
     <span>
@@ -213,7 +235,7 @@ export function InternetHealth() {
     } finally { setChecking(false); }
   };
 
-  const info = STATUS[status?.status] || STATUS.unknown;
+  const info = status?.never_online ? NEVER_ONLINE : STATUS[status?.status] || STATUS.unknown;
   return <section className="health-page" data-testid="health-page">
     <div className="page-heading">
       <div><h1>{t("Internet health")}</h1><p className="subtle">{t("Is your internet working, and how has it been lately?")}</p></div>
@@ -243,7 +265,7 @@ export function InternetHealth() {
     </article>
     <article className="panel">
       <header><h2>{t("Outages and slowdowns")}</h2>{outages?.length > 0 && <span className="subtle">{plural(outages.length, "event")}</span>}</header>
-      {outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} steady={status?.status === "online"} />}
+      {outages === null || (!status && !statusError) ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} status={status} />}
     </article>
     <RouterCheckupCard />
   </section>;

@@ -67,6 +67,7 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_DEMO_SEED` | `false` | bool | With demo mode on, load the sample household at every start, keep it current, skip first-run setup and leave the network alone (no scan, router check, packet capture or announcement). Does nothing without `HOMERADAR_DEMO_MODE`. |
 | `HOMERADAR_MDNS_ADVERTISE` | `true` | bool | Advertise the appliance over mDNS so phone apps can find it. The desktop app turns this off. |
 | `HOMERADAR_HOUSEHOLD_NAME` | `My Home` | str | Household name shown in the dashboard and digest emails. |
+| `HOMERADAR_TRUST_PROXY` | `false` | bool | Take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`. |
 | `HOMERADAR_PUBLIC_URL` | (unset) | str | Address used for the link in the weekly email. Unset: `http://homeradar.local` with the port from `HOMERADAR_API_PORT`. |
 | `HOMERADAR_SMTP_HOST` | (empty) | str | SMTP server for the weekly digest. Empty disables email. |
 | `HOMERADAR_SMTP_PORT` | `587` | int | SMTP port. |
@@ -92,6 +93,5 @@ Home Radar is configured entirely through environment variables. Set them in `.e
 | `HOMERADAR_MAX_OPEN_ALERTS` | `5000` | int | Most unresolved alerts kept open; the oldest beyond this are resolved automatically. |
 | `HOMERADAR_TIMEZONE` | (unset) | str | IANA timezone (for example `America/Los_Angeles`) used for quiet hours and bedtimes when no household timezone is saved. Falls back to `TZ`, then the system clock. Read in `backend/dns/policy.py`, not `config.py`. |
 | `HOMERADAR_ALLOWED_HOSTS` | (unset) | list (comma-separated) | Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. Read in `backend/security.py`. |
-| `HOMERADAR_TRUST_PROXY` | (unset) | `1` or `true` | Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`. Read in `backend/main.py`. |
 
 87 variables. The standard `TZ` variable (not prefixed) is also honoured; set it on Docker so quiet hours and bedtimes follow your clock.

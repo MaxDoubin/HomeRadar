@@ -33,6 +33,15 @@ describe("WhatsNew dialog", () => {
     expect(within(dialog).getAllByRole("button", { name: /^Take me there/ })).toHaveLength(expected);
   });
 
+  it("explains why the numbers changed overnight, in both languages", () => {
+    const { unmount } = render(<WhatsNew onClose={() => {}} />);
+    expect(screen.getByText(/^Your scores may look different\./)).toBeInTheDocument();
+    unmount();
+    setLanguage("es");
+    render(<WhatsNew onClose={() => {}} />);
+    expect(screen.getByText(/^Tus puntuaciones pueden verse distintas\./)).toBeInTheDocument();
+  });
+
   it("defines six highlights and shows Family only when that page exists", () => {
     expect(HIGHLIGHTS).toHaveLength(6);
     const hasFamily = NAV.some((item) => item.id === "Family");

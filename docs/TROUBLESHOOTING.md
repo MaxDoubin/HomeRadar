@@ -110,25 +110,33 @@ few minutes before retrying.
 
 ## Desktop app says "Home Radar couldn't start"
 
-The desktop app launches a bundled backend and waits for it. The error page shows where the
-log is; it is `backend.log` in the app's data folder:
+The page names what went wrong and what to do about it:
 
-| OS | Typical location |
+| What the page says | What it means |
 |---|---|
-| Windows | `%APPDATA%\Home Radar\backend.log` |
-| macOS | `~/Library/Application Support/Home Radar/backend.log` |
-| Linux | `~/.config/Home Radar/backend.log` |
+| Part of Home Radar is missing | Usually an antivirus put it in quarantine. Allow Home Radar there, then install it again. |
+| Your data was saved by a newer version | An older Home Radar was installed over a newer one. Install the newest version. |
+| This computer's disk is full | Free some space, then choose **Try again**. |
+| Home Radar took too long to start | The computer is very busy, or very slow. Choose **Try again**. |
+| The part that watches your network stopped | Something else. The log has the reason; see below. |
 
-(The folder name follows the app's product name; if you do not find it, look for
-`backend.log` under the same parent folder.) The log is appended on every launch, so read
-the last `=== Home Radar startup ... ===` block.
+"Home Radar keeps stopping" means that it started, stopped by itself, and was started again
+three times within ten minutes. **Try again** starts it once more.
 
-Common causes: antivirus or SmartScreen quarantined the bundled backend executable
-(restore it or allow-list the install folder), the data folder is read-only or on a full
-disk, or a corrupt database from a force-quit (move `homeradar.db` aside and restart; the
-app creates a new one, and daily backups live in the `backups` folder next to it). The
-desktop app picks a free port automatically, so a port conflict is not the usual cause. If
-it keeps failing, open an issue and attach the last startup block of `backend.log`.
+**Open log folder** on that page shows `backend.log`. Without the page, look here:
+
+| OS | Data folder |
+|---|---|
+| Windows | `%APPDATA%\desktop` |
+| macOS | `~/Library/Application Support/desktop` |
+| Linux | `~/.config/desktop` |
+
+Every start adds to the log, so read from the last `=== Home Radar startup ... ===` line. If
+it says that the database is damaged (for example "database disk image is malformed"),
+[restore a backup](INSTALL.md#restoring-a-backup). The app picks a free port by itself, so
+another program on the same port is not the cause. If it keeps failing, open an issue with the
+last part of the log; it can contain names and addresses from your network, so look through it
+first.
 
 ## The appliance died and the household has no DNS (rollback)
 

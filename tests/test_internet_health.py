@@ -63,6 +63,7 @@ def test_outage_start_end_duration_and_single_alert(conn):
 
 
 def test_cause_gateway(conn):
+    step(conn, -1)
     step(conn, 0, gw=False, dns=False, https=False)
     step(conn, 1, gw=False, dns=False, https=False)
     assert outages(conn)[0]["cause"] == "gateway"
@@ -83,6 +84,7 @@ def test_https_disabled_dns_failure_is_outage(conn, monkeypatch):
     called = []
     p = probes(dns=False)
     p["https"] = lambda: called.append(1) or (True, 1.0)
+    ih.run_health_check(conn, {**p, "dns": probes()["dns"]}, now=T0 - timedelta(minutes=1))
     ih.run_health_check(conn, p, now=T0)
     ih.run_health_check(conn, p, now=T0 + timedelta(minutes=1))
     assert not called
@@ -246,8 +248,14 @@ def test_endpoints(client, auth_headers, db_path, monkeypatch):
     # The very first check: nothing ever worked, so this is no "brief hiccup".
     assert r.status_code == 200 and r.json()["status"] == "offline"
     assert "hasn't reached the internet yet" in r.json()["headline"] and r.json()["open_outage"] is None
+    assert r.json()["never_online"] is True
+
+    monkeypatch.setattr(ih, "default_probes", lambda: probes())
+    client.post("/internet-health/check", headers=auth_headers)
+    monkeypatch.setattr(ih, "default_probes", lambda: probes(gw=False, dns=False, https=False))
+    client.post("/internet-health/check", headers=auth_headers)
     r = client.post("/internet-health/check", headers=auth_headers).json()
-    assert r["status"] == "offline" and r["open_outage"]["cause"] == "gateway"
+    assert r["status"] == "offline" and r["open_outage"]["cause"] == "gateway" and r["never_online"] is False
     assert "router" in r["headline"]
 
     monkeypatch.setattr(ih, "default_probes", lambda: probes())
@@ -263,6 +271,7 @@ def test_endpoints(client, auth_headers, db_path, monkeypatch):
 
 
 def test_gap_in_samples_does_not_count_as_consecutive(conn):
+    step(conn, -1)
     step(conn, 0, dns=False, https=False)
     step(conn, 600, dns=False, https=False)  # app was off for hours in between
     assert outages(conn) == []
@@ -284,6 +293,37 @@ def test_one_failed_check_after_good_ones_is_a_hiccup(conn):
     step(conn, 1, dns=False, https=False)
     status = ih.current_status(conn)
     assert status["status"] == "degraded" and "brief hiccup" in status["headline"]
+
+
+@pytest.mark.parametrize("router", [True, False])
+def test_a_home_that_was_never_online_has_no_outage(conn, router):
+    for minute in range(3):
+        step(conn, minute, gw=router, dns=False, https=False)
+        status = ih.current_status(conn)
+        assert status["status"] == "offline" and status["never_online"] is True
+        assert status["headline"].startswith("This computer hasn't reached the internet yet.")
+    step(conn, 3)
+    assert ih.current_status(conn)["status"] == "online"
+    # Connecting for the first time is good news, not the end of an outage.
+    assert outages(conn) == [] and alerts(conn) == []
+    # From now on a loss is a loss.
+    for minute in (4, 5):
+        step(conn, minute, dns=False, https=False)
+    status = ih.current_status(conn)
+    assert len(outages(conn)) == 1 and status["never_online"] is False
+    assert status["headline"].startswith("Your internet is down.")
+
+
+def test_a_long_outage_does_not_turn_into_a_new_home(conn):
+    """The last good check is deleted after a while; the outage remembers it."""
+    step(conn, 0)
+    for minute in (1, 2):
+        step(conn, minute, dns=False, https=False)
+    conn.execute("DELETE FROM health_samples WHERE dns_ok = 1")
+    step(conn, 3, dns=False, https=False)
+    assert ih.current_status(conn)["never_online"] is False
+    conn.execute("UPDATE health_outages SET ended_at = started_at")
+    assert ih.current_status(conn)["never_online"] is False
 
 
 def test_a_new_install_whose_lookups_fail_but_web_works_is_not_called_offline(conn):

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+START_SECONDS = 3  # what the script gives a start here, instead of minutes
 FAMILY_DATA = "a year of history\n"
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the installer is for Debian and Ubuntu")
@@ -82,7 +83,7 @@ class Installation:
             "data_root=/var/lib/homeradar\n": f"data_root={self.data}\n",
             "unit_root=/etc/systemd/system\n": f"unit_root={self.units}\n",
             "/run/lock/": f"{self.root}/",
-            "health_timeout=90\n": "health_timeout=2\n",
+            "health_timeout=300\n": f"health_timeout={START_SECONDS}\n",
             'if [[ "${EUID}" -ne 0 ]]; then': "if false; then",
         }.items():
             assert script.count(before) == 1, before
@@ -121,6 +122,7 @@ class Installation:
             for unit in "$@"; do
               case $unit in -*) continue ;; esac
               case $action in
+                show) echo "${{RESTARTS}}"; exit ;;
                 is-active) [[ -e {self.state}/$unit ]]; exit ;;
                 stop) rm -f {self.state}/$unit ;;
                 start | restart) touch {self.state}/$unit ;;
@@ -141,7 +143,7 @@ class Installation:
     def start(self, **scenario: str) -> subprocess.Popen[str]:
         env = {
             **os.environ, "PATH": f"{self.tools}:{os.environ['PATH']}", "TMPDIR": str(self.root),
-            "PORT": "8080", "FREE_MB": "50000", "CONVERT": "0", "COPY_FAILS": "", "BROKEN": "", **scenario,
+            "PORT": "8080", "FREE_MB": "50000", "CONVERT": "0", "COPY_FAILS": "", "BROKEN": "", "RESTARTS": "0", **scenario,
         }
         return subprocess.Popen(
             ["bash", str(self.repo / "scripts/setup.sh")], env=env, text=True,
@@ -221,14 +223,14 @@ def test_only_the_newest_three_copies_are_kept(computer):
 def test_a_large_database_may_take_longer_than_a_start_may(computer):
     """The new indexes on a month of lookups take minutes on an old disk."""
     computer.has_old_version()
-    code, output = computer.upgrade(CONVERT="4")  # the start itself gets 2 seconds here
+    code, output = computer.upgrade(CONVERT=str(START_SECONDS + 1))
     assert code == 0, output
     assert computer.version() == "new" and computer.database.read_text().endswith("converted")
     assert "A long history can take several minutes" in output
 
 
 @pytest.mark.parametrize("scenario, reason", [
-    ({"BROKEN": "1"}, "did not answer within 2 seconds"),
+    ({"BROKEN": "1"}, "This version of Home Radar does not start"),
     ({"CONVERT": "breaks"}, "the disk said no"),
     ({"COPY_FAILS": "1"}, "No space left on device"),
 ])
@@ -238,6 +240,16 @@ def test_a_failed_upgrade_changes_nothing(computer, scenario, reason):
     assert code != 0
     assert reason in output
     assert "The previous version is running again, with your data unchanged." in output
+    computer.assert_as_before()
+
+
+def test_a_release_that_keeps_crashing_is_given_up_early(computer):
+    """The home has no filtered DNS meanwhile, so do not wait out the time for slow disks."""
+    computer.has_old_version()
+    script = computer.repo / "scripts/setup.sh"
+    script.write_text(script.read_text().replace(f"health_timeout={START_SECONDS}\n", "health_timeout=300\n"))
+    code, output = computer.upgrade(BROKEN="1", RESTARTS="3")  # upgrade() itself waits 90 seconds at most
+    assert code != 0 and "does not start" in output
     computer.assert_as_before()
 
 

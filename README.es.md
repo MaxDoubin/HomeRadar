@@ -167,7 +167,9 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-Debian 13 funciona tal cual; en otros sistemas instala antes Node.js 20 o más nuevo.
+Para Debian 12 y 13, Ubuntu 24.04 y versiones más nuevas. El instalador trae lo que necesita. Para actualizar, ejecuta `git pull` y otra vez el instalador.
+
+**¿Ya usas la versión 1.x?** [Cómo actualizar desde 1.x](docs/INSTALL.md#upgrading-from-1x) (en inglés) explica qué se conserva, qué vas a notar y cómo volver atrás.
 
 ### Abre el panel
 

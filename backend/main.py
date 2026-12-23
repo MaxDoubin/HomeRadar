@@ -518,5 +518,5 @@ if __name__ == "__main__":
         port=config.API_PORT,
         reload=False,
         server_header=False,
-        proxy_headers=os.environ.get("HOMERADAR_TRUST_PROXY", "").strip().lower() not in {"", "0", "false", "no", "off"},
+        proxy_headers=config.TRUST_PROXY,
     )

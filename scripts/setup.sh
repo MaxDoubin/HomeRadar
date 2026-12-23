@@ -20,7 +20,10 @@ units=(homeradar.service homeradar-blocklists.service homeradar-blocklists.timer
 new_root="${install_root}.new"
 old_root="${install_root}.old"
 keep_upgrade_copies=3
-health_timeout=90
+# How long a start may take on a slow disk with a big database, and how many times systemd may
+# have to restart it before it counts as broken without waiting for the rest of that time.
+health_timeout=300
+broken_after_restarts=3
 # A month of history from a busy home takes minutes to convert on an old disk.
 database_timeout=7200
 
@@ -100,9 +103,11 @@ health() {
 }
 
 wait_until_healthy() {
-  local deadline=$((SECONDS + health_timeout))
+  local deadline=$((SECONDS + health_timeout)) restarts
   while ((SECONDS < deadline)); do
     if health >/dev/null; then return 0; fi
+    restarts="$(systemctl show --property NRestarts --value homeradar.service)"
+    if ((${restarts:-0} >= broken_after_restarts)); then return 1; fi
     sleep 1
   done
   return 1
@@ -318,7 +323,7 @@ systemctl enable --quiet homeradar.service homeradar-blocklists.timer
 systemctl restart homeradar.service
 if ! wait_until_healthy; then
   journalctl -u homeradar --no-pager -n 30 >&2 || true
-  fail "Home Radar did not answer within ${health_timeout} seconds; the end of its log is above."
+  fail "This version of Home Radar does not start; the end of its log is above."
 fi
 systemctl start homeradar-blocklists.timer
 

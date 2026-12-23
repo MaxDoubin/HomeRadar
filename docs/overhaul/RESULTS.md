@@ -145,16 +145,26 @@ Checked on Linux (x86-64). Each line says what was run, not what should work.
 | What | How it was checked | Result |
 |---|---|---|
 | Upgrade from 1.x | `tests/test_upgrade_from_1x.py` starts the real program on a 1.x database with rows in every table, asks every page, stops, and starts again. The same upgrade was run by hand on a database written by 1.x itself, natively and in Docker | Nothing lost, pairing kept, second start clean |
-| 1.x backup restored into 2.0 | Same test file, and `restore_backup.py` inside the Docker image | Everything back except pairing, by design; a new code is printed |
-| Going back to 1.x | 1.x started on a database 2.0 had upgraded | Its main pages answered, no errors logged |
-| `scripts/setup.sh` | Run with real systemd in Debian 12 and Ubuntu 24.04 containers: new install, and on Debian also upgrade from 1.x, repeated run, and a release made to fail on purpose | Works; the broken release was replaced by the previous version with its data |
+| Upgrade with a very long history | 4.5 million lookups (959 MB, 30 days at 150,000 a day), with the program's writes slowed to 30 MB/s to stand for an old disk | Converting took 116 s and the start after it 28 s. The installer allows two hours for the first and five minutes for the second. The folder grew to about twice the size meanwhile, plus the copy |
+| Restoring a backup | Same test file; the commands of [INSTALL.md](../INSTALL.md#restoring-a-backup) followed under systemd on Debian 12 and with Docker, also with planted links in the data folder. The desktop steps were not followed on Windows or a Mac | Everything back except pairing, by design; a new code is printed; no link followed |
+| Going back to 1.x | The native steps in INSTALL.md followed on Debian 12, then upgraded to 2.0 again; the Docker steps were not run | 1.x started on the database 2.0 had used, and 2.0 after it |
+| `scripts/setup.sh` | Run with real systemd in Debian 12 and Ubuntu 24.04 containers: new install, and on Debian also upgrade from 1.x, repeated run, and a release made to fail on purpose. `tests/test_setup_script.py` runs it with stand-ins for systemd and the downloads, and makes each step fail | Works; after every kind of failure the previous version runs again with its data |
 | Docker image | Built, then the steps of the CI job run against it (read-only, minimal capabilities, API, dashboard, DNS) | Pass; runs as an unprivileged user |
 | Packaged backend | `scripts/package_backend.py`, then `scripts/smoke_packaged_backend.py` | Pass, healthy in 2 to 3 seconds, 31 MB |
-| Desktop app | AppImage and DEB built; the app driven on Linux: start, crash and restart, missing part, data from a newer version. Its decision logic has unit tests in `desktop/test/` | Pass |
+| Desktop app | AppImage and DEB built; the app driven on Linux: start, crash and restart, missing part, data from a newer version. `desktop/test/` runs `main.js` with a stand-in for Electron through start, crashes, giving up and quitting | Pass |
+| Render demo (`render.yaml`) | `tests/test_deploy_files.py` compares its settings with the documentation. It uses the same Dockerfile, whose `PORT` handling is tested | Pass; not deployed for this check |
 | First start without internet | Fresh data folder in a network whose router never answers, and with no network at all; every page opened in English and Spanish | Answers in about 2 seconds, dashboard usable about 5 seconds after starting, each problem named with a next step |
 | Android app | The commands of both CI jobs: core and app tests, lint, debug build | Pass. Not run on a phone for this check |
 | CI | Each workflow read against the repository; actionlint, ShellCheck, hadolint and the secret scan with the versions CI uses; the test, lint, dashboard, browser, Docker and Android jobs' commands run locally, the backend suite on Python 3.11 and 3.13 | Pass |
 | Dependencies | `pip-audit` on all three requirements files, `npm audit` in all four folders | No known problem in anything that ships. The desktop build tool still brings a `minimatch` with two moderate advisories; it only reads our own file list |
+
+There are no separate start scripts and no `install_app` folder in this repository.
+`scripts/demo.py` starts the demo on every system; the installers above do the rest.
+
+One step is left for the owner of the repository. 1.x has no version tag, so its installers and
+its Docker image are replaced when 2.0 is published. Pushing a tag such as `v1.0.0` on commit
+`f79f4ce` before 2.0 is merged makes GitHub build and keep them; "Going back to 1.x" in
+INSTALL.md can then link to them.
 
 Not checked, because it needs machines that were not available: installing or running the
 Windows and macOS apps (their files were only assembled on Linux, without the Windows
