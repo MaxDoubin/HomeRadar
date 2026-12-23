@@ -153,7 +153,11 @@ the finding in that record that the change addresses.
 - Every page has its own title, plain names for every kind of device, one way of writing the
   time in each language, and a layout that still works at 320 pixels wide, at 200% zoom and in
   high-contrast mode. Home puts what needs attention before the numbers.
-- A note when Home Radar stops answering, so an old page is never mistaken for a current one.
+- A note when Home Radar stops answering, so an old page is never mistaken for a current one. It
+  stays in view while you scroll. Where only the live connection is blocked, the page keeps
+  itself up to date without it.
+- Internet health only speaks for the time it has really checked, and a router that ignores the
+  check is no longer reported as a problem while the internet works.
 
 **Companion apps**
 

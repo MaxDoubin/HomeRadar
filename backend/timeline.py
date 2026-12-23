@@ -632,7 +632,7 @@ def render_weekly_summary_text(summary: dict[str, Any]) -> str:
         f"  Trackers blocked:     {c['trackers_blocked']}",
         f"  Protection changes:   {c['protection_changes']}",
         f"  Pauses:               {c['pauses']}",
-        f"  Trust score changes: {c['score_changes']}",
+        f"  Trust score changes:  {c['score_changes']}",
     ]
     return "\n".join(lines) + "\n"
 

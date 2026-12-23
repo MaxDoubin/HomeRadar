@@ -102,6 +102,9 @@ button.map-node:hover .node-dot { border-color: var(--accent); }
 
 /* Phones: no room for names under the icons, so the devices are listed below the map. */
 @media (max-width: 700px) {
+  .scenario-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scenario-title, .scenario-bar .primary { grid-column: 1 / -1; }
+  .scenario-bar button:not(.primary) { justify-content: flex-start; gap: 6px; padding-inline: 8px; text-align: left; }
   .live-map { height: auto; aspect-ratio: 4 / 5; }
   .live-map.one-row { height: auto; aspect-ratio: 1; }
   .map-node { width: 84px; transform: translate(-50%, -20px); }
