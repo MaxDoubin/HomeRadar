@@ -85,7 +85,7 @@ def test_the_installer_prints_the_address_that_works(tmp_path, line, expected):
     env_file = tmp_path / "homeradar.env"
     env_file.write_text(f"HOMERADAR_API_HOST=0.0.0.0\n#HOMERADAR_API_PORT=1\n{line}\n")
     script = (ROOT / "scripts/setup.sh").read_text(encoding="utf-8")
-    find_port = re.search(r'^port=.*\benv_file\b.*$', script, re.M).group(0)
+    find_port = re.search(r'^api_port\(\) \{\n.*?^\}$', script, re.M | re.S).group(0)
     say = re.search(r'^echo "Home Radar is running at .*$', script, re.M).group(0)
     out = subprocess.run(["bash", "-c", f"env_file={env_file}\nappliance_ip=192.168.1.5\n{find_port}\n{say}"],
                          capture_output=True, text=True, check=True).stdout

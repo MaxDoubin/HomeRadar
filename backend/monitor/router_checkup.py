@@ -18,6 +18,7 @@ import re
 import subprocess  # nosec B404 - fixed argv, no shell, used only to read the route table
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.client import HTTPException
 from ipaddress import IPv4Address, ip_address
@@ -28,6 +29,7 @@ from backend import config
 from backend.db import models
 from backend.lan_http import lan_request
 from backend.insights.naming import UNKNOWN_NAME, identity_fields
+from backend.monitor.internet_health import probe_gateway
 
 logger = logging.getLogger("homeradar.router_checkup")
 
@@ -148,8 +150,10 @@ def _is_redirect_to_https(resp: dict) -> bool:
 
 
 def check_admin_page(gateway_ip: str) -> dict:
-    http_resp = http_request("GET", f"http://{gateway_ip}/")
-    https_resp = http_request("GET", f"https://{gateway_ip}/")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        http_resp, https_resp = pool.map(
+            lambda scheme: http_request("GET", f"{scheme}://{gateway_ip}/"), ("http", "https")
+        )
     http_up = http_resp.get("status") is not None
     https_up = https_resp.get("status") is not None
     redirects = _is_redirect_to_https(http_resp)
@@ -403,6 +407,7 @@ def _store(conn, device_id: int, findings: list[dict], now: str) -> None:
 
 
 DEMO_SUMMARY = "This is a demo with a simulated home, so your real router was not checked."
+SILENT_SUMMARY = "Your router didn't answer, so it couldn't be checked. Make sure it is on, then try again."
 
 
 def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
@@ -419,6 +424,19 @@ def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
         parts.append(f"including {ports} open to the internet")
     lead = "Needs attention soon: " if worst == "critical" else ""
     return lead + ", ".join(parts) + "."
+
+
+def _ask_router(gateway_ip: str, devices: list[dict]) -> tuple[dict, dict, bool]:
+    """Its admin page, its UPnP service, and whether anything answers there at all.
+
+    Side by side: a router that is off answers none of them, and waiting for one after
+    another took ten seconds.
+    """
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        admin = pool.submit(check_admin_page, gateway_ip)
+        upnp = pool.submit(check_upnp, gateway_ip, devices)
+        alive = pool.submit(probe_gateway, gateway_ip)
+        return admin.result(), upnp.result(), alive.result()[0]
 
 
 class CheckupRunning(RuntimeError):
@@ -452,8 +470,7 @@ def _run_checkup(conn) -> dict:
         by_ip = models.devices_by_ip(devices)
         gateway_device = by_ip.get(gateway_ip)
         report["gateway_device_id"] = gateway_device["id"] if gateway_device else None
-        admin = check_admin_page(gateway_ip)
-        upnp = check_upnp(gateway_ip, devices)
+        admin, upnp, alive = _ask_router(gateway_ip, devices)
         for m in upnp["mappings"]:
             dev = by_ip.get(m["internal_ip"])
             m["device_id"] = dev["id"] if dev else None
@@ -461,6 +478,11 @@ def _run_checkup(conn) -> dict:
             # Without a name, the address says more.
             m["device"] = named if named and named["display_name"] != UNKNOWN_NAME else None
             m["risk"] = mapping_risk(m, dev, gateway_ip)
+        if not (admin["http"] or admin["https"] or upnp["enabled"] or alive):
+            # Nothing was seen, so say so, and leave earlier findings untouched.
+            report["summary"] = SILENT_SUMMARY
+            models.set_settings(conn, {SETTINGS_KEY: json.dumps(report)})
+            return report
         findings = build_findings(admin, upnp, gateway_ip)
         report["admin_page"] = {k: admin[k] for k in ("http", "https", "title")}
         report["admin_page"]["http_redirects_to_https"] = admin["http_redirects_to_https"]

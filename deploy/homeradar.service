@@ -11,8 +11,10 @@ Type=simple
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
-# Reachable from the home network; homeradar.env can change both.
+# Defaults for an appliance, reachable from the home network;
+# /etc/homeradar/homeradar.env overrides them.
 Environment=HOMERADAR_API_HOST=0.0.0.0 HOMERADAR_API_PORT=8000
+Environment=HOMERADAR_DATA_DIR=/var/lib/homeradar HOMERADAR_DB_PATH=/var/lib/homeradar/homeradar.db
 EnvironmentFile=-/etc/homeradar/homeradar.env
 # backend.main ignores forwarded headers unless HOMERADAR_TRUST_PROXY is set.
 ExecStart=/opt/homeradar/.venv/bin/python -m backend.main

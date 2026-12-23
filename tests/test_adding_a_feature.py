@@ -74,16 +74,6 @@ def test_every_name_on_the_page_exists():
     assert any('"Yes, until {time}, so it stops here"' in text for text in spanish.values())
 
 
-def test_every_packaged_program_brings_the_feature_files():
-    """PyInstaller cannot see modules that are only named in text, so each build says so."""
-    builds = [ROOT / "desktop/build.sh", ROOT / ".github/workflows/desktop.yml", ROOT / "scripts/package_backend.py"]
-    texts = [path.read_text(encoding="utf-8") for path in builds if path.is_file()]
-    texts = [text for text in texts if "PyInstaller" in text]
-    assert texts, "nothing builds the desktop program any more?"
-    for text in texts:
-        assert "--collect-submodules" in text and "backend.features" in text and "backend.api" in text
-
-
 def test_the_packaged_program_is_asked_for_the_routes_of_feature_files(tmp_path):
     spec = importlib.util.spec_from_file_location("smoke_packaged", ROOT / "scripts/smoke_packaged_backend.py")
     smoke = importlib.util.module_from_spec(spec)

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
+import time
 
 import pytest
 
 import backend.main as main
-from backend import config, mdns_advert, services
+from backend import config, mdns_advert, security, services
 from backend.db import models
 from backend.dns.blocklists import UpdateResult
 
@@ -401,12 +403,84 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", lambda: calls.append("start") or ("zc", "info"))
     monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad)))
 
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.20")
+
     async def run():
         async with main.lifespan(main.app):
+            # In the background: the dashboard does not wait for the announcement.
+            for _ in range(500):
+                if calls:
+                    break
+                await asyncio.sleep(0.01)
             assert calls == ["start"]
 
     asyncio.run(run())
     assert calls == ["start", ("stop", ("zc", "info"))]
+
+
+def test_starting_does_not_wait_for_mdns_and_stopping_still_withdraws_it(monkeypatch, patched_db):
+    announcing, started, calls = threading.Event(), threading.Event(), []
+
+    def start():
+        announcing.set()
+        assert started.wait(10), "the program waited for the announcement"
+        time.sleep(0.2)
+        return "ad", None
+
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
+    monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", start)
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", calls.append)
+
+    async def run():
+        async with main.lifespan(main.app):
+            assert await asyncio.to_thread(announcing.wait, 5)
+            started.set()
+
+    asyncio.run(run())
+    assert calls == [("ad", None)]
+
+
+def test_a_dead_name_service_never_holds_a_request(monkeypatch):
+    """With the router's DNS down, resolving our own name takes ten seconds and more."""
+    router_answers, asked = threading.Event(), []
+
+    def slow_lookup(name, port):
+        asked.append(name)
+        router_answers.wait(20)
+        return [(None, None, None, "", ("100.64.0.77", 0))]
+
+    monkeypatch.setattr(security.socket, "getaddrinfo", slow_lookup)
+    monkeypatch.setattr(security, "_name_lookup", None)
+    monkeypatch.setattr(security, "_named_addresses", set())
+    monkeypatch.setattr(security, "_host_cache", None)
+    started = time.monotonic()
+    assert security.host_allowed("localhost:8000")
+    assert not security.host_allowed("100.64.0.77")
+    monkeypatch.setattr(security, "_host_cache", None)  # what happens a minute later
+    assert security.host_allowed("192.168.1.5")
+    assert time.monotonic() - started < 5
+    assert len(asked) == 1  # and lookups do not pile up
+    # Once the router answers again, the address it gives this computer works.
+    router_answers.set()
+    security._name_lookup.join(5)
+    assert security.host_allowed("100.64.0.77")
+
+
+def test_lan_address_without_a_network_is_none(monkeypatch):
+    class Unreachable:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def connect(self, _address):
+            raise OSError(101, "Network is unreachable")
+
+    monkeypatch.setattr(mdns_advert.socket, "socket", lambda *_a: Unreachable())
+    assert mdns_advert._lan_ipv4() is None
 
 
 def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):

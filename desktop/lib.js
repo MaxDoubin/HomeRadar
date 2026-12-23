@@ -180,20 +180,89 @@ function rotateLog(logPath, maxBytes = MAX_LOG_BYTES, fsImpl = fs) {
   }
 }
 
+// A response only counts when it is really our backend: another program that took the
+// port must never be shown inside the Home Radar window.
+function isReadyResponse(statusCode, headers = {}) {
+  return statusCode === 200 && Boolean(headers["x-homeradar-api-version"]);
+}
+
+// Poll until the backend answers. `probe` resolves true when it is ready, `exited`
+// returns true once the process is gone. Errors carry a `problem` for the error page.
+async function waitUntilReady({
+  probe,
+  exited,
+  timeoutMs,
+  intervalMs = 250,
+  now = Date.now,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
+    if (exited()) throw startupError("stopped", "The Home Radar backend exited during startup.");
+    if (await probe()) return;
+    await sleep(intervalMs);
+  }
+  throw startupError("timeout", `The backend was not ready within ${Math.round(timeoutMs / 1000)} seconds.`);
+}
+
+// Every reason the error page can explain; page-text.js has the words for each.
+const PROBLEMS = ["stopped", "timeout", "crashed", "missing", "newer-data", "disk-full"];
+
+// `problem` picks the family-facing words in error.html; the message is for the details.
+function startupError(problem, message) {
+  if (!PROBLEMS.includes(problem)) throw new TypeError(`No words for the problem "${problem}"`);
+  return Object.assign(new Error(message), { problem });
+}
+
+// Causes the backend names in its own output, more useful than "it stopped".
+function problemFromOutput(output, fallback) {
+  if (/SchemaTooNewError|newer than this release supports/.test(output)) return "newer-data";
+  if (/No space left on device|database or disk is full|WinError 112/i.test(output)) return "disk-full";
+  return fallback;
+}
+
+function isPortConflict(output) {
+  return /address already in use|Errno (?:48|98)\b|(?:WinError|Errno) 100(?:48|13)\b/i.test(output);
+}
+
+// A backend that stops while the family is using it is started again, but not forever.
+function createRestartLimiter({ max = 3, windowMs = 10 * 60 * 1000, now = Date.now } = {}) {
+  let restarts = [];
+  return {
+    allow() {
+      const cutoff = now() - windowMs;
+      restarts = restarts.filter((at) => at > cutoff);
+      if (restarts.length >= max) return false;
+      restarts.push(now());
+      return true;
+    },
+    reset() {
+      restarts = [];
+    },
+  };
+}
+
 module.exports = {
   ACTION_PROTOCOL,
   ENV_ALLOW_LIST,
   MAX_LOG_BYTES,
   PREFERRED_PORT,
+  PROBLEMS,
   buildBackendEnv,
   buildCsp,
   choosePort,
   classifyNavigation,
+  createRestartLimiter,
   getFreePort,
   isAllowedExternalUrl,
   isBackendOrigin,
+  isPortConflict,
   isPortFree,
+  isReadyResponse,
+  problemFromOutput,
   readStoredPort,
   rotateLog,
+  startupError,
+  waitUntilReady,
   writeStoredPort,
 };

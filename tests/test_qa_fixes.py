@@ -191,6 +191,12 @@ def test_all_sources_failing_keeps_list_untouched(tmp_path, monkeypatch):
     assert summary["sources"][0]["error_detail"] == "timed out"
 
 
+def test_a_first_download_that_fails_claims_no_protection():
+    failed = [blocklists_module.UpdateResult("https://down.example/list", 0, "error", "x", "x")]
+    message = summarize_update(failed, 0)["message"]
+    assert "couldn't be downloaded" in message and "protecting" not in message
+
+
 def test_http_and_bad_url_errors_are_friendly():
     http_error = urllib.error.HTTPError("https://x.example/l", 404, "Not Found", None, None)
     assert "HTTP 404" in blocklists_module.friendly_update_error("https://x.example/l", http_error)

@@ -19,14 +19,33 @@ concurrency:
 jobs:
   # Publishing (container, release) only happens for main and v* tags, never for a
   # workflow_dispatch from an arbitrary branch.
-  # Pull requests run tests.yml directly; for main/tags/manual runs it is called
-  # here so that publishing can depend on it.
+  # Pull requests run tests.yml and e2e.yml directly; for main/tags/manual runs they
+  # are called here so that publishing can depend on them.
   tests:
     name: Tests
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
+
+  e2e:
+    name: Browser tests
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+
+  # A v2.1.0 tag on a tree that still says 2.0.0 would ship downloads that lie about
+  # their version.
+  version:
+    name: Tag matches VERSION
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
 
   desktop:
     name: ${{ matrix.label }}
@@ -78,7 +97,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             backend/requirements.txt
-            desktop/requirements-build.txt
+            backend/requirements-build.txt
 
       - name: Build dashboard
         working-directory: frontend
@@ -89,16 +108,8 @@ jobs:
       - name: Package backend
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r desktop/requirements-build.txt
-          python -m PyInstaller --clean --noconfirm --name homeradar-backend --onefile --add-data "backend/db/schema.sql:backend/db" --add-data "backend/discovery/data/oui_vendors.json:backend/discovery/data" --collect-submodules backend.features --collect-submodules backend.api backend/main.py
-          mkdir -p desktop/resources/frontend
-          cp -R frontend/dist desktop/resources/frontend/dist
-          if [[ -f dist/homeradar-backend.exe ]]; then
-            cp dist/homeradar-backend.exe desktop/resources/homeradar-backend.exe
-          else
-            cp dist/homeradar-backend desktop/resources/homeradar-backend
-            chmod +x desktop/resources/homeradar-backend
-          fi
+          python -m pip install -r backend/requirements-build.txt
+          python scripts/package_backend.py
 
       - name: Smoke-test packaged backend
         run: |
@@ -226,8 +237,12 @@ jobs:
 
   container:
     name: Publish Docker image
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [tests]
+    # `version` is skipped (not failed) when the push is not a tag.
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.tests.result == 'success'
+      && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [tests, e2e, version]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -285,8 +300,12 @@ jobs:
 
   release:
     name: Publish direct downloads
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [tests, desktop, android]
+    # `version` is skipped (not failed) when the push is not a tag.
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.tests.result == 'success'
+      && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [tests, e2e, version, desktop, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -298,6 +317,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Check out source
+        # Keeps its credentials: publishing moves the `latest` tag with git push.
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download application artifacts only

@@ -28,6 +28,8 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY --chown=homeradar:homeradar backend backend
+# The root filesystem is read-only at run time; compile now instead of on every start.
+RUN python3 -m compileall -q backend
 COPY --chown=homeradar:homeradar kiosk kiosk
 COPY --chown=homeradar:homeradar --from=dashboard /src/frontend/dist frontend/dist
 # So a backup can be restored without a checkout (docs/INSTALL.md, "Restoring a backup").

@@ -15,6 +15,8 @@ const STATUS = {
   offline: { tone: "bad", icon: "stop", title: "Your internet is down" },
   unknown: { tone: "off", icon: "internet", title: "Checking your internet" },
 };
+// A new home: "down" would claim that something stopped working.
+const NEVER_ONLINE = { tone: "warn", icon: "internet", title: "Not connected to the internet yet" };
 const RANGES = [{ key: "24h", label: "Last 24 hours", seconds: 86400, words: "24 hours" }, { key: "7d", label: "Last 7 days", seconds: 604800, words: "7 days" }];
 
 export function formatDuration(seconds) {
@@ -145,8 +147,16 @@ export function HealthChecks({ status }) {
   </ul>;
 }
 
-export function OutageList({ outages, watchedADay = false }) {
-  if (!outages.length) return <p className="subtle">{watchedADay ? t("No outages or slowdowns recorded. Your connection has been steady.") : t("No outages or slowdowns recorded so far.")}</p>;
+// "Steady" needs a whole day of checks and an internet that works now. A home that has never
+// been online, or was only just switched on, has nothing to look back on yet.
+function noOutagesText(status, watchedADay) {
+  if (!watchedADay || !status || status.never_online || status.status === "unknown") return t("No outages or slowdowns recorded so far.");
+  if (status.status === "online") return t("No outages or slowdowns recorded. Your connection has been steady.");
+  return t("No outages or slowdowns recorded.");
+}
+
+export function OutageList({ outages, status, watchedADay = false }) {
+  if (!outages.length) return <p className="subtle">{noOutagesText(status, watchedADay)}</p>;
   return <ol className="outage-list">{outages.map((o) => <li key={o.id} className={o.ongoing ? "ongoing" : ""}>
     <span className={`coverage-pill ${o.kind === "slowdown" ? "warn" : "bad"}`}>{o.ongoing ? t("Happening now") : o.kind === "slowdown" ? t("Slowdown") : t("Outage")}</span>
     <span>
@@ -214,6 +224,7 @@ export function InternetHealth() {
   const [outages, setOutages] = useState(null);
   const [outagesError, setOutagesError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [checks, setChecks] = useState(0); // each manual check adds a point to the history
 
   const loadStatus = useCallback(() => {
     setStatusError(false);
@@ -228,7 +239,7 @@ export function InternetHealth() {
     setHistoryError(false);
     getHealthHistory(range).then((r) => { if (!cancelled) setHistory(r); }).catch(() => { if (!cancelled) setHistoryError(true); });
     return () => { cancelled = true; };
-  }, [range, attempt]);
+  }, [range, attempt, checks]);
 
   const checkNow = async () => {
     setChecking(true);
@@ -237,13 +248,14 @@ export function InternetHealth() {
       setStatus(await runHealthCheck());
       setStatusError(false);
       setCheckedNote(t("Checked just now."));
+      setChecks((n) => n + 1);
       loadOutages();
     } catch {
       setCheckedNote(t("The check couldn't run. Try again in a moment."));
     } finally { setChecking(false); }
   };
 
-  const info = STATUS[status?.status] || STATUS.unknown;
+  const info = status?.never_online ? NEVER_ONLINE : STATUS[status?.status] || STATUS.unknown;
   return <section className="health-page" data-testid="health-page">
     <div className="page-heading">
       <div><h1>{t("Internet health")}</h1><p className="subtle">{t("Is your internet working, and how has it been lately?")}</p></div>
@@ -273,7 +285,9 @@ export function InternetHealth() {
     </article>
     <article className="panel">
       <header><h2>{t("Outages and slowdowns")}</h2>{outages?.length > 0 && <span className="subtle">{plural(outages.length, "event")}</span>}</header>
-      {outages === null && outagesError ? <p className="subtle">{t("Couldn't load the list of outages.")}</p> : outages === null ? <p className="empty">{t("Loading…")}</p> : <OutageList outages={outages} watchedADay={secondsCovered(history) >= 24 * HOUR * MOST} />}
+      {outages === null && outagesError ? <p className="subtle">{t("Couldn't load the list of outages.")}</p>
+        : outages === null || (!status && !statusError) ? <p className="empty">{t("Loading…")}</p>
+          : <OutageList outages={outages} status={status} watchedADay={secondsCovered(history) >= 24 * HOUR * MOST} />}
     </article>
     <RouterCheckupCard />
   </section>;

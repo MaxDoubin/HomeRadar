@@ -2,6 +2,7 @@
 export default {
   "What's new in Home Radar {version}": "Novedades de Home Radar {version}",
   "A quick look at what this update added.": "Un vistazo rápido a lo que trae esta actualización.",
+  "Your scores may look different. Home Radar works them out in a new way, and it closed old notices about ads it had already blocked.": "Tus puntuaciones pueden verse distintas. Home Radar las calcula de otra manera y cerró los avisos viejos sobre anuncios que ya había bloqueado.",
   "Take me there": "Llévame ahí",
   "Take me there: {title}": "Llévame ahí: {title}",
   "Got it": "Entendido",

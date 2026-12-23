@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail if any shipped version identifier disagrees with the root VERSION file.
 
-Usage: python3 scripts/check_version.py
+Usage: python3 scripts/check_version.py [--tag v2.0.0]
 """
+import argparse
 import json
 import re
 import sys
@@ -28,7 +29,10 @@ def regex_version(rel: str, pattern: str, label: str) -> list[tuple[str, str]]:
     return [(f"{rel} {label}", match.group(1) if match else "<not found>")]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", help="release tag that must be 'v' followed by VERSION")
+    args = parser.parse_args(argv)
     expected = read("VERSION").strip()
     found: list[tuple[str, str]] = []
     found += json_version("desktop/package.json")
@@ -38,6 +42,9 @@ def main() -> int:
     found += regex_version("backend/main.py", r'FastAPI\([^)]*?version="([^"]+)"', "FastAPI version")
     found += regex_version("mobile/android/app/build.gradle.kts", r'versionName\s*=\s*"([^"]+)"', "versionName")
     found += regex_version("mobile/ios/HomeRadar/project.yml", r'MARKETING_VERSION:\s*"([^"]+)"', "MARKETING_VERSION")
+
+    if args.tag is not None:
+        found.append(("release tag", args.tag.removeprefix("v")))
 
     bad = [(where, v) for where, v in found if v != expected]
     for where, v in found:

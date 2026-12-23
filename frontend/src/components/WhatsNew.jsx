@@ -86,6 +86,7 @@ export function WhatsNew({ onClose, onNavigate, nav = NAV }) {
         <button type="button" className="whats-new-go" aria-label={t("Take me there: {title}", { title: t(item.title) })} onClick={() => { onNavigate?.(item.page); onClose?.(); }}>{t("Take me there")}</button>
       </li>)}
     </ul>
+    <p className="subtle whats-new-note">{t("Your scores may look different. Home Radar works them out in a new way, and it closed old notices about ads it had already blocked.")}</p>
     <footer className="whats-new-foot"><button type="button" className="primary" onClick={onClose}>{t("Got it")}</button></footer>
   </Modal>;
 }

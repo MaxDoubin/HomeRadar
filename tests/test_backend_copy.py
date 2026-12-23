@@ -165,6 +165,7 @@ NOT_ON_SCREEN_TEXT: dict[str, str] = {
     "recent actively-exploited": _CONSTANT,
     "Check for firmware updates": _CONSTANT,
     "backup file not found:": _COMMAND_LINE,
+    "cannot read ": _COMMAND_LINE,
     "integrity_check failed:": _COMMAND_LINE,
     "backup is missing tables:": _COMMAND_LINE,
     "not a readable SQLite database:": _COMMAND_LINE,

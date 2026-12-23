@@ -1,6 +1,8 @@
-"""Launch the frozen Home Radar backend and verify its health endpoint.
+"""Launch the frozen Home Radar backend and use it like a family's first evening would.
 
-This script is intentionally stdlib-only so GitHub Actions can run it on every
+It must start on an empty folder, serve the dashboard and the wall display, know vendor
+names and time zones without help from the computer it runs on, scan, and keep its log free
+of missing modules. This script is intentionally stdlib-only so GitHub Actions can run it on every
 installer platform immediately after PyInstaller finishes.
 """
 from __future__ import annotations
@@ -26,16 +28,15 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def wait_for_health(port: int, process: subprocess.Popen[str], timeout: float) -> None:
+def wait_for_health(port: int, process: subprocess.Popen[bytes], log_path: Path, timeout: float) -> None:
     deadline = time.monotonic() + timeout
     url = f"http://127.0.0.1:{port}/health"
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            stdout, stderr = process.communicate(timeout=5)
             raise RuntimeError(
                 f"Packaged backend exited with code {process.returncode}.\n"
-                f"--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}"
+                f"{log_path.read_text(encoding='utf-8', errors='replace')}"
             )
         try:
             with urllib.request.urlopen(url, timeout=1.5) as response:
@@ -58,25 +59,57 @@ def fetch(port: int, path: str, timeout: float = 10.0, token: str = "") -> tuple
         return error.code, error.read().decode("utf-8", "replace")
 
 
-def check_endpoints(port: int, executable: Path, env: dict[str, str]) -> None:
-    """Beyond /health: dashboard HTML, an API route, and a vendor lookup."""
-    status, body = fetch(port, "/api/status")
-    if status != 200:
-        # The dashboard proxies /api/* to the same routes; fall back to the bare path.
-        status, body = fetch(port, "/status")
+def fetch_json(port: int, path: str, token: str = "", method: str = "GET", body: dict | None = None) -> dict:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
+        headers={"Content-Type": "application/json", "X-HomeRadar-Local": "1"}
+        | ({"X-HomeRadar-Token": token} if token else {}),
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"{method} {path} returned {error.code}: {error.read()[:300]!r}") from error
+
+
+def check_pages(port: int, executable: Path) -> None:
+    status, body = fetch(port, "/status")
     if status != 200 or "device_count" not in body:
         raise RuntimeError(f"GET /status returned {status}: {body[:200]}")
     print("API /status OK")
+    for path, folder, marker in (
+        ("/", "frontend/dist", 'id="root"'),
+        ("/kiosk/status-display.html", "kiosk", "status-display.js"),
+    ):
+        if not (executable.parent / folder).is_dir():
+            raise RuntimeError(f"{folder} is not packaged next to the executable")
+        status, body = fetch(port, path)
+        if status != 200 or marker not in body:
+            raise RuntimeError(f"GET {path} returned {status}: {body[:200]}")
+        print(f"{path} OK")
 
-    frontend_expected = (executable.parent / "frontend" / "dist").is_dir()
-    status, body = fetch(port, "/")
-    if status == 200 and 'id="root"' in body and "Home Radar" in body:
-        print("Dashboard HTML OK")
-    elif frontend_expected:
-        raise RuntimeError(f"GET / did not return the dashboard HTML (status {status}): {body[:200]}")
-    else:
-        print("Warning: no frontend/dist next to the executable; dashboard check skipped", file=sys.stderr)
 
+def check_features(port: int) -> None:
+    token = fetch_json(port, "/pair/local-token")["token"]
+    fetch_json(port, "/setup", token, "POST", {"household_name": "Smoke Test"})
+    zone = fetch_json(port, "/bedtime/timezone", token, "PUT", {"timezone": "America/Los_Angeles"})
+    if zone.get("timezone") != "America/Los_Angeles":
+        raise RuntimeError(f"The time zone was not accepted: {zone}")
+    print("Time zones OK")
+    fetch_json(port, "/scan", token, "POST", {})
+    print("Scan OK")
+    if fetch_json(port, "/backups", token, "POST", {})["backup"]["size_bytes"] <= 0:
+        raise RuntimeError("The backup is empty")
+    print("Backup OK")
+    categories = fetch_json(port, "/dns/categories", token)["categories"]
+    if len(categories) < 5:
+        raise RuntimeError(f"Only {len(categories)} website categories are known")
+    print("Website categories OK")
+
+
+def check_vendor_list(executable: Path, env: dict[str, str]) -> None:
     # 00:03:93 is registered to Apple; the 30-entry fallback table lacks it,
     # so this fails if the vendored IEEE list was not bundled.
     result = subprocess.run(
@@ -106,13 +139,10 @@ def feature_routes(root: Path = Path(__file__).resolve().parent.parent) -> list[
 def check_feature_files(port: int) -> None:
     """Feature files are found by looking into their folder, which a packaged program does not
     have: without --collect-submodules it would start, and miss every one of them."""
-    local = urllib.request.Request(f"http://127.0.0.1:{port}/pair/local-token", headers={"X-HomeRadar-Local": "1"})
-    with urllib.request.urlopen(local, timeout=10) as response:
-        token = json.load(response)["token"]
+    token = fetch_json(port, "/pair/local-token")["token"]
     # What it exports are the tables that backend/features/core.py names.
-    status, body = fetch(port, "/privacy/export", token=token)
-    if status != 200 or not {"devices", "people", "traffic_logs"} <= json.loads(body).keys():
-        raise RuntimeError(f"The feature files are not packaged: GET /privacy/export returned {status}: {body[:200]}")
+    if not {"devices", "people", "traffic_logs"} <= fetch_json(port, "/privacy/export", token).keys():
+        raise RuntimeError("The feature files are not packaged: GET /privacy/export has no tables")
     for path in feature_routes():
         status, body = fetch(port, path, token=token)
         if status in (404, 405) or status >= 500:
@@ -120,7 +150,14 @@ def check_feature_files(port: int) -> None:
     print("Feature files OK")
 
 
-def terminate(process: subprocess.Popen[str]) -> None:
+def check_log(log: str) -> None:
+    for problem in ("ModuleNotFoundError", "ImportError", "No module named", "Traceback"):
+        if problem in log:
+            raise RuntimeError(f"The packaged backend logged {problem}:\n{log[-6000:]}")
+    print("Log OK")
+
+
+def terminate(process: subprocess.Popen[bytes]) -> None:
     """Stop the complete frozen-process tree on every supported platform."""
     if process.poll() is not None:
         return
@@ -192,22 +229,28 @@ def main() -> int:
             "HOMERADAR_DNS_ENABLED": "false",
             "HOMERADAR_TRAFFIC_MONITOR_ENABLED": "false",
             "HOMERADAR_BLOCKLIST_AUTO_UPDATE": "false",
+            "HOMERADAR_MDNS_ADVERTISE": "false",
+            "HOMERADAR_HEALTH_CHECK_ENABLED": "false",
+            # Nothing here may depend on the lists being reachable from the build machine.
+            "HOMERADAR_BLOCKLIST_URLS": "",
+            # Ignore this computer's own time zone files, as if it were Windows.
+            "PYTHONTZPATH": "",
             "PYTHONUNBUFFERED": "1",
         }
-        process = subprocess.Popen(
-            [str(executable)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=environment,
-        )
-        try:
-            wait_for_health(port, process, args.timeout)
-            print(f"Packaged backend is healthy on 127.0.0.1:{port}")
-            check_endpoints(port, executable, environment)
-            check_feature_files(port)
-        finally:
-            terminate(process)
+        log_path = data_dir / "smoke.log"
+        with open(log_path, "wb") as log:
+            started = time.monotonic()
+            process = subprocess.Popen([str(executable)], stdout=log, stderr=log, env=environment)
+            try:
+                wait_for_health(port, process, log_path, args.timeout)
+                print(f"Packaged backend is healthy after {time.monotonic() - started:.1f}s")
+                check_pages(port, executable)
+                check_features(port)
+                check_feature_files(port)
+                check_vendor_list(executable, environment)
+            finally:
+                terminate(process)
+        check_log(log_path.read_text(encoding="utf-8", errors="replace"))
     finally:
         cleanup_data_dir(Path(temp_dir))
 
