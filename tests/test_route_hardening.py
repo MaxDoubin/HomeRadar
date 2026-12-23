@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 
@@ -348,6 +349,17 @@ def fake_zeroconf(monkeypatch):
     monkeypatch.setattr(main.socket, "gethostname", lambda: "old-laptop.lan")
     monkeypatch.setattr(config, "API_PORT", 8000)
     return FakeZeroconf
+
+
+def test_mdns_says_so_when_another_device_took_the_name(fake_zeroconf, monkeypatch, caplog):
+    def renamed(self, info, allow_name_change=False):
+        info.name = "HomeRadar on old-laptop-2._http._tcp.local."
+
+    with caplog.at_level(logging.WARNING, logger="homeradar.main"):
+        assert main._start_mdns_advertisement() and "already uses the name" not in caplog.text
+        monkeypatch.setattr(fake_zeroconf, "register_service", renamed)
+        main._start_mdns_advertisement()
+    assert "already uses the name" in caplog.text and "192.168.1.20:8000" in caplog.text
 
 
 def test_mdns_advertises_homeradar_http_service(fake_zeroconf):

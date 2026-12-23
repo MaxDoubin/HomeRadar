@@ -70,6 +70,7 @@ export default {
   "Checking your router. This can take up to a minute…": "Revisando tu router. Esto puede tardar hasta un minuto…",
   "Couldn't load the last checkup.": "No se pudo cargar la última revisión.",
   "The checkup couldn't run. Try again in a moment.": "No se pudo hacer la revisión. Inténtalo de nuevo en un momento.",
+  "A router checkup is already running. Give it a minute, then try again.": "Ya hay una revisión del router en curso. Espera un minuto e inténtalo de nuevo.",
   "No router checkup has been run yet.": "Todavía no se ha hecho ninguna revisión del router.",
   "Checked {when}": "Revisado {when}",
   " · router {ip}": " · router {ip}",

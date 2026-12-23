@@ -47,6 +47,8 @@ export default {
   "Pair the mobile app": "Vincular la app móvil",
   "Get a one-time code, then type it into the Home Radar app on your phone.": "Obtén un código de un solo uso y escríbelo en la app de Home Radar de tu teléfono.",
   "Expires in {seconds}s": "Vence en {seconds} s",
+  "The phone must show this address before you type the code:": "El teléfono debe mostrar esta dirección antes de que escribas el código:",
+  "If it shows another one, type this address into the app instead.": "Si muestra otra, escribe esta dirección en la app.",
   "Generating…": "Generando…",
   "Generate pairing code": "Generar código de vinculación",
   "Couldn't make a pairing code. Try again.": "No se pudo crear un código de vinculación. Inténtalo de nuevo.",

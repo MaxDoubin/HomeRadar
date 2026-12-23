@@ -149,6 +149,7 @@ fun ConnectScreen(notice: String? = null, onConnected: () -> Unit) {
             )
 
             ConnectStep.PAIR -> PairStep(
+                address = address.trim(),
                 code = code,
                 onCodeChange = { value ->
                     code = value.filter { it.isDigit() }.take(CODE_LENGTH)
@@ -216,6 +217,14 @@ private fun AddressStep(
         Text(if (isScanning) "Scanning..." else "Scan network for HomeRadar")
     }
 
+    if (discovered.size > 1) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "More than one device calls itself HomeRadar. Pick the address your HomeRadar screen shows.",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+
     // A plain column (not a LazyColumn): the screen scrolls, and the list is only ever a few rows.
     discovered.forEach { host ->
         OutlinedButton(
@@ -236,12 +245,18 @@ private fun AddressStep(
 
 @Composable
 private fun PairStep(
+    address: String,
     code: String,
     onCodeChange: (String) -> Unit,
     isSubmitting: Boolean,
     onBack: () -> Unit,
     onPair: () -> Unit,
 ) {
+    // Any device on the Wi-Fi can call itself HomeRadar, and it would receive the code.
+    Text("Does your HomeRadar screen show this address next to the code?")
+    Text(address, style = MaterialTheme.typography.titleMedium)
+    Text("If not, go back and type the address from the screen.")
+    Spacer(Modifier.height(12.dp))
     Text("Enter the 6-digit pairing code shown on your HomeRadar appliance.")
     Spacer(Modifier.height(12.dp))
     OutlinedTextField(

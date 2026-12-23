@@ -552,9 +552,11 @@ def test_scan_trigger(client, auth_headers, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_pair_start_status_claim_round_trip(client):
+def test_pair_start_status_claim_round_trip(client, monkeypatch):
+    monkeypatch.setattr("backend.protection.lan_ipv4", lambda: "192.168.1.20")
     response = client.post("/pair/start")
     assert response.status_code == 200
+    assert response.json()["address"] == "192.168.1.20:8000"
     code = response.json()["code"]
     assert len(code) == 6
 

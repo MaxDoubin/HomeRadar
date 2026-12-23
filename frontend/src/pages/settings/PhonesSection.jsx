@@ -5,6 +5,13 @@ import { t } from "../../lib/i18n";
 import { InfoTip } from "../../components/InfoTip";
 import { SettingsGroup } from "./SettingsGroup";
 
+// The address this browser itself uses is the one that surely works. On the computer that
+// runs Home Radar that is only "this computer", so there the server's own answer is used.
+function applianceAddress(fromServer) {
+  const { hostname, host } = window.location;
+  return /^(localhost|127\.|\[?::1)/.test(hostname) ? fromServer : host;
+}
+
 export function PhonesSection() {
   const [pairing, setPairing] = useState(null); // {code, expiresAt}
   const [pairError, setPairError] = useState("");
@@ -34,7 +41,7 @@ export function PhonesSection() {
     setPairError("");
     try {
       const result = await api("/pair/start", { method: "POST" });
-      setPairing({ code: result.code, expiresAt: Date.now() + result.expires_in * 1000 });
+      setPairing({ code: result.code, address: applianceAddress(result.address), expiresAt: Date.now() + result.expires_in * 1000 });
     } catch (err) {
       setPairError(err.message || t("Couldn't make a pairing code. Try again."));
     } finally {
@@ -63,6 +70,7 @@ export function PhonesSection() {
           ? <div className="pairing-code-block"><strong className="pairing-code mono">{pairing.code}</strong><small>{t("Expires in {seconds}s", { seconds: pairRemaining })}</small></div>
           : <button onClick={startPairing} disabled={pairBusy}>{pairBusy ? t("Generating…") : t("Generate pairing code")}</button>}
       </div>
+      {pairing?.address && <p className="subtle">{t("The phone must show this address before you type the code:")} <b className="mono">{pairing.address}</b>. {t("If it shows another one, type this address into the app instead.")}</p>}
       {pairError && <Notice tone="warn" text={pairError} />}
       <div className="setting-row">
         <div><b>{t("Sign out every phone")} <InfoTip term="token" /></b><p className="subtle">{t("Use this if a phone is lost or shared. It makes a new secret key, so every paired phone has to pair again.")}</p></div>

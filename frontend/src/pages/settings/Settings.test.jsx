@@ -251,6 +251,13 @@ describe("Phones and tablets", () => {
     expect(screen.getByRole("button", { name: /yes, sign them all out/i })).toBeEnabled();
   });
 
+  it("shows this appliance's address beside the pairing code", async () => {
+    overrides.push(["/pair/start", { code: "123456", expires_in: 600, address: "192.168.1.20:8000" }]);
+    const user = await openSettings();
+    await user.click(screen.getByRole("button", { name: /generate pairing code/i }));
+    expect(await screen.findByText("192.168.1.20:8000")).toBeInTheDocument();
+  });
+
   it("shows an error when a pairing code can't be made", async () => {
     overrides.push(["/pair/start", failure("offline")]);
     const user = await openSettings();

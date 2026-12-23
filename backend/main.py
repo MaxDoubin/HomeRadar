@@ -25,6 +25,7 @@ from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database
+from backend.protection import lan_ipv4 as _lan_ipv4
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -245,17 +246,12 @@ def _prepare_first_run_pairing() -> None:
     logger.warning("=" * 72)
     logger.warning("HOME RADAR FIRST-RUN PAIRING CODE: %s", result["code"])
     logger.warning("Enter this code in the dashboard within 30 minutes.")
+    address = _lan_ipv4()
+    if address:
+        logger.warning("Dashboard address: http://%s:%s", address, config.API_PORT)
     logger.warning("Docker: docker logs homeradar | grep 'PAIRING CODE'")
     logger.warning("systemd: journalctl -u homeradar | grep 'PAIRING CODE'")
     logger.warning("=" * 72)
-
-
-def _lan_ipv4() -> str | None:
-    # A UDP connect does a routing lookup without sending anything.
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect(("192.0.2.1", 9))
-        address = probe.getsockname()[0]
-    return None if address.startswith("127.") else address
 
 
 def _start_mdns_advertisement():
@@ -282,6 +278,12 @@ def _start_mdns_advertisement():
         except Exception:
             zeroconf.close()
             raise
+        if not info.name.startswith(f"HomeRadar on {hostname}._http"):
+            logger.warning(
+                "Another device on the network already uses the name 'HomeRadar on %s'. "
+                "When pairing a phone, check that it shows the address %s:%s.",
+                hostname, address, config.API_PORT,
+            )
         logger.info("Advertising Home Radar over mDNS at %s:%s", address, config.API_PORT)
         return zeroconf, info
     except Exception:

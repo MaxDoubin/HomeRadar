@@ -12,18 +12,20 @@ report, but no ``exposure_findings`` rows are written.
 """
 from __future__ import annotations
 
-import http.client
 import json
 import logging
 import re
-import ssl
 import subprocess  # nosec B404 - fixed argv, no shell, used only to read the route table
+import threading
+import time
 from datetime import datetime, timezone
+from http.client import HTTPException
 from ipaddress import IPv4Address, ip_address
 from urllib.parse import urlsplit
 from xml.etree import ElementTree  # nosec B405 - DOCTYPE/ENTITY rejected before parsing
 
 from backend.db import models
+from backend.lan_http import lan_request
 
 logger = logging.getLogger("homeradar.router_checkup")
 
@@ -31,6 +33,9 @@ SETTINGS_KEY = "router_checkup_last"
 KEY_PREFIX = "router-"
 MAX_MAPPINGS = 64
 HTTP_TIMEOUT = 3.0
+REQUEST_SECONDS = 6.0  # one whole request, however slowly the router sends it
+MAPPING_SECONDS = 30.0  # reading the whole list of open ports
+TITLE_SEARCH_CHARS = 16384
 MAX_BODY = 262144
 RISKY_PORTS = {22, 23, 445, 3389, 5900, 554}
 WEB_PORTS = {80, 443}
@@ -41,6 +46,9 @@ DEFAULT_PAGE_WORDS = (
     "mikrotik", "actiontec", "arris", "technicolor", "sagemcom",
 )
 SEVERITY_ORDER = {"critical": 3, "warning": 2, "info": 1}
+
+# str.lower() can change the length of a text; this keeps every position the same.
+_ASCII_LOWER = {c: c + 32 for c in range(ord("A"), ord("Z") + 1)}
 
 ROUTER_STEPS = (
     "1. Open your router's admin page in a browser (often the address printed on the router's label).\n"
@@ -108,38 +116,26 @@ def http_request(
     usually has a self-signed certificate, so the certificate is not verified;
     nothing secret is ever sent over these probes.
     """
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     try:
-        if parts.scheme == "https":
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE  # nosec B501 - LAN probe, no credentials sent
-            conn: http.client.HTTPConnection = http.client.HTTPSConnection(
-                host, parts.port or 443, timeout=timeout, context=ctx
-            )
-        else:
-            conn = http.client.HTTPConnection(host, parts.port or 80, timeout=timeout)
-        try:
-            conn.request(method, path, body=body, headers=headers or {})
-            resp = conn.getresponse()
-            data = resp.read(MAX_BODY).decode("utf-8", "replace")
-            return {
-                "status": resp.status,
-                "headers": {k.lower(): v for k, v in resp.getheaders()},
-                "body": data,
-                "error": None,
-            }
-        finally:
-            conn.close()
-    except (OSError, http.client.HTTPException, ValueError) as exc:
+        status, answered, data = lan_request(
+            method, url, body=body, headers=headers,
+            timeout=timeout, total_seconds=REQUEST_SECONDS, max_bytes=MAX_BODY,
+        )
+    except (OSError, HTTPException, ValueError) as exc:
         return {"status": None, "headers": {}, "body": "", "error": str(exc)[:200]}
+    return {"status": status, "headers": answered, "body": data.decode("utf-8", "replace"), "error": None}
 
 
 def _title(html: str) -> str | None:
-    match = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.I | re.S)
-    return re.sub(r"\s+", " ", match.group(1)).strip()[:120] if match else None
+    """The page's title. Plain searches, so a hostile page cannot make this slow."""
+    page = (html or "")[:TITLE_SEARCH_CHARS]
+    lower = page.translate(_ASCII_LOWER)
+    start = lower.find("<title")
+    opened = lower.find(">", start) if start >= 0 else -1
+    end = lower.find("</title>", opened) if opened >= 0 else -1
+    if end < 0:
+        return None
+    return " ".join(page[opened + 1:end].split())[:120]
 
 
 def _is_redirect_to_https(resp: dict) -> bool:
@@ -278,7 +274,10 @@ def check_upnp(gateway_ip: str, devices: list[dict]) -> dict:
         "Content-Type": 'text/xml; charset="utf-8"',
         "SOAPAction": f'"{stype}#GetGenericPortMappingEntry"',
     }
+    deadline = time.monotonic() + MAPPING_SECONDS
     for index in range(MAX_MAPPINGS):
+        if time.monotonic() > deadline:
+            break
         resp = http_request("POST", url, body=_soap_body(stype, index), headers=headers)
         if resp.get("status") != 200:
             break  # error 713 (no such entry) ends the list; other errors end it too
@@ -414,7 +413,23 @@ def _summary(findings: list[dict], gateway_ip: str | None, upnp: dict) -> str:
     return lead + ", ".join(parts) + "."
 
 
+class CheckupRunning(RuntimeError):
+    """A router checkup is already in progress."""
+
+
+_running = threading.Lock()
+
+
 def run_checkup(conn) -> dict:
+    if not _running.acquire(blocking=False):
+        raise CheckupRunning
+    try:
+        return _run_checkup(conn)
+    finally:
+        _running.release()
+
+
+def _run_checkup(conn) -> dict:
     now = datetime.now(timezone.utc).isoformat()
     gateway_ip = find_gateway_ip()
     devices = models.list_devices(conn)
