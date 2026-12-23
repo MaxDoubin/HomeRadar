@@ -1,10 +1,8 @@
 // Spanish strings for the Traffic page and the Protection group in Settings.
 export default {
   "Which websites your devices look up, and what Home Radar stopped.": "Qué sitios web consultan tus dispositivos y qué detuvo Home Radar.",
-  "Traffic summary": "Resumen del tráfico",
   "lookups in the last 24 hours": "consultas en las últimas 24 horas",
   "blocked threats and trackers": "amenazas y rastreadores bloqueados",
-  "of traffic observed": "de tráfico observado",
   "Requests by hour": "Solicitudes por hora",
   "Most looked up": "Los más consultados",
   "Apps and ads look up sites on their own, too.": "Las apps y los anuncios también consultan sitios por su cuenta.",

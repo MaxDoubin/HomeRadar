@@ -36,18 +36,18 @@ runs, so an hour later the numbers are still from today.
 |---|---|---|
 | **1** | Stay on **Home**. Scroll to the grade if it is not at the top. Read it and "How to raise your grade". | A family gets one letter and the exact steps, with points, that would improve it. |
 | **2** | Open **Devices**, then **Kids' tablet**. Read "Why this trust score". | Every score starts at 100 and every lost point has a reason and a next step. [The rules are written down](TRUST_SCORE.md). |
-| **3** | Open **Traffic**. Under "Check a website" try `doubleclick.net`, then `wikipedia.org`. | One is blocked and one is not, with the reason in plain words. The answer comes from the same code that decides about real lookups. |
-| **4** | Open **Family**. On Leo's card choose **Pause internet**, then **1 hour**. Go back to **Traffic**, choose "Kids' tablet" under "Check for", and check `khanacademy.org`. | A rule for a person reaches all of that person's devices at once. |
-| **5** | Open **Protection**. Under "What to block" switch on **Social media**. On the same page click **Test my protection**. | The test is real: Home Radar asks its own DNS server for a normal website and for one on a downloaded block list, and checks both answers. |
-| **6** | Open **Settings**, then **Presentation mode**, and click **Play demo story**. Watch Live view, then open **Alerts**. | An unknown device joins, tries to open a dangerous website, then a Wi-Fi attack starts. The attack is made up and labeled *Simulated*. The alerts, scores and explanations are produced by the normal code. |
-| **7** | Open **Privacy**. Look at "Who's tracking you?", then "Outside connections". | Which companies the devices talk to, and every outside service Home Radar itself uses, with how to turn it off. |
+| **3** | Open **Protection**. Under "Check a website" try `doubleclick.net`, then `wikipedia.org`. | One is blocked and one is not, with the reason in plain words. The answer comes from the same code that decides about real lookups. |
+| **4** | Open **Family**. On Leo's card choose **Pause internet**, then **1 hour**. Go back to **Protection**, choose "Kids' tablet" under "Check for", and check `khanacademy.org`. | A rule for a person reaches all of that person's devices at once. |
+| **5** | Stay on **Protection**. Under "What to block" switch on **Social media**. On the same page click **Test my protection**. | The test is real: Home Radar asks its own DNS server for a normal website and for one on a downloaded block list, and checks both answers. |
+| **6** | Open **Settings**, then **Presentation mode**, and click **Play demo story**. Watch the Live map, then open **Alerts**. | An unknown device joins, tries to open a dangerous website, then a Wi-Fi attack starts. The attack is made up and labeled *Simulated*. The alerts, scores and explanations are produced by the normal code. |
+| **7** | Open **Protection**, then the tab **Privacy**. Look at "Who's tracking you?", then "Outside connections". | Which companies the devices talk to, and every outside service Home Radar itself uses, with how to turn it off. |
 | **8** | At the bottom of the side menu choose **Dark**, then **Español**. Make the window as narrow as a phone. | Menus, buttons and explanations are translated and work on a phone. Names a family types stay as typed. |
 
 If step 5 says that no block list is loaded yet, wait half a minute and test again: the demo
 downloads the public lists when it starts. Without internet that step cannot pass, and the
 page says so.
 
-![Live view during the demo story: a map of the home with a new, unknown device marked "Needs review", and next to it what Home Radar found out about it. A label says the events are simulated.](images/live-en-light.webp)
+![The live map during the demo story: a map of the home with a new, unknown device marked "Needs review", and next to it what Home Radar found out about it. A label says the events are simulated.](images/live-en-light.webp)
 
 **For a class that knows a terminal:** while the demo runs, ask its DNS server directly, as a
 phone would. The first name does not exist, says Home Radar; the second gets its address.

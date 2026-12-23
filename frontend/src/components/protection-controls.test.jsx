@@ -95,6 +95,23 @@ describe("WebsiteCheck", () => {
     expect(screen.getByText("Once it is on, this site would be blocked.")).toBeInTheDocument();
     expect(screen.queryByText("would be blocked")).toBeNull();
   });
+  it("leads on from where it stands when it is the card on the Protection page", async () => {
+    const onSetUp = vi.fn();
+    const ask = async (props, answer) => {
+      cleanup();
+      routes["GET /dns/check"] = { ...blockedAds, decided_by: { scope: "home" }, ...answer };
+      render(<WebsiteCheck here devices={[]} onNavigate={() => {}} {...props} />);
+      await userEvent.type(screen.getByRole("textbox"), "ads.example{Enter}");
+      expect(await screen.findByText("You can change this under “What to block”, further down on this page.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "See Protection" })).toBeNull();
+    };
+    await ask({ onSetUp }, { protection_on: false });
+    await userEvent.click(screen.getByRole("button", { name: "Go to the setup steps" }));
+    expect(onSetUp).toHaveBeenCalledTimes(1);
+    // Without an answer about protection there are no steps on the page to go to.
+    await ask({}, { protection_on: false });
+    expect(screen.queryByRole("button", { name: "Go to the setup steps" })).toBeNull();
+  });
   it("stays quiet about protection while it is running, and with an older answer", async () => {
     await check({ ...blockedAds, protection_on: true });
     expect(screen.queryByText(/Protection isn't running/)).toBeNull();
@@ -129,7 +146,7 @@ describe("WebsiteCheck", () => {
   });
 });
 
-describe("Traffic page", () => {
+describe("Website lookups", () => {
   it("shows Allow only beside blocked domains and checks first", async () => {
     routes["GET /dns/check"] = blockedAds;
     routes["GET /devices"] = [];
@@ -194,6 +211,17 @@ describe("AllowedWebsites", () => {
     expect(JSON.parse(calls("POST /dns/allow")[0][1].body)).toMatchObject({ scope: "household", minutes: 60 });
     await userEvent.click(screen.getByRole("button", { name: "Remove good.com" }));
     await waitFor(() => expect(screen.queryByText("good.com")).toBeNull());
+  });
+});
+
+describe("A website on the list that turned out to be dangerous", () => {
+  it.each([["en", /check it under “Check a website” on the Protection page/], ["es", /revísalo en “Revisar un sitio web”, en la página Protección/]])("leads to a page that exists (%s)", async (language, words) => {
+    routes["GET /dns/allow"] = { household: [{ id: 1, domain: "bad.example", scope: "household", device_id: null, remaining_seconds: null, blocked_as_dangerous: true }], devices: [] };
+    setLanguage(language);
+    try {
+      render(<AllowedWebsites />);
+      expect(await screen.findByText(words)).toBeInTheDocument();
+    } finally { setLanguage("en"); }
   });
 });
 

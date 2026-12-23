@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 
 const WORDS = {
   en: {
-    page: /^Traffic/, site: "Website to check", device: "Check for", check: "Check", line: "Show how this was decided",
+    page: "Protection", site: "Website to check", device: "Check for", check: "Check", line: "Show how this was decided",
     ads: "Is it on the list of ads and trackers? Yes, so it stops here", settled: "This settled it",
     time: "What about at another time?", checkTime: "Check this time", back: "Back to the current time",
     night: /Is it bedtime\? Yes, until 7:00\sAM, so it stops here/, answer: /^(Today|Tomorrow) at 10:00\sPM, doubleclick\.net would be blocked if protection is on by then\.$/,
@@ -14,7 +14,7 @@ const WORDS = {
     simulated: /The rules are those of the simulated household/,
   },
   es: {
-    page: /^Tráfico/, site: "Sitio web que revisar", device: "Revisar para", check: "Revisar", line: "Mostrar cómo se decidió",
+    page: "Protección", site: "Sitio web que revisar", device: "Revisar para", check: "Revisar", line: "Mostrar cómo se decidió",
     ads: "¿Está en la lista de anuncios y rastreadores? Sí, así que se detiene aquí", settled: "Esto lo decidió",
     time: "¿Y a otra hora?", checkTime: "Revisar esta hora", back: "Volver a la hora actual",
     night: /¿Es la hora de dormir\? Sí, hasta las 7:00\sa\.m\., así que se detiene aquí/, answer: /^(Hoy|Mañana) a las 10:00\sp\.m\., doubleclick\.net se bloquearía si para entonces la protección está activada\.$/,
@@ -41,7 +41,7 @@ for (const [language, words] of Object.entries(WORDS)) {
       return route.continue({ url: address.href });
     });
     await page.goto("/");
-    await page.getByRole("navigation").first().getByRole("button", { name: words.page }).click();
+    await page.getByRole("navigation").first().getByRole("button", { name: words.page, exact: true }).click();
 
     await page.getByLabel(words.device).selectOption({ label: "Kids' tablet" });
     await page.getByLabel(words.site).focus();

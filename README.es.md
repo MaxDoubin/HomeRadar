@@ -223,7 +223,7 @@ La información de tu familia se queda en tu casa.
 
 - **Todo se guarda en tu computadora.** El historial de tu red y la lista de tus dispositivos viven en una base de datos local, en la computadora donde instalaste Home Radar. No hay cuenta en la nube ni servidores nuestros.
 - **Sin suscripción y sin letra chiquita.** Home Radar es gratis y de código abierto bajo la [licencia MIT](LICENSE). Cualquiera puede revisar exactamente qué hace.
-- **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales. La página Privacidad lista cada servicio externo con el que habla Home Radar, qué le envía y cómo apagarlo.
+- **Lo que sale de tu casa, lo decides tú.** Las consultas de reputación con AbuseIPDB y los correos de resumen son opcionales. La pestaña Privacidad de la página Protección lista cada servicio externo con el que habla Home Radar, qué le envía y cómo apagarlo.
 - **Tu panel es tuyo.** Cada navegador o teléfono tiene que vincularse con un código antes de poder ver datos sensibles o cambiar algo.
 - **No guardamos datos para siempre.** De forma predeterminada, el historial de búsquedas de sitios se conserva 30 días, las alertas 180 días y las revisiones de internet 14 días. Las alertas abiertas se quedan hasta que alguien las atiende. Puedes cambiar esos plazos, descargar tus datos o borrar el historial desde la página Privacidad; las copias de seguridad anteriores lo conservan hasta que otras más nuevas las reemplacen.
 

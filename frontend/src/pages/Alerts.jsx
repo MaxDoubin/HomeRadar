@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { explainAlert } from "../insights";
 import { alertInfo } from "../lib/status";
+import { Slot } from "../components/Slot";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
 import { translateBackend } from "../lib/backendText";
 import { dateTimeLabel } from "../lib/clock";
@@ -34,7 +35,7 @@ export function groupAlerts(alerts) {
   });
 }
 
-export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAlertIds = new Set() }) {
+export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, onReload, freshAlertIds = new Set() }) {
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState(() => new Set());
   const [confirming, setConfirming] = useState(false);
@@ -110,6 +111,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
             <p className="alert-meta"><span className={`${severity.tone}-text`}>{t(severity.label)}</span><SimulatedTag alert={lead} />{many && <span className="count-badge">{t("{count} times", { count: items.length })}</span>}<time dateTime={lead.created_at}>{many ? t("Latest {time}", { time: when(lead) }) : when(lead)}</time></p>
             <h3>{translateBackend(lead.title, lead.device)}</h3>
             <AlertGuide alert={lead} onAct={onAlertAction} onResolve={onResolve} onNavigate={onNavigate} />
+            <Slot name="alerts" only={(entry) => entry.match(lead)} alert={lead} reload={onReload} onNavigate={onNavigate} />
             <details className="alert-detail"><summary>{t("Technical details")}</summary><p>{translateBackend(lead.description, lead.device)}</p></details>
             {many && <>
               <button className="text-button show-all" aria-expanded={open} onClick={() => toggle(group.key)}>{open ? t("Hide the repeats") : t("Show all {count}", { count: items.length })}</button>

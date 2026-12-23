@@ -41,7 +41,7 @@ export function WeeklySummaryCard({ onNavigate }) {
   const showHeadline = Boolean(summary?.headline) && !counted.some(([key]) => told(key));
 
   return <section className="panel weekly-summary" aria-labelledby="weekly-summary-title">
-    <header><h2 id="weekly-summary-title">{t("This week")}</h2>{onNavigate && <button className="text-button" onClick={() => onNavigate("Timeline")}>{t("See what happened")}</button>}</header>
+    <header><h2 id="weekly-summary-title">{t("Weekly summary")}</h2>{onNavigate && <button className="text-button" onClick={() => onNavigate("Timeline")}>{t("See what happened")}</button>}</header>
     {!summary && !failed && <p className="subtle" role="status">{t("Loading…")}</p>}
     {failed && <p className="subtle" role="status">{t("We couldn't load this week's summary right now.")}</p>}
     {summary && <>

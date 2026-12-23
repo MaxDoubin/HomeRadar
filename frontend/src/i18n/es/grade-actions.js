@@ -23,7 +23,7 @@ export default {
   "Fix {count}\u00a0security warnings": "Corrige {count}\u00a0advertencias de seguridad",
   "Open the device and follow the advice shown there.": "Abre el dispositivo y sigue los consejos que aparecen ahí.",
   "Refresh the list of known security holes": "Actualiza la lista de fallas de seguridad conocidas",
-  "The list is more than 30 days old. Refresh it under Security checks on this page.": "La lista tiene más de 30 días. Actualízala en Revisiones de seguridad, en esta página.",
+  "The list is more than 30 days old. Refresh it under Security checks.": "La lista tiene más de 30 días. Actualízala en Revisiones de seguridad.",
   "Turn on website protection": "Activa la protección de sitios web",
   "Home Radar can't block dangerous websites while protection is off.": "Home Radar no puede bloquear sitios web peligrosos mientras la protección está desactivada.",
   "Send your devices through Home Radar": "Haz que tus dispositivos pasen por Home Radar",

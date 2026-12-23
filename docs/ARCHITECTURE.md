@@ -397,7 +397,9 @@ api.js              fetch wrapper, token storage (never a cookie), pairing, dash
 insights.js         Grade and clock helpers        icons.jsx   Icon set
 pages/              One file per screen: Overview, LiveView, Devices, DeviceDrawer, Alerts,
                     Family, Timeline, Protection, Privacy, Traffic, InternetHealth,
-                    ReportCard, SetupWizard
+                    ReportCard, SetupWizard. DevicesPage, ProtectionPage and WhatHappened
+                    put two of them under one menu entry, as tabs
+pages/family/       PersonCard, PersonForm and PeopleEmpty, the parts of the Family page
 pages/settings/     Settings.jsx plus its sections (Household, HouseholdClock, Phones,
                     Presentation, Protection, ProtectionControls, DnsSettings,
                     CustomDnsEditor, ThisComputer, WeeklyEmail), SettingsGroup, SaveStatus,
@@ -411,6 +413,8 @@ hooks/              useDashboardSocket (one socket, jittered backoff, re-pair on
                     useHouseholdChecks (bedtime and vulnerability data for Home),
                     useProtectionStatus (coverage for the banner on Home),
                     useShortcuts (keyboard shortcuts; can be switched off)
+slots/              What features add to the pages: one file per card, button or line,
+                    loaded as its own chunk (slots/README.md, lib/slots.js)
 lib/                i18n, backendText (Spanish for every sentence the backend
                     writes), nav, format, time, status, theme, grade, blockStats, glossary,
                     and API wrappers dnsApi, protectionApi, timelineApi
@@ -418,9 +422,11 @@ styles/             CSS partials
 i18n/es/            Spanish dictionaries
 ```
 
-**Navigation.** `lib/nav.js` defines `NAV`, used by the desktop sidebar and the phone
-bottom bar. Items marked `more` (Family, What happened, Protection, Privacy, Traffic,
-Internet health, Settings) move into the phone "More" sheet (`components/MoreMenu.jsx`).
+**Navigation.** `lib/nav.js` defines `NAV`, the eight entries used by the desktop sidebar and
+the phone bottom bar. Items marked `more` (Protection, What happened, Internet health,
+Settings) move into the phone "More" sheet (`components/MoreMenu.jsx`). `TABS` lists the tabs
+of a page, and `resolvePlace()` turns the names of the longer menu before 2.0 (Live, Privacy,
+Traffic) into the tab that has them now, so an old link still works.
 
 **Data flow.** The shell loads `/dashboard` once, then merges `/ws` snapshots over it.
 Pages that own their data (Protection, Privacy, Timeline, Internet health, Settings)

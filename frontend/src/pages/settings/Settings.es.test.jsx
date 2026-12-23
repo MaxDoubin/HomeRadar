@@ -12,6 +12,7 @@ import { setLanguage, t } from "../../lib/i18n";
 import { GLOSSARY } from "../../lib/glossary";
 import esGlossary from "../../i18n/es/glossary";
 import { validateRows, newRow } from "./customDns";
+import { openLine } from "../../test/openLine";
 
 const settingsFixture = { household_name: "Test Home", digest_email: "", dns_upstream: "1.1.1.1", notifications_enabled: false, custom_dns_records: "{}" };
 
@@ -53,6 +54,7 @@ describe("Settings in Spanish", () => {
     const user = userEvent.setup();
     render(<Settings demoStory={{}} />);
     await screen.findByDisplayValue("Test Home");
+    await openLine("Avanzado");
     const button = screen.getAllByRole("button", { name: "¿Qué es DNS?" })[0];
     await user.click(button);
     expect(screen.getByText(esGlossary[GLOSSARY.dns.definition])).toBeVisible();
@@ -108,6 +110,7 @@ describe("Settings in Spanish", () => {
     const user = userEvent.setup();
     render(<Settings demoStory={{}} />);
     await screen.findByDisplayValue("Test Home");
+    await openLine("Avanzado");
     await user.click(screen.getByRole("button", { name: "Agregar un nombre" }));
     const row = within(screen.getByRole("group", { name: "Nombre 1" }));
     const name = row.getByLabelText("Nombre");

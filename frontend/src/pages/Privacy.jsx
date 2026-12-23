@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
+import { above, below, Slot } from "../components/Slot";
 import { YourData } from "../components/YourData";
 import { entryName, plural } from "../insights";
 import { t } from "../lib/i18n";
@@ -33,6 +34,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
         {PERIODS.map((item) => <button key={item.hours} className={hours === item.hours ? "selected" : ""} aria-pressed={hours === item.hours} onClick={() => setHours(item.hours)}>{t(item.label)}</button>)}
       </div>
     </div>
+    <Slot name="privacy" only={above} onNavigate={onNavigate} />
     {error && <div className="panel empty-state"><Icon name="privacy" /><h2>{t("Couldn't load the report")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={() => setAttempt((value) => value + 1)}>{t("Try again")}</button></div></div>}
     {!error && !report && <p className="empty">{t("Loading…")}</p>}
     {report && !totals.dns_queries && <div className="panel empty-state"><Icon name="privacy" /><h2>{t("Nothing to report yet")}</h2><p className="subtle">{t("This fills in once your devices use Home Radar for their website lookups (DNS). The Settings page explains how to turn that on.")}</p></div>}
@@ -68,6 +70,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
           </article>
         </div>}
     </>}
+    <Slot name="privacy" only={below} onNavigate={onNavigate} />
     <YourData />
     <p className="footnote">{t("Home Radar compares each website lookup against a hand-checked list of well-known advertising, analytics, and device-telemetry domains. The check happens on this computer; nothing is sent anywhere.")} {onNavigate && <button className="text-button" onClick={() => onNavigate("Traffic")}>{t("See all website lookups")}</button>}</p>
   </section>;

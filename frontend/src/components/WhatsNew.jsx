@@ -1,7 +1,8 @@
 import React from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
-import { NAV } from "../lib/nav";
+import { markUpdated } from "../lib/checkList";
+import { NAV, resolvePlace } from "../lib/nav";
 import { Modal } from "./Modal";
 
 // "What's new" dialog, shown once per version to people who already used Home Radar
@@ -19,16 +20,18 @@ const TOKEN_KEY = "homeradar_token"; // written by api.js, in every release so f
 
 let pending = null; // decided once per page load; null = not decided yet
 
-function decide() {
+// The version this browser knew before this one, "0" for one that did not leave its number,
+// or null when nothing is new here.
+function knownBefore() {
   try {
     const seen = window.localStorage.getItem(WHATS_NEW_KEY);
-    if (seen === WHATS_NEW_VERSION) return false;
-    if (seen !== null) return true; // saw an older version's notes
-    if (window.localStorage.getItem(TOKEN_KEY)) return true; // used Home Radar before these notes existed
+    if (seen === WHATS_NEW_VERSION) return null;
+    if (seen !== null) return seen; // saw an older version's notes
+    if (window.localStorage.getItem(TOKEN_KEY)) return "0"; // used Home Radar before these notes existed
     window.localStorage.setItem(WHATS_NEW_KEY, WHATS_NEW_VERSION);
-    return false;
+    return null;
   } catch {
-    return false; // Storage is blocked: better never than on every visit.
+    return null; // Storage is blocked: better never than on every visit.
   }
 }
 
@@ -36,7 +39,12 @@ function decide() {
 // the first API request (api.js saves the sign-in then), so a brand-new browser is not
 // mistaken for a returning one.
 export function whatsNewPending() {
-  if (pending === null) pending = decide();
+  if (pending === null) {
+    const from = knownBefore();
+    pending = from !== null;
+    // Home explains what moved to whoever knew the older version, also after these notes.
+    if (pending) markUpdated(from);
+  }
   return pending;
 }
 
@@ -53,7 +61,8 @@ export function markWhatsNewSeen() {
 export function resetWhatsNewDecision() { pending = null; }
 
 // `page` is the App.jsx page key "Take me there" opens. `glyph` stands in where the icon
-// set has nothing fitting. A highlight whose page isn't in the navigation is left out.
+// set has nothing fitting. A highlight whose page isn't in the navigation is left out. The
+// names of the longer menu, such as "Live", still work.
 export const HIGHLIGHTS = [
   { id: "protection", page: "Protection", icon: "shield", title: "Protection", body: "Block ads, trackers and risky sites for the whole home, or pause the internet on one device." },
   { id: "health", page: "Health", icon: "internet", title: "Internet health", body: "See whether your connection is fast and steady, and what to do when it isn't." },
@@ -65,7 +74,7 @@ export const HIGHLIGHTS = [
 
 export function availableHighlights(nav = NAV) {
   const pages = new Set(nav.map((item) => item.id));
-  return HIGHLIGHTS.filter((item) => pages.has(item.page));
+  return HIGHLIGHTS.filter((item) => pages.has(resolvePlace(item.page).page));
 }
 
 export function WhatsNew({ onClose, onNavigate, nav = NAV }) {

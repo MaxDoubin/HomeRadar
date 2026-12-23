@@ -60,7 +60,8 @@ test("What happened shows the timeline and its filters", async ({ page }) => {
 });
 
 test("Privacy has a Your data section", async ({ page }) => {
-  await nav(page, /^Privacy/).click();
+  await nav(page, /^Protection/).click();
+  await page.getByRole("tab", { name: "Privacy" }).click();
   await expect(page.getByRole("heading", { name: "Who's tracking you?", level: 1 })).toBeVisible();
   const yourData = page.getByRole("region", { name: "Your data" });
   await expect(yourData.getByRole("heading", { name: "Your data", level: 2 })).toBeVisible();

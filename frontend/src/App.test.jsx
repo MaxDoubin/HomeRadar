@@ -21,6 +21,7 @@ vi.mock("./api", () => ({
 }));
 
 import App from "./App";
+import { openLine } from "./test/openLine";
 
 // ---- fixtures -------------------------------------------------------------
 
@@ -183,8 +184,9 @@ describe("App navigation", () => {
     await screen.findByRole("button", { name: /^scan network$/i });
     expect(screen.queryByTestId("overview")).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: /traffic/i }));
-    await screen.findByRole("heading", { name: /^traffic$/i });
+    await user.click(within(nav).getByRole("button", { name: "What happened" }));
+    await user.click(screen.getByRole("tab", { name: "Website lookups" }));
+    await screen.findByRole("heading", { level: 1, name: "Website lookups" });
     expect(screen.queryByRole("button", { name: /^scan network$/i })).not.toBeInTheDocument();
 
     await user.click(within(nav).getByRole("button", { name: /alerts/i }));
@@ -207,8 +209,8 @@ describe("Demo label", () => {
     withStatus({ demo_mode: true, simulated_household: true });
     await renderApp();
     expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
-    await userEvent.setup().click(within(screen.getByRole("navigation")).getByRole("button", { name: /traffic/i }));
-    await screen.findByRole("heading", { name: /^traffic$/i });
+    await userEvent.setup().click(within(screen.getByRole("navigation")).getByRole("button", { name: "What happened" }));
+    await screen.findByRole("heading", { level: 1, name: "What happened" });
     expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
   });
 
@@ -278,6 +280,27 @@ describe("Run scan feedback", () => {
     await waitFor(() => expect(document.querySelector(".scan-result")).toBeNull());
   });
 
+  it("shows the way to the steps for the Mac from the Privacy tab too, and only leaves it out beside them", async () => {
+    mocks.api.mockImplementation(async (path, options = {}) => {
+      if (path === "/scan") return { devices_found: 0, devices: [], lan_access: "held_back" };
+      const result = await defaultApiImpl(path, options);
+      return path === "/dashboard" ? { ...result, status: { ...result.status, lan_access: "held_back" } } : result;
+    });
+    await renderApp();
+    const user = userEvent.setup();
+    const scan = async () => {
+      await user.click(screen.getByRole("button", { name: /^run scan$/i }));
+      return (await screen.findByRole("button", { name: "Dismiss notification" })).closest(".toast");
+    };
+    await user.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Protection" }));
+    await user.click(screen.getByRole("tab", { name: "Privacy" }));
+    const toast = await scan();
+    await user.click(within(toast).getByRole("button", { name: "See how to fix it" }));
+    expect(await screen.findByRole("tab", { name: "Protection" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+    expect(within(await scan()).queryByRole("button", { name: "See how to fix it" })).toBeNull();
+  });
+
   it("says a demo does not scan, instead of blaming the Wi-Fi", async () => {
     mocks.api.mockImplementation((path, options) => (path === "/scan"
       ? Promise.resolve({ devices_found: 0, devices: [], simulated: true })
@@ -326,7 +349,7 @@ describe("Devices search filter", () => {
 // ---- alert resolve action ------------------------------------------------
 
 describe("the alert about a lost email password", () => {
-  it("opens Settings at Weekly email", async () => {
+  it("opens Settings at Messages, where the weekly email is", async () => {
     mocks.api.mockImplementation((path, options) => (path === "/dashboard"
       ? Promise.resolve({ ...clone(dashboardFixture), alerts: [{ id: 77, device_id: null, severity: "info", title: "Type your email password again", description: "", created_at: "2026-01-04T10:00:00+00:00" }] })
       : defaultApiImpl(path, options)));
@@ -335,7 +358,7 @@ describe("the alert about a lost email password", () => {
     const nav = within(screen.getByRole("navigation"));
     await user.click(nav.getByRole("button", { name: /alerts/i }));
     await user.click(await screen.findByRole("button", { name: "Go to Weekly email" }));
-    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Weekly email" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Messages" })).toHaveFocus());
     // The menu opens Settings at the top again.
     await user.click(nav.getByRole("button", { name: /alerts/i }));
     await user.click(nav.getByRole("button", { name: /settings/i }));
@@ -746,7 +769,7 @@ describe("Demo story", () => {
     .filter((c) => c[0] === "/demo/simulate-attack")
     .map((c) => JSON.parse(c[1].body).kind);
 
-  it("opens Live view and fires new_device, malicious_dns, then deauth a few seconds apart", async () => {
+  it("opens the live map and fires new_device, malicious_dns, then deauth a few seconds apart", async () => {
     const button = await openDemoPanel();
     vi.useFakeTimers();
     fireEvent.click(button);
@@ -823,7 +846,7 @@ describe("Devices bandwidth sparkline", () => {
 
 // ---- Live view: staged "watch it catch an intruder" demo -------------------
 
-describe("Live view", () => {
+describe("Live map", () => {
   const intruder = {
     id: 9,
     hostname: null,
@@ -870,7 +893,8 @@ describe("Live view", () => {
   async function openLive() {
     await renderApp();
     const user = userEvent.setup();
-    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /live view/i }));
+    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /devices/i }));
+    await user.click(screen.getByRole("tab", { name: "Live map" }));
     await screen.findByTestId("live-view");
     return user;
   }
@@ -974,7 +998,8 @@ function withHousehold(routes) {
 }
 
 async function openPrivacy(user) {
-  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /privacy/i }));
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: "Protection" }));
+  await user.click(screen.getByRole("tab", { name: "Privacy" }));
   return screen.findByTestId("privacy-page");
 }
 
@@ -1029,6 +1054,7 @@ describe("Bedtime", () => {
   it("lists devices with a bedtime on Home", async () => {
     withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Bedtime until 7:00 AM" }] }]]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("bedtime-card");
     expect(await within(card).findByText("Kids' tablet")).toBeInTheDocument();
     expect(within(card).getByText("Bedtime until 7:00 AM")).toBeInTheDocument();
@@ -1040,6 +1066,7 @@ describe("Bedtime", () => {
   it("shows an empty state when nothing has a bedtime", async () => {
     withHousehold([["/bedtime", { devices: [] }]]);
     await renderApp();
+    await openLine("This week and in total");
     expect(await within(await screen.findByTestId("bedtime-card")).findByText(/no bedtimes yet/i)).toBeInTheDocument();
   });
 
@@ -1086,6 +1113,7 @@ describe("Vulnerability checks", () => {
       ["/threat-intel/cisa-kev/update", () => { updated = true; return Promise.resolve({ records: 1756 }); }],
     ]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/hasn't been downloaded yet/i)).toBeInTheDocument();
     const user = userEvent.setup();
@@ -1099,6 +1127,7 @@ describe("Vulnerability checks", () => {
       [/^\/devices\/\d+\/vulnerabilities$/, { status: "ok", catalog_size: 1756, device: netgearMatch }],
     ]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/2 known exploited vulnerabilities affect products from NETGEAR/i)).toBeInTheDocument();
 

@@ -166,7 +166,7 @@ sudo ./scripts/setup.sh
 
 The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`. To upgrade, `git pull` and run it again: it copies the database first, keeps your settings, and puts the previous version back if the new one does not start.
 
-Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Weekly email**.
+Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Messages**.
 
 ```bash
 sudo systemctl restart homeradar
@@ -251,7 +251,7 @@ backups are in `backups` inside it.
 
 Afterwards every phone and browser pairs once more, because backups hold no pairing keys. (The
 desktop app pairs with itself.) They do not hold your email password either: type it again under
-**Settings → Weekly email**; Home Radar reminds you. The start-up log shows the code:
+**Settings → Messages**; Home Radar reminds you. The start-up log shows the code:
 `sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE:"` or
 `docker logs homeradar 2>&1 | grep "PAIRING CODE:"`. It works for 30 minutes; restarting Home
 Radar makes a new one.

@@ -1,18 +1,17 @@
 import React from "react";
 import { ActivityChart } from "../components/ActivityChart";
-import { AllowButton, WebsiteCheck } from "../components/WebsiteCheck";
+import { AllowButton } from "../components/WebsiteCheck";
 import { formatNumber } from "../lib/clock";
 import { t, tc } from "../lib/i18n";
+import "../styles/shorter-menu.css";
 
 export function Traffic({ traffic, devices, onNavigate, simulated = false }) {
-  const kilobytes = Math.round(((traffic.bytes_sent || 0) + (traffic.bytes_received || 0)) / 1024);
   return <section>
-    <div className="page-heading"><div><h1>{t("Traffic")}</h1><p className="subtle">{t("Which websites your devices look up, and what Home Radar stopped.")}</p></div></div>
-    <WebsiteCheck devices={devices} onNavigate={onNavigate} simulated={simulated} />
-    <section className="summary compact" aria-label={t("Traffic summary")}>
+    <div className="page-heading"><div><h1>{t("Website lookups")}</h1><p className="subtle">{t("Which websites your devices look up, and what Home Radar stopped.")}</p></div>
+      {onNavigate && <button onClick={() => onNavigate("Protection", "website-check")}>{t("Check a website")}</button>}</div>
+    <section className="summary compact two-facts" aria-label={t("Lookups summary")}>
       <div className="fact"><b>{formatNumber(traffic.lookups ?? traffic.queries)}</b><span>{t("lookups in the last 24 hours")}</span></div>
       <div className="fact"><b className="warn-text">{formatNumber(traffic.blocked)}</b><span>{t("blocked threats and trackers")}</span></div>
-      <div className="fact"><b>{formatNumber(kilobytes)} KB</b><span>{t("of traffic observed")}</span></div>
     </section>
     <div className="overview-columns traffic-columns">
       <article className="panel"><header><h2>{t("Requests by hour")}</h2></header><ActivityChart timeline={traffic.timeline} />{traffic.timeline?.length > 0 && <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>}</article>

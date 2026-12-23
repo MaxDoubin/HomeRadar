@@ -42,7 +42,7 @@ export default {
   "{n} days left": "Faltan {n} días",
   "Couldn't load your allowed websites.": "No se pudieron cargar tus sitios permitidos.",
   "{domain} will always be allowed.": "{domain} siempre estará permitido.",
-  "That website is on a list of known dangerous sites. Use \"Check a website\" in Traffic to review it and confirm.": "Ese sitio está en una lista de sitios peligrosos conocidos. Usa «Revisar un sitio web» en Tráfico para revisarlo y confirmarlo.",
+  "That website is on a list of known dangerous sites. Use \"Check a website\" on the Protection page to review it and confirm.": "Ese sitio está en una lista de sitios peligrosos conocidos. Usa «Revisar un sitio web» en la página Protección para revisarlo y confirmarlo.",
   "{domain} is no longer on the allowed list.": "{domain} ya no está en la lista de permitidos.",
   "Couldn't remove that website. Try again.": "No se pudo quitar ese sitio. Inténtalo de nuevo.",
   "Whole household": "Todo el hogar",
@@ -139,5 +139,5 @@ export default {
   "Once it is on, this site would open on {device}.": "Al activarla, este sitio se abriría en {device}.",
   "Websites here open even at bedtime or when another rule would block them. They stay closed on a device that is paused, blocked or waiting for your approval. A site on the dangerous list stays blocked unless you confirmed the warning.": "Los sitios de esta lista se abren incluso a la hora de dormir o cuando otra regla los bloquearía. No se abren en un dispositivo que está en pausa, bloqueado o esperando tu aprobación. Un sitio de la lista de peligrosos sigue bloqueado, a menos que hayas confirmado la advertencia.",
   "On this device, websites here open even at bedtime or when another rule would block them. They stay closed while the device is paused, blocked or waiting for your approval. A site on the dangerous list stays blocked unless you confirmed the warning.": "En este dispositivo, los sitios de esta lista se abren incluso a la hora de dormir o cuando otra regla los bloquearía. No se abren mientras el dispositivo está en pausa, bloqueado o esperando tu aprobación. Un sitio de la lista de peligrosos sigue bloqueado, a menos que hayas confirmado la advertencia.",
-  "Still blocked: it is on the dangerous list now. Check it under Traffic if you are sure it is safe.": "Sigue bloqueado: ahora está en la lista de sitios peligrosos. Revísalo en Tráfico si estás seguro de que no es peligroso.",
+  "Still blocked: it is on the dangerous list now. If you are sure it is safe, check it under “Check a website” on the Protection page.": "Sigue bloqueado: ahora está en la lista de sitios peligrosos. Si sabes que es seguro, revísalo en “Revisar un sitio web”, en la página Protección.",
 };

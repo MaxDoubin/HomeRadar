@@ -46,7 +46,7 @@ describe("Spanish app shell", () => {
     const user = userEvent.setup();
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Principal" });
-    for (const label of ["Inicio", "Vista en vivo", "Dispositivos", "Alertas", "Privacidad", "Tráfico", "Configuración"]) {
+    for (const label of ["Inicio", "Familia", "Dispositivos", "Alertas", "Protección", "Qué pasó", "Salud del internet", "Configuración"]) {
       expect(within(nav).getByRole("button", { name: new RegExp(label) })).toBeInTheDocument();
     }
     expect(screen.getByRole("button", { name: "Boleta de seguridad" })).toBeInTheDocument();

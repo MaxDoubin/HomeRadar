@@ -9,20 +9,20 @@ describe("phone navigation", () => {
   it("keeps at most five bottom tabs", () => {
     const tabs = NAV.filter((item) => !item.more);
     expect(tabs.length + 1).toBeLessThanOrEqual(5);
-    expect(NAV.filter((item) => item.more).map((item) => item.id)).toEqual(["Family", "Timeline", "Protection", "Privacy", "Traffic", "Health", "Settings"]);
+    expect(NAV.filter((item) => item.more).map((item) => item.id)).toEqual(["Protection", "Timeline", "Health", "Settings"]);
   });
 
-  it("opens a sheet with Traffic, Report card and Settings and navigates", async () => {
+  it("opens a sheet with What happened, Report card and Settings and navigates", async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
     const onOpenReport = vi.fn();
     render(<MoreMenu page="Overview" onNavigate={onNavigate} onOpenReport={onOpenReport} />);
     await user.click(screen.getByRole("button", { name: "More" }));
     const sheet = screen.getByRole("dialog", { name: /more pages/i });
-    expect(within(sheet).getByRole("button", { name: "Traffic" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "What happened" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Settings" })).toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "Traffic" }));
-    expect(onNavigate).toHaveBeenCalledWith("Traffic");
+    await user.click(within(sheet).getByRole("button", { name: "What happened" }));
+    expect(onNavigate).toHaveBeenCalledWith("Timeline");
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Report card" }));
@@ -41,7 +41,7 @@ describe("phone navigation", () => {
   });
 
   it("marks More active when a page inside it is current", () => {
-    render(<MoreMenu page="Traffic" onNavigate={() => {}} onOpenReport={() => {}} />);
+    render(<MoreMenu page="Timeline" onNavigate={() => {}} onOpenReport={() => {}} />);
     expect(screen.getByRole("button", { name: "More" })).toHaveClass("active");
   });
 });

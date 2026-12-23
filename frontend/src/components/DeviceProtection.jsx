@@ -65,7 +65,7 @@ export function AllowedWebsites({ deviceId = null, devices: devicesProp, onMissi
       await load();
     } catch (err) {
       const text = err.status === 409 && /malware|phishing|scam/i.test(rawMessage(err))
-        ? t("That website is on a list of known dangerous sites. Use \"Check a website\" in Traffic to review it and confirm.")
+        ? t("That website is on a list of known dangerous sites. Use \"Check a website\" on the Protection page to review it and confirm.")
         : err.message || t("Couldn't allow that website. Try again.");
       setError(text); toast.error(text);
     } finally {
@@ -107,7 +107,7 @@ export function AllowedWebsites({ deviceId = null, devices: devicesProp, onMissi
     {entries && entries.length === 0 && <p className="empty">{t("No websites on the list yet.")}</p>}
     {entries && entries.length > 0 && <ul className="allowed-list">
       {entries.map((entry) => <li key={entry.id ?? `${entry.scope}-${entry.device_id}-${entry.domain}`}>
-        <span><b className="mono">{entry.domain}</b><small>{deviceId == null ? `${scopeText(entry)} · ` : ""}{remainingText(entry)}{entry.threat_confirmed ? ` · ${t("You confirmed it despite a warning")}` : ""}</small>{entry.blocked_as_dangerous && <small className="warn-text">{t("Still blocked: it is on the dangerous list now. Check it under Traffic if you are sure it is safe.")}</small>}</span>
+        <span><b className="mono">{entry.domain}</b><small>{deviceId == null ? `${scopeText(entry)} · ` : ""}{remainingText(entry)}{entry.threat_confirmed ? ` · ${t("You confirmed it despite a warning")}` : ""}</small>{entry.blocked_as_dangerous && <small className="warn-text">{t("Still blocked: it is on the dangerous list now. If you are sure it is safe, check it under “Check a website” on the Protection page.")}</small>}</span>
         <button type="button" onClick={() => remove(entry)} aria-label={t("Remove {domain}", { domain: entry.domain })}>{t("Remove")}</button>
       </li>)}
     </ul>}

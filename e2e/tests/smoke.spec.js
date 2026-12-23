@@ -93,14 +93,24 @@ test("a simulated alert shows up on the Alerts page", async ({ page }) => {
   await expect(alert.getByText(/deauthenticat/i).first()).toBeVisible();
 });
 
+const EVERY_PAGE = [/^Home/, /^Family/, /^Devices/, /^Alerts/, /^Protection/, /^What happened/, /^Internet health/, /^Settings/];
+
+// Opens every other tab of the page that is open, one after the other.
+async function eachTab(page, look) {
+  const tabs = page.getByRole("tablist").first().getByRole("tab"); // a guide on the page may have its own
+  for (let index = 1; index < await tabs.count(); index += 1) {
+    await tabs.nth(index).click();
+    await page.waitForLoadState("networkidle");
+    await look?.(await tabs.nth(index).textContent());
+  }
+}
+
 test("no console errors while browsing every page", async ({ page }) => {
   await ensureSetUp(page);
-  for (const name of [
-    /^Home/, /^Live/, /^Devices/, /^Alerts/, /^What happened/, /^Protection/,
-    /^Privacy/, /^Traffic/, /^Internet health/, /^Settings/,
-  ]) {
+  for (const name of EVERY_PAGE) {
     await nav(page, name).click();
     await page.waitForLoadState("networkidle");
+    await eachTab(page);
   }
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -110,10 +120,7 @@ test.describe("phone viewport", () => {
 
   test("no horizontal overflow on any page", async ({ page }) => {
     await ensureSetUp(page);
-    for (const name of [
-      /^Home/, /^Devices/, /^Alerts/, /^What happened/, /^Protection/,
-      /^Privacy/, /^Internet health/, /^Settings/,
-    ]) {
+    for (const name of EVERY_PAGE) {
       const item = nav(page, name);
       // Pages past the five-tab bar live in the phone "More" sheet.
       if (await item.isVisible()) await item.click();
@@ -122,10 +129,14 @@ test.describe("phone viewport", () => {
         await page.getByRole("dialog", { name: "More pages" }).getByRole("button", { name }).click();
       }
       await page.waitForLoadState("networkidle");
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `horizontal overflow on ${name}`).toBeLessThanOrEqual(0);
+      const fits = async (place) => {
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow, `horizontal overflow on ${place}`).toBeLessThanOrEqual(0);
+      };
+      await fits(name);
+      await eachTab(page, fits);
     }
   });
 

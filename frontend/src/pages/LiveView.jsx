@@ -337,7 +337,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
   else if (event?.kind === "night_upload" && event.alert) panel = <NightActivity event={event} device={current} />;
   return <section className="live-page" data-testid="live-view">
     <div className="page-heading">
-      <div><h1>{t("Live view")}</h1><p className="subtle">{t("The devices on your network, and what Home Radar does when something happens.")}</p></div>
+      <div><h1>{t("Live map")}</h1><p className="subtle">{t("The devices on your network, and what Home Radar does when something happens.")}</p></div>
       {showDemoLabel && <span className="demo-label">{t("Demo: simulated events")}</span>}
     </div>
     {demoAvailable && <div className="scenario-bar" role="group" aria-label={t("Demo scenarios")}>

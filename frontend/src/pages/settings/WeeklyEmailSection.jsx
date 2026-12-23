@@ -56,8 +56,10 @@ export function WeeklyEmailSection({ settings, setSettings }) {
     event.preventDefault();
     save({ digest_email: draft.digest_email || "", ...(language !== current && { digest_language: language }) }, { savedMessage: (saved) => (saved?.digest_email ? t("Saved. The weekly email will go to this address.") : t("Saved. The weekly email is turned off until you add an address.")) });
   };
-  return <SettingsGroup id="email" title={t("Weekly email")} intro={t("A short summary of the week sent to one inbox: your score, new devices, alerts and what was blocked.")}>
+  return <SettingsGroup id="email" title={t("Messages")} intro={t("What Home Radar sends you, and where to.")}>
     <div className="panel">
+      <header><h3>{t("Weekly email")}</h3></header>
+      <p className="subtle">{t("A short summary of the week sent to one inbox: your score, new devices, alerts and what was blocked.")}</p>
       <form className="settings-form" onSubmit={submit}>
         <label className="field"><span>{t("Send the summary to")}</span><input type="email" aria-invalid={!!fieldErrors.digest_email} aria-describedby={fieldErrors.digest_email ? "digest-email-error" : undefined} value={draft.digest_email || ""} onChange={(e) => setField("digest_email", e.target.value)} placeholder="family@example.com" />{fieldErrors.digest_email && <small id="digest-email-error" className="field-error">{fieldErrors.digest_email}</small>}</label>
         <label className="field"><span>{t("Language of the email")}</span><select value={language} onChange={(e) => chooseLanguage(e.target.value)}>{LANGUAGES.map(({ code, label }) => <option key={code} value={code} lang={code}>{label}</option>)}</select></label>

@@ -7,7 +7,7 @@ de anuncios? ¿Una pausa que olvidaste? Home Radar puede mostrarte cada pregunta
 
 ## Cómo se usa
 
-1. Ve a **Tráfico** y busca **Revisar un sitio web**.
+1. Ve a **Protección** y busca **Revisar un sitio web**.
 2. Escribe la dirección, elige el dispositivo y pulsa **Revisar**.
 3. Abre **Mostrar cómo se decidió** debajo de la respuesta.
 
@@ -42,7 +42,7 @@ dispositivo.
 - Un sitio de la lista de sitios peligrosos sigue cerrado, salvo que hayas permitido justo ese
   después de una advertencia.
 - El primer día, las listas todavía pueden estar en camino. Entonces la respuesta es **Aún no se
-  sabe**, y un enlace te lleva a Protección, donde puedes ver cómo llegan.
+  sabe**, y un enlace te lleva a **Qué bloquear**, donde puedes ver cómo llegan.
 - Home Radar ve los nombres de los sitios web. Nunca puede ver la página en sí, lo que escribes
   ni los mensajes de nadie.
 

@@ -6,6 +6,7 @@ import {
 } from "../lib/protectionApi";
 import { timeAgo } from "../lib/time";
 import { dateTimeLabel } from "../lib/clock";
+import { above, below, Slot } from "../components/Slot";
 import { t } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
 
@@ -213,7 +214,7 @@ export function RouterCheckupCard() {
   </article>;
 }
 
-export function InternetHealth() {
+export function InternetHealth({ onNavigate }) {
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -260,6 +261,7 @@ export function InternetHealth() {
     <div className="page-heading">
       <div><h1>{t("Internet health")}</h1><p className="subtle">{t("Is your internet working, and how has it been lately?")}</p></div>
     </div>
+    <Slot name="health" only={above} onNavigate={onNavigate} />
     {statusError && <div className="panel empty-state"><Icon name="internet" /><h2>{t("Couldn't check your internet")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={() => setAttempt((count) => count + 1)}>{t("Try again")}</button></div></div>}
     {!statusError && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
@@ -290,6 +292,7 @@ export function InternetHealth() {
           : <OutageList outages={outages} status={status} watchedADay={secondsCovered(history) >= 24 * HOUR * MOST} />}
     </article>
     <RouterCheckupCard />
+    <Slot name="health" only={below} onNavigate={onNavigate} />
   </section>;
 }
 

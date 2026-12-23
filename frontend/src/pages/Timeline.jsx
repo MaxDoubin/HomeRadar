@@ -4,6 +4,7 @@ import { t, getLanguage } from "../lib/i18n";
 import { clockTime, localeFor } from "../lib/clock";
 import { parseTimestamp } from "../lib/time";
 import { SimulatedTag } from "../components/AlertGuide";
+import { above, below, Slot } from "../components/Slot";
 import { translateBackend } from "../lib/backendText";
 import { entryName, explainAlert } from "../insights";
 import { fetchTimeline } from "../lib/timelineApi";
@@ -75,7 +76,7 @@ function detailText(item) {
   return explainAlert({ title: String(item.title || "").replace(/^New alert: /, "") }).meaning;
 }
 
-export function Timeline({ onOpenDevice, pageSize = 30 }) {
+export function Timeline({ onOpenDevice, onNavigate, pageSize = 30 }) {
   const [filter, setFilter] = useState("all");
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -124,6 +125,7 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
 
   return <section className="timeline-page">
     <div className="page-heading"><div><h1>{t("What happened")}</h1><p className="subtle">{t("A simple log of the important things Home Radar noticed and did, newest first.")}</p></div></div>
+    <Slot name="history" only={above} onNavigate={onNavigate} />
     <div className="chips timeline-filters" role="group" aria-label={t("Show only")}>
       {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => setFilter(entry.id)}>{t(entry.label)}</button>)}
     </div>
@@ -159,5 +161,6 @@ export function Timeline({ onOpenDevice, pageSize = 30 }) {
       {moreStatus === "error" && <p className="subtle" role="alert">{t("We couldn't load more. Try again.")}</p>}
       <button onClick={() => moreStatus !== "loading" && loadMore()} aria-disabled={moreStatus === "loading"}>{moreStatus === "loading" ? t("Loading…") : t("Load more")}</button>
     </div>}
+    <Slot name="history" only={below} onNavigate={onNavigate} />
   </section>;
 }

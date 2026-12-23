@@ -132,7 +132,7 @@ describe("gradeActions", () => {
       ["Go through 3\u00a0alerts", 9, "Alerts"],
       ["Fix 1\u00a0serious security problem", 6, "device"],
       ["Update Hall camera", 3, "device"],
-      ["Refresh the list of known security holes", 2, null],
+      ["Refresh the list of known security holes", 2, "Overview"],
       ["Send your devices through Home Radar", 4, "Protection"],
       ["Turn on website protection", 12, "Protection"],
       ["Turn on website protection", 12, "Protection"],

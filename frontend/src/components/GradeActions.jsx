@@ -32,7 +32,7 @@ function wording(action, device) {
     case "resolve-warning-alerts": return [pick(count, "Go through {count}\u00a0alert", "Go through {count}\u00a0alerts"), t("Check each one and mark the ones you expected as handled.")];
     case "fix-critical-findings": return [pick(count, "Fix {count}\u00a0serious security problem", "Fix {count}\u00a0serious security problems"), t("Open the device to see what to fix.")];
     case "fix-warning-findings": return [pick(count, "Fix {count}\u00a0security warning", "Fix {count}\u00a0security warnings"), t("Open the device and follow the advice shown there.")];
-    case "update-cisa-catalog": return [t("Refresh the list of known security holes"), t("The list is more than 30 days old. Refresh it under Security checks on this page.")];
+    case "update-cisa-catalog": return [t("Refresh the list of known security holes"), t("The list is more than 30 days old. Refresh it under Security checks.")];
     case "enable-dns": return [t("Turn on website protection"), t("Home Radar can't block dangerous websites while protection is off.")];
     case "point-dns": return [t("Send your devices through Home Radar"), t("Some devices aren't using Home Radar to check websites yet. One change on your router covers nearly all of them.")];
     case "free-mac-then-point-dns": return [t("Let Home Radar through on your Mac, then send your devices through it"), t("Your Mac is holding Home Radar back. Follow the steps under Protection before you change your router.")];
@@ -55,7 +55,9 @@ function destination(action, device) {
   // (Appliances before 2.0 sent "settings" for enable-dns.)
   if (screen === "dns" || action.id === "enable-dns") return { page: "Protection", label: t("Go to Protection") };
   if (screen === "blocklists" || screen === "settings") return { page: "Settings", label: t("Go to Settings") };
-  return null; // e.g. refreshing the vulnerability list, which is done on Home itself
+  // Refreshing the list is done on Home itself, in a card behind a closed line.
+  if (action.id === "update-cisa-catalog") return { page: "Overview", section: "security-checks", label: t("Go to Security checks") };
+  return null;
 }
 
 // Turns the /scores/household answer into rows to show; safe on missing or odd data.
@@ -89,7 +91,7 @@ export function GradeActions({ devices = [], onNavigate, onSelect, refreshKey, l
   const hidden = all.slice(limit);
   const hiddenPoints = hidden.reduce((sum, action) => sum + action.points, 0);
   const points = (value) => (value === 1 ? t("+{count}\u00a0point", { count: 1 }) : t("+{count}\u00a0points", { count: value }));
-  const go = (target) => (target.device ? onSelect?.(target.device) : onNavigate?.(target.page));
+  const go = (target) => (target.device ? onSelect?.(target.device) : onNavigate?.(target.page, target.section));
   return <article className="panel grade-actions" data-testid="grade-actions" aria-labelledby="grade-actions-title">
     <header><h2 id="grade-actions-title">{t("How to raise your grade")}</h2></header>
     <p className="subtle">{grade?.state === "getting_started"

@@ -29,6 +29,8 @@ the finding in that record that the change addresses.
 - **A Mac that keeps Home Radar from seeing the home says so.** Since macOS 15 a Mac may refuse
   to let an app talk to devices at home without telling anyone. Home Radar notices, shows the
   way to the switch, and finds your devices as soon as you turned it on.
+- **A shorter menu for everyone.** Eight entries instead of eleven, a calmer Home with what
+  needs you first, and one card on Home that says where everything went.
 - **Built for families.** A Family page with people (kid, teen, adult, guest) who own
   devices, "pause the internet" timers, and separate school-night and weekend bedtimes.
 - **New devices can wait for approval.** Optional quarantine mode holds unknown devices

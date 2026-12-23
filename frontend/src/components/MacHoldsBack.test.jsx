@@ -15,6 +15,7 @@ import { Devices } from "../pages/Devices";
 import { Overview } from "../pages/Overview";
 import { SetupWizard } from "../pages/SetupWizard";
 import { setLanguage } from "../lib/i18n";
+import { plantSlots } from "../lib/slots";
 
 const HEADLINE = "Your Mac is holding Home Radar back. It won't let Home Radar talk to the devices in your home.";
 const TITLE = "Your Mac is holding Home Radar back";
@@ -45,7 +46,7 @@ beforeEach(() => {
     throw new Error("not here");
   });
 });
-afterEach(() => { vi.useRealTimers(); setLanguage("en"); });
+afterEach(() => { vi.useRealTimers(); setLanguage("en"); plantSlots(); });
 
 const card = () => screen.findByTestId("mac-holds-back");
 const statusCalls = () => mocks.api.mock.calls.filter(([path]) => path === "/protection/status").length;
@@ -147,6 +148,18 @@ describe("Check again", () => {
     await waitFor(() => expect(screen.queryByTestId("mac-holds-back")).toBeNull());
     expect(screen.queryByTestId("mac-lets-go")).toBeNull();
     expect(screen.getByRole("heading", { name: "Your devices are protected" })).toHaveFocus();
+  });
+
+  it("leaves the focus alone when a part another feature added asks for a new look", async () => {
+    plantSlots({ protection: [{ id: "added", card: "status", Section: ({ reload }) => <button type="button" onClick={reload}>Look again</button> }] });
+    render(<Protection />);
+    await card();
+    const added = await screen.findByRole("button", { name: "Look again" });
+    answer = free();
+    await userEvent.click(added);
+    expect(await screen.findByTestId("mac-lets-go")).not.toHaveFocus();
+    expect(added).toHaveFocus();
+    expect(screen.getByTestId("protection-news")).toHaveTextContent("Your Mac lets Home Radar through now.");
   });
 
   it("says why when Home Radar doesn't answer", async () => {
@@ -314,6 +327,7 @@ describe("the other places", () => {
     const { rerender } = render(<Protection lanAccess="held_back" />);
     await card();
     expect(await screen.findByText(/Let Home Radar through on your Mac first, with the steps at the top of this page/)).toBeInTheDocument();
+    expect(screen.getByText("No devices found yet. They'll appear here once your Mac lets Home Radar through.")).toBeInTheDocument();
     answer = free();
     rerender(<Protection lanAccess="ok" />);
     await waitFor(() => expect(screen.queryByText(/Let Home Radar through on your Mac first/)).toBeNull());

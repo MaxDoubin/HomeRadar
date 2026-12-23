@@ -56,7 +56,7 @@ dirían cosas distintas. Por eso hay una sola función, `decide()`, con las regl
 - [`backend/dns/decision.py`](../../backend/dns/decision.py): lee `decide()` de arriba abajo. No
   solo devuelve sí o no, también el motivo, y eso es lo que muestra el panel.
 - [`frontend/src/components/DecisionSteps.jsx`](../../frontend/src/components/DecisionSteps.jsx):
-  las mismas reglas como preguntas que una familia puede leer, en **Tráfico**, Revisar un sitio web.
+  las mismas reglas como preguntas que una familia puede leer, en **Protección**, Revisar un sitio web.
 - [`tests/test_decision_matrix.py`](../../tests/test_decision_matrix.py): las combinaciones,
   escritas como pruebas.
 
@@ -237,7 +237,7 @@ traducción, se ve el inglés y nada se rompe.
   propio programa y falla cuando una frase no tiene traducción.
 
 **Ejercicio.** En [`frontend/src/pages/Traffic.jsx`](../../frontend/src/pages/Traffic.jsx) cambia
-`t("Traffic")` por `t("Traffic today")`. En `frontend/`, corre `npm ci` una vez y luego
+`t("Website lookups")` por `t("Website lookups today")`. En `frontend/`, corre `npm ci` una vez y luego
 `npx vitest run src/i18n/dictionaries.test.js`. Lee el mensaje, agrega la traducción y haz que la
 prueba pase. Reinicia la demostración con `--rebuild` para ver tu frase en los dos idiomas.
 

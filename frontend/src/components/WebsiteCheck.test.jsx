@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("../api", () => ({ api: vi.fn() }));
 import { api } from "../api";
-import { Traffic } from "../pages/Traffic";
 import { blockReason } from "../lib/dnsApi";
 import { setLanguage } from "../lib/i18n";
 import { AllowButton, WebsiteCheck } from "./WebsiteCheck";
@@ -28,7 +27,7 @@ const type = () => userEvent.type(screen.getByRole("textbox"), "games.example{En
 describe("Check a website for one device", () => {
   it("asks about the chosen device and says so", async () => {
     answers["3"] = { ...open, device_id: 3, blocked: true, category: "policy", reason: "custom device domain rule" };
-    render(<Traffic traffic={{}} devices={devices} />);
+    render(<WebsiteCheck devices={devices} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Check for" }), "Kids tablet");
     await type();
     expect(await screen.findByText("would be blocked on Kids tablet")).toBeInTheDocument();

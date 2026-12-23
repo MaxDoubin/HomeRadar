@@ -7,7 +7,7 @@ ads? A pause you forgot about? Home Radar can show you every question it asked.
 
 ## How to use it
 
-1. Go to **Traffic** and find **Check a website**.
+1. Go to **Protection** and find **Check a website**.
 2. Type the address, choose the device, and press **Check**.
 3. Open **Show how this was decided** under the answer.
 
@@ -39,7 +39,7 @@ This needs a device, because pauses and bedtimes belong to devices.
 - A website on the list of dangerous websites stays closed, unless you allowed exactly that one
   after a warning.
 - On the first day the lists may still be on their way. Then the answer is **Not known yet**, and
-  a link takes you to Protection, where you can see them arrive.
+  a link takes you to **What to block**, where you can see them arrive.
 - Home Radar sees the names of websites. It can never see the page itself, what you type, or
   anyone's messages.
 

@@ -226,7 +226,18 @@ describe("Show how this was decided", () => {
     ]);
     expect(answer()).toBe("The answer: doubleclick.net would open.");
     await userEvent.click(screen.getByRole("button", { name: "See Protection" }));
-    expect(go).toHaveBeenCalledWith("Protection");
+    expect(go).toHaveBeenCalledWith("Protection", "what-to-block");
+  });
+
+  it("leads further down the page when the answer stands on Protection itself", async () => {
+    const go = vi.fn();
+    api.mockResolvedValue(said([step("danger_list", "passed", "no_list")]));
+    render(<WebsiteCheck here onNavigate={go} deviceId={3} initialDomain="doubleclick.net" autoCheck />);
+    await screen.findByText("Show how this was decided");
+    await open();
+    expect(screen.queryByRole("button", { name: "See Protection" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Go to “What to block”" }));
+    expect(go).toHaveBeenCalledWith("Protection", "what-to-block");
   });
 
   it("promises nothing while protection is off", async () => {

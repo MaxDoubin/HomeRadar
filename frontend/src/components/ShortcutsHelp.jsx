@@ -6,7 +6,7 @@ import { useShortcutsEnabled } from "../hooks/useShortcuts";
 // The "?" dialog: every keyboard shortcut from hooks/useShortcuts.js in one list.
 const go = (key, page) => ({ keys: ["g", key], label: () => t("Go to {page}", { page: t(page) }) });
 export const SHORTCUTS = [
-  go("h", "Home"), go("d", "Devices"), go("a", "Alerts"), go("f", "Family"), go("p", "Protection"), go("s", "Settings"),
+  go("h", "Home"), go("d", "Devices"), go("a", "Alerts"), go("f", "Family"), go("p", "Protection"), go("w", "What happened"), go("s", "Settings"),
   { keys: ["/"], label: () => t("Search devices (on the Devices page)") },
   { keys: ["s"], label: () => t("Run a scan") },
   { keys: ["?"], label: () => t("Show this list") },

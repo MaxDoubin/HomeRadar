@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { Fold } from "../components/Fold";
 import { MacHoldsBack, MacLetsGo, macLetsGoText } from "../components/MacHoldsBack";
 import { RescueCardButton } from "../components/RescueCard";
+import { AllowedWebsites } from "../components/DeviceProtection";
+import { Slot } from "../components/Slot";
+import { WebsiteCheck } from "../components/WebsiteCheck";
 import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
 import { entryName, plural } from "../insights";
+import { openAt } from "../lib/openAt";
 import { addressMoved, addressWaiting, getProtectionStatus, macHoldsBack, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/backendText";
@@ -30,13 +35,8 @@ const GOOD_NEWS_MS = 3 * 60_000; // by then the devices that can be found are in
 // "Your Mac lets Home Radar through now" only stands above a page with nothing else to say.
 const goodNewsFits = (status) => status.lan_access?.state === "ok" && !addressMoved(status) && !addressWaiting(status)
   && status.address?.state !== "no_network" && !(status.address?.choices?.length > 1);
-
-const focusOn = (node) => {
-  if (!node) return;
-  node.tabIndex = -1;
-  node.scrollIntoView?.({ block: "start" });
-  node.focus({ preventScroll: true });
-};
+// More devices than this stand behind one line, so the cards below are not a long way down.
+const FEW_DEVICES = 3;
 
 // The answer in a few words: the heading of the page's main panel, also read aloud when it changes.
 export function protectionTitle(status) {
@@ -72,16 +72,24 @@ export function SelfTestResults({ result }) {
   </div>;
 }
 
+// Six parts, always in this order, whatever features add to them (slots/README.md): is it
+// working, is this website all right, a page looks broken, what to block, what always stays
+// open, and setting up devices. A part nobody has filled draws nothing. When the first answer
+// can't be had, only what is about it is missing: a website can still be checked and allowed.
 // `openAlerts` is the number of open alerts and `lanAccess` whether a Mac lets Home Radar through:
 // when one of them changes, so may the answer on this page.
-export function Protection({ openAlerts = 0, lanAccess }) {
+// `section` is the card a link from another page asked for, such as "website-check".
+// `simulated` says that the household is a demo.
+export function Protection({ openAlerts = 0, lanAccess, section = "", devices: household, onNavigate, simulated = false }) {
   const [status, setStatus] = useState(null);
+  const [answered, setAnswered] = useState(false); // the first answer is there, or won't come
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
   const [confirmed, setConfirmed] = useState(null); // { address, reprint } once the family said so
   const [freed, setFreed] = useState(false); // the Mac just let Home Radar through again
+  const [allowances, setAllowances] = useState(0); // a website was allowed on this page: read the list again
   const [news, setNews] = useState("");
   const shown = useRef(null);
   const page = useRef(null);
@@ -92,7 +100,8 @@ export function Protection({ openAlerts = 0, lanAccess }) {
     shown.current = status;
     if (!focusLost.current) return;
     focusLost.current = false;
-    focusOn(page.current?.querySelector("[data-testid=mac-lets-go], .protection-hero h2"));
+    const next = page.current?.querySelector("[data-testid=mac-lets-go], .protection-hero h2");
+    if (next) openAt(next);
   }, [status, freed]);
   useEffect(() => {
     if (!freed) return undefined;
@@ -101,7 +110,7 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   }, [freed]);
   const load = useCallback(() => {
     setError("");
-    return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); });
+    return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); }).finally(() => setAnswered(true));
   }, []);
   useEffect(() => { load(); }, [load]);
   // The page may stay open for days. Look again when an alert came or went, when someone comes
@@ -161,12 +170,19 @@ export function Protection({ openAlerts = 0, lanAccess }) {
   // Choosing between two addresses: a card printed before showed the first one.
   const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
 
+  useEffect(() => {
+    const heading = section && answered && document.getElementById(`${section}-title`);
+    return heading ? openAt(heading) : undefined;
+  }, [section, answered]);
+  // When the answer comes after all, a part that broke without it gets its chance.
+  const reload = useCallback(() => refresh(), [refresh]); // a part may hand its click over: that is no news about a Mac
+  const added = (card) => <Slot news={Boolean(status)} name="protection" only={(entry) => entry.card === card} status={status} reload={reload} onNavigate={onNavigate} />;
   const goToSetup = () => {
     const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
     if (!heading) return;
     const folded = heading.closest("details");
     if (folded) folded.open = true;
-    focusOn(heading);
+    openAt(heading);
   };
 
   const level = LEVELS[status?.level] || LEVELS.off;
@@ -201,21 +217,11 @@ export function Protection({ openAlerts = 0, lanAccess }) {
           {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
           {status.level === "protected" && <><p className="rescue-hint">{t("If the internet ever stops, this card says what to do.")}</p><div className="hero-actions"><RescueCardButton /></div></>}
+          {["partial", "unprotected"].includes(status.level) && <div className="hero-actions"><button type="button" className="primary" onClick={goToSetup}>{t("Go to the setup steps")}</button></div>}
         </div>
       </div>}
 
       {choices.length > 1 && <AddressChoice choices={choices} onChosen={onChosen} />}
-
-      <WhatToBlock onSetUp={goToSetup} />
-
-      <div className="panel protection-count">
-        <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
-        <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
-        {devices.length
-          ? <DeviceCoverageList devices={devices} />
-          : held ? <p className="subtle">{t("No devices found yet. They'll appear here once your Mac lets Home Radar through.")}</p>
-          : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
-      </div>
 
       <div className="panel selftest">
         <header><h2>{t("Test my protection")}</h2></header>
@@ -228,9 +234,40 @@ export function Protection({ openAlerts = 0, lanAccess }) {
         </div>
       </div>
 
+      {added("status")}
+    </>}
+
+    {answered && <>
+      <WebsiteCheck here simulated={simulated} devices={household} onNavigate={onNavigate} onSetUp={status ? goToSetup : undefined} onAllowed={() => setAllowances((count) => count + 1)} />
+      {added("check")}
+    </>}
+
+    {status && <div className="panel protection-count">
+      <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
+      <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
+      {!devices.length ? <p className="subtle">{held ? t("No devices found yet. They'll appear here once your Mac lets Home Radar through.") : t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>
+        : devices.length <= FEW_DEVICES ? <DeviceCoverageList devices={devices} />
+        : <Fold as="h3" title={t("See all {count} devices", { count: devices.length })}><DeviceCoverageList devices={devices} /></Fold>}
+    </div>}
+
+    {answered && <>
+      {added("broken")}
+
+      <WhatToBlock onSetUp={status ? goToSetup : undefined} />
+      {added("block")}
+
+      <div className="panel protection-controls">
+        <header><h2 id="always-allowed-title">{t("Always allowed websites")}</h2></header>
+        <AllowedWebsites key={allowances} devices={household} />
+      </div>
+      {added("allowed")}
+    </>}
+
+    {status && <>
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
         : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} heldBack={held} />}
+      {added("setup")}
     </>}
   </section>;
 }

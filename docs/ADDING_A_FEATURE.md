@@ -119,7 +119,7 @@ the rules again, so the change counts within a second. A WebSocket needs a role 
 ## 3. Its words
 
 The backend sends codes and facts, and the page has the words, in English and in Spanish. This
-one stands in "Show how this was decided" on the Traffic page:
+one stands in "Show how this was decided" on the Protection page:
 
 ```js
 // frontend/src/decisionSteps/dinner.js

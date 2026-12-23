@@ -153,7 +153,7 @@ to block** on the person's card is explained [below](#blocking-kinds-of-websites
   still open at bedtime.
 - **Blocked websites**: a comma-separated list blocked for just that device.
 
-The Home page lists your bedtimes in one place.
+The Home page lists your bedtimes in one place: open "This week and in total".
 
 **On the Family page (one person, all of their devices)**
 
@@ -199,7 +199,7 @@ list, with phone numbers and Spanish options, under **Settings**, "Always reacha
 **You can't turn it off.** Sometimes the person who runs the home network is the person
 someone needs help from. Every family gets the same list, and nobody can shorten it.
 
-**It is never written down.** These visits do not appear in Traffic, alerts, "What
+**It is never written down.** These visits do not appear in Website lookups, alerts, "What
 happened", the weekly email or a download of your data. We tell you this openly so that
 nobody is surprised: if you see nothing, that does not mean nothing happened. The best
 protection is a child who knows they can talk to you. Tell everyone at home that this works.
@@ -304,7 +304,7 @@ use are covered as well as the website.
 
 ## Always-allowed websites and "Check a website"
 
-When a site will not open, go to **Traffic** and use **Check a website**. Type the address
+When a site will not open, go to **Protection** and use **Check a website**. Type the address
 and Home Radar tells you what it would do and why: which rule matched, whether it is on
 your always-allowed list, or that nothing in Home Radar is stopping it (in which case the
 problem is probably the site itself or your connection). **Show how this was decided** lists
@@ -325,14 +325,14 @@ If it is blocked, **Allow this website** adds it to your always-allowed list:
   device you have blocked or whose internet is paused; lift that first. (Help that is
   [always reachable](#help-that-is-always-reachable) works anyway.)
 
-Review or remove entries under "Always allowed websites" in **Settings**. A change may take
+Review or remove entries under "Always allowed websites" on the **Protection** page. A change may take
 a moment for devices to notice.
 
 ## The weekly email
 
 A short summary of the week sent to one inbox: your score, new devices, the week's alerts
 and what was blocked.
-Set it up in **Settings** under "Weekly email":
+Set it up in **Settings** under "Messages", "Weekly email":
 
 1. Enter the address under "Send the summary to", choose the language of the email (English
    or Spanish), and save. With no address the email stays
@@ -347,7 +347,7 @@ Set it up in **Settings** under "Weekly email":
 
 It goes out weekly, on Sunday at 6:00 PM household time unless you change the schedule. If
 a send fails, Home Radar tries again no sooner than an hour later and never sends the same
-week twice. The same summary is shown on the Home page.
+week twice. The same summary is on the Home page: open "This week and in total".
 
 ## "Am I protected?" and DNS setup
 
@@ -426,7 +426,7 @@ devices. It can take up to a minute.
 
 ## Privacy controls
 
-The **Privacy** page has two parts.
+The **Privacy** tab of the **Protection** page has two parts.
 
 **Who's tracking you?** lists the advertising and analytics companies your devices contact
 and how many of those requests Home Radar blocked.
@@ -457,7 +457,7 @@ choice.
 
 - **Can my child reach a crisis line during a pause?** Yes, always. See
   [Help that is always reachable](#help-that-is-always-reachable).
-- **A site will not open.** Traffic, then "Check a website".
+- **A site will not open.** Protection, then "Check a website".
 - **I want Spanish.** Use the language picker at the bottom of the side menu, or in
   Settings. Dark mode is next to it.
 - **A device ignores the rules.** Open **Protection** in the menu, then check the "Stop apps

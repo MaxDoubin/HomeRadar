@@ -8,6 +8,9 @@ import { translateBackend } from "../lib/backendText";
 import { deviceCount, entryCount } from "./counts";
 import { formatNumber } from "../lib/clock";
 
+// The devices whose maker is on the list of security holes that are being used.
+export const knownFlaws = (vulnerabilities) => (vulnerabilities?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
+
 export function SecurityChecksCard({ vulnerabilities, failed = false, onRefresh }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -24,9 +27,9 @@ export function SecurityChecksCard({ vulnerabilities, failed = false, onRefresh 
     }
   };
   const data = vulnerabilities;
-  const matches = (data?.devices || []).filter((entry) => entry.status === "catalog_matches" && entry.kev_count > 0);
+  const matches = knownFlaws(data);
   return <article className="panel security-card" data-testid="security-checks">
-    <header><h2>{t("Security checks")}</h2></header>
+    <header><h2 id="security-checks-title">{t("Security checks")}</h2></header>
     {!data && <p className="empty">{failed ? t("We couldn't load the security checks right now.") : t("Checking…")}</p>}
     {data?.status === "catalog_empty" && <>
       <p className="subtle">{translateBackend(data.message)}</p>

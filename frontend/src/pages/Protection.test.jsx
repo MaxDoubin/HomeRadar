@@ -1,5 +1,5 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
 import { setLanguage } from "../lib/i18n";
+import { plantSlots } from "../lib/slots";
+import { openLine } from "../test/openLine";
 import { Protection } from "./Protection";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { ProtectionBanner } from "../components/ProtectionBanner";
@@ -39,6 +41,7 @@ function route(map) {
 }
 
 beforeEach(() => { mocks.api.mockReset(); });
+afterEach(() => { plantSlots(); vi.restoreAllMocks(); });
 
 describe("Protection page", () => {
   it("shows a partial hero, the count, and devices with not-yet first", async () => {
@@ -46,6 +49,8 @@ describe("Protection page", () => {
     render(<Protection />);
     expect(await screen.findByRole("heading", { name: "Some devices aren't protected yet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^2 of 4.devices protected$/ })).toBeInTheDocument();
+    expect(screen.queryByText("Dad's laptop")).toBeNull(); // the cards below stay near
+    await openLine("See all 4 devices");
     const items = screen.getAllByRole("listitem").filter((li) => li.closest(".coverage-list"));
     expect(items[0]).toHaveTextContent("Dad's laptop");
     expect(within(items[0]).getByText("Not yet")).toBeInTheDocument();
@@ -114,8 +119,66 @@ describe("Protection page", () => {
   it("offers retry when the status fails", async () => {
     route({ "GET /protection/status": new Error("down") });
     render(<Protection />);
-    expect(await screen.findByText("Couldn't check your protection")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    const box = (await screen.findByText("Couldn't check your protection")).closest(".panel");
+    expect(within(box).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("still checks and allows websites when only the first answer is missing, and keeps what was typed", async () => {
+    route({ "GET /protection/status": new Error("down"), "GET /protection/setup": setup, "GET /dns/allow": { household: [], devices: [] } });
+    render(<Protection section="website-check" />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check a website" })).toHaveFocus());
+    await userEvent.type(screen.getByLabelText("Website to check"), "school.example");
+    expect(await screen.findByLabelText("Website to always allow")).toBeInTheDocument();
+    // Whether a router may point here is not known, so there are no steps for it.
+    expect(screen.queryByRole("heading", { name: "Set up protection" })).toBeNull();
+    route({ "GET /protection/status": status(), "GET /protection/setup": setup, "GET /dns/allow": { household: [], devices: [] } });
+    await userEvent.click(within(screen.getByText("Couldn't check your protection").closest(".panel")).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Set up protection" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Website to check")).toHaveValue("school.example");
+  });
+
+  it("draws each added part once, also when the first answer only comes after Try again", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const part = (id, card, Section = () => <p>{`added ${id}`}</p>) => ({ id, order: 1, card, Section });
+    plantSlots({ protection: [
+      part("one", "check"), part("two", "broken", () => <label>What looks wrong<input /></label>), part("three", "block"), part("four", "allowed"),
+      part("five", "allowed", ({ status: known }) => <p>{`added five at ${known.level}`}</p>), // breaks until the answer is there
+    ] });
+    const rest = { "GET /protection/setup": setup, "GET /dns/allow": { household: [], devices: [] } };
+    route({ "GET /protection/status": new Error("down"), ...rest });
+    render(<Protection />);
+    await screen.findByText("added four");
+    const added = () => screen.getAllByText(/^added /).map((item) => item.textContent);
+    expect(added()).toEqual(["added one", "added three", "added four"]);
+    await userEvent.type(screen.getByLabelText("What looks wrong"), "no pictures");
+    route({ "GET /protection/status": status(), ...rest });
+    await userEvent.click(within(screen.getByText("Couldn't check your protection").closest(".panel")).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("added five at partial")).toBeInTheDocument();
+    expect(added().sort()).toEqual(["added five at partial", "added four", "added one", "added three"]);
+    expect(screen.getByLabelText("What looks wrong")).toHaveValue("no pictures"); // one field, as it was left
+    expect(errors.mock.calls.filter(([text]) => /same key/.test(String(text)))).toEqual([]);
+  });
+
+  it("checks a website right after the answer and the test, before anything about single devices", async () => {
+    route({ "GET /protection/status": status(), "GET /protection/setup": setup });
+    render(<Protection />);
+    await screen.findByRole("heading", { name: "Set up protection" });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent.replace(/\u00a0/g, " ")).slice(0, 4)).toEqual(["Some devices aren't protected yet", "Test my protection", "Check a website", "2 of 4 devices protected"]);
+  });
+
+  it("keeps the part a link asked for in place while the cards above it load", async () => {
+    let grown;
+    vi.stubGlobal("ResizeObserver", class { constructor(callback) { grown = callback; } observe() {} disconnect() {} });
+    const scrolled = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function show() { scrolled.push(this.id); };
+    try {
+      route({ "GET /protection/status": status(), "GET /protection/setup": setup, "GET /dns/allow": { household: [], devices: [] } });
+      render(<Protection section="always-allowed" />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Always allowed websites" })).toHaveFocus());
+      grown();
+      expect(scrolled).toEqual(["always-allowed-title", "always-allowed-title"]);
+    } finally { Element.prototype.scrollIntoView = original; vi.unstubAllGlobals(); }
   });
 });
 

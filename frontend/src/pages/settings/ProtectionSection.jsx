@@ -6,7 +6,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { SettingsGroup } from "./SettingsGroup";
 import { DnsSettings } from "./DnsSettings";
 import { SafeSearchSettings, BypassSettings } from "./ProtectionControls";
-import { AllowedWebsites } from "../../components/DeviceProtection";
+import { Fold } from "../../components/Fold";
 import { QuarantineControls } from "../../components/QuarantineControls";
 import { t } from "../../lib/i18n";
 import { formatNumber } from "../../lib/clock";
@@ -79,24 +79,24 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
       </div>
       {blocklistError && <Notice tone="warn" text={friendlyError(blocklistError.raw, "update")} detail={blocklistError.text} />}
       {blocklistNotice && <Notice {...blocklistNotice} />}
-      <div className="setting-row stacked">
-        <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")} <InfoTip term="cve" /></p></div>
-        <form className="inline-form" onSubmit={searchCisa}>
-          <input type="text" value={cisaQuery} onChange={(e) => setCisaQuery(e.target.value)} placeholder={t("Search a brand, product, or CVE")} aria-label={t("Search known vulnerabilities")} />
-          <button type="submit" disabled={cisaBusy}>{cisaBusy ? t("Searching…") : t("Search")}</button>
-          <button type="button" onClick={updateCisa} disabled={cisaUpdateBusy}>{cisaUpdateBusy ? t("Updating…") : t("Update list")}</button>
-        </form>
-        {cisaNotice && <Notice {...cisaNotice} />}
-        {cisaResults && <ul className="cve-list">{cisaResults.length === 0 ? <li className="subtle">{t("No matches.")}</li> : cisaResults.map((result) => <li key={result.cve_id}><b className="mono">{result.cve_id}</b><span>{result.vendor_project} {result.product}</span><small>{result.vulnerability_name}</small></li>)}</ul>}
-      </div>
     </div>
     <SafeSearchSettings />
     <BypassSettings />
-    <div className="panel protection-controls">
-      <header><h3>{t("Always allowed websites")}</h3></header>
-      <AllowedWebsites />
-    </div>
-    <DnsSettings settings={settings} setSettings={setSettings} />
     <QuarantineControls />
+    <Fold as="h3" title={t("Advanced")} hint={t("The outside DNS server, names of your own and a search for known flaws. Most families never need them.")}>
+      <DnsSettings settings={settings} setSettings={setSettings} />
+      <div className="panel">
+        <div className="setting-row stacked">
+          <div><b>{t("Known exploited vulnerabilities")} <InfoTip term="cisa" /></b><p className="subtle">{t("Search the U.S. government's list of security flaws attackers are actively using, to check a brand or product you own.")} <InfoTip term="cve" /></p></div>
+          <form className="inline-form" onSubmit={searchCisa}>
+            <input type="text" value={cisaQuery} onChange={(e) => setCisaQuery(e.target.value)} placeholder={t("Search a brand, product, or CVE")} aria-label={t("Search known vulnerabilities")} />
+            <button type="submit" disabled={cisaBusy}>{cisaBusy ? t("Searching…") : t("Search")}</button>
+            <button type="button" onClick={updateCisa} disabled={cisaUpdateBusy}>{cisaUpdateBusy ? t("Updating…") : t("Update list")}</button>
+          </form>
+          {cisaNotice && <Notice {...cisaNotice} />}
+          {cisaResults && <ul className="cve-list">{cisaResults.length === 0 ? <li className="subtle">{t("No matches.")}</li> : cisaResults.map((result) => <li key={result.cve_id}><b className="mono">{result.cve_id}</b><span>{result.vendor_project} {result.product}</span><small>{result.vulnerability_name}</small></li>)}</ul>}
+        </div>
+      </div>
+    </Fold>
   </SettingsGroup>;
 }

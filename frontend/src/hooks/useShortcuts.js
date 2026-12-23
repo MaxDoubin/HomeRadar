@@ -1,7 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 // App-wide keyboard shortcuts:
-//   g then h/d/a/f/p/s  go to Home / Devices / Alerts / Family / Protection / Settings
+//   g then h/d/a/f/p/w/s  go to Home / Devices / Alerts / Family / Protection /
+//                     What happened / Settings
 //   /                 focus the device search (Devices page only)
 //   s                 run a scan
 //   ?                 open the shortcuts help
@@ -11,7 +12,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 // trigger single-letter shortcuts by accident); "?" keeps working so the dialog, and
 // its switch, stay reachable.
 
-export const GO_KEYS = { h: "Overview", d: "Devices", a: "Alerts", f: "Family", p: "Protection", s: "Settings" };
+export const GO_KEYS = { h: "Overview", d: "Devices", a: "Alerts", f: "Family", p: "Protection", w: "Timeline", s: "Settings" };
 export const SEARCH_SELECTOR = ".content .search input";
 const SEQUENCE_MS = 1500; // how long "g" waits for its second key
 

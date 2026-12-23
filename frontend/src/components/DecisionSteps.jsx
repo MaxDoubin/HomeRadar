@@ -33,7 +33,7 @@ const day = (stamp) => {
 };
 
 const kindOf = (id) => (CATEGORIES[id] ? categoryInline(id) : "");
-const PROTECTION = "Protection"; // the page where missing lists are fetched
+const LISTS = ["Protection", "what-to-block"]; // where missing lists are fetched
 
 const WORDS = {
   wifi_calling: () => ({ question: t("Is it needed for calls over Wi-Fi?") }),
@@ -54,7 +54,7 @@ const WORDS = {
   own_blocks: () => ({ question: t("Is it on the blocked websites list of this device?") }),
   bedtime: ({ outcome, code, vars }) => ({ question: t("Is it bedtime?"), answer: bedtime(outcome, code, vars) }),
   private_dns: () => ({ question: t("Is it a way to get around Home Radar?") }),
-  danger_list: ({ outcome, code }) => ({ question: t("Is it on the list of dangerous websites?"), answer: outcome === "skipped" ? t("Yes, but you allowed it after a warning") : "", ...(code === "no_list" && { answer: t("Not known yet: the full list has not been downloaded"), page: PROTECTION }) }),
+  danger_list: ({ outcome, code }) => ({ question: t("Is it on the list of dangerous websites?"), answer: outcome === "skipped" ? t("Yes, but you allowed it after a warning") : "", ...(code === "no_list" && { answer: t("Not known yet: the full list has not been downloaded"), page: LISTS }) }),
   lists: ({ outcome, code, vars, exempt }) => {
     const category = kindOf(exempt?.category || vars.category);
     const question = category ? t("Is it on the list of {category}?", { category }) : t("Is it on another block list you use?");
@@ -62,7 +62,7 @@ const WORDS = {
       const name = exempt.decided_by?.scope === "person" && exempt.decided_by.person_name;
       return { question, answer: name ? t("Yes, but it is allowed for {name}", { name }) : t("Yes, but it is allowed for this device") };
     }
-    return { question, answer: outcome === "skipped" ? t("Yes, but you allowed it") : "", ...(code === "no_list" && { answer: t("Not known yet: not every list has been downloaded"), page: PROTECTION }) };
+    return { question, answer: outcome === "skipped" ? t("Yes, but you allowed it") : "", ...(code === "no_list" && { answer: t("Not known yet: not every list has been downloaded"), page: LISTS }) };
   },
   safe_search: ({ vars }) => ({ question: t("Does Home Radar make it safer?"), answer: vars.provider === "youtube" ? t("Yes, it opens in YouTube Restricted Mode") : t("Yes, it opens with safe search on") }),
   redirect: ({ vars }) => ({ question: t("Does it send visitors on to a blocked address?"), answer: t("Yes, to {domain}, so it stops here", { domain: vars.domain }) }),
@@ -127,8 +127,8 @@ function finalAnswer({ domain, blocked, at, at_day: day, device_id: device, bloc
 }
 
 // Props: result (the answer of /dns/check that is on the page), simulated (a demo household),
-// onNavigate (opens the page where a missing list can be fetched).
-export function DecisionSteps({ result, simulated = false, onNavigate }) {
+// onNavigate (opens the place where a missing list can be fetched), here (that place is on this page).
+export function DecisionSteps({ result, simulated = false, here = false, onNavigate }) {
   const [time, setTime] = useState("");
   const [other, setOther] = useState(null); // the same check at another time
   const [busy, setBusy] = useState(false);
@@ -173,7 +173,7 @@ export function DecisionSteps({ result, simulated = false, onNavigate }) {
         <span>{question}</span> <b>{answer}</b>
         {settled && <span className="decided-mark">{t("This settled it")}</span>}
         {notes.map((note) => <small key={note}>{note}</small>)}
-        {page && onNavigate && index === missing && <button type="button" className="link-button" onClick={() => onNavigate(page)}>{t("See Protection")}</button>}
+        {page && onNavigate && index === missing && <button type="button" className="link-button" onClick={() => onNavigate(...page)}>{here ? t("Go to “What to block”") : t("See Protection")}</button>}
       </li>;
     })}</ol>
     <p className="decision-answer" role="status"><b>{finalAnswer(now)}</b>{nothing && ` ${t("None of the rules stops it.")}`}</p>

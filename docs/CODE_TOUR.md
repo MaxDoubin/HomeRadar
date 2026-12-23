@@ -55,7 +55,7 @@ other. So there is one function, `decide()`, with the rules in a fixed order.
 - [`backend/dns/decision.py`](../backend/dns/decision.py): read `decide()` from top to bottom.
   It returns not just yes or no but also the reason, which is what the dashboard shows.
 - [`frontend/src/components/DecisionSteps.jsx`](../frontend/src/components/DecisionSteps.jsx):
-  the same rules as questions a family can read, under **Traffic**, Check a website.
+  the same rules as questions a family can read, under **Protection**, Check a website.
 - [`tests/test_decision_matrix.py`](../tests/test_decision_matrix.py): the combinations,
   written as tests.
 
@@ -234,7 +234,7 @@ missing, the English shows, and nothing breaks.
   the program itself and fails when a sentence has no translation.
 
 **Exercise.** In [`frontend/src/pages/Traffic.jsx`](../frontend/src/pages/Traffic.jsx) change
-`t("Traffic")` to `t("Traffic today")`. In `frontend/`, run `npm ci` once and then
+`t("Website lookups")` to `t("Website lookups today")`. In `frontend/`, run `npm ci` once and then
 `npx vitest run src/i18n/dictionaries.test.js`. Read the message, add the translation and make
 the test pass. Restart the demo with `--rebuild` to see your sentence in both languages.
 
