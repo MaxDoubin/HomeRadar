@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
@@ -40,6 +40,7 @@ beforeEach(() => {
   mocks.api.mockImplementation(async (path) => {
     if (path === "/protection/status") return answer;
     if (path === "/protection/lan-access/check") return checked();
+    if (path === "/protection/self-test") return { ok: true, summary: "" };
     if (path === "/protection/setup") return { lan_ip: "192.168.1.50", recommended_dns: "192.168.1.50", dns_port: 53, router_steps: [], os_steps: {}, undo_steps: { router: [] }, isp_notes: [], address: address() };
     throw new Error("not here");
   });
@@ -236,6 +237,15 @@ describe("the good news afterwards", () => {
     answer = free();
     rerender(<Protection lanAccess="ok" />);
     await wait(0);
+    expect(screen.queryByTestId("mac-lets-go")).toBeNull();
+  });
+
+  it("leaves too when a self-test finds the Mac holding it back again", async () => {
+    await letGo();
+    answer = held();
+    fireEvent.click(screen.getByRole("button", { name: "Test my protection" }));
+    await wait(0);
+    expect(screen.getByTestId("mac-holds-back")).toBeInTheDocument();
     expect(screen.queryByTestId("mac-lets-go")).toBeNull();
   });
 
