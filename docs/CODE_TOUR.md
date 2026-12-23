@@ -1,18 +1,24 @@
 # Code tour: ten stops through Home Radar
 
+[En español](es/RECORRIDO_CODIGO.md)
+
 For students and anyone who wants to learn from a real program. Each stop explains one idea,
 points at the exact files, and ends with a small exercise. You can do them in any order; the
 first three belong together. Most take ten to twenty minutes.
 
 You should know a little Python. Stop 10 also uses JavaScript. No stop needs a home network.
 
-**Get ready.** From the project folder:
+**Get ready.** You need Python 3.11 or newer and, the first time, [Node.js](https://nodejs.org/en/download)
+20 or newer. From the project folder:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements-dev.txt
 .venv/bin/python scripts/demo.py
 ```
+
+On Windows type `python` instead of `python3`, and `.venv\Scripts\python` instead of
+`.venv/bin/python` (also `.venv\Scripts\pip` for `.venv/bin/pip`).
 
 Leave the demo running in one terminal and work in another. Where an exercise shows Python,
 start `.venv/bin/python` in the project folder and type it in. You cannot break anything:
@@ -31,9 +37,14 @@ Home Radar is the program that answers. Everything it blocks, it blocks here, by
 - [The request flow](ARCHITECTURE.md#request-flow-one-dns-query) as a diagram.
 
 **Exercise.** Ask the demo for a blocked name with
-`dig -p 5354 @127.0.0.1 doubleclick.net`. The answer contains the name
+`dig -p 5354 @127.0.0.1 doubleclick.net`, or without `dig` with the Python line below. (If
+port 5354 was taken, the demo uses another one; the Protection page shows it.) The answer contains the name
 `blocked.homeradar.invalid`. Find the function that puts it there, and find out why it is
 useful: which other file looks for it?
+
+```bash
+.venv/bin/python -c "from dnslib import DNSRecord; print(DNSRecord.parse(DNSRecord.question('doubleclick.net').send('127.0.0.1', 5354)))"
+```
 
 ## 2. One place that decides
 

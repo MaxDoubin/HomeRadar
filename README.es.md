@@ -25,7 +25,7 @@ Mira todos los dispositivos de tu Wi-Fi, bloquea sitios peligrosos y los que no 
 
 Home Radar es un programa gratuito que cuida la red Wi-Fi de tu casa. Lo instalas en una computadora que ya tengas (esa laptop vieja guardada en el clóset sirve muy bien). Cuando tus dispositivos lo usan para buscar los nombres de los sitios web (un solo ajuste en tu router), Home Radar puede:
 
-- **Mostrarte todo lo que está conectado.** Teléfonos, televisores, cámaras, consolas y los aparatos que ya ni recordabas, cada uno con una puntuación de salud y sus motivos en palabras sencillas. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
+- **Mostrarte todo lo que está conectado.** Teléfonos, televisores, cámaras, consolas y los aparatos que ya ni recordabas, cada uno con una puntuación de confianza y sus motivos en palabras sencillas. Si no está seguro de qué es un aparato, te lo dice con honestidad en lugar de inventarlo.
 - **Detener sitios conocidos de malware y fraude (phishing)**, y bloquear anuncios y rastreadores. También puedes apagar tipos completos de sitios para la casa, una persona o un dispositivo: contenido para adultos, apuestas, redes sociales, videojuegos, streaming.
 - **Dar a los niños una hora de dormir y un botón de pausa.** Por dispositivo, o por persona en todos sus dispositivos, con horarios distintos para noches de escuela y fines de semana.
 - **Activar la búsqueda segura** en Google, Bing y DuckDuckGo, y el Modo restringido en YouTube, en cualquier navegador o app y sin instalar nada.
@@ -45,7 +45,7 @@ Home Radar no intenta adivinar contraseñas, no ataca tus dispositivos y no hace
 
 ## Pruébalo con una casa de mentira
 
-Un solo comando abre el Home Radar de verdad con cinco dispositivos simulados, solo en tu computadora. No mira tu red, no hay que vincular nada y borra todo lo que creó cuando lo detienes con Ctrl+C. Necesita Python 3.11 o más nuevo y, la primera vez, Node.js 20 o más nuevo para armar el panel:
+Un solo comando abre el Home Radar de verdad con cinco dispositivos simulados, solo en tu computadora. No toca tu red (de internet baja las listas públicas de bloqueo), no hay que vincular nada y borra todo lo que creó cuando lo detienes con Ctrl+C. Necesita Python 3.11 o más nuevo y, la primera vez, Node.js 20 o más nuevo para armar el panel:
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
@@ -65,11 +65,11 @@ docker run --rm -p 127.0.0.1:8000:8000 \
   ghcr.io/maxdoubin/homeradar:latest
 ```
 
-Después abre <http://127.0.0.1:8000>. Quien visita esta versión puede ver todo, pero no cambiar la configuración.
+Después abre <http://127.0.0.1:8000>. Quien visita esta versión puede ver todo, pero no cambiar la configuración. La imagen publicada trae la casa de mentira desde la versión 2.0; mientras no se publique, primero arma la imagen desde esta carpeta (`docker build -t homeradar -f docker/Dockerfile .`) y escribe `homeradar` en lugar de la última línea.
 
 El modo demostración deja que cualquier visitante vea el panel sin vincularse, así que nunca lo actives en el Home Radar de una casa real.
 
-¿Eres juez, docente o evaluador? El [recorrido de cinco minutos](docs/EVALUATOR_QUICKSTART.md) dice qué tocar y qué demuestra cada paso. Si quieres aprender a programar con este proyecto, el [recorrido por el código](docs/CODE_TOUR.md) tiene diez paradas con ejercicios. Los dos están en inglés, igual que el resumen de [qué cambió en la 2.0 y cómo se verificó](docs/overhaul/RESULTS.md).
+¿Eres juez, docente o evaluador? El [recorrido de cinco minutos](docs/es/RECORRIDO_RAPIDO.md) dice qué tocar y qué demuestra cada paso. Si quieres aprender a programar con este proyecto, el [recorrido por el código](docs/es/RECORRIDO_CODIGO.md) tiene diez paradas con ejercicios. El resumen de [qué cambió en la 2.0 y cómo se verificó](docs/overhaul/RESULTS.md) está en inglés.
 
 ---
 
@@ -254,6 +254,7 @@ Lo mismo, con más detalle, está en [NOTICE.md](NOTICE.md) (en inglés).
 
 Home Radar está en la versión 2.0.0, que **todavía no se ha publicado**.
 
+Lo que todavía falta o conviene saber:
 
 - Home Radar reenvía las búsquedas a internet por DNS normal (puerto 53), sin cifrar, y el panel usa HTTP sin cifrar dentro de tu red.
 - Antes de llamarlo listo para producción, todavía falta validarlo en redes reales con varias computadoras viejas y hacer una prueba de una semana completa en una casa. Las pruebas de carga se hicieron solo en parte ([docs/perf/SUMMARY.md](docs/perf/SUMMARY.md), en inglés).
@@ -265,6 +266,8 @@ Home Radar está en la versión 2.0.0, que **todavía no se ha publicado**.
 En español:
 
 - [Guía familiar](docs/es/GUIA_FAMILIAR.md)
+- [Recorrido de cinco minutos para jueces y docentes](docs/es/RECORRIDO_RAPIDO.md)
+- [Recorrido por el código en diez paradas](docs/es/RECORRIDO_CODIGO.md)
 
 En inglés por ahora:
 
@@ -275,8 +278,6 @@ En inglés por ahora:
 - [Seguridad: modelo de amenazas y estado](SECURITY.md)
 - [Registro de cambios](CHANGELOG.md)
 - [Avisos de terceros](NOTICE.md)
-- [Recorrido de cinco minutos para jueces y docentes](docs/EVALUATOR_QUICKSTART.md)
-- [Recorrido por el código en diez paradas](docs/CODE_TOUR.md)
 - [Qué cambió en la 2.0 y cómo se verificó](docs/overhaul/RESULTS.md)
 - [Cómo se calculan las puntuaciones](docs/TRUST_SCORE.md)
 - [Arquitectura](docs/ARCHITECTURE.md)

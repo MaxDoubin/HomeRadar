@@ -1,5 +1,7 @@
 # See Home Radar in five minutes
 
+[En español](es/RECORRIDO_RAPIDO.md)
+
 For judges, teachers and reviewers. You need a computer, not a network to test on.
 
 ## Start it
@@ -17,9 +19,13 @@ python3 scripts/demo.py
 project folder and can take a few minutes; start it before your audience arrives. After that
 it takes seconds. Your browser opens on a pretend household of five devices.
 
-This is the real program, not a mock-up. The household in it is simulated. Only this computer
-can open the page, the devices on your own network are left alone, and **Ctrl+C** in the
-terminal deletes everything it stored.
+This is the real program, not a mock-up. The household in it is simulated, and a line above
+every page says so. Only this computer can open the page. Your own network is left alone: no
+scan, no question to your router. From the internet the demo fetches the public block lists and
+checks that the connection works. **Ctrl+C** in the terminal deletes everything it stored.
+
+You can start it long before you present. The pretend family keeps using the internet while it
+runs, so an hour later the numbers are still from today.
 
 ![Home page of the demo household: grade A with a score of 94 of 100, 4 of 5 devices protected, 3 threats stopped today, and a list of steps that would raise the grade.](images/home-en-light.webp)
 
@@ -27,14 +33,14 @@ terminal deletes everything it stored.
 
 | | Do this | What it proves |
 |---|---|---|
-| **1** | Stay on **Home**. Read the grade and "How to raise your grade". | A family gets one letter and the exact steps, with points, that would improve it. |
+| **1** | Stay on **Home**. Scroll to the grade if it is not at the top. Read it and "How to raise your grade". | A family gets one letter and the exact steps, with points, that would improve it. |
 | **2** | Open **Devices**, then **Kids' tablet**. Read "Why this trust score". | Every score starts at 100 and every lost point has a reason and a next step. [The rules are written down](TRUST_SCORE.md). |
 | **3** | Open **Traffic**. Under "Check a website" try `doubleclick.net`, then `wikipedia.org`. | One is blocked and one is not, with the reason in plain words. The answer comes from the same code that decides about real lookups. |
 | **4** | Open **Family**. On Leo's card choose **Pause internet**, then **1 hour**. Go back to **Traffic**, check `khanacademy.org`, and choose "Kids' tablet" under "Check it for". | A rule for a person reaches all of that person's devices at once. |
-| **5** | Open **Protection**. Under "What to block" switch on **Social media**. Further down click **Test my protection**. | The test is real: Home Radar asks its own DNS server for a normal website and for one on a downloaded block list, and checks both answers. |
+| **5** | Open **Protection**. Under "What to block" switch on **Social media**. On the same page click **Test my protection**. | The test is real: Home Radar asks its own DNS server for a normal website and for one on a downloaded block list, and checks both answers. |
 | **6** | Open **Settings**, then **Presentation mode**, and click **Play demo story**. Watch Live view, then open **Alerts**. | An unknown device joins, contacts a malware server, then a Wi-Fi attack starts. The attack is made up and labeled *Simulated*. The alerts, scores and explanations are produced by the normal code. |
 | **7** | Open **Privacy**. Look at "Who's tracking you?", then "Outside connections". | Which companies the devices talk to, and every outside service Home Radar itself uses, with how to turn it off. |
-| **8** | At the bottom of the side menu choose **Español**, then **Dark**. Make the window as narrow as a phone. | Everything is translated and works on a phone. |
+| **8** | At the bottom of the side menu choose **Dark**, then **Español**. Make the window as narrow as a phone. | Menus, buttons and explanations are translated and work on a phone. Names a family types stay as typed. |
 
 If step 5 says that no block list is loaded yet, wait half a minute and test again: the demo
 downloads the public lists when it starts. Without internet that step cannot pass, and the
@@ -65,6 +71,10 @@ dig -p 5354 @127.0.0.1 wikipedia.org
     ghcr.io/maxdoubin/homeradar:latest
   ```
 
+  The published image has the pretend household from version 2.0 on. Until 2.0 is released,
+  build the image from this folder first (`docker build -t homeradar -f docker/Dockerfile .`)
+  and put `homeradar` in place of the last line.
+
   Then open <http://127.0.0.1:8000>.
 - **A public link.** [`render.yaml`](../render.yaml) puts the same look-only demo on Render's
   free tier under your own account. It sleeps when nobody uses it, so open it a minute before
@@ -81,7 +91,7 @@ dig -p 5354 @127.0.0.1 wikipedia.org
 | The dashboard, scores, grade, alerts and their explanations | The five devices, the three people and a day of their website lookups |
 | The DNS server, block lists, "Check a website" and "Test my protection" | The attacks. Nobody is attacking, and no attack traffic is sent |
 | Family rules, pauses, bedtimes, privacy page, history, export and deletion | One internet outage and the internet-health history |
-| The outside connections: public block lists are really downloaded | A short excerpt of the government's vulnerability catalog, until the real one is downloaded |
+| The outside connections: public block lists are really downloaded, and the internet check asks the real internet | A short excerpt of the government's vulnerability catalog, until the real one is downloaded |
 
 Demo mode lets visitors in without a pairing code. It is off by default and must never be
 used in a real home.

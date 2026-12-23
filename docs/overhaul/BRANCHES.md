@@ -51,6 +51,31 @@ Several sets touch the same files (`App.jsx`, Overview, the device drawer, setti
 sections, the Spanish dictionaries, the README), so they are merged one at a time with the
 full backend and frontend suites run after each.
 
+## Last step: the documentation
+
+The `overhaul/fin-*` branches describe and change the same pages, so what the documentation
+says is only true once they are all in. Their order does not matter to git. Before the
+result is pushed or released, this does:
+
+1. **`fin-categories` must be in.** Steps 4 and 5 of the
+   [five-minute quick start](../EVALUATOR_QUICKSTART.md) use its "Check it for" and "What to
+   block". Until then `tests/test_docs.py` lets exactly these two names pass; once
+   `frontend/src/components/WhatToBlock.jsx` exists it demands them like every other name.
+2. **Family guides, "Blocking kinds of websites":** keep one version. It has the picture, the
+   table of starting points and "Which choice counts?". The README no longer says that the
+   category switches have no screen or that DNS findings are open; do not bring either back.
+3. **Privacy page, block lists:** `fin-security` rewrites these entries and adds
+   `HOMERADAR_LIST_DOWNLOADS`. Keep its version of `backend/privacy.py` and its Spanish.
+4. **Walk through the quick start.** `cd e2e && npx playwright test quickstart` does the eight
+   steps against the real demo. Then do them once by hand.
+5. **Take the pictures again, last of all**, after every branch that changes a page
+   (`fin-look` above all): `cd e2e && node scripts/screenshots.mjs`. Look at each one and read
+   its alt text next to it, in `README.md`, `README.es.md`, the quick start and both family
+   guides, in English and Spanish.
+6. **Read [SECURITY.md](../../SECURITY.md) and [RESULTS.md](RESULTS.md) once more** after
+   `fin-security`, `fin-backend`, `fin-release` and `fin-drills`: they list what is open and
+   which drills were not run, and these branches change both.
+
 ## Known gaps found during the overhaul
 
 Status of the gaps recorded while the groups were being built:

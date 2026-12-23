@@ -81,10 +81,13 @@ Stop the other program, or move Home Radar:
 - **Native install:** set `HOMERADAR_API_PORT=8080` in `/etc/homeradar/homeradar.env`, then
   `sudo systemctl restart homeradar`.
 - **Docker Compose:** set `HOMERADAR_API_PORT=8080` in `.env` and run the `up -d` command again.
-- **`docker run` with host networking:** add `-e PORT=8080`.
+- **`docker run` with host networking:** add `-e HOMERADAR_API_PORT=8080`.
 - **Docker with published ports:** publish `-p 8080:8000`.
 
-Remember to use the new port in the dashboard address and in the phone app.
+Use the new port in the dashboard address and in the phone app; an app that finds Home Radar by
+itself gets the new port too, except with published ports. If `HOMERADAR_PUBLIC_URL` is set in
+your environment file, it is the address in the weekly email: change the port there or leave it
+empty.
 
 ## I lost the pairing code
 

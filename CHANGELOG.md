@@ -226,10 +226,17 @@ the finding in that record that the change addresses.
 
 - **Test my protection** can pass: it took Home Radar's own "blocked" answer for a foreign
   one and reported a problem in every home.
+- A demo household leaves the network it runs on alone: no scan, no router check, no
+  announcement. It stays current when it runs for hours, and a line above every page says
+  that the data is simulated.
+- The Privacy page no longer shows the ad and tracker lists as "Off" although a missing list
+  is always downloaded.
 - Visitors of a demo appliance no longer get stuck in the first-run setup, which demo mode
   does not let them finish.
 - `HOMERADAR_API_PORT` works for the native Debian service and in `.env` for Docker Compose,
-  and the Docker image contains the restore script, so a backup can be restored there too.
+  and the phone apps' automatic search, the weekly email's link and the installer's last
+  message use it too (they always said 8000).
+- The Docker image contains the restore script, so a backup can be restored there too.
 - A fresh install blocked nothing because no list was downloaded; lists are now fetched
   shortly after first start, retried with backoff, and reloaded when updated by the
   systemd timer (`SHIP-01`).
@@ -344,7 +351,7 @@ the finding in that record that the change addresses.
   household, on this computer only, gone when it stops. `HOMERADAR_DEMO_SEED` does the same
   for a hosted demo.
 - `docs/CODE_TOUR.md`, ten stops through the code for students, each with a small exercise.
-- Pictures of every main page, taken from the demo household by
+- Pictures of Home, a device, What to block, Family, Privacy and Live view, taken from the demo household by
   `e2e/scripts/screenshots.mjs`, in English and Spanish, light and dark.
 - `scripts/check_docs.py`, part of the test suite: broken links, missing files, unknown
   settings and unused pictures in the documentation.

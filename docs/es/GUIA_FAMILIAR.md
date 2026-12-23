@@ -20,8 +20,8 @@ búsquedas. De ahí salen dos cosas:
 
 ## La calificación de seguridad
 
-**Cada dispositivo tiene una puntuación de salud de 0 a 100.** Todos empiezan en 100, y
-solo se restan puntos por un problema concreto que puedes atender:
+**Cada dispositivo tiene una puntuación de confianza de 0 a 100, que muestra qué tan sano
+está.** Todos empiezan en 100, y solo se restan puntos por un problema concreto que puedes atender:
 
 | Lo que vio Home Radar (últimas 24 horas, o sigue abierto) | Puntos que resta |
 |---|---|
@@ -94,42 +94,38 @@ volver a aparecer como dispositivo nuevo.
 ## Aprobar antes de dar acceso y pases de invitado
 
 Home Radar puede detener los dispositivos nuevos hasta que tú los apruebes. El ajuste de la
-casa tiene tres modos:
+casa tiene tres opciones:
 
-| Modo | Qué recibe un dispositivo nuevo |
+| Tu elección en Configuración | Qué recibe un dispositivo nuevo |
 |---|---|
-| `off` (predeterminado) | Acceso normal. Lo revisas cuando quieras. |
-| `block` | Ninguna búsqueda de sitios hasta que lo apruebes. |
-| `guest_limited` | Acceso limitado de invitado hasta que lo apruebes. En esta versión eso significa que se aplican las reglas del propio dispositivo (pausa, sitios bloqueados, hora de dormir); está previsto un filtro de invitado más estricto. |
+| Dejar que los dispositivos nuevos se conecten de inmediato (al empezar) | Acceso normal. Lo revisas cuando quieras. |
+| Retener los dispositivos nuevos hasta que yo los apruebe | Ninguna búsqueda de sitios hasta que lo apruebes. |
+| Dejar que se conecten y pedirme que los revise | Acceso hasta que lo revises. En esta versión solo se aplican las reglas del propio dispositivo (pausa, sitios bloqueados, hora de dormir); está previsto un filtro de invitado más estricto. |
 
 Lo que debes saber:
 
-- Viene **apagado**, porque un dispositivo que de pronto se queda sin internet puede dejar
+- Retenerlos viene **apagado**, porque un dispositivo que de pronto se queda sin internet puede dejar
   a la familia sin sus equipos de casa inteligente o de trabajo.
 - Al encenderlo solo afecta a los dispositivos que se ven por primera vez **después** de
   encenderlo. Los que ya estaban en tu red, la computadora de Home Radar y tu router nunca
   quedan detenidos.
-- Marcar un dispositivo como de confianza lo libera. Volver al modo `off` libera a todos de
-  una vez.
-- Un **pase de invitado** deja conectarse a un dispositivo en espera por un tiempo fijo, de
-  1 hora hasta 168 horas (7 días). Cuando se acaba, el dispositivo vuelve a esperar. Puedes
+- Marcar un dispositivo como de confianza lo libera. Volver a "Dejar que los
+  dispositivos nuevos se conecten de inmediato" libera a todos de una vez.
+- Un **pase de invitado** deja conectarse a un dispositivo en espera por 1 hora, 4 horas
+  o 1 día. Cuando se acaba, el dispositivo vuelve a esperar. Puedes
   terminar el pase antes.
 - Recibes una alerta de dispositivo nuevo en espera de aprobación.
 
 **Dónde está:** en **Configuración**, sección Protección, en "Aprobación de dispositivos
-nuevos". Las tres opciones aparecen como "Dejar que los dispositivos nuevos se conecten de
-inmediato" (`off`), "Retener los dispositivos nuevos hasta que yo los apruebe" (`block`) y
-"Dejar que se conecten y pedirme que los revise" (`guest_limited`). Ahí mismo se listan
-los dispositivos en espera, con botones para **aprobar**, **bloquear** y dar un pase de
-invitado de 1 hora, 4 horas o 1 día. La alerta de dispositivo nuevo en espera también trae
-sus propios botones de aprobar y bloquear. Los pases de otra duración, hasta 7 días, se
-pueden poner con la API (`/devices/{id}/guest-pass`).
+nuevos". Ahí mismo se listan los dispositivos en espera, con botones para **aprobar**,
+**bloquear** y dar un pase de invitado. La alerta de dispositivo nuevo en espera también trae
+sus propios botones de aprobar y bloquear.
 
 ## Perfiles de la familia
 
 Un perfil agrupa los dispositivos de una persona para que una regla se aplique a todos.
 Cada persona tiene un nombre (hasta 40 caracteres), un emoji y un color opcionales, y un
-rol: niño (`kid`), adolescente (`teen`), adulto (`adult`) o invitado (`guest`). Un
+rol: niño o niña, adolescente, adulto o invitado. Un
 dispositivo pertenece a una sola persona a la vez; si lo asignas a otra, se mueve.
 
 El perfil también te da un resumen de "hoy" de esa persona, con un tiempo activo estimado.
@@ -196,23 +192,33 @@ sitio por sitio.
 
 ![El panel Qué bloquear, con un interruptor para cada tipo de sitio. Malware y phishing está siempre activada, los anuncios y rastreadores se bloquean y lo demás se permite. Datos simulados.](../images/what-to-block-es-light.webp)
 
-**Dónde está:** el panel se llama **Qué bloquear** y aparece en tres lugares:
+**Dónde está:**
 
-- **Para todos en casa:** en la página **Protección**. Cada tipo tiene un interruptor y
-  muestra cuántas veces se bloqueó en las últimas 24 horas. Una línea como "1 dispositivo
-  tiene su propia elección" te recuerda las excepciones. **Actualizar listas** descarga las
-  listas más nuevas.
-- **Para una persona:** en la página **Familia**, abre **Qué bloquear** en su tarjeta. Puedes
-  empezar por la edad (niña o niño pequeño, adolescente o adulto) y después cambiar lo que
-  quieras, o elegir uno por uno. Se aplica a todos los dispositivos de esa persona, también a
-  los que agregues después.
-- **Para un dispositivo:** abre el dispositivo y busca en sus reglas "Qué bloquear en este
-  dispositivo".
+- **Para todos en casa:** en la página **Protección**, en **Qué bloquear**. Cada tipo tiene un
+  interruptor que dice "Bloqueado" o "Permitido", para quién es distinto y cuántas
+  búsquedas de sitios se bloquearon en las últimas 24 horas (abrir un solo sitio puede
+  causar varias). Los cambios se guardan de inmediato. Si falta descargar
+  alguna lista, abajo aparece el botón **Actualizar listas**.
+- **Para una persona:** en la página **Familia**, **Qué bloquear** en su tarjeta. Cada tipo
+  puede quedar "Igual que en casa", "Bloquear" o "Permitir". Se aplica a todos sus
+  dispositivos, también a los que agregues después.
+- **Para un dispositivo:** abre el dispositivo y ve a **Qué bloquear**, en "Reglas y hora de
+  dormir".
 
-Para una persona o un dispositivo, cada tipo tiene tres opciones: igual que en casa, bloquear
-o permitir. Gana la elección más específica: primero el dispositivo, luego la persona, luego
-la casa. Si después cambias ese mismo tipo para la persona, todos sus dispositivos vuelven a
-seguirla.
+Puedes empezar por la edad y cambiar después lo que quieras:
+
+| Punto de partida | Bloquea | Todo lo demás |
+|---|---|---|
+| Niño o niña | Anuncios y rastreadores, contenido para adultos, apuestas, redes sociales | Igual que en casa |
+| Adolescente | Contenido para adultos, apuestas | Igual que en casa |
+| Adulto | Nada más | Igual que en casa |
+
+**¿Qué elección cuenta?** La más cercana: la del dispositivo, luego la de la persona y luego
+la de la casa. Entre una persona y su dispositivo, manda la más reciente. Si permites las
+redes sociales en la tableta de Mia después de bloquearlas para Mia, la tableta las conserva
+hasta que cambies otra vez las redes sociales para Mia. Su tarjeta avisa cuando un
+dispositivo es distinto, y ahí mismo, en **Qué bloquear**, se ve en qué. Cuando un
+dispositivo deja de ser de una persona, o quitas a la persona, vuelve a lo que tenía antes.
 
 Límites, con honestidad:
 
@@ -221,17 +227,20 @@ Límites, con honestidad:
   [Revisar un sitio web](#sitios-siempre-permitidos-y-revisar-un-sitio-web) para ver por
   qué está bloqueado un sitio y permitirlo.
 - Videojuegos y streaming usan una lista corta incluida, solo con los servicios más
-  grandes.
+  grandes; es posible que otros menos conocidos sí abran.
 - Solo un bloqueo de "Malware y phishing" se describe como amenaza. Todo lo demás es una
   decisión de tu familia y se cuenta aparte.
-- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; una
-  categoría recién encendida puede tardar unos minutos en llenarse la primera vez. Las
-  listas y sus licencias están en el
+- Las listas grandes se descargan de sus autores a tu propia computadora de Home Radar; cuando
+  empiezas a bloquear una categoría, para la casa, una persona o un dispositivo, su lista
+  comienza a descargarse en segundos. Hasta que llegue, lo que puede tardar unos minutos,
+  solo se bloquean los sitios más conocidos de ese tipo, y la página te lo avisa. Las listas
+  y sus licencias están en el
   [README](../../README.es.md#listas-de-bloqueo-y-sus-licencias).
-
-- Bloquear redes sociales o streaming también puede detener apps que usan los mismos
-  servicios, por ejemplo para mensajes o para la escuela. Si pasa, elige **Permitir** solo
-  para esa persona o ese dispositivo.
+- Bloquear redes sociales, videojuegos o streaming también puede afectar a apps que usan los
+  mismos servidores. Si algo que necesitas deja de funcionar, elige "Permitir" para esa
+  persona o ese dispositivo.
+- Las elecciones se guardan aunque la protección esté apagada, pero no se bloquea nada hasta
+  que esté encendida.
 
 ## SafeSearch y el Modo restringido de YouTube
 
@@ -297,10 +306,11 @@ Inicio.
 
 ## ¿Estoy protegido? y configuración del DNS
 
-La página **¿Estoy protegido?** responde una sola pregunta: ¿cada
-dispositivo de verdad está usando Home Radar? Muestra cuántos dispositivos están
-protegidos, y **Probar mi protección** pide un sitio normal y uno que
-debería bloquearse, y comprueba las dos respuestas. Tarda unos segundos.
+Abre **Protección** en el menú (en **Más** si usas el teléfono). La página se titula "¿Estoy
+protegido?" y responde una sola pregunta: ¿cada dispositivo de verdad está usando Home
+Radar? Muestra cuántos dispositivos están protegidos, y **Probar mi protección** pide un
+sitio normal y uno que debería bloquearse, y comprueba las dos respuestas. Tarda unos
+segundos.
 
 **Configura la protección** te da una sola dirección para escribir
 como servidor DNS, con un botón para copiarla:
@@ -390,8 +400,8 @@ historial es una decisión razonable.
 - **Un sitio no abre.** Tráfico y luego "Revisar un sitio web".
 - **Quiero el panel en español.** Usa el selector de idioma al final del menú lateral, o en
   Configuración. El modo oscuro está al lado.
-- **Un dispositivo ignora las reglas.** Mira "¿Estoy protegido?" y luego los interruptores
-  de "Evita que las apps se salten Home Radar". Un teléfono con datos móviles está fuera de
+- **Un dispositivo ignora las reglas.** Abre **Protección** en el menú y luego revisa los
+  interruptores de "Evita que las apps se salten Home Radar" en Configuración. Un teléfono con datos móviles está fuera de
   tu red.
 - **Bajó la calificación.** Abre la página de Alertas y cualquier dispositivo "Por
   revisar".

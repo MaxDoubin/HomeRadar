@@ -19,8 +19,8 @@ answering, or refusing to answer, those lookups. Two things follow:
 
 ## The security grade
 
-**Each device has a health score from 0 to 100.** Every device starts at 100, and points
-come off only for a specific problem you can do something about:
+**Each device has a trust score from 0 to 100, which shows how healthy it is.** Every device
+starts at 100, and points come off only for a specific problem you can do something about:
 
 | What Home Radar saw (last 24 hours, or still open) | Points off |
 |---|---|
@@ -91,33 +91,29 @@ again.
 ## Approve-before-access and guest passes
 
 Home Radar can hold brand-new devices until you approve them. The household setting has
-three modes:
+three choices:
 
-| Mode | What a new device gets |
+| Your choice in Settings | What a new device gets |
 |---|---|
-| `off` (default) | Normal access. You review it when you like. |
-| `block` | No website lookups until you approve it. |
-| `guest_limited` | Limited guest access until you approve it. In this version that means the device's own rules (pause, blocked websites, bedtime) apply; a stricter guest filter is planned. |
+| Let new devices online right away (to begin with) | Normal access. You review it when you like. |
+| Hold new devices until I approve them | No website lookups until you approve it. |
+| Let them online, and ask me to review | Access until you review it. In this version only the device's own rules (pause, blocked websites, bedtime) apply; a stricter guest filter is planned. |
 
 Things to know:
 
-- It is **off by default**, because a device that suddenly has no internet can lock a
+- Holding is **off by default**, because a device that suddenly has no internet can lock a
   family out of smart-home or work equipment.
 - Turning it on only affects devices first seen **after** you turn it on. Devices already
   on your network, the Home Radar computer and your router are never held.
-- Marking a device as trusted releases it. Turning the mode back to `off` releases every
-  held device at once.
-- A **guest pass** lets a waiting device online for a set time, from 1 hour up to 168 hours
-  (7 days). When it runs out, the device goes back to waiting. You can end a pass early.
+- Marking a device as trusted releases it. Going back to "Let new devices online right
+  away" releases every held device at once.
+- A **guest pass** lets a waiting device online for 1 hour, 4 hours or 1 day. When it runs
+  out, the device goes back to waiting. You can end a pass early.
 - You get a "New device waiting for approval" alert.
 
 **Where to find it:** **Settings**, in the Protection section, under "New device
-approval". The three choices appear as "Let new devices online right away" (`off`), "Hold
-new devices until I approve them" (`block`) and "Let them online, and ask me to review"
-(`guest_limited`). Waiting devices are listed there with **Approve**, **Block** and guest
-pass buttons for 1 hour, 4 hours or 1 day. The "New device waiting for approval" alert has
-its own Approve and Block buttons. Passes of other lengths, up to 7 days, can be set through
-the API (`/devices/{id}/guest-pass`).
+approval". Waiting devices are listed there with **Approve**, **Block** and guest pass
+buttons. The "New device waiting for approval" alert has its own Approve and Block buttons.
 
 ## Family profiles
 
@@ -184,36 +180,50 @@ by site.
 
 ![The What to block panel with a switch for each kind of website. Malware and phishing is always on, ads and trackers are blocked, the rest is allowed. Simulated data.](images/what-to-block-en-light.webp)
 
-**Where to find it:** the panel is called **What to block**, and it exists in three places:
+**Where to find it:**
 
-- **For everyone at home:** on the **Protection** page. Each kind has a switch and shows how
-  often it was blocked in the last 24 hours. A line such as "1 device has its own choice"
-  reminds you of exceptions. **Update lists** downloads the newest lists.
-- **For one person:** on the **Family** page, open **What to block** on their card. You can
-  start from an age (young child, teen or adult) and then change anything, or choose one by
-  one. It applies to all of that person's devices, also to one you add later.
-- **For one device:** open the device and look under its rules for "What to block on this
-  device".
+- **For everyone at home:** the **Protection** page, under **What to block**. Each kind has a
+  switch that says "Blocked" or "Allowed", with who has a different choice and how many
+  website lookups were blocked in the last 24 hours (opening one site can cause several).
+  A change is saved right away. If a list has not been downloaded yet, an **Update lists**
+  button appears below.
+- **For one person:** the **Family** page, **What to block** on their card. Each kind can be
+  "Same as home", "Block" or "Allow". It applies to all of that person's devices, including
+  ones you add later.
+- **For one device:** open the device, then **What to block** under "Rules & bedtime".
 
-For a person or a device each kind has three choices: same as home, block, or allow. The most
-specific choice wins: device first, then person, then home. If you later change the same kind
-for the person, all their devices follow that again.
+You can start from an age and change anything afterwards:
+
+| Starting point | Blocks | Everything else |
+|---|---|---|
+| Kid | Ads & trackers, adult content, gambling, social media | Same as home |
+| Teen | Adult content, gambling | Same as home |
+| Adult | Nothing extra | Same as home |
+
+**Which choice counts?** The nearest one: the device's own, then the person's, then the
+home's. Between a person and their device, the later choice wins. If you allow social media
+on Mia's tablet after blocking it for Mia, the tablet keeps it until you change social media
+for Mia again. Her card says when a device is different, and **What to block** on it lists
+what differs. When a device leaves a person, or you remove the person, the device goes back
+to what it had before.
 
 Honest limits:
 
 - The lists come from volunteer projects. They miss some sites and occasionally block one
   they should not. Use [Check a website](#always-allowed-websites-and-check-a-website) to
   see why a site is blocked and to allow it.
-- Gaming and streaming use a short built-in list of the major services only.
+- Gaming and streaming use a short built-in list of the major services only, so smaller ones
+  may still open.
 - Only a block in "Malware & phishing" is ever described as a threat. Everything else is
   your family's choice and is counted separately.
 - The big lists are downloaded onto your own Home Radar computer from their publishers; a
-  category you switch on may take a few minutes to fill the first time. The lists and
+  category you start blocking, for the home, a person or a device, begins downloading its
+  list within seconds. Until it is here, which can take a few minutes, only the best-known
+  sites of that kind are blocked, and the page says so. The lists and
   their licences are named in the [README](../README.md#block-lists-and-their-licences).
-
-- Blocking social media or streaming can also stop apps that use the same services, for
-  example for messages or school. If that happens, choose **Allow** for that one person or
-  device.
+- Blocking social media, gaming or streaming can also stop apps that share the same
+  servers. If something you need breaks, choose "Allow" for that person or device.
+- Choices are saved even when protection is off, but nothing is blocked until it is on.
 
 ## SafeSearch and YouTube Restricted Mode
 
@@ -277,10 +287,10 @@ week twice. The same summary is shown on the Home page.
 
 ## "Am I protected?" and DNS setup
 
-The **Am I protected?** page answers one question: is each device actually using Home
-Radar? It shows how many devices are protected, and **Test my protection** asks for one
-normal website and one that should be blocked and checks both answers. It takes a few
-seconds.
+Open **Protection** in the menu (under **More** on a phone). The page is titled "Am I
+protected?" and answers one question: is each device actually using Home Radar? It shows how
+many devices are protected, and **Test my protection** asks for one normal website and one
+that should be blocked and checks both answers. It takes a few seconds.
 
 **Set up protection** gives you one address to type in as the DNS server, with a copy
 button:
@@ -367,7 +377,7 @@ choice.
 - **A site will not open.** Traffic, then "Check a website".
 - **I want Spanish.** Use the language picker at the bottom of the side menu, or in
   Settings. Dark mode is next to it.
-- **A device ignores the rules.** Check "Am I protected?", then the "Stop apps from
-  skipping Home Radar" switches. A phone on mobile data is outside your network.
+- **A device ignores the rules.** Open **Protection** in the menu, then check the "Stop apps
+  from skipping Home Radar" switches in Settings. A phone on mobile data is outside your network.
 - **The grade dropped.** Open the Alerts page and any device marked "Needs review".
 - **Everything is offline.** Check Internet health first.

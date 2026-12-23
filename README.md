@@ -30,7 +30,7 @@ See every device on your Wi-Fi, block dangerous and unwanted websites, set bedti
 
 Home Radar runs on a spare computer at home. Once your devices use it to look up website names (one setting on your router), it can:
 
-- **Show you everything on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language health score and the reasons behind it.
+- **Show you everything on your Wi-Fi.** Phones, TVs, cameras, game consoles and the things you forgot about, each with a plain-language trust score and the reasons behind it.
 - **Stop known malware and phishing sites**, and block ads and trackers. You can also switch off whole kinds of sites for the home, one person or one device: adult content, gambling, social media, gaming, streaming.
 - **Give kids a bedtime and a pause button.** Per device, or per person across all of their devices, with separate school-night and weekend times.
 - **Turn on SafeSearch** for Google, Bing and DuckDuckGo, and Restricted Mode for YouTube, on every browser and app with nothing to install.
@@ -48,7 +48,7 @@ New to this? Start with the **[family guide for parents](docs/FAMILY_GUIDE.md)**
 
 ## Try it with a pretend household
 
-One command starts the real Home Radar with five simulated devices, on your own computer only. It does not look at your network, needs no pairing, and deletes everything it made when you stop it with Ctrl+C. It needs Python 3.11 or newer and, the first time, Node.js 20 or newer to build the dashboard:
+One command starts the real Home Radar with five simulated devices, on your own computer only. It leaves your network alone (from the internet it fetches the public block lists), needs no pairing, and deletes everything it made when you stop it with Ctrl+C. It needs Python 3.11 or newer and, the first time, Node.js 20 or newer to build the dashboard:
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
@@ -68,9 +68,9 @@ docker run --rm -p 127.0.0.1:8000:8000 \
   ghcr.io/maxdoubin/homeradar:latest
 ```
 
-Then open <http://127.0.0.1:8000>. A visitor of this version can look at everything but not change settings.
+Then open <http://127.0.0.1:8000>. A visitor of this version can look at everything but not change settings. The published image has the pretend household from version 2.0 on; until 2.0 is released, build the image from this folder first (`docker build -t homeradar -f docker/Dockerfile .`) and put `homeradar` in place of the last line.
 
-**Judging, teaching or reviewing?** The [five-minute quick start](docs/EVALUATOR_QUICKSTART.md) says what to click, what each click proves, and what is real versus simulated. Learning to code? The [code tour](docs/CODE_TOUR.md) walks through the project in ten stops.
+**Judging, teaching or reviewing?** The [five-minute quick start](docs/EVALUATOR_QUICKSTART.md) says what to click, what each click proves, and what is real versus simulated ([en español](docs/es/RECORRIDO_RAPIDO.md)). Learning to code? The [code tour](docs/CODE_TOUR.md) walks through the project in ten stops ([en español](docs/es/RECORRIDO_CODIGO.md)).
 
 ---
 
@@ -239,7 +239,7 @@ Other search engines are not covered. If the filtered address cannot be reached,
 
 ### Explain risk instead of producing mystery scores
 
-Every device has a health score that starts at 100 and drops only for evidence: lookups blocked as malware, matches against threat intelligence, open security alerts, out-of-character behaviour, and exposed services. Whether you trust a device is shown separately and does not change the number. The household grade is built from six parts that add up to 100 (devices reviewed, open threats, exposure findings, known-exploited vulnerabilities, DNS protection coverage, block-list freshness) and lists the actions that would raise it. [How the scores are calculated](docs/TRUST_SCORE.md) has every factor and its points.
+Every device has a trust score that starts at 100 and drops only for evidence: lookups blocked as malware, matches against threat intelligence, open security alerts, out-of-character behaviour, and exposed services. Whether you trust a device is shown separately and does not change the number. The household grade is built from six parts that add up to 100 (devices reviewed, open threats, exposure findings, known-exploited vulnerabilities, DNS protection coverage, block-list freshness) and lists the actions that would raise it. [How the scores are calculated](docs/TRUST_SCORE.md) has every factor and its points.
 
 ### Keep control inside the home
 
@@ -267,7 +267,7 @@ Network history and device inventory stay in the appliance's local SQLite databa
 - Privacy page showing which tracking companies each device contacts, built from its DNS lookups
 - Data controls: outside-connections list, history retention settings, JSON or CSV export, and confirmed history deletion
 - Multi-signal device fingerprinting with confidence and evidence
-- Explainable device health scores and a household grade with "how to raise it"
+- Explainable device trust scores and a household grade with "how to raise it"
 - Keyboard shortcuts with a `?` help dialog (they can be switched off), and a What's new dialog after an update
 - New-device, malicious-destination, threat-block, anomaly, bypass and service-exposure alerts; ad, tracker and bedtime blocks do not raise alerts
 - A vulnerability check that matches device makers against CISA's Known Exploited Vulnerabilities catalog (phrased as "products from this maker", never "this device is vulnerable")
@@ -423,8 +423,8 @@ For installing and running:
 
 For judges, reviewers and contributors:
 
-- [Five-minute quick start](docs/EVALUATOR_QUICKSTART.md)
-- [Code tour: learn from the project in ten stops](docs/CODE_TOUR.md)
+- [Five-minute quick start](docs/EVALUATOR_QUICKSTART.md) ([en español](docs/es/RECORRIDO_RAPIDO.md))
+- [Code tour: learn from the project in ten stops](docs/CODE_TOUR.md) ([en español](docs/es/RECORRIDO_CODIGO.md))
 - [What the 2.0 overhaul changed and how it was verified](docs/overhaul/RESULTS.md)
 - [2.0 overhaul audit record](docs/overhaul/README.md)
 - [Architecture](docs/ARCHITECTURE.md)

@@ -49,7 +49,7 @@ backend/
 ├── monitor/             internet_health, router_checkup, traffic_analyzer, trust_scoring,
 │                        household_grade, blocklist_status, exposure_audit,
 │                        anomaly_detection, habits, threat_intel, cisa_kev
-├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, kev_sample
+├── insights/            trackers, bedtime, vulnerabilities, naming, demo_household, demo_activity, kev_sample
 ├── alerts/              email_digest, smtp_settings, digest_scheduler
 └── db/                  schema.sql, models.py (data access), migrations.py (PRAGMA
                          user_version), blockstats.py (threat/tracker/other), timeutil.py
@@ -285,7 +285,11 @@ Shutdown cancels the tasks, stops both threads and removes the advertisement.
 
 With `HOMERADAR_DEMO_MODE` and `HOMERADAR_DEMO_SEED` both on, the lifespan handler first fills
 the database with the simulated household (`insights/demo_household.py`) and marks setup as
-done. `scripts/demo.py` starts the appliance that way in a throwaway folder.
+done. `config.simulated_home()` is then true, and discovery, the router probe and checkup, the
+traffic monitor and the mDNS advertisement stay off, so a demo leaves the network it runs on
+alone. `_demo_loop` lets the simulated devices look up a website now and then
+(`insights/demo_activity.py`, decided by the same `decide()` as real lookups) and fills a fresh
+day every 24 hours. `scripts/demo.py` starts the appliance that way in a throwaway folder.
 
 Static mounts: `/kiosk` if the directory exists, and `/` for `frontend/dist`. CORS is
 off unless `HOMERADAR_CORS_ORIGINS` is set.
