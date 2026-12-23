@@ -172,6 +172,23 @@ def _item(item_id, ts, kind, severity, title, detail, device_id, device, meta) -
     }
 
 
+def _device_note(event_type: str, who: str, raw: str) -> tuple[str, str] | None:
+    """(title, detail) for events that store only a short note, such as "ended early"."""
+    if event_type == "device_quarantined":
+        return f"{who} is waiting for approval", "It has not been approved yet."
+    if event_type == "device_approved":
+        title = f"{who} no longer has to wait for approval"
+        return title, title
+    if event_type == "guest_pass_started":
+        hours = raw.split(" ", 1)[0]
+        title = f"{who} got a guest pass for {hours} {'hour' if hours == '1' else 'hours'}"
+        return title, "It can use the internet until the pass runs out."
+    if event_type == "guest_pass_expired":
+        title = f"{who}'s guest pass was ended early" if raw == "ended early" else f"{who}'s guest pass ran out"
+        return title, "It is waiting for your approval again."
+    return None
+
+
 def _devices(conn, rows) -> dict[int, dict]:
     """The devices behind ``rows``, named as the Devices page names them."""
     return identities(conn, (row["device_id"] for row in rows))
@@ -201,9 +218,10 @@ def _event_item(row, device: dict | None) -> dict[str, Any]:
         title = "A protection setting changed"
         detail = raw or "A protection setting was changed."
         severity = "notice"
+    elif raw and (note := _device_note(row["event_type"], who, raw)):
+        title, detail = note
     else:  # pause and anything another track records
-        title = raw or _humanize(row["event_type"])
-        detail = raw or _humanize(row["event_type"])
+        title = detail = raw or _humanize(row["event_type"])
     return _item(
         f"event:{row['id']}", row["ts"], kind, severity, title, detail,
         row["device_id"], device, {**_meta(row["meta"]), "event_type": row["event_type"]},

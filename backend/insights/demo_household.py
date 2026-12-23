@@ -362,9 +362,13 @@ def _seed_timeline(conn, device_ids: dict[str, int], now: datetime) -> int:
     return len(threat_rows)
 
 
-def _label_events(conn, after_id: int) -> int:
-    """Mark what the ordinary code recorded while seeding (a changed bedtime) as made up too.
-    Returns how many events the seeding left."""
+def last_event_id(conn) -> int:
+    return conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+
+
+def label_events(conn, after_id: int) -> int:
+    """Mark what the ordinary code recorded for a demonstration since event ``after_id`` (a
+    changed bedtime, a device that joined) as made up too. Returns how many there are."""
     return conn.execute(
         "UPDATE events SET meta = json_set(COALESCE(meta, '{}'), '$.simulated', json('true')) WHERE id > ?",
         (after_id,),
@@ -446,7 +450,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     network = _household_network(conn)
     seeded: list[dict] = []
     dns_total = tracker_total = 0
-    last_event = conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+    before = last_event_id(conn)
     for spec in _DEVICES:
         ip = str(network.network_address + spec.last_octet)
         device_id = models.upsert_device(
@@ -502,7 +506,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         "bedtime": {"device_id": tablet_id, "block_start": "21:00", "block_end": "07:00"},
         "kev_sample_added": _seed_kev_sample(conn),
         "people": people,
-        "timeline_events": _label_events(conn, last_event),
+        "timeline_events": label_events(conn, before),
         "threats_stopped": threat_count,
         "health": health,
         "note": "All data added here is simulated for demonstration.",

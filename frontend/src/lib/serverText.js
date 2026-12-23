@@ -6,7 +6,7 @@
 // against the TEMPLATES below, which are dictionary keys too ("{who} was approved").
 // Anything unrecognised is shown as the backend wrote it, so a new backend sentence
 // degrades to English rather than breaking.
-import { translateName } from "./backendText";
+import { translateBackend, translateName } from "./backendText";
 import { getLanguage, t } from "./i18n";
 
 // Most specific first: the first template that matches wins.
@@ -16,6 +16,11 @@ export const TEMPLATES = [
   "{who} was approved",
   "{who} was blocked",
   "{who} is waiting for approval",
+  "{who} no longer has to wait for approval",
+  "{who} got a guest pass for 1 hour",
+  "{who} got a guest pass for {count} hours",
+  "{who}'s guest pass was ended early",
+  "{who}'s guest pass ran out",
   "\"{title}\" was resolved.",
   "New alert: {title}",
   "{who}'s safety score improved to {score}",
@@ -83,6 +88,7 @@ function translateLength(text) {
 function translateValue(name, value, device) {
   if (name === "who") return translateName(value, device); // a name somebody chose is never touched
   if (name === "title") return serverText(value, device);
+  if (name === "reason") return translateBackend(value, device);
   if (name === "length") return translateLength(value);
   return value;
 }

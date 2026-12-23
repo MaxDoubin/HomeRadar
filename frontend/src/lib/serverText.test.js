@@ -21,6 +21,8 @@ describe("serverText", () => {
     expect(serverText("Maya's phone joined your network")).toBe("Maya's phone se unió a tu red");
     expect(serverText("Blocked was blocked")).toBe("Se bloqueó: Blocked");
     expect(serverText("A device is waiting for approval")).toBe("Un dispositivo espera tu aprobación");
+    expect(serverText("Ana's tablet got a guest pass for 3 hours")).toBe("Ana's tablet recibió un pase de invitado por 3 horas");
+    expect(serverText("Ana's tablet's guest pass ran out")).toBe("Se acabó el pase de invitado: Ana's tablet");
     expect(serverText("Stopped 3 dangerous connections from Smart TV")).toBe("Se detuvieron 3 conexiones peligrosas de Smart TV");
     expect(serverText("Stopped 1 dangerous connection")).toBe("Se detuvo 1 conexión peligrosa");
     expect(serverText("Smart TV tried to reach a known-bad website 4 times this hour. Example: bad.example. It was blocked before it could cause harm."))

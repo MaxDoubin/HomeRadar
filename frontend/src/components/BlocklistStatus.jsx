@@ -21,10 +21,10 @@ export function blocklistState(data = {}) {
   return { state, count, stale: state === "ready" && detail.stale === true };
 }
 
-function Line({ state, children, action, actionLabel, actionHint }) {
+function Line({ state, children, action, actionLabel }) {
   return <small data-blocklist-state={state}>
     {children}
-    {action && <> <button type="button" className="link-button" onClick={action} aria-label={actionHint}>{actionLabel}</button></>}
+    {action && <> <button type="button" className="link-button" onClick={action}>{actionLabel}</button></>}
   </small>;
 }
 
@@ -34,7 +34,7 @@ export function BlocklistStatus({ data, loaded = true, onOpenSettings, onOpenPro
   if (!loaded) return null;
   const { state, count, stale } = blocklistState(data);
   if (state === "off") {
-    return <Line state="off" action={onOpenProtection} actionLabel={t("See Protection")} actionHint={t("Open the Protection page")}>
+    return <Line state="off" action={onOpenProtection} actionLabel={t("See Protection")}>
       {t("Protection is off. Nothing is being blocked.")}
     </Line>;
   }
@@ -42,11 +42,11 @@ export function BlocklistStatus({ data, loaded = true, onOpenSettings, onOpenPro
   if (state === "ready") {
     const blocking = t("Blocking {count} known bad domains", { count: count.toLocaleString() });
     if (!stale) return <small data-blocklist-state="ready">{blocking}</small>;
-    return <Line state="ready" action={onOpenSettings} actionLabel={t("Open Settings")} actionHint={t("Open Settings to manage blocklists")}>
+    return <Line state="ready" action={onOpenSettings} actionLabel={t("Open Settings")}>
       {blocking}. {t("The list hasn't been refreshed in a while.")}
     </Line>;
   }
-  return <Line state={state} action={onOpenSettings} actionLabel={t("Open Settings")} actionHint={t("Open Settings to manage blocklists")}>
+  return <Line state={state} action={onOpenSettings} actionLabel={t("Open Settings")}>
     {state === "failed" ? t("Blocklist update failed") : t("Blocklists not downloaded yet")}
   </Line>;
 }

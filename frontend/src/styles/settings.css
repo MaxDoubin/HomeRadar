@@ -42,7 +42,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .settings-index { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
 .settings-index a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 14px; text-decoration: none; }
 .settings-index a:hover { background: var(--surface-2); color: var(--text); }
-.settings-group { scroll-margin-top: 16px; }
+/* Clear of the bar that stays at the top (60px). */
+.settings-group { scroll-margin-top: 76px; }
 .settings-group > h2:focus { outline: none; }
 .settings-group > h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .group-intro { margin: -4px 0 12px; font-size: 14px; }

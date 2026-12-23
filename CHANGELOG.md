@@ -272,6 +272,10 @@ the finding in that record that the change addresses.
   dashboard; bedtime blocks are no longer called threats there.
 - The "What Home Radar connects to" list knows about email set up in Settings.
 - The demo home has a consistent past: one device is new this week, not all of them.
+- Turning quarantine off lets every waiting device out for good, also when it is turned on
+  again later, and closes the alerts that asked about them.
+- "What happened" names the device that is waiting for approval or has a guest pass, and
+  marks everything made up for a demonstration as simulated.
 - Corrected the clone URL case in `docs/CONTRIBUTING.md`.
 
 ### Security

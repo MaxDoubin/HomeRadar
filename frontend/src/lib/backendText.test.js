@@ -219,6 +219,11 @@ describe("translateBackend in Spanish", () => {
     for (const word of words.filter((entry) => !same.has(entry))) expect(looks(`a ${word}`), word).not.toMatch(new RegExp(`: ${word}\\.$`));
   });
 
+  it("translates the simulated malware alert", () => {
+    expect(tb("Wi-Fi router tried to reach 203.0.113.22 3 times and was stopped each time; demo confidence 98%."))
+      .toBe("Wi-Fi router intentó llegar a 203.0.113.22 3 veces y se detuvo cada intento; certeza de la demostración: 98%.");
+  });
+
   it("explains the lost email password", () => {
     expect(tb("Backups never contain your email password, so Home Radar lost it when a backup was restored. Type it again in Settings so it can send email. Your weekly email is paused until then."))
       .toBe("Las copias de seguridad nunca incluyen la contraseña de tu correo, así que se perdió al restaurar una. Escríbela otra vez en Configuración para que Home Radar pueda enviar correos. Tu correo semanal está en pausa hasta entonces.");

@@ -623,6 +623,14 @@ def test_demo_simulate_attack_requires_token_when_enabled(client, monkeypatch):
     assert response.status_code == 401
 
 
+def test_a_simulated_new_device_is_labelled_in_what_happened(client, auth_headers, device_id, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    body = client.post("/demo/simulate-attack", json={"kind": "new_device"}, headers=auth_headers).json()
+    items = client.get("/timeline?limit=50").json()["items"]
+    label = {item["device_id"]: item["meta"].get("simulated") for item in items if item["kind"] == "new_device"}
+    assert label == {body["device"]["id"]: True, device_id: None}
+
+
 def test_demo_simulate_attack_deauth_creates_alert(client, auth_headers, device_id, monkeypatch, db_path):
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post("/demo/simulate-attack", json={"kind": "deauth"}, headers=auth_headers)

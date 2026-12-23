@@ -84,11 +84,13 @@ describe("a device has one name in What happened too", () => {
     setLanguage("es");
     api.mockResolvedValue({ items: [joined("e:1", plug), joined("e:2", named),
       item("a:3", "alert_raised", "New alert: Unusual activity from Espressif smart device", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "Espressif smart device contacted 203.0.113.9; AbuseIPDB confidence 95%." }),
+      item("s:5", "score_change", "Espressif smart device's safety score dropped to 91", 0, { device_id: 5, device_name: plug.display_name, device: plug, detail: "It dropped from 100 to 91. Reason: Blocked from known malware sites 3 times: -9." }),
       item("e:4", "new_device", "Espressif smart device joined your network", 1)], has_more: false }); // the last from an older Home Radar
     render(<Timeline onOpenDevice={vi.fn()} />);
     expect(await screen.findAllByText("Dispositivo inteligente Espressif se unió a tu red")).toHaveLength(2);
     expect(screen.getByText("Kitchen smart device se unió a tu red")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Abrir Dispositivo inteligente Espressif" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Abrir Dispositivo inteligente Espressif" })).toHaveLength(3);
+    expect(screen.getByText("Bajó de 100 a 91. Motivo: Bloqueado al intentar entrar en sitios de malware conocidos 3 veces: -9.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir Kitchen smart device" })).toBeInTheDocument();
     expect(screen.getByText("Alerta nueva: Actividad inusual de Dispositivo inteligente Espressif")).toBeInTheDocument();
     expect(screen.getByText("Dispositivo inteligente Espressif contactó con 203.0.113.9; confianza de AbuseIPDB: 95%.")).toBeInTheDocument();
