@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import backend.main as main
+from backend import mdns_advert
 
 ROOT = Path(__file__).resolve().parent.parent
 PRINT_PORTS = (
@@ -59,9 +60,9 @@ def test_the_phone_apps_are_told_the_port_the_server_listens_on(monkeypatch):
             announced.append(info.port)
 
     monkeypatch.setattr("zeroconf.Zeroconf", Zeroconf)
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: "192.168.1.5")
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.5")
     monkeypatch.setattr(main.config, "API_PORT", 8080)
-    main._start_mdns_advertisement()
+    mdns_advert._start_mdns_advertisement()
     assert announced == [8080]
 
 

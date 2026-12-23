@@ -13,7 +13,8 @@ frontend/src/i18n/backend-sentences.json, where
 
 Sentences come from two places: the real functions, run with sample data in a temporary
 database, and the refusals and event notes read from the source, with each value in an
-f-string replaced by a sample from ``SAMPLES``. Beside them the file keeps the devices
+f-string replaced by a sample from ``SAMPLES``. A file in backend/features/ brings its own
+samples, functions and exceptions (``SENTENCES = SentenceNotes(...)``). Beside them the file keeps the devices
 of that sample home, because the dashboard needs them to tell a description the backend
 made up ("Espressif smart device") from a name somebody chose. After adding or rewording a sentence, run
 
@@ -533,6 +534,18 @@ REAL_FUNCTIONS = (
 )
 
 
+def _notes() -> dict[str, Any]:
+    """{feature: its SentenceNotes}"""
+    from backend import features
+
+    return features.sentence_notes()
+
+
+def internal() -> dict[str, str]:
+    """INTERNAL, with what the feature files add."""
+    return INTERNAL | {text: why for notes in _notes().values() for text, why in notes.internal.items()}
+
+
 def from_real_functions() -> tuple[set[str], list[dict[str, Any]]]:
     """(sentences, the devices they are about, as the API sends them beside the text)."""
     from backend.db import models
@@ -541,8 +554,10 @@ def from_real_functions() -> tuple[set[str], list[dict[str, Any]]]:
     found: set[str] = set()
     devices: dict[str, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        for collect in REAL_FUNCTIONS:
-            path = str(Path(folder) / f"{collect.__name__}.db")
+        collectors = [(function.__name__, function) for function in REAL_FUNCTIONS]
+        collectors += [(f"feature-{name}", notes.collect) for name, notes in _notes().items() if notes.collect]
+        for name, collect in collectors:
+            path = str(Path(folder) / f"{name}.db")
             models.init_db(path)
             with models.get_conn(path) as conn:
                 found.update(collect(conn))
@@ -621,6 +636,7 @@ SINKS: dict[str, tuple[tuple[int, ...], tuple[str, ...]]] = {
 
 # Files not read for sentences, and why.
 NOT_READ = {
+    "backend/features/__init__.py": "what stops a program that has a mistake in a feature file",
     "backend/discovery/classifier_data.py": "checks its own tables when the program starts",
     "backend/monitor/household_grade.py": "the dashboard words the grade itself, from each action's id and numbers",
     "backend/timeline.py": "every entry is collected by running it, in _timeline() and _weekly_summary()",
@@ -754,11 +770,12 @@ def _wordings(node: ast.AST) -> list[str]:
                for side in (part.left, part.right) if not _is_text(side)}
     values |= {ast.unparse(branch) for part in ast.walk(node) if isinstance(part, ast.IfExp)
                for branch in (part.body, part.orelse) if not _is_text(branch)}
-    missing = sorted(values - SAMPLES.keys())
+    samples = SAMPLES | {name: words for notes in _notes().values() for name, words in notes.samples.items()}
+    missing = sorted(values - samples.keys())
     if missing:
         raise Unsampled("}, {".join(missing))
     names = sorted(values)
-    chosen = itertools.product(*(SAMPLES[name] for name in names))
+    chosen = itertools.product(*(samples[name] for name in names))
     return [text for choice in chosen for text in _filled(node, dict(zip(names, choice, strict=True)))]
 
 
@@ -806,6 +823,13 @@ def _never_on_the_timeline() -> tuple[str, ...]:
     return _NOISE_EVENTS
 
 
+def _either(shown: ast.expr) -> list[ast.expr]:
+    """Both texts of ``TRIED if blocked else USING``."""
+    if isinstance(shown, ast.IfExp) and any(isinstance(half, ast.Name) for half in (shown.body, shown.orelse)):
+        return [*_either(shown.body), *_either(shown.orelse)]
+    return [shown]
+
+
 def from_source() -> tuple[set[str], list[str]]:
     """(sentences written straight into the source, f-string values that need a sample)."""
     found: set[str] = set()
@@ -815,7 +839,7 @@ def from_source() -> tuple[set[str], list[str]]:
         if name in NOT_READ:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            for shown in _shown_by(node):
+            for shown in itertools.chain.from_iterable(map(_either, _shown_by(node))):
                 if isinstance(shown, ast.Name) and shown.id.isupper():
                     found.add(getattr(importlib.import_module(name[:-3].replace("/", ".")), shown.id))
                 elif _is_text(shown):
@@ -843,7 +867,7 @@ def collect() -> tuple[list[str], list[dict[str, Any]], list[str]]:
     if gone:
         raise SystemExit("INTERNAL in scripts/gen_backend_sentences.py lists text the backend no longer writes:\n  "
                          + "\n  ".join(gone))
-    return sorted(every - INTERNAL.keys()), devices, unsampled
+    return sorted(every - internal().keys()), devices, unsampled
 
 
 def render() -> str:

@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from dnslib import DNSRecord, QTYPE, RCODE
 
 from backend import config, services
+from backend.db import models
 from backend.dns.proxy import (
     decide_or_allow, is_own_block, lookup_context, own_lookup, read_snapshot,
 )
@@ -94,7 +95,20 @@ def _parse(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def compute_devices(conn, now: datetime | None = None) -> list[dict]:
+def _seen_by_the_filter(devices: list[dict], proxy) -> dict[int, str]:
+    """{device id: last lookup} from the filter's memory. It also knows lookups that are not
+    written down; it starts empty with every start of the program."""
+    if proxy is None or not hasattr(proxy, "last_seen"):
+        return {}
+    found = {}
+    for address, device in models.devices_by_ip(devices).items():
+        seen = proxy.last_seen(address, device["id"])
+        if seen is not None:
+            found[device["id"]] = seen.isoformat()
+    return found
+
+
+def compute_devices(conn, now: datetime | None = None, proxy=None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(minutes=COVERAGE_WINDOW_MINUTES)).isoformat()
     last_query = {
@@ -105,8 +119,10 @@ def compute_devices(conn, now: datetime | None = None) -> list[dict]:
         )
     }
     result = []
-    for row in conn.execute("SELECT * FROM devices ORDER BY id"):
-        last_at = last_query.get(row["id"])
+    devices = [dict(row) for row in conn.execute("SELECT * FROM devices ORDER BY id")]
+    in_memory = _seen_by_the_filter(devices, proxy)
+    for row in devices:
+        last_at = max(filter(None, (last_query.get(row["id"]), in_memory.get(row["id"]))), default=None)
         queried = _parse(last_at)
         first_seen = _parse(row["first_seen"])
         last_seen = _parse(row["last_seen"])
@@ -203,7 +219,7 @@ def protection_status(conn, proxy, now: datetime | None = None, *, past_the_mac:
     """
     from backend.monitor import address_guard, lan_access  # imported late: address_guard uses lan_ipv4() above
 
-    devices = compute_devices(conn, now)
+    devices = compute_devices(conn, now, proxy)
     dns = dns_state(conn, proxy, now)
     address = address_guard.describe(conn, now)
     access = lan_access.describe(conn, address["address"], now)

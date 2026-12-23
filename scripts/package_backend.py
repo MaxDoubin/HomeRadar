@@ -27,6 +27,7 @@ BACKEND_DATA = (
 )
 # Folders the backend serves from beside its executable (config.BASE_DIR when frozen).
 SERVED = ("frontend/dist", "kiosk")
+SERVED_IF_THERE = ("my",)
 
 
 def pyinstaller_command(work: Path) -> list[str]:
@@ -35,6 +36,8 @@ def pyinstaller_command(work: Path) -> list[str]:
         "--distpath", str(work / "dist"), "--workpath", str(work / "build"), "--specpath", str(work),
         # Bedtimes need the time zone database, which Windows and small Linux systems lack.
         "--collect-all", "tzdata",
+        # Feature files and their routes are only named in text, which PyInstaller cannot see.
+        "--collect-submodules", "backend.features", "--collect-submodules", "backend.api",
     ]
     for item in BACKEND_DATA:
         command += ["--add-data", f"{ROOT / item}{os.pathsep}{Path(item).parent.as_posix()}"]
@@ -50,7 +53,7 @@ def package(resources: Path, work: Path) -> Path:
     if not built.is_file():
         raise SystemExit(f"PyInstaller did not produce {built}")
     shutil.rmtree(resources, ignore_errors=True)
-    for item in SERVED:
+    for item in (*SERVED, *(item for item in SERVED_IF_THERE if (ROOT / item).is_dir())):
         shutil.copytree(ROOT / item, resources / item)
     executable = resources / built.name
     shutil.copy2(built, executable)

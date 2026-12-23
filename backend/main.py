@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-import socket
 import threading
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
@@ -13,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, pairing, quarantine, services
+from backend import config, features, jobs, mdns_advert, pairing, quarantine, services
 from backend.api.hardening import install_hardening
 from backend.api.routes import router as api_router
 from backend.api.insights_routes import router as insights_router
@@ -24,7 +22,7 @@ from backend.dns import blocklist_schedule
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database, forget_help_history
-from backend.protection import dashboard_address, lan_ipv4 as _lan_ipv4
+from backend.protection import dashboard_address
 from backend.monitor import address_guard, lan_access
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
@@ -42,13 +40,8 @@ install_access_log_redaction()
 
 
 # Group F: last_run / last_error per background loop (plain dict; exposed for diagnostics).
-loop_status: dict[str, dict] = {}
-
-
-def _record_loop(name: str, error: Exception | None = None) -> None:
-    status = loop_status.setdefault(name, {"last_run": None, "last_error": None})
-    status["last_run"] = datetime.now(timezone.utc).isoformat()
-    status["last_error"] = None if error is None else f"{type(error).__name__}: {error}"
+loop_status = jobs.loop_status
+_record_loop = jobs.record
 
 
 async def _discovery_loop():
@@ -142,7 +135,7 @@ def _run_address_check() -> None:
     """Is this computer still where the router sends everyone? Contacts nobody."""
     with get_conn() as conn:
         address = address_guard.check(conn)
-    _announce_address(address)
+    mdns_advert._announce_address(address)
 
 
 async def _health_loop():
@@ -362,92 +355,6 @@ def _prepare_first_run_pairing() -> None:
     logger.warning("=" * 72)
 
 
-def _start_mdns_advertisement(address: str | None = None):
-    """Advertise `_http._tcp` as "HomeRadar on <host>" so the phone apps can find this appliance."""
-    try:
-        from zeroconf import ServiceInfo, Zeroconf
-
-        address = address or _lan_ipv4()
-        if address is None:
-            logger.info("mDNS advertisement skipped: no LAN address")
-            return None
-        hostname = socket.gethostname().split(".")[0] or "appliance"
-        info = ServiceInfo(
-            "_http._tcp.local.",
-            f"HomeRadar on {hostname}._http._tcp.local.",
-            addresses=[socket.inet_aton(address)],
-            port=config.API_PORT,
-            properties={"path": "/", "app": "homeradar"},
-            server=f"{hostname}.local.",
-        )
-        zeroconf = Zeroconf()
-        try:
-            zeroconf.register_service(info, allow_name_change=True)
-        except Exception:
-            zeroconf.close()
-            raise
-        if not info.name.startswith(f"HomeRadar on {hostname}._http"):
-            logger.warning(
-                "Another device on the network already uses the name 'HomeRadar on %s'. "
-                "When pairing a phone, check that it shows the address %s:%s.",
-                hostname, address, config.API_PORT,
-            )
-        logger.info("Advertising Home Radar over mDNS at %s:%s", address, config.API_PORT)
-        return zeroconf, info
-    except Exception:
-        logger.warning("mDNS advertisement unavailable; phone apps can still connect by IP address", exc_info=True)
-        return None
-
-
-def _stop_mdns_advertisement(advertisement) -> None:
-    zeroconf, info = advertisement
-    with contextlib.suppress(Exception):
-        zeroconf.unregister_service(info)
-    with contextlib.suppress(Exception):
-        zeroconf.close()
-
-
-class _Announcement:
-    """What the phone apps are told right now, and at which address."""
-
-    lock = threading.Lock()
-    active = False
-    current = None  # (zeroconf, info)
-    address: str | None = None
-
-
-def _begin_announcing() -> None:
-    with _Announcement.lock:
-        _Announcement.active = True
-        _Announcement.current = _start_mdns_advertisement()
-        info = _Announcement.current[1] if _Announcement.current else None
-        packed = getattr(info, "addresses", None)
-        _Announcement.address = socket.inet_ntoa(packed[0]) if packed else None
-
-
-def _announce_address(address: str | None) -> None:
-    """Announce again when the address changed, or when there was no network at start.
-
-    The old announcement is closed first: its sockets belong to the old address.
-    """
-    with _Announcement.lock:
-        if not _Announcement.active or address is None or address == _Announcement.address:
-            return
-        if _Announcement.current:
-            _stop_mdns_advertisement(_Announcement.current)
-        _Announcement.current = _start_mdns_advertisement(address)
-        _Announcement.address = address  # also after a failure, so it isn't retried every minute
-
-
-def _stop_announcing() -> None:
-    with _Announcement.lock:
-        _Announcement.active = False
-        if _Announcement.current:
-            _stop_mdns_advertisement(_Announcement.current)
-        _Announcement.current = None
-        _Announcement.address = None
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # uvicorn's dictConfig runs after this module is imported and resets the
@@ -499,16 +406,18 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
+    jobs.start(features.jobs())
     announcing: asyncio.Task | None = None
     if config.MDNS_ADVERTISE and not config.simulated_home():
         # Announcing takes a second or two; the dashboard does not wait for it.
-        announcing = asyncio.create_task(asyncio.to_thread(_begin_announcing))
+        announcing = asyncio.create_task(asyncio.to_thread(mdns_advert._begin_announcing))
     try:
         yield
     finally:
         if announcing:  # finished first, or stopping would miss what is still being announced
             await asyncio.gather(announcing, return_exceptions=True)
-            await asyncio.to_thread(_stop_announcing)
+            await asyncio.to_thread(mdns_advert._stop_announcing)
+        await asyncio.to_thread(jobs.stop)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -554,22 +463,31 @@ async def _refresh_dns_policy_after_changes(request, call_next):
     response = await call_next(request)
     if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400:
         proxy = services.dns_proxy
-        if proxy is not None:
+        route = getattr(request.state, "homeradar_route", None)  # set by backend/security.py
+        if proxy is not None and not features.leaves_policy_alone(route):
             proxy.invalidate_snapshot()
     return response
 
 
-app.include_router(api_router)
-app.include_router(insights_router)
-app.include_router(websocket_router)
+def register_routes(app: FastAPI) -> None:
+    """Every address Home Radar answers: the API, the feature files, then the pages.
 
-kiosk_dir = config.BASE_DIR / "kiosk"
-if kiosk_dir.exists():
-    app.mount("/kiosk", StaticFiles(directory=kiosk_dir, html=True), name="kiosk")
+    The dashboard is mounted at "/" last, because it takes whatever nothing before it knew.
+    """
+    app.include_router(api_router)
+    app.include_router(insights_router)
+    app.include_router(websocket_router)
+    for router in features.routers():
+        app.include_router(router)
+    for folder in (config.BASE_DIR / "kiosk", config.BASE_DIR / "my"):
+        if folder.exists():
+            app.mount(f"/{folder.name}", StaticFiles(directory=folder, html=True), name=folder.name)
+    frontend_dist = config.BASE_DIR / "frontend" / "dist"
+    if not warn_if_frontend_missing(frontend_dist):
+        app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="dashboard")
 
-frontend_dist = config.BASE_DIR / "frontend" / "dist"
-if not warn_if_frontend_missing(frontend_dist):
-    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="dashboard")
+
+register_routes(app)
 
 
 if __name__ == "__main__":

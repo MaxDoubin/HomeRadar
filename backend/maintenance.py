@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from backend import config
+from backend import config, features
 from backend.alerts import smtp_settings
 from backend.db import lifetime
 from backend.db.timeutil import cutoff_iso
@@ -58,10 +58,15 @@ def _strip_secrets(conn) -> None:
     A mail password that was there leaves a note behind, so that a home restored from
     this copy asks for it again instead of failing to send email without a word.
     """
-    if not _table_exists(conn, "settings"):
-        return
     conn.execute("PRAGMA journal_mode = MEMORY").fetchone()  # no side file with the old page
     conn.execute("PRAGMA secure_delete = ON").fetchone()  # zero the bytes, don't just unlink them
+    conn.execute("PRAGMA foreign_keys = OFF").fetchone()
+    for table, entry in features.tables().items():
+        if entry.kind == "keys":
+            conn.execute(f'DROP TABLE IF EXISTS "{table}"')
+    conn.commit()
+    if not _table_exists(conn, "settings"):
+        return
     had_mail_password = conn.execute(
         "SELECT 1 FROM settings WHERE key = 'smtp_password' AND value != ''"
     ).fetchone()
@@ -548,6 +553,7 @@ def _forget_old_websites(conn, cutoff: str) -> int:
 
 
 def cleanup_database(conn) -> dict:
+    features.before_cleanup(conn)
     retention = get_retention(conn)
     # Count rows into the lifetime totals first; only counted rows may go.
     counted = lifetime.roll_up(conn)
@@ -630,6 +636,8 @@ def _may_still_undo_upgrade(path: Path) -> bool:
 
 
 def _is_clean_copy(conn) -> bool:
+    if any(entry.kind == "keys" and _table_exists(conn, table) for table, entry in features.tables().items()):
+        return False
     if not _table_exists(conn, "settings"):
         return True
     marks = ",".join("?" * len(_SECRET_SETTING_KEYS))

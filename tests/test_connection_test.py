@@ -140,7 +140,7 @@ def lookup(proxy, name):
     {"internet_enabled": 0}, {"paused_until": PAUSE_FOREVER}, BEDTIME,
 ], ids=["switch", "until resumed", "bedtime"])
 def test_a_resting_phone_still_finds_the_wifi_good(make_proxy, patched_db, monkeypatch, closed):
-    monkeypatch.setattr("backend.dns.proxy.household_now", lambda *_: LATE)
+    monkeypatch.setattr("backend.dns.context.household_now", lambda *_: LATE)
     add_phone(patched_db, **closed)
     proxy = make_proxy()
     for _ in range(2):  # fresh, then from the cache

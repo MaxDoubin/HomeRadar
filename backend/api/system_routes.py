@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from backend import config
+from backend import config, features
 from backend import services
 from backend.api.alert_routes import list_decorated_alerts
 from backend.db import get_conn, models
@@ -113,6 +113,7 @@ def live_dashboard(conn) -> dict:
         "devices": devices,
         "alerts": alerts,
         "traffic": traffic,
+        "features": features.live(conn),  # {feature: what it shows live}
     }
 
 

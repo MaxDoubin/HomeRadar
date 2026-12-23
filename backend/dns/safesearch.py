@@ -24,7 +24,6 @@ import logging
 
 from dnslib import CNAME, DNSRecord, QTYPE, RCODE, RR
 
-from backend import config
 from backend.dns.decision import REWRITE, Decision, QueryContext
 
 logger = logging.getLogger("homeradar.dns.safesearch")
@@ -71,34 +70,20 @@ def _truthy(value: str | None) -> bool:
     return (value or "").strip().lower() in _TRUE
 
 
-def _device_override(ctx: QueryContext) -> tuple[int | None, str | None]:
-    device_id = (ctx.device or {}).get("id")
-    if device_id is None:
-        return None, None
-    sql = ("SELECT safesearch, youtube_restricted FROM device_safesearch_overrides "
-           "WHERE device_id = ?")
-    try:
-        if ctx.conn is not None:
-            row = ctx.conn.execute(sql, (device_id,)).fetchone()
-        else:
-            from backend.db import models
-
-            with models.get_conn(config.DB_PATH) as conn:
-                row = conn.execute(sql, (device_id,)).fetchone()
-    except Exception:
-        logger.warning("Could not read SafeSearch override for device %s", device_id,
-                       exc_info=True)
-        return None, None
-    if row is None:
-        return None, None
-    return row[0], row[1]
+def device_overrides(conn) -> dict[int, tuple[int | None, str | None]]:
+    """{device id: (SafeSearch on?, YouTube level)} of the devices with a choice of their own."""
+    return {
+        row[0]: (row[1], row[2]) for row in conn.execute(
+            "SELECT device_id, safesearch, youtube_restricted FROM device_safesearch_overrides"
+        )
+    }
 
 
 def effective_settings(ctx: QueryContext) -> tuple[bool, str]:
     """(SafeSearch on?, YouTube level) for this lookup: device override, else household."""
     safesearch = _truthy(ctx.settings.get("safesearch_enabled"))
     youtube = (ctx.settings.get("youtube_restricted") or "off").strip().lower()
-    device_safe, device_youtube = _device_override(ctx)
+    device_safe, device_youtube = ctx.safesearch
     if device_safe is not None:
         safesearch = bool(device_safe)
     if device_youtube is not None:
@@ -113,7 +98,7 @@ def stage(ctx: QueryContext) -> Decision | None:
     search = _SEARCH_HOSTS.get(domain)
     is_youtube = domain in _YOUTUBE_HOSTS
     if search is None and not is_youtube:
-        return None  # cheap exit: no database access for ordinary domains
+        return None
     safesearch, youtube = effective_settings(ctx)
     if search is not None:
         if not safesearch:
@@ -127,6 +112,7 @@ def stage(ctx: QueryContext) -> Decision | None:
     return Decision(
         action=REWRITE, category=None, reason="SafeSearch", source="safesearch",
         matched_rule=domain, rewrite={"cname": target, "provider": provider},
+        code="safe_search", vars={"provider": provider},
     )
 
 
@@ -163,7 +149,7 @@ def answer(proxy, payload: bytes, decision: Decision) -> bytes | None:
             proxy._resolve(DNSRecord.question(target, QTYPE[qtype]).pack())
         )
     except Exception:
-        logger.warning("SafeSearch: could not resolve %s", target, exc_info=True)
+        logger.warning("SafeSearch: the safe version of a website could not be found", exc_info=True)
         return _servfail(payload)
     if upstream.header.rcode != RCODE.NOERROR:
         return _servfail(payload)

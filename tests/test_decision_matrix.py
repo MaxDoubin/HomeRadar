@@ -6,14 +6,18 @@ cache and SafeSearch rows use devices without an id (so no per-device override l
 """
 from __future__ import annotations
 
+import json
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from backend.dns import allowlist, categories
+from backend.dns import allowlist, categories, hooks
 from backend.dns.decision import (
-    ALLOW, BLOCK, REWRITE, REASON_PAUSED, REASON_QUARANTINE, BlockMatch, QueryContext, decide,
+    ALLOW, BLOCK, DECIDED, REWRITE, REASON_PAUSED, REASON_QUARANTINE, STAGES, BlockMatch, QueryContext, decide,
 )
 from backend.dns.policy import PAUSE_FOREVER
 from backend.dns.proxy import normalize_custom_records
@@ -73,9 +77,36 @@ def household_allowlist(monkeypatch):
 
 def run(domain, *, policy=None, device=None, now=NOON, settings=None, sources=SOURCES,
         quarantine=None):
-    return decide(QueryContext(domain=domain, device=device, policy=policy, now=now,
-                               settings=settings or {}, block_sources=list(sources),
-                               quarantine=quarantine))
+    ctx = QueryContext(domain=domain, device=device, policy=policy, now=now,
+                       settings=settings or {}, block_sources=list(sources),
+                       quarantine=quarantine)
+    result = decide(ctx)
+    steps: list[dict] = []
+    assert decide(replace(ctx, trace=steps)) == result, "collecting the steps changes nothing"
+    follow(result, steps)
+    with features_that_say_nothing():
+        assert decide(ctx) == result, "a feature with nothing to say changes nothing"
+    return result
+
+
+def follow(result, steps):
+    """The steps tell the same story as the decision, in the order of the stages."""
+    deciding = [step for step in steps if step["outcome"] == DECIDED]
+    assert len(deciding) == (result.code is not None), steps
+    for step in deciding:
+        assert (step["code"], step["vars"]) == (result.code, result.vars)
+        assert result.action == ALLOW or step is steps[-1], "nothing comes after a block"
+    order = [STAGES.index(step["stage"]) for step in steps if step["stage"] in STAGES]
+    assert order == sorted(set(order))
+    json.dumps(steps)  # numbers and texts only: it is part of an answer
+
+
+@contextmanager
+def features_that_say_nothing():
+    nothing = (("quiet_test", lambda *_: None),)
+    with (mock.patch.object(hooks, "before_pause", nothing), mock.patch.object(hooks, "quiet_time", nothing),
+          mock.patch.object(hooks, "before_lists", nothing), mock.patch.object(hooks, "skip_match", nothing)):
+        yield
 
 
 def check(result, action, category, reason):

@@ -28,11 +28,13 @@ from tests.fuzz_api.remote import REMOTE_ADDR, make_app  # noqa: E402
 
 if "FUZZ_MODE" not in os.environ:
     pytest.skip("set FUZZ_MODE to run the schemathesis fuzzer (see README)", allow_module_level=True)
-logging.disable(logging.CRITICAL)  # only when fuzzing: a skipped file must not silence the tests after it
 MODE = os.environ["FUZZ_MODE"]
 EXAMPLES = int(os.environ.get("FUZZ_EXAMPLES", "100"))
 PUBLIC = {("GET", "/status"), ("GET", "/health"), ("POST", "/pair/claim")}
 LEAK = re.compile(r"Traceback|File \"/|/home/|/tmp/|\.py\", line|sqlite3\.|pairing_token", re.I)
+
+# Only when this file really runs: reading it must not silence the log for all other tests.
+logging.disable(logging.CRITICAL)
 
 demo = MODE.startswith("demo")
 app, factory = make_app(demo=demo)

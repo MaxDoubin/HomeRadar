@@ -9,7 +9,7 @@ import time
 import pytest
 
 import backend.main as main
-from backend import config, security, services
+from backend import config, mdns_advert, security, services
 from backend.db import models
 from backend.dns.blocklists import UpdateResult
 
@@ -347,8 +347,8 @@ def fake_zeroconf(monkeypatch):
     FakeZeroconf.fail_register = False
     monkeypatch.setattr("zeroconf.Zeroconf", FakeZeroconf)
     monkeypatch.setattr("zeroconf.ServiceInfo", FakeServiceInfo)
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: "192.168.1.20")
-    monkeypatch.setattr(main.socket, "gethostname", lambda: "old-laptop.lan")
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr(mdns_advert.socket, "gethostname", lambda: "old-laptop.lan")
     monkeypatch.setattr(config, "API_PORT", 8000)
     return FakeZeroconf
 
@@ -357,15 +357,15 @@ def test_mdns_says_so_when_another_device_took_the_name(fake_zeroconf, monkeypat
     def renamed(self, info, allow_name_change=False):
         info.name = "HomeRadar on old-laptop-2._http._tcp.local."
 
-    with caplog.at_level(logging.WARNING, logger="homeradar.main"):
-        assert main._start_mdns_advertisement() and "already uses the name" not in caplog.text
+    with caplog.at_level(logging.WARNING, logger="homeradar.mdns"):
+        assert mdns_advert._start_mdns_advertisement() and "already uses the name" not in caplog.text
         monkeypatch.setattr(fake_zeroconf, "register_service", renamed)
-        main._start_mdns_advertisement()
+        mdns_advert._start_mdns_advertisement()
     assert "already uses the name" in caplog.text and "192.168.1.20:8000" in caplog.text
 
 
 def test_mdns_advertises_homeradar_http_service(fake_zeroconf):
-    zeroconf, info = main._start_mdns_advertisement()
+    zeroconf, info = mdns_advert._start_mdns_advertisement()
     assert info.type == "_http._tcp.local."
     assert info.name == "HomeRadar on old-laptop._http._tcp.local."
     assert "homeradar" in info.name.lower()
@@ -373,20 +373,20 @@ def test_mdns_advertises_homeradar_http_service(fake_zeroconf):
     assert info.addresses == [bytes([192, 168, 1, 20])]
     assert zeroconf.registered and zeroconf.registered[0][1] is True
 
-    main._stop_mdns_advertisement((zeroconf, info))
+    mdns_advert._stop_mdns_advertisement((zeroconf, info))
     assert zeroconf.unregistered == [info]
     assert zeroconf.closed
 
 
 def test_mdns_failure_never_breaks_startup(fake_zeroconf):
     fake_zeroconf.fail_register = True
-    assert main._start_mdns_advertisement() is None
+    assert mdns_advert._start_mdns_advertisement() is None
     assert fake_zeroconf.instances[-1].closed
 
 
 def test_mdns_skipped_without_lan_address(fake_zeroconf, monkeypatch):
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: None)
-    assert main._start_mdns_advertisement() is None
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: None)
+    assert mdns_advert._start_mdns_advertisement() is None
     assert fake_zeroconf.instances == []
 
 
@@ -400,10 +400,10 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
     monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
     calls = []
-    monkeypatch.setattr(main, "_start_mdns_advertisement", lambda: calls.append("start") or ("zc", "info"))
-    monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad)))
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", lambda: calls.append("start") or ("zc", "info"))
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad)))
 
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.20")
 
     async def run():
         async with main.lifespan(main.app):
@@ -430,8 +430,8 @@ def test_starting_does_not_wait_for_mdns_and_stopping_still_withdraws_it(monkeyp
     monkeypatch.setattr(config, "DNS_ENABLED", False)
     monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
     monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
-    monkeypatch.setattr(main, "_start_mdns_advertisement", start)
-    monkeypatch.setattr(main, "_stop_mdns_advertisement", calls.append)
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", start)
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", calls.append)
 
     async def run():
         async with main.lifespan(main.app):
@@ -479,8 +479,8 @@ def test_lan_address_without_a_network_is_none(monkeypatch):
         def connect(self, _address):
             raise OSError(101, "Network is unreachable")
 
-    monkeypatch.setattr(main.socket, "socket", lambda *_a: Unreachable())
-    assert main._lan_ipv4() is None
+    monkeypatch.setattr(mdns_advert.socket, "socket", lambda *_a: Unreachable())
+    assert mdns_advert._lan_ipv4() is None
 
 
 def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):
@@ -491,7 +491,7 @@ def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):
         monkeypatch.setattr(main, loop, _noop)
     monkeypatch.setattr(config, "DNS_ENABLED", False)
     monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
-    monkeypatch.setattr(main, "_start_mdns_advertisement", lambda: pytest.fail("should not advertise"))
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", lambda: pytest.fail("should not advertise"))
 
     async def run():
         async with main.lifespan(main.app):

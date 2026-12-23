@@ -4,7 +4,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend import quarantine  # Group C: family
+from backend import features, quarantine  # Group C: family
 from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
 from backend.monitor.trust_scoring import refresh_device_trust
@@ -20,10 +20,11 @@ def list_decorated_alerts(conn, **filters) -> list[dict]:
     """Alerts exactly as every client should see them.
 
     The one place that adds server-provided fields (group C's Approve/Block
-    ``actions`` on quarantine alerts), so GET /alerts, GET /dashboard and the
+    ``actions`` on quarantine alerts, and what a feature file adds), so GET /alerts, GET /dashboard and the
     WebSocket snapshot can never disagree about what an alert offers.
     """
-    return quarantine.decorate_alerts(conn, models.list_alerts(conn, **filters))  # Group C: family
+    alerts = quarantine.decorate_alerts(conn, models.list_alerts(conn, **filters))  # Group C: family
+    return features.alert_actions(conn, alerts)
 
 
 @router.get("/alerts")

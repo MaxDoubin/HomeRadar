@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from backend import config, services
+from backend import config, features, services
 from backend.alerts import digest_scheduler, smtp_settings
 from backend.db import lifetime, models
 from backend.dns import categories as cat
@@ -24,26 +24,30 @@ AUDIT_SETTING = "last_history_delete"
 TOKEN_TTL_SECONDS = 300
 EXPORT_ROW_CAP = 200_000
 
-# scope name -> {table: which rows} (never devices, settings or pairing tokens)
 _ALL_ROWS = "1 = 1"
-DELETE_SCOPES: dict[str, dict[str, str]] = {
-    # Everything that says which websites a device used, including what the habit check learned.
-    "traffic": {
-        "traffic_logs": _ALL_ROWS, "seen_domains": _ALL_ROWS,
-        "habit_flagged_hours": _ALL_ROWS, "device_habits": _ALL_ROWS,
-    },
+
+
+def delete_scopes() -> dict[str, dict[str, str]]:
+    """{scope name: {table: which rows}}: what "delete my history" can empty.
+
+    Every table says itself which choice it goes with (``scope`` in ``features.TABLES``), so
+    never devices, settings or pairing tokens.
+    """
+    scopes: dict[str, dict[str, str]] = {}
+    for table, entry in features.tables().items():
+        if entry.scope:
+            scopes.setdefault(entry.scope, {})[table] = _ALL_ROWS
     # The timeline keeps the title of every alert, so those lines go with the alerts.
-    "alerts": {"alerts": _ALL_ROWS, "events": "event_type IN ('alert_raised', 'alert_resolved')"},
-    "events": {"events": _ALL_ROWS},
-    "health": {"health_samples": _ALL_ROWS, "health_outages": _ALL_ROWS},
-}
+    scopes["alerts"]["events"] = "event_type IN ('alert_raised', 'alert_resolved')"
+    return scopes
 
 
 def _rows_in_scope(scope: Sequence[str]) -> dict[str, str]:
     """{table: SQL condition} for the chosen scopes; the wider choice wins."""
     wanted: dict[str, str] = {}
+    scopes = delete_scopes()
     for name in scope:
-        for table, rows in DELETE_SCOPES[name].items():
+        for table, rows in scopes[name].items():
             if wanted.get(table) != _ALL_ROWS:
                 wanted[table] = rows
     return wanted
@@ -300,6 +304,7 @@ def build_connections(conn) -> dict:
             "how_to_disable": "Change the DNS server in Settings. DNS lookups need some upstream server to work.",
         })
 
+    items += features.connections(conn)
     for item in items:
         item.setdefault("state", IN_USE if item.get("enabled") else OFF)
         item["enabled"] = item["state"] == IN_USE
@@ -401,18 +406,18 @@ def delete_history(conn, scope: Sequence[str]) -> dict:
 
 
 # ---------------------------------------------------------------------- export
-_EXPORT_TABLES = (
-    "devices", "alerts", "events", "traffic_logs", "exposure_findings",
-    "health_samples", "health_outages",
-    # The family's own rules, and what Home Radar worked out from the history above.
-    "people", "device_policies", "dns_allowlist", "device_category_overrides",
-    "person_category_choices", "device_category_person",
-    "device_safesearch_overrides", "device_quarantine", "trust_scores",
-    "seen_domains", "device_habits", "habit_flagged_hours", "behavior_baselines",
-    "lifetime_totals",
-)
-# Tables that say nothing about the household: public lists and the database's own notes.
-EXPORT_SKIPPED = ("blocklist_metadata", "cisa_kev", "threat_cache", "schema_version")
+def export_tables() -> dict[str, str]:
+    """{table: its columns in the export, "*" for all}: everything about the household.
+
+    Left out are public lists, the database's own notes and keys. The settings come on their
+    own, without the passwords in them.
+    """
+    chosen = {}
+    for table, entry in features.tables().items():
+        if entry.kind == "keys" or entry.export is False or (entry.export is None and entry.kind == "cache"):
+            continue
+        chosen[table] = ", ".join(entry.export) if isinstance(entry.export, tuple) else "*"
+    return chosen
 
 
 def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
@@ -421,11 +426,12 @@ def _table_rows(conn, table: str) -> tuple[list[str], list[dict]]:
 
 
 def _table_cursor(conn, table: str):
-    """Columns plus a lazy row iterator. `table` must come from _EXPORT_TABLES."""
-    if table not in _EXPORT_TABLES or not _table_exists(conn, table):
+    """Columns plus a lazy row iterator, for a table in ``export_tables``."""
+    chosen = export_tables().get(table)
+    if chosen is None or not _table_exists(conn, table):
         return [], iter(())
     cur = conn.execute(
-        f"SELECT * FROM {table} ORDER BY rowid DESC LIMIT ?",  # nosec B608
+        f"SELECT {chosen} FROM {table} ORDER BY rowid DESC LIMIT ?",  # nosec B608
         (EXPORT_ROW_CAP,),
     )
     return [c[0] for c in cur.description], cur
@@ -448,7 +454,7 @@ def export_data(conn) -> dict:
         "note": "Secrets such as the pairing token and email password are never included.",
         "row_limit_per_table": EXPORT_ROW_CAP,
     }
-    for table in _EXPORT_TABLES:
+    for table in export_tables():
         data[table] = _table_rows(conn, table)[1]
     data["settings"] = safe_settings(conn)
     return data
@@ -469,7 +475,7 @@ def _write_csv(archive: zipfile.ZipFile, name: str, columns, rows) -> None:
 def export_csv_zip(conn) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for table in _EXPORT_TABLES:
+        for table in export_tables():
             columns, rows = _table_cursor(conn, table)
             _write_csv(archive, f"{table}.csv", columns, rows)
         _write_csv(archive, "settings.csv", ["key", "value"], safe_settings(conn).items())

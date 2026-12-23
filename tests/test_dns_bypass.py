@@ -9,10 +9,12 @@ from dnslib import DNSRecord, RCODE
 
 from backend.db import models
 from backend.dns import bypass, categories
-from backend.dns.decision import QueryContext, decide
+from backend.dns.decision import BLOCK, Decision, QueryContext, decide
 from backend.dns.proxy import DNSProxy
 from tests.test_dns_decision import _proxy
 from tests.test_dns_proxy import _insert_device, _valid_answer
+
+STOPPED = Decision(BLOCK, categories.BYPASS, code="private_dns")
 
 
 def ctx(domain, **settings):
@@ -172,9 +174,9 @@ def test_resolver_lookup_allowed_when_blocking_off(patched_db, db_path, tmp_path
 
 # --- detection ---------------------------------------------------------------
 
-def _alerts(db_path):
+def _alerts(db_path, title=bypass.ALERT_TITLE):
     with models.get_conn(db_path) as conn:
-        return [a for a in models.list_alerts(conn) if a["title"] == bypass.ALERT_TITLE]
+        return [a for a in models.list_alerts(conn) if a["title"] == title]
 
 
 def test_detection_dedups_per_device(patched_db, db_path, tmp_path, monkeypatch):
@@ -262,8 +264,74 @@ def test_alert_raised_before_the_explicit_key_is_adopted(patched_db, db_path):
 def test_detection_works_when_blocking_is_on(patched_db, db_path, tmp_path):
     _insert_device(db_path, "AA:BB:CC:DD:EE:22", "10.0.0.22")
     _set(db_path, block_public_doh="true")
-    _proxy(tmp_path, [])._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
-    assert len(_alerts(db_path)) == 1
+    proxy = _proxy(tmp_path, [])
+    proxy._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
+    proxy._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
+    # It was stopped, so the household is told about an attempt and not about a success.
+    assert _alerts(db_path) == []
+    tried, = _alerts(db_path, bypass.TRIED_TITLE)
+    assert "did not let it through" in tried["description"]
+    assert tried["alert_key"] == bypass.ALERT_KEY and tried["occurrence_count"] == 2
+
+
+def test_an_attempt_that_later_gets_through_is_told_as_such(patched_db, db_path):
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:24", "10.0.0.24")
+    with models.get_conn(db_path) as conn:
+        first = bypass.detect(conn, device, "dns.google", STOPPED)
+        assert first is not None and bypass.detect(conn, device, "dns.google", Decision()) is None
+    now_open, = _alerts(db_path)
+    assert now_open["id"] == first and "may be using" in now_open["description"]
+    with models.get_conn(db_path) as conn:
+        assert bypass.detect(conn, device, "dns.google", STOPPED) is None
+    assert len(_alerts(db_path)) == 1, "an attempt that was stopped does not take back the warning"
+
+
+def _put_away(conn):
+    conn.execute("UPDATE alerts SET is_resolved = 1")
+
+
+def test_a_success_is_told_although_the_attempt_was_put_away(patched_db, db_path):
+    """"Nothing you need to do" was read and put away. An hour later it gets through."""
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:25", "10.0.0.25")
+    with models.get_conn(db_path) as conn:
+        assert bypass.detect(conn, device, "dns.google", STOPPED) is not None
+        _put_away(conn)
+        assert bypass.detect(conn, device, "dns.google", STOPPED) is None, "one attempt a day is enough"
+        assert bypass.detect(conn, device, "dns.google", Decision()) is not None
+    using, = _alerts(db_path)
+    assert using["is_resolved"] == 0 and "may be using" in using["description"]
+    with models.get_conn(db_path) as conn:
+        _put_away(conn)
+        for said in (Decision(), STOPPED):
+            assert bypass.detect(conn, device, "dns.google", said) is None, "and that one is news once a day"
+
+
+def test_a_pause_or_a_bedtime_is_no_protection_against_it(patched_db, db_path, tmp_path):
+    """While the device is paused nothing gets through, but "nothing you need to do" would be
+    wrong: once the pause is over, this does."""
+    device = _insert_device(db_path, "AA:BB:CC:DD:EE:26", "10.0.0.26")
+    proxy = _proxy(tmp_path, [])
+    query = DNSRecord.question("dns.google", "A").pack()
+    with models.get_conn(db_path) as conn:
+        models.set_device_policy(conn, device, internet_enabled=False)
+    proxy._process(query, "10.0.0.26")
+    assert _alerts(db_path) == _alerts(db_path, bypass.TRIED_TITLE) == []
+    with models.get_conn(db_path) as conn:
+        models.set_device_policy(conn, device, internet_enabled=True)
+    proxy.invalidate_snapshot()
+    proxy._process(query, "10.0.0.26")
+    assert len(_alerts(db_path)) == 1 and _alerts(db_path, bypass.TRIED_TITLE) == []
+
+
+@pytest.mark.parametrize("code, title", [
+    ("private_dns", bypass.TRIED_TITLE), ("list", bypass.TRIED_TITLE), ("own_block", bypass.TRIED_TITLE),
+    ("paused", None), ("bedtime", None), ("waiting", None), ("blocked", None), ("dinner", None),
+])
+def test_only_a_rule_about_the_website_counts_as_stopped(patched_db, db_path, code, title):
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:27", "10.0.0.27")
+    with models.get_conn(db_path) as conn:
+        bypass.detect(conn, device, "dns.google", Decision(BLOCK, code=code))
+        assert [row[0] for row in conn.execute("SELECT title FROM alerts")] == ([title] if title else [])
 
 
 def test_detection_can_be_turned_off(patched_db, db_path, tmp_path, monkeypatch):
@@ -312,7 +380,7 @@ def test_hostname_rules_cannot_affect_forwarding(patched_db, db_path, tmp_path, 
     assert DNSRecord.parse(proxy._forward(payload)).header.rcode == RCODE.NOERROR
     assert sent and sent[0][0] == "1.1.1.1"
     # blocking is a decision-stage concern only; _forward never calls decide()
-    monkeypatch.setattr("backend.dns.proxy.decide", lambda c: pytest.fail("decide in forward"))
+    monkeypatch.setattr("backend.dns.context.decide", lambda c: pytest.fail("decide in forward"))
     proxy._forward(payload)
 
 

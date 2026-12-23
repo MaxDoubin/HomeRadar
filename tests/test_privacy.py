@@ -510,7 +510,7 @@ def test_secret_like_settings_hidden():
 
 def test_export_holds_every_table_with_household_data(db_path):
     """"What Home Radar has stored" has to mean all of it; only public lists are left out."""
-    public_or_internal = {"cisa_kev", "blocklist_metadata", "threat_cache", "schema_version"}
+    public_or_internal = {"cisa_kev", "blocklist_metadata", "threat_cache", "schema_version", "feature_upgrades"}
     with _conn(db_path) as conn:
         tables = {row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}

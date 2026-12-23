@@ -15,6 +15,7 @@ from backend import category_choices, config, family, main, services
 from backend.db import models
 from backend.dns import categories as cat
 from backend.dns import category_lists as lists
+from backend.dns import context as context_module
 from backend.dns import proxy as proxy_module
 from backend.dns.blocklists import BlocklistManager
 from backend.wake import Wake
@@ -453,8 +454,8 @@ def _seed_mia(db, category="social", mode="on"):
 
 def test_a_persons_choice_reaches_decide_through_the_cached_context(wired, patched_db, monkeypatch):  # noqa: F811
     seen = []
-    real = proxy_module.decide
-    monkeypatch.setattr(proxy_module, "decide", lambda ctx: seen.append(ctx) or real(ctx))
+    real = context_module.decide
+    monkeypatch.setattr(context_module, "decide", lambda ctx: seen.append(ctx) or real(ctx))
     _seed_mia(patched_db)
     assert _ask(wired, "www.instagram.com").header.rcode == RCODE.NXDOMAIN
     assert seen[-1].category_modes == {"social": "on"}

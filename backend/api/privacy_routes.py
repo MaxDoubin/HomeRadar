@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticCustomError
 
 from backend import config, maintenance, privacy
 from backend.api.deps import logger, require_token
@@ -14,7 +15,16 @@ from backend.db import get_conn, models
 
 router = APIRouter(tags=["Privacy"], dependencies=[Depends(require_token)])
 
-Scope = Literal["traffic", "alerts", "events", "health"]
+
+def _known_scope(name: str) -> str:
+    known = sorted(privacy.delete_scopes())
+    if name not in known:
+        options = f"{', '.join(map(repr, known[:-1]))} or {known[-1]!r}"
+        raise PydanticCustomError("literal_error", "Input should be {expected}", {"expected": options})
+    return name
+
+
+Scope = Annotated[str, Field(max_length=40), AfterValidator(_known_scope)]
 
 
 class RetentionUpdate(BaseModel):
@@ -24,7 +34,7 @@ class RetentionUpdate(BaseModel):
 
 
 class DeleteRequest(BaseModel):  # noqa
-    scope: list[Scope] = Field(default_factory=lambda: ["traffic"], min_length=1)  # type: ignore[arg-type]
+    scope: list[Scope] = Field(default_factory=lambda: ["traffic"], min_length=1, max_length=20)
 
 
 class DeleteConfirm(DeleteRequest):

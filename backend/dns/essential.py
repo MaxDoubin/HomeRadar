@@ -51,7 +51,6 @@ from dataclasses import dataclass
 
 SOURCE = "always reachable"        # Decision.source; also what /dns/check reports
 REASON = "help that is always reachable"
-UNLOGGED = "a name that is never logged"
 
 CRISIS = "crisis"
 ABUSE = "abuse"
@@ -401,11 +400,6 @@ def tells(domain: str | None) -> bool:
     """Does a name from an old record or a log line point to help? Any case, any dot."""
     name = str(domain or "").strip().lower().rstrip(".")
     return bool(name) and (match(name) is not None or ending_after(name) is not None)
-
-
-def loggable(domain: str) -> str:
-    """What a log line may say about ``domain``: help names are never written out."""
-    return UNLOGGED if tells(domain) else domain
 
 
 # --- the addresses behind those names ------------------------------------------------

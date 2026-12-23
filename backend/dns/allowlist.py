@@ -76,15 +76,21 @@ def _active_entries(device_id: int | None, now: datetime | None = None) -> list[
     ]
 
 
+_FOR_GOOD = datetime.max.replace(tzinfo=timezone.utc)
+
+
 def _best(matches: list[dict]) -> dict:
-    # A confirmed entry can override a threat-list hit, so prefer it; then the device's own.
-    return max(matches, key=lambda r: (bool(r["threat_confirmed"]), r["scope"] == "device"))
+    # A confirmed entry can override a threat-list hit, so prefer it; then the one that lasts
+    # longest, because the website stays open until then; then the device's own.
+    return max(matches, key=lambda r: (
+        bool(r["threat_confirmed"]), r.get("_expires") or _FOR_GOOD, r["scope"] == "device",
+    ))
 
 
 def lookup(ctx: QueryContext) -> Override | None:
     """The allowlist stage of ``decide()``: household entries, then this device's own."""
     try:
-        entries = _active_entries((ctx.device or {}).get("id"))
+        entries = _active_entries((ctx.device or {}).get("id"), ctx.moment)
     except Exception:
         logger.warning("Could not read the allowlist", exc_info=True)
         return None
@@ -96,6 +102,7 @@ def lookup(ctx: QueryContext) -> Override | None:
         SOURCE_DEVICE if best["scope"] == "device" else SOURCE_HOUSEHOLD,
         best["domain"],
         bool(best["threat_confirmed"]),
+        best["expires_at"],
     )
 
 
@@ -175,8 +182,8 @@ def add(
                 raise ValueError("That website is already allowed.") from exc
         row = dict(conn.execute("SELECT * FROM dns_allowlist WHERE id = ?", (row_id,)).fetchone())
     invalidate()
-    logger.info(
-        "Allowlist: allowed %s (%s%s)%s", clean, scope,
+    logger.info(  # never the website: a log is read by others than the family
+        "Allowlist: one website allowed (%s%s)%s", scope,
         f" device {device_id}" if device_id is not None else "",
         f" for {minutes} min" if minutes else "",
     )
@@ -197,7 +204,7 @@ def remove(domain: str, scope: str, device_id: int | None = None) -> bool:
     invalidate()
     if removed:
         logger.info(
-            "Allowlist: removed %s (%s%s)", clean, scope,
+            "Allowlist: one website removed (%s%s)", scope,
             f" device {device_id}" if device_id is not None else "",
         )
     return removed

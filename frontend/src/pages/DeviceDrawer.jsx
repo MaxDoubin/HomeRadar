@@ -241,7 +241,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
       {trafficStatus === "loading" && <p className="subtle">{t("Loading…")}</p>}
       {trafficStatus === "error" && loadError(t("Couldn't load recent websites right now."))}
       {trafficStatus === "ready" && <>
-        {(traffic || []).slice(0, 8).map((item) => <p className="traffic-line" key={item.id}><span className="mono">{item.domain || item.dest_ip}</span><b className={item.was_blocked ? "danger-text" : "subtle"}>{item.was_blocked ? t("Blocked") : t("Allowed")}</b></p>)}
+        {(traffic || []).slice(0, 8).map((item) => <p className="traffic-line" key={item.id}>{item.block_category === "not_kept" ? <span className="subtle">{t("Website not kept")}</span> : <span className="mono">{item.domain || item.dest_ip}</span>}<b className={item.was_blocked ? "danger-text" : "subtle"}>{item.was_blocked ? t("Blocked") : t("Allowed")}</b></p>)}
         {!traffic?.length && <p className="subtle">{t("No activity recorded yet.")}</p>}
       </>}
     </Group>

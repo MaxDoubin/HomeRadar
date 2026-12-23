@@ -10,8 +10,10 @@ import { t } from "./i18n";
 export const isMissing = (err) => err?.status === 404;
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
 
-export const checkDomain = (domain, deviceId) =>
-  api(`/dns/check?domain=${encodeURIComponent(domain)}${deviceId != null ? `&device_id=${encodeURIComponent(deviceId)}` : ""}`);
+// `at` ("22:00") asks how the same check would go at another time of today. trace=1 also
+// lists the steps the decision went through; an older Home Radar ignores both.
+export const checkDomain = (domain, deviceId, at = "") =>
+  api(`/dns/check?domain=${encodeURIComponent(domain)}${deviceId != null ? `&device_id=${encodeURIComponent(deviceId)}` : ""}&trace=1${at ? `&at=${encodeURIComponent(at)}` : ""}`);
 
 // The built-in help list (crisis lines, Wi-Fi calling). There is no way to change it.
 export const getAlwaysReachable = () => api("/dns/always-reachable");

@@ -36,11 +36,16 @@ backend/
 │                        headers, demo-mode allow-list, token redaction in logs
 ├── pairing.py           Management token, six-digit pairing codes, per-IP and global
 │                        lockout, require_token
+├── features/            One file per feature: its tables, addresses and roles, hooks and
+│                        jobs (docs/ADDING_A_FEATURE.md); core.py describes the older parts
+├── jobs.py              Repeating background work that feature files ask for
 ├── services.py          Process-wide objects: BlocklistManager, CategoryManager, running DNSProxy
 ├── maintenance.py       Retention pruning, atomic verified backups and restore, health report
 ├── runtime_helpers.py   Packaged-desktop helpers (parent watchdog, missing-frontend warning)
 ├── tls.py               Shared TLS context for outbound HTTPS
 ├── activity.py          record_event(): the one writer for the household activity log
+├── person_state.py      internet_state(): is somebody's internet on right now, and why not
+├── mdns_advert.py       The name on the network under which phones find the appliance
 ├── family.py            People, device assignment, timed pauses, weekly bedtimes
 ├── quarantine.py        Approve-before-access quarantine and guest passes
 ├── timeline.py          Merged activity feed, weekly summary, impact numbers
@@ -65,9 +70,11 @@ backend/
 `router` that `main.py` mounts. FastAPI matches in registration order, so the include
 order in `routes.py` is part of the API's behaviour; new routers go at the end.
 `deps.py` holds shared dependencies. Write endpoints depend on `pairing.require_token`,
-so they need the token even from the appliance's own screen; reads are gated for remote
-clients by the prefix list in `security.py`. `tests/test_trust_boundary_review.py`
-enumerates every route and fails if one is outside that boundary. `hardening.py` adds the
+so they need the token even from the appliance's own screen. Who may use an address is a
+role (`public`, `home`, `viewer`, `parent`) that a file in `backend/features/` declares;
+`security.py` builds its table from those and from the app's own routes, and an address
+without a role needs the token. `tests/test_trust_boundary_review.py` enumerates every
+route and fails if one is outside that boundary. `hardening.py` adds the
 256 KB body limit (413), the `error: {code, message}` envelope and the
 `X-HomeRadar-API-Version` header. The OpenAPI and docs endpoints are switched off.
 
@@ -111,8 +118,12 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 
 | Module | Role |
 | --- | --- |
-| `proxy.py` | `DNSProxy`: supervised UDP and TCP listeners; three bounded worker pools (fast answers, upstream lookups, TCP); per-client rate limit and TCP caps; validated upstream forwarding with failover; custom local records; a policy snapshot cached for a few seconds; a background log writer |
-| `decision.py` | `decide(QueryContext) -> Decision`: the single ordered answer for every lookup |
+| `proxy.py` | `DNSProxy`: supervised UDP and TCP listeners; three bounded worker pools (fast answers, upstream lookups, TCP); per-client rate limit and TCP caps; validated upstream forwarding with failover; custom local records; a background log writer |
+| `snapshot.py` | The household's rules, read in one go with a fixed number of queries and kept in memory for up to two seconds |
+| `context.py` | `lookup_context()` puts together what one lookup is about; `decide_or_allow()` asks for the answer. `GET /dns/check` uses the same two |
+| `decision.py` | `decide(QueryContext) -> Decision`: the single ordered answer for every lookup, and on request the list of its steps |
+| `hooks.py` | Where feature files take part in an answer: `before_pause`, `quiet_time`, `before_lists`, `skip_match`, `observe` |
+| `home_names.py` | Home Radar's own names under `homeradar.home.arpa`, answered before any rule and never stored |
 | `essential.py` | Help that is always reachable: the hand-checked names (with source and date), whole-label matching, and the addresses the traffic monitor must skip |
 | `categories.py` | The `block_category` vocabulary |
 | `category_lists.py` | `CategoryManager`: built-in and downloaded list per category, household and per-device switches, the source and licence table |

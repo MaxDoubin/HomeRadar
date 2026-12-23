@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timedelta, timezone
 
-from backend import category_choices
+from backend import category_choices, features
 from backend.db import models
 from backend.dns import category_lists
 from backend.dns.policy import PAUSE_FOREVER, household_now, parse_instant, pause_active
@@ -80,8 +80,27 @@ def pause_view(paused_until: str | None, now: datetime) -> dict:
 
 # --- people ---------------------------------------------------------------
 
-def person_dict(conn, row, now: datetime | None = None) -> dict:
+def people(conn, rows, now: datetime | None = None) -> list[dict]:
+    """``person_dict`` of several people, with one look at the household for all of them."""
+    from backend import features, person_state, services  # late: they ask about this module
+
     now = now or household_now(models.get_setting(conn, "household_timezone"))
+    rows = list(rows)
+    states = person_state.internet_states(conn, services.dns_proxy, [row["id"] for row in rows], now)
+    extras = features.person_extras(conn)
+    return [
+        {**_stored_person(conn, row, now), "internet_state": states[row["id"]], "extras": extras.get(row["id"], {})}
+        for row in rows
+    ]
+
+
+def person_dict(conn, row, now: datetime | None = None) -> dict:
+    """A person as every page and app gets them. ``internet_state``: backend/person_state.py;
+    ``extras``: {feature: what a feature file adds}."""
+    return people(conn, [row], now)[0]
+
+
+def _stored_person(conn, row, now: datetime) -> dict:
     person = dict(row)
     person["schedule"] = {key: person.pop(key) for key in SCHEDULE_FIELDS}
     person.update(pause_view(person.pop("paused_until"), now))
@@ -199,6 +218,7 @@ def clear_person_effects(conn, device_ids: list[int]) -> None:
                WHERE device_id = ? AND pause_source = 'person'""",
             (device_id,),
         )
+    features.clear_person_effects(conn, device_ids)
 
 
 def assign_devices(conn, person_id: int, device_ids: list[int], *, replace: bool = False) -> None:
@@ -232,7 +252,9 @@ def unassign_devices(conn, device_ids: list[int]) -> None:
 def delete_person(conn, person_id: int) -> None:
     ids = [r["id"] for r in conn.execute("SELECT id FROM devices WHERE person_id = ?", (person_id,))]
     unassign_devices(conn, ids)
-    conn.execute("DELETE FROM person_category_choices WHERE person_id = ?", (person_id,))
+    for table, entry in features.tables().items():
+        if entry.person:
+            conn.execute(f"DELETE FROM {table} WHERE {entry.person} = ?", (person_id,))  # nosec B608
     conn.execute("DELETE FROM people WHERE id = ?", (person_id,))
 
 
@@ -324,7 +346,9 @@ def person_summary(conn, person_id: int, now: datetime | None = None) -> dict:
             f"SELECT COUNT(*) FROM alerts WHERE is_resolved = 0 AND device_id IN ({marks})",  # nosec B608
             ids,
         ).fetchone()[0]
-    return {
+    from backend import features  # late: a feature file may ask about this module
+
+    return features.person_summary(conn, person_id, {
         "person": person_dict(conn, get_person(conn, person_id), now),
         "devices": devices,
         "devices_total": len(devices),
@@ -336,4 +360,4 @@ def person_summary(conn, person_id: int, now: datetime | None = None) -> dict:
         ),
         "blocked_lookups_today": blocked,
         "open_alerts": alerts,
-    }
+    })

@@ -449,7 +449,7 @@ describe("Check a website, by kind and by whose choice", () => {
     ["person", "It's on the social media list, which is blocked for Mia.", "Family page"],
     ["device", "It's on the social media list, which is blocked for this device only.", "device's own page"],
   ])("names the %s", async (scope, sentence, where) => {
-    route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: { scope, person_id: 5, person_name: "Mia" } }) });
+    route({ "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ decided_by: { scope, person_id: 5, person_name: "Mia" } }) });
     await check({ deviceId: 7 });
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(where))).toBeInTheDocument();
@@ -458,8 +458,8 @@ describe("Check a website, by kind and by whose choice", () => {
   it("can ask again for one device, and allows for that device", async () => {
     route({
       "GET /devices": [{ id: 7, display_name: "Tablet" }],
-      "GET /dns/check?domain=instagram.com": answer({ blocked: false, category: null }),
-      "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: { scope: "person", person_id: 5, person_name: "Mia" } }),
+      "GET /dns/check?domain=instagram.com&trace=1": answer({ blocked: false, category: null }),
+      "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ decided_by: { scope: "person", person_id: 5, person_name: "Mia" } }),
     });
     await check();
     expect(await screen.findByText("is not blocked", { exact: false })).toBeInTheDocument();
@@ -470,7 +470,7 @@ describe("Check a website, by kind and by whose choice", () => {
   });
 
   it("explains a device that may do what its owner may not", async () => {
-    route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ blocked: false, category: null, exempt: { category: "social", decided_by: { scope: "device" }, blocked_for: { scope: "person", person_id: 5, person_name: "Mia" } } }) });
+    route({ "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ blocked: false, category: null, exempt: { category: "social", decided_by: { scope: "device" }, blocked_for: { scope: "person", person_id: 5, person_name: "Mia" } } }) });
     await check({ deviceId: 7 });
     expect(await screen.findByText("It's on the social media list, which is blocked for Mia but allowed on this device.")).toBeInTheDocument();
   });
@@ -491,7 +491,7 @@ describe("Check a website, by kind and by whose choice", () => {
     [{ category: "unheard of" }, "Está en una de las listas de bloqueo de Home Radar."],
   ])("explains %o in Spanish, with no English left", async (over, sentence) => {
     setLanguage("es");
-    route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: null, ...over }) });
+    route({ "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ decided_by: null, ...over }) });
     const { container } = show(<WebsiteCheck deviceId={7} autoCheck initialDomain="instagram.com" />);
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(container.querySelector(".website-result").textContent).not.toMatch(/\b(the|this|your|blocked|because)\b/i);
@@ -504,7 +504,7 @@ describe("Check a website, by kind and by whose choice", () => {
     ["Service unavailable", 503, /^No se pudo revisar ese sitio ahora/],
   ])("says in Spanish why a check failed: %s", async (reason, status, sentence) => {
     setLanguage("es");
-    route({ "GET /dns/check?domain=instagram.com&device_id=7": () => failure(reason, status) });
+    route({ "GET /dns/check?domain=instagram.com&device_id=7&trace=1": () => failure(reason, status) });
     const { container } = show(<WebsiteCheck deviceId={7} autoCheck initialDomain="instagram.com" />);
     expect(await screen.findByText(sentence)).toBeInTheDocument();
     expect(container).not.toHaveTextContent(reason);
@@ -517,7 +517,7 @@ describe("Check a website, by kind and by whose choice", () => {
   ])("says in Spanish why it could not be allowed: %s", async (reason, sentence) => {
     setLanguage("es");
     route({
-      "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: { scope: "home" } }),
+      "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ decided_by: { scope: "home" } }),
       "POST /dns/allow": () => failure(reason, 409),
     });
     show(<WebsiteCheck deviceId={7} autoCheck initialDomain="instagram.com" />);
@@ -526,7 +526,7 @@ describe("Check a website, by kind and by whose choice", () => {
   });
 
   it("explains an exemption and that protection is off", async () => {
-    route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ blocked: false, category: null, protection_on: false, exempt: { category: "social", decided_by: { scope: "person", person_name: "Mia" } } }) });
+    route({ "GET /dns/check?domain=instagram.com&device_id=7&trace=1": answer({ blocked: false, category: null, protection_on: false, exempt: { category: "social", decided_by: { scope: "person", person_name: "Mia" } } }) });
     await check({ deviceId: 7 });
     expect(await screen.findByText("It's on the social media list, which is blocked at home but allowed for Mia.")).toBeInTheDocument();
     expect(screen.getByText("Protection isn't running, so nothing is being blocked right now.")).toBeInTheDocument();

@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend import config
+from backend.dns.hooks import without_words
 
 logger = logging.getLogger("homeradar.hardening")
 
@@ -230,7 +231,10 @@ async def _validation_handler(request: Request, exc: RequestValidationError):
 
 
 async def _unhandled_handler(request: Request, exc: Exception):
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    # The address as the program writes it ("DELETE /dns/allow/{domain}"), and no error in its
+    # own words: a website can be in the address that was asked for and in the message.
+    route = getattr(request.state, "homeradar_route", None) or f"{request.method} (no known address)"
+    logger.error("Unhandled error on %s\n%s", route, without_words(exc))
     return JSONResponse(error_body(500, "Internal server error"), status_code=500)
 
 

@@ -50,7 +50,7 @@ The rules live in `backend/security.py` (HTTP), `backend/api/websocket.py` (`/ws
 
 **Host allow-list.** Every HTTP request and WebSocket handshake must address the appliance by a name it owns: `localhost`, loopback, `homeradar.local`, the machine's hostname (also with `.local`), its own interface addresses, the host in `HOMERADAR_PUBLIC_URL`, anything listed in `HOMERADAR_ALLOWED_HOSTS`, or a literal private, loopback or link-local IP address. The value must be a plain name or address with an optional numeric port. Anything else is answered with HTTP 421 (WebSocket: close code 4403). This is the defence against DNS rebinding. The check is skipped in demo mode, where the public hostname is not known in advance.
 
-**What needs the management token.**
+**What needs the management token.** Every address has a role, declared in `backend/features/`: `public`, `home` (a device at home without a token: private addresses only, never through a reverse proxy or from another website's page, JSON only, and limited per device), `viewer` or `parent`. An address without a declared role needs the token, and so does everything if the table cannot be built.
 
 | Request | The appliance's own screen | Any other device |
 |---|---|---|
@@ -67,7 +67,7 @@ A token is accepted from the `X-HomeRadar-Token` header or an `Authorization: Be
 
 **Pairing.** One long random management token per appliance. A new browser or phone gets it by entering a six-digit, single-use code that expires after ten minutes (30 minutes for the first-run code printed in the service log). Wrong guesses are counted in memory under a lock: five from one client address locks that address out for five minutes, and twenty in total locks pairing for everyone for five minutes. A guess made while no code is pending is refused without being counted. The appliance's address is shown beside the code and in the service log (in Docker's bridge mode it cannot be known, and the page then says to type the computer's own address), and the phone apps ask the person to compare it before typing the code (see "Security limitations").
 
-**WebSocket.** `/ws` checks `Host` and `Origin` before accepting, then the token. At most 50 dashboard connections are open at once (close code 1013 beyond that), and a connection is closed with 4401 when its token is regenerated. Browsers cannot send headers with a WebSocket, so the dashboard offers the token as a second WebSocket protocol name, which the server never repeats. Other clients may use the header, or the query string; `?token=` values are redacted from the access log.
+**WebSocket.** `/ws` checks `Host` and `Origin` before accepting, then the token. At most 50 dashboard connections are open at once (close code 1013 beyond that), and a connection is closed with 4401 when its token is regenerated. Browsers cannot send headers with a WebSocket, so the dashboard offers the token as a second WebSocket protocol name, which the server never repeats. Other clients may use the header, or the query string; `?token=` values are redacted from the access log. A WebSocket of a feature file passes the same checks of `Host`, `Origin` and role in `backend/security.py` before it is accepted, and one without a declared role needs the token.
 
 **Other request hardening.**
 

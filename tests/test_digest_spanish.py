@@ -37,7 +37,7 @@ def _titles_in_source() -> set[str]:
     found = set()
     for path in (ROOT / "backend").rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "ALERT_TITLE":
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("ALERT_TITLE", "TRIED_TITLE"):
                 value = node.value
             elif isinstance(node, ast.Call) and "create_alert" in getattr(node.func, "attr", ""):
                 value = next((word.value for word in node.keywords if word.arg == "title"), None)

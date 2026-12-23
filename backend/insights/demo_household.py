@@ -29,7 +29,7 @@ import random
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 
-from backend import category_choices, family
+from backend import category_choices, family, features
 from backend.activity import record_event
 from backend.db import models
 from backend.db.blockstats import SIMULATED_REASONS
@@ -148,6 +148,33 @@ _DEVICES = (
     ),
 )
 _ROUTER = {"mac": "B0:C5:54:4C:21:01", "hostname": "Wi-Fi router", "vendor": "TP-Link"}
+
+
+@dataclass(frozen=True)
+class DemoHome:
+    """The simulated household, for everything that fills it or plays in it."""
+
+    people: dict[str, int]   # "Mom", "Leo", "Sofia" -> id
+    devices: dict[str, int]  # "tv", "tablet", "phone", "laptop", "router" -> id
+    now: datetime
+    rng: random.Random
+
+
+def demo_home(conn, now: datetime | None = None, rng: random.Random | None = None) -> DemoHome:
+    """The simulated people and devices as they are now, at any time after the seeding.
+    Whoever was removed since then is missing."""
+    keys = {spec.mac: spec.key for spec in _DEVICES} | {_ROUTER["mac"]: "router"}
+    names = {person[0] for person in _PEOPLE}
+    return DemoHome(
+        people={row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM people") if row["name"] in names},
+        devices={
+            keys[row["mac"]]: row["id"]
+            for row in conn.execute("SELECT id, mac FROM devices WHERE discovery_sources LIKE '%\"demo\"%'")
+            if row["mac"] in keys
+        },
+        now=now or datetime.now(timezone.utc),
+        rng=rng or random.Random(),  # nosec B311: made-up demo data, not security
+    )
 
 
 def _household_network(conn) -> ipaddress.IPv4Network:
@@ -492,7 +519,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
     health = _seed_health(conn, network, now, rng)
 
     tablet_id: int = next(item["device_id"] for item in seeded if item["key"] == "tablet")
-    current = models.get_device_policy(conn, tablet_id)
+    current = models.stored_device_policy(conn, tablet_id)
     # The tablet's bedtime is Leo's. A second one of its own would only contradict it.
     models.set_device_policy(
         conn,
@@ -502,6 +529,7 @@ def seed_household_activity(conn, seed: int | None = None) -> dict:
         allowed_domains=current.get("allowed_domains") or [],
     )
     leo_start, leo_end = next(person[5] for person in _PEOPLE if "tablet" in person[4]) or (None, None)
+    features.seed_demo(conn, demo_home(conn, now, rng))
     scores = _rescore(conn, [item["device_id"] for item in seeded])
     return {
         "simulated": True,

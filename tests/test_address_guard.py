@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import backend.main as main
-from backend import config, protection
+from backend import config, mdns_advert, protection
 from backend.db import models
 from backend.monitor import address_guard as ag
 
@@ -767,19 +767,19 @@ def test_demo_visitors_can_look_but_not_confirm(patched_db, monkeypatch):
 @pytest.fixture
 def announcements(monkeypatch):
     calls = []
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: OLD)
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: OLD)
 
     def start(address=None):
-        address = address or main._lan_ipv4()
+        address = address or mdns_advert._lan_ipv4()
         if address is None:
             return None
         calls.append(("start", address))
         return "zc", type("Info", (), {"addresses": [bytes(int(p) for p in address.split("."))]})()
 
-    monkeypatch.setattr(main, "_start_mdns_advertisement", start)
-    monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad[0])))
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", start)
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad[0])))
     yield calls
-    main._stop_announcing()
+    mdns_advert._stop_announcing()
 
 
 def test_the_phone_apps_are_told_the_address_that_was_found(monkeypatch):
@@ -798,15 +798,15 @@ def test_the_phone_apps_are_told_the_address_that_was_found(monkeypatch):
             told.append("closed")
 
     monkeypatch.setattr(zeroconf, "Zeroconf", FakeZeroconf)
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: OLD)
-    first = main._start_mdns_advertisement(NEW)
-    main._start_mdns_advertisement()
-    main._stop_mdns_advertisement(first)
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: OLD)
+    first = mdns_advert._start_mdns_advertisement(NEW)
+    mdns_advert._start_mdns_advertisement()
+    mdns_advert._stop_mdns_advertisement(first)
     assert told == [[NEW], [OLD], "gone", "closed"]
 
 
 def test_the_new_address_is_announced_again_once(patched_db, announcements, network):
-    main._begin_announcing()
+    mdns_advert._begin_announcing()
     main._run_address_check()
     assert announcements == [("start", OLD)]
     network["reading"] = at(NEW)
@@ -818,8 +818,8 @@ def test_the_new_address_is_announced_again_once(patched_db, announcements, netw
 
 
 def test_an_appliance_that_started_without_a_network_is_announced_later(patched_db, announcements, network, monkeypatch):
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: None)
-    main._begin_announcing()
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: None)
+    mdns_advert._begin_announcing()
     assert announcements == []
     main._run_address_check()
     assert announcements == [("start", OLD)]
@@ -827,8 +827,8 @@ def test_an_appliance_that_started_without_a_network_is_announced_later(patched_
 
 def test_nothing_is_announced_when_announcing_is_off_or_over(patched_db, announcements, network):
     main._run_address_check()
-    main._begin_announcing()
-    main._stop_announcing()
+    mdns_advert._begin_announcing()
+    mdns_advert._stop_announcing()
     main._run_address_check()
     assert announcements == [("start", OLD), ("stop", "zc")]
 

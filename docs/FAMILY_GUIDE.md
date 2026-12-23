@@ -307,7 +307,8 @@ use are covered as well as the website.
 When a site will not open, go to **Traffic** and use **Check a website**. Type the address
 and Home Radar tells you what it would do and why: which rule matched, whether it is on
 your always-allowed list, or that nothing in Home Radar is stopping it (in which case the
-problem is probably the site itself or your connection).
+problem is probably the site itself or your connection). **Show how this was decided** lists
+every question Home Radar asked, also for [another time of the day](guide/engine-frame.md).
 
 If it is blocked, **Allow this website** adds it to your always-allowed list:
 

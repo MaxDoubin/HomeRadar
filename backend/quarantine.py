@@ -375,7 +375,7 @@ def guest_limited_policy(conn, device_id: int, domain: str, now: datetime | None
 
 def dns_decision(conn, device_id: int | None, domain: str, now: datetime | None = None) -> PolicyDecision | None:
     """Decision for a quarantined device, or None when quarantine does not apply."""
-    if device_id is None or not is_quarantined(conn, device_id):
+    if device_id is None or not is_quarantined(conn, device_id, now):
         return None
     if get_mode(conn) == "guest_limited":
         return guest_limited_policy(conn, device_id, domain, now)

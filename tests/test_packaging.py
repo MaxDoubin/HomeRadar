@@ -47,6 +47,13 @@ def test_data_files_land_where_the_frozen_code_looks(packager, tmp_path):
         command = command[command.index("--add-data") + 2:]
 
 
+def test_modules_named_only_in_text_are_packaged(packager, tmp_path):
+    """backend/features finds its files by looking, and each names its routes as text."""
+    command = packager.pyinstaller_command(tmp_path)
+    collected = {command[at + 1] for at, word in enumerate(command) if word == "--collect-submodules"}
+    assert collected == {"backend.features", "backend.api"}
+
+
 def test_folders_the_backend_serves_are_packaged(packager):
     """Each folder main.py serves from config.BASE_DIR must be copied beside the executable."""
     source = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
@@ -54,7 +61,7 @@ def test_folders_the_backend_serves_are_packaged(packager):
         "/".join(re.findall(r'"([^"]+)"', parts))
         for parts in re.findall(r'config\.BASE_DIR((?: / "[^"]+")+)', source)
     }
-    assert served == set(packager.SERVED)
+    assert served == {*packager.SERVED, *packager.SERVED_IF_THERE}
 
 
 def test_a_missing_dashboard_is_explained_before_the_slow_part(packager, tmp_path, monkeypatch):

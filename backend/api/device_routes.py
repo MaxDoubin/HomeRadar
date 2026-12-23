@@ -190,7 +190,7 @@ def get_device_policy(device_id: PathId):
     with get_conn() as conn:
         if models.get_device(conn, device_id) is None:
             raise HTTPException(status_code=404, detail="Device not found")
-        return models.get_device_policy(conn, device_id)
+        return models.stored_device_policy(conn, device_id)  # what the form saves again
 
 
 @router.put("/devices/{device_id}/policy", summary="Replace the protection policy for one device", dependencies=[Depends(require_token)])
@@ -199,7 +199,7 @@ def update_device_policy(device_id: PathId, update: DevicePolicyUpdate):
         with get_conn() as conn:
             # Such a rule would do nothing (backend/dns/essential.py), so say so. One saved
             # by an older version stays, or nothing else on this form could be saved.
-            saved = models.get_device_policy(conn, device_id)["blocked_domains"]
+            saved = models.stored_device_policy(conn, device_id)["blocked_domains"]
             for domain in update.blocked_domains:
                 if essential.covers(domain) and domain not in saved:
                     raise HTTPException(

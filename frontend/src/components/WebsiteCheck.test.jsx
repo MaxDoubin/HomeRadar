@@ -33,7 +33,7 @@ describe("Check a website for one device", () => {
     await type();
     expect(await screen.findByText("would be blocked on Kids tablet")).toBeInTheDocument();
     expect(screen.getByText("It's on the blocked websites list of this device.")).toBeInTheDocument();
-    expect(asked()).toEqual(["/dns/check?domain=games.example&device_id=3"]);
+    expect(asked()).toEqual(["/dns/check?domain=games.example&device_id=3&trace=1"]);
     // Allowing it goes to that device unless the person says otherwise.
     await userEvent.click(screen.getByRole("button", { name: "Allow this website" }));
     await waitFor(() => expect(api.mock.calls.some(([, o]) => o?.method === "POST")).toBe(true));

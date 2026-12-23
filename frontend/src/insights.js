@@ -43,6 +43,18 @@ const ALERT_GUIDES = [
     action: "Recognize it? Mark it as yours. If not, block it: websites and most apps stop working on it while it uses Home Radar. To take it off your Wi-Fi completely, change your Wi-Fi password.",
   },
   {
+    kind: "dns_tried",
+    match: /^This device tried to use its own encrypted DNS$/,
+    meaning: "This device looked for its own encrypted DNS, which would skip Home Radar's protection. Browsers and phones often do this on their own. Home Radar did not let it through.",
+    action: "You don't need to do anything.",
+  },
+  {
+    kind: "dns_using",
+    match: /^This device may be using its own encrypted DNS$/,
+    meaning: "This device may be using its own encrypted DNS, so Home Radar's protection may not work on it. Browsers and phones often do this on their own.",
+    action: "On the device, open the settings of the browser or the network and turn off “Secure DNS”, “Private DNS” or “DNS over HTTPS”. Or stop it for the whole home: in Home Radar's Settings, turn on “Block outside private DNS services”.",
+  },
+  {
     kind: "deauth",
     match: WIFI_DISCONNECTS,
     meaning: "Something is telling devices to leave your Wi-Fi. It can be ordinary, like a router restarting, but a steady stream can also be someone trying to push devices onto a fake network.",
@@ -80,6 +92,9 @@ const ALERT_GUIDES = [
   },
 ];
 
+// Blocking the device would not help, or would punish it for what it does on its own.
+const NOTHING_TO_BLOCK = ["blocked", "deauth", "dns_tried", "dns_using"];
+
 const FALLBACK_GUIDE = {
   kind: "general",
   meaning: "Home Radar noticed something on your network worth a quick look.",
@@ -108,7 +123,7 @@ export function explainAlert(alert) {
     // The page where the whole fix is, if the alert has one.
     page: guide.kind === "address" ? "Protection" : null,
     simulated: /simulated/i.test(alert?.description || ""),
-    canBlock: alert?.device_id != null && guide.kind !== "blocked" && guide.kind !== "deauth",
+    canBlock: alert?.device_id != null && !NOTHING_TO_BLOCK.includes(guide.kind),
     canTrust: alert?.device_id != null && (guide.kind === "new_device" || guide.kind === "anomaly"),
   };
 }

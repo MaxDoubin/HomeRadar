@@ -1,8 +1,8 @@
 """Adversarial review of the merged 2.0 API: every route sits behind the trust boundary.
 
-The route list is enumerated from the routers themselves, so a new route module
-that forgets the pairing token (or whose path is not covered by the security
-middleware) fails here instead of shipping.
+The route list is read from the app itself, so a new route module that forgets the pairing
+token, or whose feature file does not say who may use it (``ROLES`` in backend/features),
+fails here instead of shipping.
 """
 from __future__ import annotations
 
@@ -11,17 +11,11 @@ import re
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.routing import Route
+from starlette.requests import Request
 
-from backend.api.insights_routes import router as insights_router
-from backend.api.routes import router as api_router
-from backend.api.websocket import router as websocket_router
-from backend.security import (
-    _PUBLIC_PATHS,
-    ApplianceSecurityMiddleware,
-    host_allowed,
-    path_requires_auth,
-)
+from backend import features
+from backend.main import register_routes
+from backend.security import OWN_SOCKET, ApplianceSecurityMiddleware, app_routes, app_sockets, host_allowed
 
 LAN_STRANGER = ("192.168.1.77", 40000)
 INTERNET_STRANGER = ("203.0.113.9", 40000)
@@ -31,23 +25,37 @@ MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 PUBLIC_WRITES = {("POST", "/pair/claim")}
 
 
-def _walk(routes):
-    for route in routes:
-        inner = getattr(route, "original_router", None)
-        if inner is not None:
-            yield from _walk(inner.routes)
-        elif isinstance(route, Route):
-            yield route
+# Everything that may ever be used without the key, as "GET /path/{id}". This wave's and
+# first-ground's addresses are reserved here once, before they exist, so nobody edits this
+# file again without thinking hard about it.
+KEYLESS = {
+    "GET /status", "GET /health", "POST /pair/claim",
+    "GET /me/setup", "GET /me/connection", "POST /me/link-check",
+    "GET /me/cards", "POST /me/cards/{card}",
+    "GET /my/round/{kind}", "GET /rounds/now", "POST /rounds/join", "GET /rounds/{id}",
+    "POST /rounds/{id}/act", "POST /rounds/{id}/leave", "POST /rounds/{id}/door", "POST /rounds/{id}/end",
+}
 
 
-def _all_routes():
+def _new_app() -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    register_routes(app)
+    app.add_middleware(ApplianceSecurityMiddleware)
+    return app
+
+
+def _all_routes(app=None):
     found = [
-        (method, route.path)
-        for route in _walk([*api_router.routes, *insights_router.routes])
-        for method in sorted(route.methods - {"HEAD", "OPTIONS"})
+        (method, path)
+        for path, methods in app_routes(app or _new_app())
+        for method in sorted(methods - {"HEAD", "OPTIONS"})
     ]
     assert len(found) > 100, "route enumeration is broken"
     return found
+
+
+def _is_open(method: str, path: str) -> bool:
+    return features.roles().get(f"{method} {path}") in (features.PUBLIC, features.HOME)
 
 
 def _concrete(path: str) -> str:
@@ -56,19 +64,68 @@ def _concrete(path: str) -> str:
 
 @pytest.fixture
 def full_app(patched_db):
-    app = FastAPI()
-    app.include_router(api_router)
-    app.include_router(insights_router)
-    app.include_router(websocket_router)
-    app.add_middleware(ApplianceSecurityMiddleware)
-    return app
+    return _new_app()
 
 
-def test_every_api_path_is_covered_by_the_security_middleware():
-    uncovered = sorted(
-        {path for _, path in _all_routes() if path not in _PUBLIC_PATHS and not path_requires_auth(_concrete(path))}
+def _sockets(app) -> set[str]:
+    """The WebSockets, beside the dashboard's own, which asks for everything itself
+    (tests/test_websocket.py)."""
+    return {f"WEBSOCKET {path}" for path in app_sockets(app) if path != OWN_SOCKET}
+
+
+def undeclared(app) -> list[str]:
+    """Addresses nobody declared a role for."""
+    return sorted(({f"{method} {path}" for method, path in _all_routes(app)} | _sockets(app)) - features.roles().keys())
+
+
+def unreserved() -> list[str]:
+    """Addresses open to devices without the key that are not on the list above."""
+    named = {re.sub(r"\{[^}]+\}", "{}", route) for route in KEYLESS}
+    return sorted(
+        route for route, role in features.roles().items()
+        if role in (features.PUBLIC, features.HOME) and re.sub(r"\{[^}]+\}", "{}", route) not in named
     )
-    assert uncovered == [], f"add these to backend.security._PROTECTED_PREFIXES: {uncovered}"
+
+
+def test_every_address_says_who_may_use_it(full_app):
+    assert undeclared(full_app) == [], "add these to ROLES in the feature file they belong to"
+    assert unreserved() == [], "these would answer anybody without the key"
+
+
+def test_every_declared_address_exists(full_app):
+    existing = {f"{method} {path}" for method, path in _all_routes(full_app)} | _sockets(full_app)
+    assert app_sockets(full_app) == [OWN_SOCKET]
+    assert sorted(features.roles().keys() - existing) == []
+
+
+def answered_by_another(app) -> list[tuple[str, str]]:
+    """Ask every address through the whole app; those that a different one answered."""
+    answered: list[str | None] = []
+
+    @app.middleware("http")
+    async def note(request: Request, call_next):
+        response = await call_next(request)
+        answered.append(getattr(request.state, "homeradar_route", None))
+        chosen = request.scope.get("route")
+        answered.append(f"{request.method} {chosen.path}" if chosen else None)
+        return response
+
+    wrong = []
+    here = {"X-HomeRadar-Local": "1"}  # what the appliance's own screen sends
+    with TestClient(app, client=("127.0.0.1", 40000), headers=here) as local:
+        for method, path in _all_routes(app):
+            asked = f"{method} {path}"
+            answered.clear()
+            # Half a JSON object: a route with a body refuses it before it does anything.
+            broken = {"content": b"{", "headers": {"Content-Type": "application/json"}} if method in MUTATING else {}
+            local.request(method, _concrete(path), **broken)
+            wrong += [(asked, str(other)) for other in answered if other != asked][:1]
+    return wrong
+
+
+def test_no_address_is_answered_by_another_one(full_app):
+    """/devices/{device_id} would swallow a later /devices/answering."""
+    assert answered_by_another(full_app) == []
 
 
 @pytest.mark.parametrize("stranger", [LAN_STRANGER, INTERNET_STRANGER])
@@ -76,7 +133,7 @@ def test_unpaired_remote_client_is_refused_on_every_route(full_app, stranger):
     leaks = []
     with TestClient(full_app, client=stranger) as remote:
         for method, path in _all_routes():
-            if path in _PUBLIC_PATHS and method == "GET":
+            if _is_open(method, path) and method == "GET":
                 continue
             kwargs = {"json": {}} if method in MUTATING else {}
             status = remote.request(method, _concrete(path), **kwargs).status_code
@@ -91,7 +148,7 @@ def test_a_bad_token_is_refused_on_every_route(full_app):
     headers = {"X-HomeRadar-Token": "not-the-token"}
     with TestClient(full_app, client=LAN_STRANGER) as remote:
         for method, path in _all_routes():
-            if path in _PUBLIC_PATHS:
+            if _is_open(method, path):
                 continue
             kwargs = {"json": {}} if method in MUTATING else {}
             status = remote.request(method, _concrete(path), headers=headers, **kwargs).status_code
