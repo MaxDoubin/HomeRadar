@@ -159,7 +159,13 @@ for (const theme of ["light", "dark"]) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Kids' tablet" })).toBeVisible();
     await settle(page);
+    await expect(dialog.getByRole("combobox", { name: "Adult content" })).toHaveCount(1);
+    // axe takes words further down than the page behind the panel for off screen, so show it whole.
+    const size = page.viewportSize();
+    await page.setViewportSize({ ...size, height: 5000 });
+    expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
     expect.soft(await problems(page), "device panel").toEqual([]);
+    await page.setViewportSize(size);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
