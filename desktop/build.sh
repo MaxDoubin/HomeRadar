@@ -52,7 +52,7 @@ else
   python_cmd="${build_venv}/bin/python"
 fi
 "${python_cmd}" -m pip install --upgrade pip
-"${python_cmd}" -m pip install -r backend/requirements.txt pyinstaller
+"${python_cmd}" -m pip install -r desktop/requirements-build.txt
 
 # PyInstaller's --add-data separator is ';' on Windows and ':' elsewhere.
 if [[ "${OS:-}" == "Windows_NT" || "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "$(uname -s)" == CYGWIN* ]]; then

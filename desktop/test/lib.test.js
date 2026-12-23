@@ -137,3 +137,31 @@ test("rotateLog moves only oversized logs", () => {
   assert.equal(fs.readFileSync(`${log}.1`, "utf8").length, 10);
   assert.equal(lib.rotateLog(path.join(dir, "missing.log"), 5), false);
 });
+
+test("the Linux launcher drops the sandbox only when nothing lets it start", { skip: process.platform !== "linux" }, () => {
+  const { LINUX_LAUNCHER } = require("../afterPack");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hr-launcher-"));
+  const file = (name, text, mode = 0o644) => {
+    fs.writeFileSync(path.join(dir, name), text);
+    fs.chmodSync(path.join(dir, name), mode);
+    return path.join(dir, name);
+  };
+  const { execFileSync } = require("node:child_process");
+  const start = (restricted, profile, helperMode) => {
+    file("app.bin", "#!/bin/sh\necho \"$@\"\n", 0o755);
+    file("chrome-sandbox", "", helperMode);
+    const launcher = file("app", LINUX_LAUNCHER.replaceAll("@@BIN@@", "app.bin")
+      .replaceAll("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", file("restricted", restricted))
+      .replaceAll("/proc/self/attr/current", profile === null ? path.join(dir, "missing") : file("profile", profile)), 0o755);
+    return execFileSync(launcher, ["--x"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  };
+  try {
+    assert.equal(start("1\n", "unconfined\n", 0o755), "--no-sandbox --x");
+    assert.equal(start("1\n", null, 0o755), "--no-sandbox --x");
+    assert.equal(start("1\n", "homeradar (unconfined)\n", 0o755), "--x"); // the .deb's profile
+    assert.equal(start("1\n", "unconfined\n", 0o4755), "--x");
+    assert.equal(start("0\n", "unconfined\n", 0o755), "--x");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
