@@ -28,7 +28,7 @@ export function DnsSettings({ settings, setSettings }) {
   const refused = fieldErrors.custom_dns_records;
   const [unplaced, setUnplaced] = useState("");
   useEffect(() => {
-    const row = refused && rows.find((item) => item.name.trim() && refused.startsWith(`${item.name.trim().replace(/\.$/, "")} `));
+    const row = refused && rows.find((item) => item.name.trim() && refused.toLowerCase().startsWith(`${item.name.trim().toLowerCase().replace(/\.$/, "")} `));
     if (row) setRowErrors({ [row.id]: { name: refused } });
     setUnplaced(row ? "" : refused || "");
   }, [refused]);

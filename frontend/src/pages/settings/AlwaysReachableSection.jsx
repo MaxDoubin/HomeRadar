@@ -19,7 +19,7 @@ const VOICE_NUMBER = /(1-\d{3}-\d{3}-\d{4}|\b(?:988|911|211)\b)/;
 function Contact({ text, className }) {
   const parts = text.split(VOICE_NUMBER);
   return <span className={className}>{parts.map((part, index) => (index % 2 && parts.indexOf(part) === index
-    ? <a key={index} className="call-link" href={`tel:${part.length > 3 ? `+${part.replaceAll("-", "")}` : part}`}>{part}</a>
+    ? <a key={index} className={part.length > 3 ? "call-link" : "call-link short"} href={`tel:${part.length > 3 ? `+${part.replaceAll("-", "")}` : part}`}>{part}</a>
     : part))}</span>;
 }
 

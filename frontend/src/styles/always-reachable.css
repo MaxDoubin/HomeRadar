@@ -27,6 +27,7 @@
   /* A phone number is a target for a thumb: 44px, without pulling the sentence apart. The
      room around each sentence keeps two numbers from sharing the same spot. */
   .call-link { position: relative; padding: 16px 10px; margin: 0 -10px; }
+  .call-link.short { padding-left: 16px; margin-left: -16px; } /* 988, 911 and 211 are narrow */
   .always-reachable-list .contact { margin: 12px 0; }
   .always-reachable-list ul { row-gap: 22px; }
 }

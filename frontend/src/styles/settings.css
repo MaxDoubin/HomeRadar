@@ -5,6 +5,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .settings-group { margin-bottom: 28px; }
 .settings-group > h2 { margin: 0 0 10px; font-size: 17px; }
 .settings-form .toggle-row { margin-top: 4px; }
+.settings-form .row-end { flex-wrap: wrap; } /* a long message gets its own line on a phone */
 .advanced { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .advanced summary { font-size: 14px; color: var(--text-2); }
 .advanced .field { margin: 12px 0 0; }

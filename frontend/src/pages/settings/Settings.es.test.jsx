@@ -90,7 +90,7 @@ describe("Settings in Spanish", () => {
     await user.click(screen.getByRole("button", { name: "Agregar un nombre" }));
     const row = within(screen.getByRole("group", { name: "Nombre 1" }));
     const name = row.getByLabelText("Nombre");
-    await user.type(name, "988lifeline.org");
+    await user.type(name, "988Lifeline.org"); // phones like to start with a capital
     await user.type(row.getByLabelText("Dirección IP"), "192.168.1.10");
     await user.click(screen.getByRole("button", { name: "Guardar configuración de DNS" }));
     const spanish = "988lifeline.org siempre está disponible, así que no puede apuntar a otro lugar.";
