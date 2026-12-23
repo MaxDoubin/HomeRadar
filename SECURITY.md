@@ -153,7 +153,7 @@ A second review, just before the release, attacked the finished 2.0 code from th
 | The saved mail password could be sent to any server by a paired client | Paired client | It stays with the server it was typed for | `tests/test_data_really_gone.py` |
 | Backups could still contain the access token in unused space; a prepared backup could bring its own token | Someone with a backup file | Backups and restored files are cleaned and rebuilt | same |
 | "Delete history" left websites in a second list, in older backups and in unused space; a short retention left them in that list too | Someone with the disk or a backup | That list follows the visible history; the file is rebuilt; older backups are replaced if you leave the box ticked | same |
-| The Privacy page missed outside connections and called the weekly email "counts" while it named websites | Nobody; it was untrue | Every download is listed, with one off switch (`HOMERADAR_LIST_DOWNLOADS=false`); the email no longer names websites or addresses | same |
+| The Privacy page missed outside connections and called the weekly email "counts" while it named websites | Nobody; it was untrue | Every download is listed, with one off switch (`HOMERADAR_LIST_DOWNLOADS=false`); the email no longer names websites or addresses, also not for a device without a name | same, `tests/test_email_digest.py` |
 | The upgrade script followed links in the service's folder as root | Code already running as the service | Copies are made as the service user | `tests/test_installer_safety.py` |
 | Docker and systemd ignored the setting that decides whether forwarded addresses are believed | Remote client behind a proxy that passes `X-Forwarded-For` on | Both start `python -m backend.main` | `tests/test_hostile_requests.py` |
 
@@ -181,7 +181,7 @@ Home Radar does not upload this database to a Home Radar cloud service. The appl
 - CISA, for the Known Exploited Vulnerabilities catalog, checked about once a week.
 - Set `HOMERADAR_LIST_DOWNLOADS=false` to stop all of these downloads; the update buttons still work. Blocking is weaker without lists.
 - AbuseIPDB, only when an API key is configured: public destination IP addresses.
-- The configured SMTP provider, only when the weekly email is set up: the security score, counts, the names of new devices and the titles of recent alerts, without websites or addresses.
+- The configured SMTP provider, only when the weekly email is set up: the security score, counts, the titles of recent alerts, and the names of devices that are new or had an alert or a blocked danger, without websites or addresses. A device without a name is described by its maker or kind, never by its address.
 - The internet health check: the router, the upstream DNS servers and one small HTTPS test URL (`HOMERADAR_HEALTH_PROBE_URL`).
 - The upstream DNS servers: every lookup that is not blocked or answered from cache.
 
