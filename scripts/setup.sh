@@ -5,8 +5,8 @@
 #
 # Safe to run again. The new version is built next to the installed one while that keeps
 # working, so DNS is down only for the switch. The database is copied aside first, your
-# /etc/homeradar/homeradar.env values are kept, and if the new version does not start, the
-# previous one and its database come back.
+# /etc/homeradar/homeradar.env values are kept, and if anything goes wrong, the previous
+# version and its database come back.
 set -euo pipefail
 
 install_root=/opt/homeradar
@@ -21,6 +21,8 @@ new_root="${install_root}.new"
 old_root="${install_root}.old"
 keep_upgrade_copies=3
 health_timeout=90
+# A month of history from a busy home takes minutes to convert on an old disk.
+database_timeout=7200
 
 fail() {
   printf '%s\n' "$@" >&2
@@ -73,18 +75,28 @@ if [[ -f "${install_root}/backend/main.py" ]]; then previous=true; fi
 was_active=false
 if systemctl is-active --quiet homeradar.service 2>/dev/null; then was_active=true; fi
 
+timer_was_active=false
+if systemctl is-active --quiet homeradar-blocklists.timer 2>/dev/null; then timer_was_active=true; fi
+
 switched=false
 db_copy=""
+db_copied=false
 unit_copies=""
+database_job=""
 
 # Everything in the data folder belongs to the service user, so work there as that user: as
 # root, a link planted in the folder could make this script overwrite any file.
 as_service() { runuser -u "${service_user}" -- "$@"; }
 
-health() {
+# The port in the settings file, or the built-in one.
+api_port() {
   local port
   port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
-  curl --fail --silent --noproxy '*' --max-time 5 "http://127.0.0.1:${port:-8000}/health"
+  echo "${port:-8000}"
+}
+
+health() {
+  curl --fail --silent --noproxy '*' --max-time 5 "http://127.0.0.1:$(api_port)/health"
 }
 
 wait_until_healthy() {
@@ -96,12 +108,51 @@ wait_until_healthy() {
   return 1
 }
 
+# Say so before anything stops. The copy takes the size of the database once more; building
+# the indexes 2.0 adds to a 1.x history takes a little more than that again.
+check_free_space() {
+  local size needed free
+  if [[ ! -f "${data_root}/homeradar.db" ]]; then return 0; fi
+  size="$({ du --total --block-size=1M "${data_root}/homeradar.db" "${data_root}/homeradar.db-wal" 2>/dev/null || true; } |
+    tail -n 1 | cut -f 1)"
+  needed=$((size * 5 / 2 + 50))
+  free="$(df --output=avail --block-size=1M "${data_root}" | tail -n 1 | tr -d ' ')"
+  if ((free >= needed)); then return 0; fi
+  fail "There is not enough free disk space to upgrade safely, so nothing was changed." \
+    "The upgrade needs ${needed} MB free in ${data_root}; there are ${free} MB." \
+    "See what takes up space with: sudo du -xh --max-depth=2 / | sort -h | tail -n 20" \
+    "Removing downloaded packages often helps: sudo apt-get clean"
+}
+
+# Upgrades the database as its own step. On a large one this takes longer than a start may
+# take, and a slow disk must not look like a broken release.
+upgrade_database() {
+  local started=${SECONDS} next=30
+  (
+    cd "${install_root}"
+    exec timeout "${database_timeout}" runuser -u "${service_user}" -- \
+      env HOMERADAR_DATA_DIR="${data_root}" HOMERADAR_DB_PATH="${data_root}/homeradar.db" \
+      "${install_root}/.venv/bin/python" -c 'from backend.db import init_db; init_db()'
+  ) &
+  database_job=$!
+  while kill -0 "${database_job}" 2>/dev/null; do
+    sleep 1
+    if ((SECONDS - started >= next)); then
+      echo "Still preparing the database (${next} seconds so far). Please leave the computer on."
+      next=$((next * 2))
+    fi
+  done
+  wait "${database_job}" || return 1
+  database_job=""
+}
+
+# Puts the copy back by renaming it: that needs no free space and leaves no old copy behind.
 restore_database() {
   as_service rm -f "${data_root}/homeradar.db" "${data_root}/homeradar.db-wal" "${data_root}/homeradar.db-shm"
   local suffix
-  for suffix in "" -wal -shm; do
+  for suffix in -wal -shm ""; do
     if [[ -f "${db_copy}${suffix}" ]]; then
-      as_service cp -p "${db_copy}${suffix}" "${data_root}/homeradar.db${suffix}"
+      as_service mv "${db_copy}${suffix}" "${data_root}/homeradar.db${suffix}"
     fi
   done
 }
@@ -111,16 +162,26 @@ finish() {
   local rc=$?
   trap - EXIT
   set +e
+  if [[ -n "${database_job}" ]]; then
+    kill "${database_job}" 2>/dev/null
+    wait "${database_job}" 2>/dev/null
+  fi
   if [[ ${rc} -ne 0 && "${switched}" == true ]]; then
     systemctl stop homeradar.service
-    if [[ "${previous}" == true ]]; then
-      echo "The new version did not start. Putting the previous one back..." >&2
+    if [[ "${db_copied}" == true ]]; then restore_database; fi
+    if [[ "${previous}" == true && -d "${old_root}" ]]; then
+      echo "The new version could not take over. Putting the previous one back..." >&2
       rm -rf "${install_root}"
       mv "${old_root}" "${install_root}"
       if [[ -n "${unit_copies}" ]]; then cp -p "${unit_copies}"/* "${unit_root}/"; fi
-      if [[ -n "${db_copy}" ]]; then restore_database; fi
       systemctl daemon-reload
     fi
+  elif [[ ${rc} -ne 0 && -n "${db_copy}" ]]; then
+    # Unfinished, or no longer needed. An unfinished one may have filled the disk.
+    as_service rm -f "${db_copy}" "${db_copy}-wal" "${db_copy}-shm"
+  fi
+  if [[ ${rc} -ne 0 && "${timer_was_active}" == true ]]; then
+    systemctl start homeradar-blocklists.timer
   fi
   if [[ ${rc} -ne 0 && "${previous}" == true && "${was_active}" == true ]]; then
     systemctl start homeradar.service
@@ -137,6 +198,8 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 130' INT TERM
+
+check_free_space
 
 rm -rf "${new_root}"
 install -d -m 0755 -o root -g root "${new_root}"
@@ -201,19 +264,20 @@ fi
 
 # ---------------------------------------------------------------- switch over
 
+check_free_space # again: the build took some, and history grows
 if [[ "${was_active}" == true ]]; then systemctl stop homeradar.service; fi
 systemctl stop homeradar-blocklists.timer homeradar-blocklists.service 2>/dev/null || true
 
 if [[ -f "${data_root}/homeradar.db" ]]; then
   backup_dir="${data_root}/backups"
   as_service mkdir -p -m 0750 "${backup_dir}"
-  copy="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
+  db_copy="${backup_dir}/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
   for suffix in "" -wal -shm; do
     if [[ -f "${data_root}/homeradar.db${suffix}" ]]; then
-      as_service install -m 0600 "${data_root}/homeradar.db${suffix}" "${copy}${suffix}"
+      as_service install -m 0600 "${data_root}/homeradar.db${suffix}" "${db_copy}${suffix}"
     fi
   done
-  db_copy="${copy}"
+  db_copied=true
   echo "Database copied to ${db_copy}"
 fi
 
@@ -234,6 +298,12 @@ for kept in .env data backend/data; do
 done
 for unit in "${units[@]}"; do install -m 0644 "${install_root}/deploy/${unit}" "${unit_root}/"; done
 systemctl daemon-reload
+
+if [[ "${db_copied}" == true ]]; then
+  echo "Preparing the database for this version. A long history can take several minutes..."
+  upgrade_database || fail \
+    "The database could not be prepared. The reason is above, unless it took over two hours."
+fi
 
 if [[ ! -s "${data_root}/blocklist.txt" ]]; then
   # Before the very first start, so DNS blocking works at once. Best effort: a network
@@ -265,10 +335,9 @@ fi
 
 # ---------------------------------------------------------------- what to do next
 
-port="$(sed -n 's/^HOMERADAR_API_PORT=["'\'']\{0,1\}\([0-9]\{1,\}\).*/\1/p' "${env_file}" | tail -n 1)"
 appliance_ip="$(hostname -I | awk '{print $1}')"
 echo
-echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:${port:-8000}"
+echo "Home Radar is running at http://${appliance_ip:-127.0.0.1}:$(api_port)"
 echo "If it asks for a pairing code, this shows it:"
 echo "  sudo journalctl -u homeradar --no-pager | grep 'PAIRING CODE:' | tail -n 1"
 echo
