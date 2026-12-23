@@ -144,7 +144,7 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Bedtime until 7:00 AM")).toBe("Hora de dormir hasta las 7:00 a.m.");
     expect(tb("Bedtime starts at 1:30 PM")).toBe("La hora de dormir empieza a la 1:30 p.m.");
     expect(tb("Bedtime until 12:15 AM")).toBe("Hora de dormir hasta las 12:15 a.m.");
-    expect(tb("Laptop's safety score dropped to 60")).toBe("La puntuación de seguridad de Laptop bajó a 60");
+    expect(tb("Laptop's trust score dropped to 60")).toBe("La puntuación de confianza de Laptop bajó a 60");
     expect(tb("It dropped from 100 to 94. Reason: Blocked from known malware sites 2 times (6 points off)."))
       .toBe("Bajó de 100 a 94. Motivo: se le bloqueó la entrada a sitios de malware conocidos 2 veces (6 puntos menos).");
     expect(tb("It dropped from 100 to 94. Reasons: RTSP video service exposed (5 points off); Open security alert (1 point off)."))
@@ -239,7 +239,7 @@ describe("translateBackend in Spanish", () => {
   it("calls a kind of device what the rest of the app calls it", () => {
     const looks = (words) => tb(`Kitchen joined the network at 10.0.0.9 (aa:bb:cc:dd:ee:ff) and looks like ${words}.`);
     expect(looks("a smart device")).toMatch(/parece ser: dispositivo inteligente\.$/);
-    expect(looks("an access point")).toMatch(/parece ser: punto de acceso\.$/);
+    expect(looks("an access point")).toMatch(/parece ser: punto de acceso Wi-Fi\.$/);
     expect(looks("a camera")).toMatch(/parece ser: cámara\.$/);
     expect(looks("a TV")).toMatch(/parece ser: TV\.$/);
     // Every word the appliance has for a kind of device (TYPE_NOUNS in backend/insights/naming.py).
@@ -420,7 +420,7 @@ describe("what makes a sentence Spanish and a name not", () => {
     const spanish = "Dispositivo inteligente Espressif se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: dispositivo inteligente (62% de certeza).";
     expect(tb("Espressif iot device joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like a iot device (62% sure).", PLUG)).toBe(spanish);
     expect(tb("Espressif IoT device joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like an IoT device (62% sure).", PLUG)).toBe(spanish);
-    expect(tb("NAS joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like a NAS.")).toBe("NAS se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: NAS.");
+    expect(tb("NAS joined the network at 192.168.1.9 (24:0A:C4:46:11:02) and looks like a NAS.")).toBe("NAS se conectó a la red en 192.168.1.9 (24:0A:C4:46:11:02) y parece ser: almacenamiento en red (NAS).");
   });
 
   it("writes hours the way the rest of the app does", () => {
@@ -453,7 +453,7 @@ describe("whose words a name is", () => {
 
   it("gives the description its article where Spanish needs one", () => {
     expect(tb("Stopped 4 lookups of dangerous websites from Espressif smart device", PLUG)).toBe("Se detuvieron 4 consultas del dispositivo inteligente Espressif a sitios web peligrosos");
-    expect(tb("HP printer's safety score dropped to 60", PRINTER)).toBe("La puntuación de seguridad de la impresora HP bajó a 60");
+    expect(tb("HP printer's trust score dropped to 60", PRINTER)).toBe("La puntuación de confianza de la impresora HP bajó a 60");
     expect(tb("Paused the internet on Nintendo game console for 15 minutes", CONSOLE)).toBe("Se pausó el internet en la consola de videojuegos Nintendo por 15 minutos");
     expect(tb("example.com is now allowed for a while on Espressif smart device", PLUG)).toBe("example.com está permitido por un tiempo en el dispositivo inteligente Espressif");
     expect(tb("Espressif smart device's guest pass was ended early", PLUG)).toBe("Se terminó antes de tiempo el pase de invitado: dispositivo inteligente Espressif");

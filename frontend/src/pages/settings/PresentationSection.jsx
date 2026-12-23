@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { api } from "../../api";
 import { Icon } from "../../icons";
-import { formatClock } from "../../insights";
 import { t } from "../../lib/i18n";
 import { Notice } from "../../components/Notice";
 import { SettingsGroup } from "./SettingsGroup";
+import { clockTime, formatNumber } from "../../lib/clock";
 
 export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoStory }) {
   const [demoBusy, setDemoBusy] = useState("");
@@ -23,9 +23,9 @@ export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoS
       const deviceCount = result?.devices?.length || 0;
       const parts = [
         deviceCount === 1 ? t("{total} device", { total: 1 }) : t("{total} devices", { total: deviceCount }),
-        t("{count} website lookups", { count: Number(result?.dns_queries || 0).toLocaleString() }),
+        t("{count} website lookups", { count: formatNumber(result?.dns_queries) }),
       ];
-      if (bedtimeDevice) parts.push(t("a {time} bedtime for {name}", { time: formatClock(result.bedtime.block_start), name: bedtimeDevice.name }));
+      if (bedtimeDevice) parts.push(t("a {time} bedtime for {name}", { time: clockTime(result.bedtime.block_start), name: bedtimeDevice.name }));
       say("good", t("Added simulated activity: {parts}. Everything added is labeled as simulated.", { parts: parts.join(", ") }));
       await onRefreshDashboard?.();
     } catch (err) {

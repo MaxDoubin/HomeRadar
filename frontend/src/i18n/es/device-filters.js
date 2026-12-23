@@ -3,6 +3,7 @@ export default {
   "Filter devices": "Filtrar dispositivos",
   // "All" devices; alerts.js has the feminine "All" for alerts.
   "devices|All": "Todos",
+  "devices|Blocked": "Bloqueados",
   "Online now": "En línea ahora",
   "Sort by": "Ordenar por",
   "Name": "Nombre",

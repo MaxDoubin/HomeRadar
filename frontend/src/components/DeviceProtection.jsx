@@ -166,7 +166,7 @@ export function DeviceProtection({ deviceId }) {
   const householdYt = state ? t(state.youtube_restricted || "off") : "";
   if (missing && allowMissing) return null;
   return <section className="device-protection" aria-label={t("Protection for this device")}>
-    <h3>{t("Protection")}</h3>
+    <h4>{t("Protection")}</h4>
     {!missing && <>
       <label className="field"><span>{t("Safe search")}</span>
         <select value={toSs(mine.safesearch)} disabled={!state || busy} onChange={(e) => {
@@ -189,7 +189,7 @@ export function DeviceProtection({ deviceId }) {
       {hasOverride && <button type="button" onClick={reset} disabled={busy}>{t("Use household settings")}</button>}
       {error && <Notice tone="warn" text={error} />}
     </>}
-    {!allowMissing && <h3>{t("Always allowed websites")}</h3>}
+    {!allowMissing && <h4>{t("Always allowed websites")}</h4>}
     <AllowedWebsites deviceId={deviceId} onMissing={() => setAllowMissing(true)} />
   </section>;
 }

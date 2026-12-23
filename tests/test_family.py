@@ -184,7 +184,10 @@ def test_person_pause_fans_out_and_resumes(client, auth_headers, patched_db, mon
     _freeze(monkeypatch, start)
     out = client.post(f"/people/{mia['id']}/pause", json={"duration": "tomorrow"}, headers=auth_headers).json()
     assert out["paused"] is True
-    assert out["paused_until"] == "2026-03-09T11:00:00+00:00"
+    # In the household's own time, exactly as the bedtime cards get it for the devices.
+    assert out["paused_until"] == "2026-03-09T07:00:00-04:00"
+    with models.get_conn(patched_db) as conn:
+        assert {d["paused_until"] for d in list_bedtimes(conn, start)["devices"]} == {out["paused_until"]}
     for device_id in (d1, d2):
         assert evaluate_policy(_policy(patched_db, device_id), "x.com", start + timedelta(hours=8)).blocked
         assert not evaluate_policy(_policy(patched_db, device_id), "x.com", datetime(2026, 3, 9, 7, 1, tzinfo=NY)).blocked
@@ -308,6 +311,26 @@ def test_list_bedtimes_reports_active_window(client, auth_headers, patched_db):
         assert (
             entry["block_start"] == "21:00:00" and entry["summary"] == "Bedtime starts at 9:00 PM"
         )
+        # The whole schedule is there too, whichever window comes next.
+        assert entry["nights"] == [
+            {"when": "school", "start": "21:00", "end": "07:00"},
+            {"when": "weekend", "start": "23:00", "end": "09:00"},
+        ]
+
+
+def test_bedtime_nights_says_every_night_only_when_it_is():
+    from backend.insights.bedtime import bedtime_nights
+
+    same = {"school_start": "21:00", "school_end": "07:00", "weekend_start": "21:00", "weekend_end": "07:00"}
+    every = [{"when": "every", "start": "21:00", "end": "07:00"}]
+    assert bedtime_nights(same) == every
+    assert bedtime_nights({"block_start": "21:00", "block_end": "07:00"}) == every
+    # Only school nights set, and no other bedtime to fall back on.
+    assert bedtime_nights({"school_start": "21:00", "school_end": "07:00"}) == [
+        {"when": "school", "start": "21:00", "end": "07:00"}
+    ]
+    assert bedtime_nights({"block_start": "21:00", "block_end": "21:00"}) == []
+    assert bedtime_nights({}) == []
 
 
 def test_list_bedtimes_reports_timed_pause(client, auth_headers, patched_db, monkeypatch):

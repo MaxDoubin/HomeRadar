@@ -41,9 +41,6 @@ export default {
   // Honest wording when protection is off or only covers some devices.
   "Home Radar is watching {count}\u00a0device.": "Home Radar vigila {count}\u00a0dispositivo.",
   "Home Radar is watching {count}\u00a0devices.": "Home Radar vigila {count}\u00a0dispositivos.",
-  "It isn't checking websites because protection is turned off.": "No está revisando sitios web porque la protección está desactivada.",
-  "It isn't checking websites for any of them yet.": "Aún no revisa los sitios web de ninguno.",
-  "It checks websites for {covered} of them.": "Revisa los sitios web de {covered} de ellos.",
   "device on your network": "dispositivo en tu red",
   "devices on your network": "dispositivos en tu red",
   "{covered} of {total}": "{covered} de {total}",
@@ -64,4 +61,6 @@ export default {
   "Home Radar isn't protecting your devices yet.": "Home Radar aún no protege tus dispositivos.",
   "Review protection": "Revisar la protección",
   "Finish setup": "Terminar la configuración",
+  "We couldn't load the bedtimes right now.": "No pudimos cargar las horas de dormir en este momento.",
+  "We couldn't load the security checks right now.": "No pudimos cargar las revisiones de seguridad en este momento.",
 };

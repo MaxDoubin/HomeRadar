@@ -103,7 +103,7 @@ const timeline = { has_more: true, next_cursor: "c1", items: [
   entry(7, "protection_change", "A protection setting changed", "Security notifications were turned off"),
   entry(8, "alert_raised", "New alert: New device connected", "Device (private address) joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet.", { device: { custom_name: null, device_type: "unknown", vendor: "Private / randomized MAC", uses_private_address: true, display_name: "Device (private address)" } }),
   entry(9, "alert_raised", "New alert: Many Wi-Fi disconnect frames seen", "Simulated: 40 deauth frames in 10 seconds."),
-  entry(10, "score_change", "Living room TV's safety score dropped to 60", "It dropped from 90 to 60.", tv),
+  entry(10, "score_change", "Living room TV's trust score dropped to 60", "It dropped from 90 to 60.", tv),
   entry(11, "threat_blocked", "Stopped 3 lookups of dangerous websites from Living room TV", "Living room TV tried to reach a known-bad website 3 times this hour. Example: bad.example.com. It was blocked before it could cause harm.", tv),
   entry(12, "threat_blocked", "Stopped 1 lookup of a dangerous website", "A device tried to reach a known-bad website 1 time this hour. It was blocked before it could cause harm."),
 ] };

@@ -15,6 +15,9 @@ const history = { range: "24h", bucket_seconds: 600, availability_pct: 99.4, buc
   { start: iso(120), samples: 10, availability_pct: 100, gateway_ms_avg: 2, dns_ms_avg: 20, dns_ms_min: 10, dns_ms_max: 30, https_ms_avg: 110, https_ms_min: 90, https_ms_max: 150 },
   { start: iso(60), samples: 10, availability_pct: 80, gateway_ms_avg: 3, dns_ms_avg: 40, dns_ms_min: 10, dns_ms_max: 90, https_ms_avg: 200, https_ms_min: 90, https_ms_max: 400 },
 ] };
+// A whole period of checks, ending now: what the appliance sends once it has run that long.
+const watched = (range, seconds) => ({ range, bucket_seconds: seconds / 144, availability_pct: 99.4, buckets: Array.from({ length: 144 }, (_, i) => (
+  { ...history.buckets[i % 2], start: new Date(now - (144 - i) * (seconds / 144) * 1000).toISOString() })) });
 const outages = [
   { id: 1, kind: "outage", cause: "isp", started_at: iso(300), ended_at: iso(290), duration_seconds: 600, ongoing: false, cause_text: "Your internet provider was down.", summary: "Internet out for 10 minutes" },
   { id: 2, kind: "slowdown", cause: "slow", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "Lookups were slow.", summary: "Slow internet" },
@@ -32,7 +35,7 @@ function route(map) {
     return value;
   });
 }
-const base = () => ({ "GET /internet-health/status": online, "GET /internet-health/history?range=24h": history, "GET /internet-health/outages?limit=50": outages, "GET /router-checkup": checkup });
+const base = () => ({ "GET /internet-health/status": online, "GET /internet-health/history?range=24h": watched("24h", 86400), "GET /internet-health/outages?limit=50": outages, "GET /router-checkup": checkup });
 beforeEach(() => { mocks.api.mockReset(); setLanguage("es"); });
 afterEach(() => setLanguage("en"));
 
@@ -63,6 +66,6 @@ describe("InternetHealth in Spanish", () => {
     setLanguage("en");
     expect(formatDuration(45)).toBe("45 sec");
     expect(describeHistory({ buckets: [] }, "7 days")).toBe("No internet checks were recorded in the last 7 days yet.");
-    expect(describeHistory(history, "24 hours")).toBe("Your internet was available 99.4% of the last 24 hours. A typical website lookup took 30 ms. The slowest web check took 400 ms.");
+    expect(describeHistory(watched("24h", 86400), "24 hours")).toBe("Your internet was available 99.4% of the last 24 hours. A typical website lookup took 30 ms. The slowest web check took 400 ms.");
   });
 });

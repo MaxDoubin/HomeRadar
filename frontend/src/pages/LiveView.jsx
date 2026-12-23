@@ -5,10 +5,9 @@ import { deviceMaker, deviceName, deviceTypeLabel, explainAlert, usesPrivateAddr
 import { DeviceRow } from "../components/DeviceRow";
 import { HabitProfile, hourLabel } from "../components/HabitProfile";
 import { parseTimestamp, timeAgo } from "../lib/time";
-import { getLanguage, t, tc } from "../lib/i18n";
+import { localeFor } from "../lib/clock";
+import { t, tc } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
-
-const dateLocale = () => (getLanguage() === "es" ? "es-US" : undefined);
 
 // Kept as named exports of the Live view for existing importers.
 export { HabitProfile, timeAgo };
@@ -23,22 +22,26 @@ const HABITS_SCENARIO = { kind: "night_upload", label: "Camera awake at 3 AM", i
 
 const MAX_MAP_DEVICES = 13;
 const NEW_DEVICE_WINDOW_MS = 24 * 3600 * 1000;
-const INTERNET = { x: 50, y: 7 };
+const INTERNET = { x: 50, y: 9 };
 const ROUTER = { x: 50, y: 30 };
-const RADAR = { x: 22, y: 12 };
+const RADAR = { x: 22, y: 14 };
 
-const TOP_Y = 56;
-const BOTTOM_Y = 84;
+// Up to this many devices fit in one row, on a map that is less tall. The rows are set for the
+// two heights in live.css: under each icon there is room for a name of three lines and its state.
+const ONE_ROW = 6;
+const ONE_ROW_Y = 64;
+const TOP_Y = 50;
+const BOTTOM_Y = 76;
 
 // Two staggered rows. Bottom-row devices sit in the gaps between top-row
 // devices and their links curve down through those gaps, so no link ever
 // passes underneath another device.
 function layoutDevices(devices) {
   const shown = devices.filter((device) => !["router", "access_point"].includes(device.device_type)).slice(0, MAX_MAP_DEVICES);
-  if (shown.length <= 6) {
+  if (shown.length <= ONE_ROW) {
     return shown.map((device, index) => {
       const x = shown.length === 1 ? 50 : 14 + (index * 72) / (shown.length - 1);
-      return { device, x, y: 64, path: `M${ROUTER.x} ${ROUTER.y} L${x} 64` };
+      return { device, x, y: ONE_ROW_Y, path: `M${ROUTER.x} ${ROUTER.y} L${x} ${ONE_ROW_Y}` };
     });
   }
   const topCount = Math.ceil((shown.length + 1) / 2);
@@ -80,7 +83,8 @@ function deviceState(device) {
 const stateWord = (state) => (state === "blocked" ? tc("device", "blocked") : state === "pending" ? t("needs review") : t("trusted"));
 
 // Screen readers and tooltips get the full name, type and status; the map only has room for a short label.
-// Starts with exactly what the map shows, so saying the visible words also finds the device.
+// `name` is the label as drawn on the map, with the status right after it as on screen, so
+// voice control users can say what they see.
 export function nodeDescription(device, name = deviceName(device)) {
   const state = deviceState(device);
   const vars = { name, type: deviceTypeLabel(device.device_type), state: stateWord(state), ip: device.ip };
@@ -115,7 +119,7 @@ function HiddenDevices({ devices, onSelect }) {
   </div>;
 }
 
-function LiveMap({ devices, event, onSelect }) {
+function LiveMap({ devices, event, filtering, onSelect }) {
   const placed = useMemo(() => layoutDevices(devices), [devices]);
   const router = routerDevice(devices);
   const hidden = useMemo(() => hiddenDevices(devices), [devices]);
@@ -123,10 +127,13 @@ function LiveMap({ devices, event, onSelect }) {
   const kind = event?.kind;
   const focus = placed.find((item) => item.device.id === focusId);
   const blockedTarget = kind === "malicious_dns" ? (event.alert?.title || "").split(": ").pop() : "";
-  return <div className="live-map" role="group" aria-label={t("Map of your home network")}>
+  // Each name gets the space up to the next device in its row, so names never overlap.
+  const perRow = placed.length <= ONE_ROW ? placed.length : Math.ceil((placed.length + 1) / 2);
+  const room = perRow > 1 ? `${(placed.length <= ONE_ROW ? 72 : 76) / (perRow - 1)}%` : undefined;
+  return <div className={`live-map${placed.length <= ONE_ROW ? " one-row" : ""}`} role="group" aria-label={t("Map of your home network")}>
     <svg className="map-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <line x1={INTERNET.x} y1={INTERNET.y} x2={ROUTER.x} y2={ROUTER.y} />
-      <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className="link-radar" />
+      <line x1={RADAR.x} y1={RADAR.y} x2={ROUTER.x} y2={ROUTER.y} className={`link-radar${filtering === false ? " off" : ""}`} />
       {placed.map(({ device, path }) => <path key={device.id} d={path}
         className={`${deviceState(device)}${device.id === focusId ? ` focus ${kind}` : ""}`} />)}
     </svg>
@@ -141,7 +148,7 @@ function LiveMap({ devices, event, onSelect }) {
     <div className={`map-node fixed radar${kind === "malicious_dns" ? " stopping" : ""}`} style={{ left: `${RADAR.x}%`, top: `${RADAR.y}%` }}>
       <span className="node-dot"><DeviceIcon name="radar" /></span>
       <span className="node-label">{t("Home Radar")}</span>
-      <span className="node-meta">{t("Checks website lookups")}</span>
+      {filtering !== undefined && <span className="node-meta">{filtering ? t("Checks website lookups") : t("Protection is off")}</span>}
       {kind === "malicious_dns" && blockedTarget && <span key={event.id} className="stop-badge"><Icon name="stop" /> {t("Blocked {target}", { target: blockedTarget })}</span>}
     </div>
     {placed.map(({ device, x, y }) => {
@@ -149,11 +156,11 @@ function LiveMap({ devices, event, onSelect }) {
       const isFocus = device.id === focusId;
       return <button key={device.id} type="button"
         className={`map-node ${state}${isFocus ? ` focus ${kind}` : ""}`}
-        style={{ left: `${x}%`, top: `${y}%` }} onClick={() => onSelect(device)}
+        style={{ left: `${x}%`, top: `${y}%`, "--room": room }} onClick={() => onSelect(device)}
         aria-label={nodeDescription(device, mapLabel(device))} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>{" "}
-        <span className="node-meta">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
+        <span className="node-meta" aria-hidden="true">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
       </button>;
     })}
     {kind === "malicious_dns" && focus && <span key={event.id} className="packet" aria-hidden="true" style={{
@@ -203,7 +210,7 @@ function Investigation({ event, device, onAct }) {
   const steps = [
     { label: t("Manufacturer"), value: deviceMaker(device) || t("Unknown"), detail: [device.mac ? t("Its hardware address starts with {prefix}.", { prefix: device.mac.slice(0, 8) }) : "", hint].filter(Boolean).join(" ") },
     { label: t("Name"), value: device.hostname || t("No name broadcast"), detail: device.hostname ? t("It announced this name on the network.") : t("Many cheap smart-home gadgets don't announce a name.") },
-    { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(dateLocale(), { month: "long", day: "numeric", year: "numeric" }) }) },
+    { label: t("First seen"), value: timeAgo(device.first_seen), detail: isNew ? t("It hasn't been on this network before.") : t("Home Radar has known about it since {date}.", { date: firstSeen.toLocaleDateString(localeFor(), { month: "long", day: "numeric", year: "numeric" }) }) },
     { label: t("Looks like"), value: deviceTypeLabel(device.device_type), detail: confidence > 0 ? t("{confidence}% confident, based on its manufacturer and how it behaves.", { confidence }) : t("Home Radar can't tell what this is from its manufacturer and behavior.") },
     { label: t("Trust score"), value: score != null ? t("{score} / 100", { score }) : t("Calculating…"), detail: approved ? t("Your family has approved this device.") : t("Devices stay lower until your family approves them.") },
   ];
@@ -334,7 +341,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
       {showDemoLabel && <span className="demo-label">{t("Demo: simulated events")}</span>}
     </div>
     {demoAvailable && <div className="scenario-bar" role="group" aria-label={t("Demo scenarios")}>
-      <span className="scenario-title">{t("Try a scenario")}</span>
+      <span className="scenario-title">{t("Try a scenario (pretend events)")}</span>
       {scenarios.map((scenario) => <button key={scenario.kind} onClick={() => onRunScenario(scenario.kind)} disabled={busy}
         className={event?.kind === scenario.kind ? "selected" : ""}>
         <Icon name={scenario.icon} />{t(scenario.label)}
@@ -343,7 +350,7 @@ export default function LiveView({ data, event, story, demoAvailable, onRunScena
     </div>}
     {event?.error && <p className="inline-error" role="alert">{event.error}</p>}
     <div className="live-layout">
-      <LiveMap devices={devices} event={event?.error ? null : event} onSelect={onSelect} />
+      <LiveMap devices={devices} event={event?.error ? null : event} filtering={data.status?.dns_enabled} onSelect={onSelect} />
       <aside className="live-panel">{panel}</aside>
     </div>
     <LiveDeviceList devices={devices} onSelect={onSelect} />

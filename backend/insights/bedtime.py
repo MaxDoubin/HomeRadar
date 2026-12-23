@@ -6,7 +6,7 @@ always allows still open, so the summaries here only speak of the bedtime itself
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from backend.db import models
 from backend.dns.policy import (
@@ -17,6 +17,7 @@ from backend.dns.policy import (
     in_window,
     is_valid_clock,
     next_window_change,
+    night_window,
     parse_instant,
     pause_active,
     schedule_window,
@@ -59,6 +60,26 @@ def timezone_info(conn) -> tuple[str, str]:
     return name, source
 
 
+# Any one school night (a Monday) and any one weekend night (a Saturday).
+_SAMPLE_NIGHTS = (("school", date(2024, 1, 1)), ("weekend", date(2024, 1, 6)))
+
+
+def bedtime_nights(policy: dict) -> list[dict]:
+    """The whole schedule, so a screen can show it without guessing.
+
+    One ``every`` entry when all nights are alike, else one entry per kind of
+    night that has a bedtime.
+    """
+    windows = [(kind, night_window(policy, night)) for kind, night in _SAMPLE_NIGHTS]
+    if windows[0][1] is not None and windows[0][1] == windows[1][1]:
+        windows = [("every", windows[0][1])]
+    return [
+        {"when": kind, "start": window[0].strftime("%H:%M"), "end": window[1].strftime("%H:%M")}
+        for kind, window in windows
+        if window is not None
+    ]
+
+
 def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
     """Describe one device's bedtime, or None when it has no schedule or pause.
 
@@ -99,6 +120,7 @@ def device_bedtime(policy: dict, device: dict, now: datetime) -> dict | None:
         "next_change_at": None,
         "schedule_valid": not (invalid or same),
         "weekly": weekly,
+        "nights": bedtime_nights(policy),
         "paused_until": None,
     }
     if timed_paused:

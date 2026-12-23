@@ -39,9 +39,10 @@ describe("Home is honest when protection is off", () => {
     const strip = screen.getByLabelText("Protection summary");
     expect(within(strip).getByTestId("stat-devices")).toHaveTextContent(/^0 of 4\s*devices protected$/);
     expect(within(strip).getByTestId("stat-threats")).toHaveTextContent(/^0\s*threats stopped today$/);
-    expect(within(strip).getByTestId("stat-trackers")).toHaveTextContent(/^163\s*ads & trackers blocked$/);
+    expect(within(strip).getByTestId("stat-trackers")).toHaveTextContent(/^163\s*ads & trackers blocked today$/);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home Radar is watching your network. Protection is turned off.");
-    expect(screen.getByText(/It isn't checking websites because protection is turned off\./)).toBeInTheDocument();
+    // The banner has said it; the line under the headline doesn't repeat it, and never claims more.
+    expect(screen.getByText("Home Radar is watching 4 devices.")).toBeInTheDocument();
     expect(screen.queryByText(/Your home is protected/)).not.toBeInTheDocument();
     expect(screen.queryByText(/checking the websites?/)).not.toBeInTheDocument();
 
@@ -67,7 +68,8 @@ describe("Home is honest when protection is off", () => {
   it("says how many devices are covered when only some are, and all of them when all are", async () => {
     serve({ "/protection/status": protection({ level: "partial", protected_devices: 3, dns_filtering_enabled: true }) });
     const first = home({ status: { ...data.status, dns_enabled: true } });
-    expect(await screen.findByText(/It checks websites for 3 of them\./)).toBeInTheDocument();
+    expect(await screen.findByTestId("protection-banner")).toHaveTextContent(/3 of 4\sdevices are protected\. 1 device isn't protected yet\./);
+    expect(screen.queryByText(/checking every website/)).not.toBeInTheDocument();
     expect(screen.getByTestId("stat-devices")).toHaveTextContent(/^3 of 4\s*devices protected$/);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Some devices aren't protected yet.");
     first.unmount();
@@ -85,7 +87,7 @@ describe("Home is honest when protection is off", () => {
     expect(await screen.findByTestId("report-impact")).toBeInTheDocument();
     expect(screen.getByTestId("report-stat-devices")).toHaveTextContent(/^0 of 4\s*Devices protected$/);
     expect(screen.getByTestId("report-stat-threats")).toHaveTextContent(/^0\s*Threats stopped today$/);
-    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/^163\s*Ads & trackers blocked$/);
+    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/^163\s*Ads & trackers blocked today$/);
     expect(within(screen.getByTestId("report-week")).getByText("Trackers blocked").closest("div")).toHaveTextContent("163");
     expect(within(screen.getByTestId("report-impact")).getByText("Trackers blocked").closest("div")).toHaveTextContent("163");
     expect(screen.queryByText(/dangerous request/)).not.toBeInTheDocument();

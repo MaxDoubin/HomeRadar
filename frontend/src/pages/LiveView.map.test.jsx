@@ -27,14 +27,31 @@ const renderLive = (props = {}) => {
   return onSelect;
 };
 
+describe("What the map says about Home Radar itself", () => {
+  const map = (status) => { renderLive({ data: { devices, alerts: [], status } }); return within(screen.getByRole("group", { name: /map of your home network/i })); };
+
+  it("doesn't promise checks while protection is off", () => {
+    expect(map({ dns_enabled: false }).getByText("Protection is off")).toBeInTheDocument();
+    expect(screen.queryByText(/^Checks/)).toBeNull();
+    expect(document.querySelector(".link-radar")).toHaveClass("off");
+  });
+
+  it("only claims website lookups while protection is on, and nothing before it knows", () => {
+    expect(map({ dns_enabled: true }).getByText("Checks website lookups")).toBeInTheDocument();
+    expect(document.querySelector(".link-radar")).not.toHaveClass("off");
+    document.body.innerHTML = "";
+    expect(map(undefined).queryByText(/Checks|Protection is off/)).toBeNull();
+  });
+});
+
 describe("Live map accessibility", () => {
   it("gives every map node an accessible name with name, type and status", () => {
     renderLive();
     const map = screen.getByRole("group", { name: /map of your home network/i });
     const nodes = within(map).getAllByRole("button", { name: /, (trusted|blocked|needs review)/ });
     expect(nodes.length).toBe(13);
-    expect(within(map).getByRole("button", { name: /device.3, blocked, Smart TV/i })).toBeInTheDocument();
-    expect(within(map).getByRole("button", { name: /device.2, needs review, Camera/i })).toBeInTheDocument();
+    expect(within(map).getByRole("button", { name: /^device 3, blocked, Smart TV/i })).toBeInTheDocument(); // starts with the label as drawn
+    expect(within(map).getByRole("button", { name: /^device 2, needs review, camera/i })).toBeInTheDocument();
     const long = nodes[0];
     expect(long).toHaveAttribute("title", expect.stringContaining("The-Very-Long-Name-Of-The-Upstairs-Hallway-Smart-Speaker"));
   });

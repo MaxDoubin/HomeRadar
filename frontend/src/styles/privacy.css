@@ -53,6 +53,8 @@
 .retention-input input { width: 120px; }
 .retention-field small { color: var(--muted); font-size: 13px; }
 .retention-field small.field-error { color: var(--danger); font-weight: 550; }
+.your-data .panel > div > .subtle, .your-data .panel > div > .hero-actions { margin-bottom: 14px; }
+.your-data .panel > div > :last-child, .your-data .panel > div > .hero-actions:has(+ :empty) { margin-bottom: 0; }
 .save-status { margin-top: 8px; font-size: 14px; color: var(--muted); }
 .save-status:empty { display: none; }
 .save-status.good { color: var(--accent); }

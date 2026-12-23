@@ -54,7 +54,7 @@ export function ProtectionOff({ onSetUp }) {
 
 export function LoadFailed({ onRetry }) {
   const retry = (event) => {
-    const heading = event.currentTarget.closest("section, [role='dialog']")?.querySelector("h2, h3");
+    const heading = event.currentTarget.closest("section, [role='dialog']")?.querySelector("h2, h3, h4");
     if (heading) { heading.tabIndex = -1; heading.focus(); }
     onRetry();
   };

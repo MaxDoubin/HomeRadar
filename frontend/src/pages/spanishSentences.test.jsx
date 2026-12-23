@@ -80,7 +80,7 @@ describe("the backend's sentences, screen by screen", () => {
     render(<BedtimeCard bedtime={{ devices: [{ ...plug, summary: "Internet paused", internet_enabled: false }, { ...tablet, summary: "Internet paused", internet_enabled: false }] }} />);
     expect(screen.getByText(PLUG)).toBeInTheDocument();
     expect(screen.getByText("Kids smart device")).toBeInTheDocument();
-    expect(screen.getAllByText("Internet en pausa")).toHaveLength(2);
+    expect(screen.getAllByText("Internet en pausa hasta que lo reanudes")).toHaveLength(2);
   });
 
   it("Home: security checks", () => {
@@ -110,11 +110,12 @@ describe("the backend's sentences, screen by screen", () => {
     });
     const alerts = [alert({ title: "Unusual activity from Espressif smart device" })];
     render(<ReportCard data={{ status: { security_score: 90 }, devices: [plug, tablet], alerts, traffic: {} }} onClose={vi.fn()} />);
-    expect(await screen.findAllByText(/Hora de dormir de Dispositivo inteligente Espressif/)).toHaveLength(2);
+    expect(await screen.findAllByText(/Hora de dormir de Dispositivo inteligente Espressif/)).toHaveLength(1);
     const text = document.body.textContent.replace(/\u00a0/g, " ");
     expect(text).toMatch(/Actividad inusual .*dispositivo inteligente Espressif/i);
     expect(text).toContain("Hora de dormir de Dispositivo inteligente Espressif: todas las noches, de 8:30 p.m. a 7:00 a.m.");
-    expect(text).toContain("Hora de dormir de Kids smart device: Internet en pausa.");
+    expect(text).toContain("Kids smart device: Internet en pausa hasta que lo reanudes.");
+    expect(text).toContain("Dispositivo inteligente Espressif: Internet en pausa hasta que lo reanudes.");
     expect(text).not.toMatch(/m\.\./);
     expect(text).toMatch(/Se conectó 1 dispositivo nuevo a tu red/);
     expect(text).not.toContain(MESSAGE);
@@ -160,7 +161,7 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("the Wi-Fi alert keeps its own guide, and it says the alert can be harmless", () => {
     render(<Alerts alerts={[alert({ title: "Many Wi-Fi disconnect frames seen", description: "", device: null, device_id: null })]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
-    expect(screen.getByText(/Algo les está diciendo a los dispositivos que se salgan de tu wifi\. Puede ser normal/)).toBeInTheDocument();
+    expect(screen.getByText(/Algo les está diciendo a los dispositivos que se salgan de tu Wi-Fi\. Puede ser normal/)).toBeInTheDocument();
     expect(reportTips({ alerts: [{ title: "Many Wi-Fi disconnect frames seen" }] }).join()).toMatch(/Protected Management Frames/);
   });
 
@@ -196,9 +197,11 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("a device's bedtime ends with one full stop, also after \"a.m.\"", async () => {
     const policy = { internet_enabled: true, block_start: "20:30", block_end: "07:00" };
-    serve({ "/bedtime": { devices: [{ ...plug, summary: "Bedtime until 7:00 AM" }] }, "/devices/7/policy": policy });
+    serve({ "/bedtime": { devices: [{ ...plug, ...policy, active_now: true, summary: "Bedtime until 7:00 AM" }] }, "/devices/7/policy": policy });
     const { container } = render(<DeviceBedtime device={plug} policy={policy} />);
-    expect(await screen.findByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\. [^.]+ 7:00\sa\.m\. Los sitios que siempre permites [^.]+\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Hora de dormir hasta las 7:00\sa\.m\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\.$/)).toBeInTheDocument();
+    expect(screen.getByText("Los sitios que siempre permites se siguen abriendo a la hora de dormir.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
     expect(await screen.findByText(/^Hora de dormir guardada: de 8:30\sp\.m\. a 7:00\sa\.m\.$/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/m\.\./);
