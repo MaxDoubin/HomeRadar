@@ -82,6 +82,8 @@ def _alerts(conn) -> Iterator[str]:
         ({**hidden, "device_type": "phone", "confidence": 0.8}, PHONE),
         (hidden, "an existing device"),
     ]
+    # A device whose address another one has taken since is named without an address.
+    arrivals += [({**arrivals[number][0], "ip": None}, None) for number in (0, 1, 2)]
     device_id = _device(conn, 40, None, "Espressif", "iot_device")
     for count in (1, 3):
         scan_runner.create_first_scan_summary(conn, [host] * count)
@@ -351,10 +353,14 @@ def _bedtimes(_conn) -> Iterator[str]:
 
 def _outside_connections(conn) -> Iterator[str]:
     from backend import config, privacy
+    from backend.db import models
     from backend.insights import trackers
 
-    for smtp_host, probe in (("smtp.example.com", "https://example.com/"), ("", "")):
-        with mock.patch.multiple(config, SMTP_HOST=smtp_host, HEALTH_HTTPS_PROBE_URL=probe,
+    mailbox = "home@example.com"
+    # The weekly email switched on, set up but off, and not set up at all.
+    for smtp_host, weekly, probe in (("smtp.example.com", "true", "https://example.com/"), ("smtp.example.com", "false", ""), ("", "false", "")):
+        models.set_settings(conn, {"digest_enabled": weekly})
+        with mock.patch.multiple(config, SMTP_HOST=smtp_host, SMTP_FROM=mailbox, SMTP_TO=mailbox, HEALTH_HTTPS_PROBE_URL=probe,
                                  BLOCKLIST_URLS=["https://lists.example/hosts"], DNS_UPSTREAMS=["1.1.1.1"]):
             report = privacy.build_connections(conn)
         for item in report["connections"]:
@@ -371,7 +377,9 @@ def _protection(_conn) -> Iterator[str]:
     from dnslib import RCODE
 
     from backend import config, protection
+    from backend.api import protection_routes
 
+    yield from protection_routes._HELD_EXPLANATIONS.values()  # why allowing a website would not help
     here, away = {"coverage": "covered"}, {"coverage": "not_covered"}
     homes = [[], [here], [here] * 7, [away], [away] * 7, [here] + [away] * 6, [here] * 3 + [away] * 4]
     for enabled, listening in ((True, True), (True, False), (False, False)):
@@ -395,14 +403,18 @@ def _protection(_conn) -> Iterator[str]:
         def sample_domains(self, _limit):
             return self.names
 
-    fine, blocked, gone = (RCODE.NOERROR, 1, 0), (RCODE.NXDOMAIN, 0, 0), (RCODE.NXDOMAIN, 0, 1)
+    reply = protection.SelfTestReply
+    fine = reply(RCODE.NOERROR, (ADDRESS,), False)
+    blocked, gone = reply(RCODE.NXDOMAIN, (), True), reply(RCODE.NXDOMAIN, (), False)
     with mock.patch.object(config, "DNS_ENABLED", False):
-        yield protection._run_self_test(Lists([]))["summary"]
-    for normal in (fine, gone, TimeoutError(), OSError()):
-        for listed in (blocked, gone, fine, TimeoutError(), None):
+        yield protection._run_self_test(Lists([]), None)["summary"]
+    for normal in (fine, blocked, gone, TimeoutError(), ConnectionRefusedError()):
+        # `picked`: the listed names today's settings really block.
+        for listed, picked in ((blocked, [SITE]), (gone, [SITE]), (fine, [SITE]), (TimeoutError(), [SITE]), (None, []), (None, None)):
             with mock.patch.object(config, "DNS_ENABLED", True), \
+                    mock.patch.object(protection, "pick_blocked_names", return_value=picked), \
                     mock.patch.object(protection, "query_dns", side_effect=[normal, listed]):
-                result = protection._run_self_test(Lists([SITE] if listed else []))
+                result = protection._run_self_test(Lists([] if picked is None else [SITE]), None)
             yield from (result["summary"], result["allowed_test"]["detail"], result["blocked_test"]["detail"])
 
 
@@ -618,6 +630,7 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "host[:60]": ("my nas",),
     "host[:120]": ("988lifeline.org",),
     "domain": ("988lifeline.org",),
+    "site": (SITE,),
     "address[:60]": ("10.0.0",),
     "part": ("dns.example",),
     "what": ("Timezone", "Email address", "Household name"),
@@ -664,12 +677,15 @@ WRITTEN_BEFORE = (
     "Needs attention soon: Found 2 thing(s) to look at on your router.",
     "Needs attention soon: Found 2 thing(s) to look at on your router, including 1 port(s) open to the internet.",
     "Espressif iot device joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and looks like a iot device.",
+    "Home Radar found 3 devices on your network. Review the list and approve the ones you recognize; you will only be"
+    " alerted about new devices from now on.",
 )
 
 # Sentences written for the log or for whoever calls the API by hand. No screen of the
 # dashboard can bring one up, so they stay in English.
 INTERNAL = {
     "First seen at 192.168.1.20": "the timeline says it in its own words",
+    "First seen": "the timeline says it in its own words",
     "Bedtime starts and ends at the same time, so it never blocks anything. Pick different times, or pause the"
     " device to block it all day.": "the dashboard words this state itself",
     "Quarantine is off by default because a device that is suddenly offline can lock a family out of smart-home or"
@@ -680,6 +696,7 @@ INTERNAL = {
     "CISA catalog source must use an absolute HTTPS URL": "a configured address, checked before a download",
     "blocklist source URLs must not contain credentials": "a configured address, checked before a download",
     "blocklist sources must use an absolute HTTPS URL": "a configured address, checked before a download",
+    "reply to another question": "a stray packet; the self-test reports a filter that is not answering",
     "DNS request contains no question": "a malformed packet, dropped by the DNS server",
     "XML with DOCTYPE/ENTITY declarations is not accepted": "a router's answer, refused by the checkup",
     "an Isolation Forest needs at least two samples": "a check inside the habit model",

@@ -73,7 +73,7 @@ struct DeviceRowView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Home Radar will cut off this device's internet access. You can unblock it later.")
+            Text("Websites and most apps will stop working on it while it uses Home Radar. It stays on your Wi-Fi. You can unblock it later.")
         }
     }
 

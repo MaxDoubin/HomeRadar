@@ -4,9 +4,9 @@ import { DeviceIcon } from "../icons";
 import {
   entryName, deviceName, deviceTypeLabel, explainAlert, reportTips,
 } from "../insights";
+import { translateBackend } from "../lib/backendText";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
-import { translateBackend } from "../lib/backendText";
 import { getLanguage, t } from "../lib/i18n";
 import { clockRange, endSentence } from "../lib/clock";
 import { stateLabel, tone } from "../lib/status";

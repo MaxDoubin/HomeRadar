@@ -74,7 +74,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
   const toggle = (key) => setExpanded((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
   return <section>
-    <div className="page-heading"><div><h1>{t("Alerts")}</h1><p className="subtle">{t("Every alert explained in plain English, with a one-tap fix.")}</p></div></div>
+    <div className="page-heading"><div><h1>{t("Alerts")}</h1><p className="subtle">{t("Every alert explained in plain words, with what to do next.")}</p></div></div>
     {alerts.length > 0 && <div className="alert-toolbar">
       <div className="chips" role="group" aria-label={t("Filter alerts")}>
         {FILTERS.map((entry) => <button key={entry.id} className="chip" aria-pressed={filter === entry.id} onClick={() => { setFilter(entry.id); setConfirming(false); }}>{t(entry.label)} <b>{alerts.filter(entry.test).length}</b></button>)}
@@ -119,7 +119,7 @@ export function Alerts({ alerts, onResolve, onAlertAction, onNavigate, freshAler
           <button className="resolve" disabled={busy} onClick={() => resolveMany(items.map((alert) => alert.id))}>{many ? t("Resolve all {count}", { count: items.length }) : t("Resolve")}</button>
         </article>;
       })}
-      {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>{t("All clear")}</h2><p className="subtle">{t("No open alerts. Home Radar will let you know if anything changes.")}</p></div>}
+      {!alerts.length && <div className="panel empty-state calm"><span className="calm-badge" aria-hidden="true"><Icon name="check" /></span><h2>{t("All clear")}</h2><p className="subtle">{t("No open alerts. New ones will show up here.")}</p></div>}
       {alerts.length > 0 && !groups.length && <div className="panel empty-state"><h2>{t("Nothing in “{filter}”", { filter: t(active.label) })}</h2><p className="subtle">{t("None of your open alerts fit this view.")}</p><button onClick={() => setFilter("all")}>{t("Show all alerts")}</button></div>}
     </div>
   </section>;

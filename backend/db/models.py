@@ -222,10 +222,15 @@ def get_conn(db_path: str = config.DB_PATH):
         conn.close()
 
 
+def _record_address(conn, device_id: int, old: str | None, new: str | None, now: str) -> None:
+    """Keep the device's address history, also when another device took its address."""
+    record_event(conn, "ip_changed", f"{old or 'none'} -> {new or 'none (now used by another device)'}", device_id=device_id, created_at=now)
+
+
 def upsert_device(
     conn,
     mac: str,
-    ip: str,
+    ip: str | None,
     hostname: str | None,
     vendor: str | None,
     *,
@@ -239,6 +244,14 @@ def upsert_device(
 ) -> int:
     now = _now()
     mac = mac.upper()
+    if ip:
+        # The router handed this address to a new device: whoever held it before has gone.
+        # Left in place, the old device's rules and history would follow the address.
+        for (old_id,) in conn.execute(
+            "SELECT id FROM devices WHERE ip = ? AND mac != ?", (ip, mac)
+        ).fetchall():
+            conn.execute("UPDATE devices SET ip = NULL WHERE id = ?", (old_id,))
+            _record_address(conn, old_id, ip, None, now)
     row = conn.execute(
         "SELECT id, ip, device_type FROM devices WHERE mac = ?",
         (mac,),
@@ -260,7 +273,8 @@ def upsert_device(
             ),
         )
         device_id = cur.lastrowid
-        record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
+        record_event(conn, "new_device", f"First seen at {ip}" if ip else "First seen",
+                     device_id=device_id, created_at=now)
         from backend import quarantine  # Group C: family
         quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         from backend.monitor.trust_scoring import refresh_device_trust
@@ -269,8 +283,8 @@ def upsert_device(
         return device_id
 
     device_id = row["id"]
-    if row["ip"] and row["ip"] != ip:
-        record_event(conn, "ip_changed", f"{row['ip']} -> {ip}", device_id=device_id, created_at=now)
+    if (row["ip"] or None) != (ip or None):
+        _record_address(conn, device_id, row["ip"], ip, now)
     if (
         device_type != "unknown"
         and row["device_type"] != device_type
@@ -570,8 +584,25 @@ def set_device_authorization(conn, device_id: int, state: int) -> bool:
     return cur.rowcount > 0
 
 
+def devices_by_ip(devices: list[dict]) -> dict[str, dict]:
+    """Address -> the device that has it now.
+
+    Routers hand an address on once a device has been away, so an old row and a new one
+    can name the same address. The most recently seen device is the one using it; the
+    newest row breaks a tie, so the answer never depends on the order of the list.
+    """
+    current: dict[str, dict] = {}
+    for device in sorted(devices, key=lambda item: (item["last_seen"] or "", item["id"])):
+        if device.get("ip"):
+            current[device["ip"]] = device
+    return current
+
+
 def find_device_by_ip(conn, ip: str) -> dict | None:
-    row = conn.execute("SELECT * FROM devices WHERE ip = ?", (ip,)).fetchone()
+    """The device using ``ip`` now (same rule as :func:`devices_by_ip`)."""
+    row = conn.execute(
+        "SELECT * FROM devices WHERE ip = ? ORDER BY last_seen DESC, id DESC LIMIT 1", (ip,)
+    ).fetchone()
     return _device_dict(row) if row else None
 
 

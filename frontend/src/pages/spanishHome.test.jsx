@@ -2,9 +2,11 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
+let week = null;
 vi.mock("../api", () => ({
   api: vi.fn((path) => {
     if (path === "/settings") return Promise.resolve({ household_name: "" });
+    if (path === "/timeline/weekly-summary" && week) return Promise.resolve(week);
     return Promise.reject(new Error("offline"));
   }),
 }));
@@ -14,6 +16,7 @@ import { Overview } from "./Overview";
 import { ReportCard } from "./ReportCard";
 import { SetupWizard } from "./SetupWizard";
 import { ActivityChart } from "../components/ActivityChart";
+import { BedtimeCard } from "../components/BedtimeCard";
 
 const data = {
   status: { security_score: 92, device_count: 2, open_alert_count: 1 },
@@ -42,6 +45,21 @@ describe("Spanish: Home, report card and setup", () => {
     expect(screen.getByText("Bloqueadas")).toBeInTheDocument();
     expect(screen.getByText("Ver boleta de seguridad")).toBeInTheDocument();
     expect(screen.getByLabelText("Solicitudes por hora, con las solicitudes bloqueadas resaltadas")).toBeInTheDocument();
+  });
+
+  it("translates what the server wrote on Home: alerts, the week and bedtimes", async () => {
+    week = { headline: "2 lookups of dangerous websites stopped this week, and 1 new device joined.", highlights: ["You blocked 1 device."], counts: {} };
+    render(<Overview data={{ ...data, alerts: [{ ...data.alerts[0], title: "New device connected" }] }} onNavigate={() => {}} onSelect={() => {}} onOpenReport={() => {}} />);
+    expect(screen.getByText("Se conectó un dispositivo nuevo")).toBeInTheDocument();
+    expect(await screen.findByText("Esta semana se detuvieron 2 consultas de sitios web peligrosos y se conectó 1 dispositivo nuevo.")).toBeInTheDocument();
+    expect(screen.getByText("Bloqueaste 1 dispositivo.")).toBeInTheDocument();
+    week = null;
+    render(<BedtimeCard bedtime={{ devices: [
+      { device_id: 1, name: "Tablet", summary: "Bedtime until 7:00 AM", block_start: "21:00", block_end: "07:00", active_now: true, internet_enabled: true },
+      { device_id: 2, name: "Console", summary: "Internet paused", block_start: "21:00", block_end: "07:00", active_now: true, internet_enabled: false }] }} />);
+    expect(screen.getByText(/^Hora de dormir hasta las 7:00/)).toBeInTheDocument();
+    expect(screen.getByText("Hora de dormir ahora")).toBeInTheDocument();
+    expect(screen.getByText("En pausa ahora")).toBeInTheDocument();
   });
 
   it("translates the loading and unreachable states and the empty chart", () => {

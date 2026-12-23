@@ -79,8 +79,8 @@ export const patterns = [
   }).join("; ")}.`],
 
   // Weekly summary headline
-  [/^(\d+) dangerous connections? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
-    (m) => `Esta semana se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}${m[2] ? ` y ${joined(m[2])}` : ""}.`],
+  [/^(\d+) lookups? of (?:a )?dangerous websites? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
+    (m) => `Esta semana se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "consulta de un sitio web peligroso", "consultas de sitios web peligrosos")}${m[2] ? ` y ${joined(m[2])}` : ""}.`],
   [/^This week: (?:(\d+) new devices? joined)?(?: and )?(?:(\d+) alerts? raised)?\.$/, (m) => {
     const parts = [m[1] && joined(m[1]), m[2] && `hubo ${n(m[2], "alerta", "alertas")}`].filter(Boolean);
     return parts.length ? `Esta semana ${parts.join(" y ")}.` : null;
@@ -94,6 +94,6 @@ export const patterns = [
   [/^(\d+) minutes?$/, (m) => n(m[1], "minuto", "minutos")],
 
   // Bedtimes
-  [/^Offline until (\d.*)$/, (m, { clock }) => `Sin internet hasta ${theHour(m[1], clock)}`],
-  [/^Goes offline at (\d.*)$/, (m, { clock }) => `Se queda sin internet a ${theHour(m[1], clock)}`],
+  [/^Bedtime until (\d.*)$/, (m, { clock }) => `Hora de dormir hasta ${theHour(m[1], clock)}`],
+  [/^Bedtime starts at (\d.*)$/, (m, { clock }) => `La hora de dormir empieza a ${theHour(m[1], clock)}`],
 ];

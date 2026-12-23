@@ -663,7 +663,9 @@ def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(
         alerts = models.list_alerts(conn)
         traffic = models.list_traffic(conn, device_id=device_id)
     assert len(alerts) == 1
-    assert alerts[0]["title"].startswith("Suspicious connection: 203.0.113.")
+    # A blocked lookup has a website name, exactly like the filter's own alert.
+    assert alerts[0]["title"].startswith("Blocked a dangerous website: ")
+    assert {row["domain"] for row in traffic} == {alerts[0]["title"].split(": ")[1]}
     assert "Simulated" in alerts[0]["description"]
     # The simulated malware retries, like the real thing; every attempt is stopped.
     assert len(traffic) == 3

@@ -118,11 +118,11 @@ describe("a device has one name in What happened too", () => {
 describe("WeeklySummaryCard", () => {
   it("speaks Spanish, with each device's usual name", async () => {
     setLanguage("es");
-    api.mockResolvedValue({ headline: "2 dangerous connections stopped this week, and 2 new devices joined.", counts: { threats_stopped: 2 }, devices: [plug, named],
-      highlights: ["Home Radar stopped 2 dangerous connections. Most came from Espressif smart device.", "2 new devices joined your network: Kitchen smart device, Espressif smart device."] });
+    api.mockResolvedValue({ headline: "2 lookups of dangerous websites stopped this week, and 2 new devices joined.", counts: { threats_stopped: 2 }, devices: [plug, named],
+      highlights: ["Home Radar stopped 2 lookups of dangerous websites. Most came from Espressif smart device.", "2 new devices joined your network: Kitchen smart device, Espressif smart device."] });
     render(<WeeklySummaryCard />);
-    expect(await screen.findByText("Esta semana se detuvieron 2 conexiones peligrosas y se conectaron 2 dispositivos nuevos.")).toBeInTheDocument();
-    expect(screen.getByText("Home Radar detuvo 2 conexiones peligrosas. La mayoría vino del dispositivo inteligente Espressif.")).toBeInTheDocument();
+    expect(await screen.findByText("Esta semana se detuvieron 2 consultas de sitios web peligrosos y se conectaron 2 dispositivos nuevos.")).toBeInTheDocument();
+    expect(screen.getByText("Home Radar detuvo 2 consultas de sitios web peligrosos. La mayoría vino del dispositivo inteligente Espressif.")).toBeInTheDocument();
     expect(screen.getByText("Se conectaron 2 dispositivos nuevos a tu red: Kitchen smart device, Dispositivo inteligente Espressif.")).toBeInTheDocument();
   });
 
@@ -143,13 +143,13 @@ describe("WeeklySummaryCard", () => {
 
   it("puts the sentences the appliance writes into Spanish", async () => {
     setLanguage("es");
-    api.mockResolvedValueOnce({ headline: "6 dangerous connections stopped this week, and 7 new devices joined.", counts: { threats_stopped: 6 }, highlights: [] });
+    api.mockResolvedValueOnce({ headline: "6 lookups of dangerous websites stopped this week, and 7 new devices joined.", counts: { threats_stopped: 6 }, highlights: [] });
     const { unmount } = render(<WeeklySummaryCard />);
-    expect(await screen.findByText(/^Esta semana se detuvieron 6 conexiones peligrosas/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Esta semana se detuvieron 6 consultas de sitios web peligrosos/)).toBeInTheDocument();
     unmount();
-    api.mockResolvedValueOnce({ headline: "", counts: { threats_stopped: 6 }, highlights: ["Home Radar stopped 6 dangerous connections. Most came from Espressif device.", "7 new devices joined your network: Kids' tablet and 6 more."] });
+    api.mockResolvedValueOnce({ headline: "", counts: { threats_stopped: 6 }, highlights: ["Home Radar stopped 6 lookups of dangerous websites. Most came from Espressif device.", "7 new devices joined your network: Kids' tablet and 6 more."] });
     render(<WeeklySummaryCard />);
-    expect(await screen.findByText(/^Home Radar detuvo 6 conexiones peligrosas\. .*Espressif device/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Home Radar detuvo 6 consultas de sitios web peligrosos\. .*Espressif device/)).toBeInTheDocument();
     expect(screen.queryByText(/dangerous|joined|Most came/)).toBeNull();
   });
 

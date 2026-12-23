@@ -89,7 +89,7 @@ function pairingScreen() {
         <button type="submit">${esc(t("Pair this device"))}</button>
         <p class="hr-pairing-error" role="alert"></p>
       </form>
-      <p class="hr-pairing-help">${esc(t("The code expires after ten minutes and can be used only once. Home Radar never sends your network history to a cloud account."))}</p>
+      <p class="hr-pairing-help">${esc(t("The code can be used only once and expires 10 minutes after it is made, or 30 minutes for the first one. Home Radar never sends your network history to a cloud account."))}</p>
     </section>`;
 
   document.head.appendChild(style);

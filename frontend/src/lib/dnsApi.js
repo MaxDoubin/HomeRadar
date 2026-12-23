@@ -3,6 +3,9 @@
 // isMissing(err) to hide the control instead of showing an error.
 import { api } from "../api";
 import { deviceName } from "../insights";
+import { categoryInline } from "./categories";
+import { clockTime } from "./clock";
+import { t } from "./i18n";
 
 export const isMissing = (err) => err?.status === 404;
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -35,20 +38,44 @@ export const resetDeviceSafeSearch = (deviceId) => api(`/devices/${deviceId}/dns
 export const getBypass = () => api("/dns/bypass");
 export const setBypass = (changes) => api("/dns/bypass", json("PUT", changes));
 
-// Plain-English wording for the "why" fields returned by /dns/check.
-const CATEGORY_WORDS = {
-  threat: "a list of known malware, phishing or scam sites",
-  ads_trackers: "an ad and tracker list",
-  adult: "the adult websites category",
-  gambling: "the gambling category",
-  social: "the social media category",
-  gaming: "the gaming category",
-  streaming: "the streaming category",
-  policy: "a household rule (such as bedtime or a custom block)",
-  quarantine: "a device that is waiting for your approval",
-  bypass: "protection against apps skipping Home Radar",
+// Why a website is blocked, one whole sentence per kind so every language can say it well.
+const BLOCK_REASONS = {
+  threat: "It's on a list of known malware, phishing or scam sites, so Home Radar stops devices from reaching it to keep your family safe.",
+  ads_trackers: "It's on a list of ads and trackers, so Home Radar blocks it.",
+  adult: "It's on the list of adult websites, which you chose to block.",
+  gambling: "It's on the list of gambling websites, which you chose to block.",
+  social: "It's on the list of social media websites, which you chose to block.",
+  gaming: "It's on the list of gaming websites, which you chose to block.",
+  streaming: "It's on the list of streaming websites, which you chose to block.",
+  bypass: "Apps can use it to skip Home Radar, and you chose to stop that.",
 };
-export const categoryWords = (category) => CATEGORY_WORDS[category] || "one of Home Radar's block lists";
+
+// Whose choice blocks this kind of website: the home's, a person's or this device's.
+const BLOCK_CHOICES = {
+  home: "It's on the {category} list, which is blocked for everyone at home.",
+  person: "It's on the {category} list, which is blocked for {name}.",
+  device: "It's on the {category} list, which is blocked for this device only.",
+};
+
+// `result` is the answer of /dns/check. "" when its own `explanation` says it all.
+export function blockReason(result) {
+  const until = clockTime(result.bedtime_until);
+  if (until) return t("It's bedtime on this device (until {time}).", { time: until });
+  if (result.explanation && (result.category === "policy" || result.category === "quarantine")) return "";
+  const choice = BLOCK_CHOICES[result.decided_by?.scope];
+  if (choice) return t(choice, { category: categoryInline(result.category), name: result.decided_by.person_name });
+  if (result.category === "policy") {
+    return result.reason === "custom device domain rule" // backend/dns/decision.py
+      ? t("It's on the blocked websites list of this device.")
+      : t("It's blocked by a household rule, like bedtime or a personal block.");
+  }
+  return t(BLOCK_REASONS[result.category] || "It's on one of Home Radar's block lists.");
+}
+
+// What to say after somebody blocked a device. `reply` is the answer of the server: a block
+// only does something while protection runs, so it never claims more than that.
+export const blockedText = (reply, done) => (reply?.protection_on === false
+  ? t("Marked as blocked. This takes effect once protection is on.") : done);
 
 export const DURATIONS = [
   { value: "", label: "For good" },
@@ -57,6 +84,7 @@ export const DURATIONS = [
   { value: "10080", label: "For 1 week" },
 ];
 
+// The name the person chose, or one the app derives, in the language of the page.
 export const deviceLabel = (device) => (!device?.display_name && device?.name) || deviceName(device);
 
 // Light client-side check; the server does the real validation.

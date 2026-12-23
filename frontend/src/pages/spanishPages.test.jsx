@@ -79,10 +79,10 @@ const privacy = {
     devices: [{ device_id: 1, name: "Living room TV", device_type: "tv", tracker_requests: 40, dns_queries: 200, companies: [{ company: "Google" }] }] },
   "/privacy/connections": { summary: { text: "Home Radar can make 7 kinds of outside connection; 3 are switched on right now." },
     connections: [
-      connection("blocklist-1", "Ad and tracker blocklist (big.oisd.nl)", "https://big.oisd.nl/domainswild2", "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.", "Nothing about you or your devices. It is a plain download of a public file.", "With HOMERADAR_BLOCKLIST_AUTO_UPDATE=false a list is only downloaded when it is missing or when you ask. To never download it, take its address out of HOMERADAR_BLOCKLIST_URLS."),
-      connection("cisa-kev", "CISA known-exploited vulnerabilities catalog", "https://www.cisa.gov/feeds/kev.json", "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.", "Nothing about you or your devices. It is a plain download, checked by itself about once a week.", "Set HOMERADAR_CISA_KEV_URL to an empty value."),
+      connection("blocklists", "Ads & trackers list", "https://big.oisd.nl/domainswild2", "Downloads a public list of known ad, tracker and malware websites so Home Radar can block them.", "Nothing about you or your devices. It is a plain download of a public file.", "Set HOMERADAR_BLOCKLIST_URLS to an empty value. To keep the list but stop the regular updates, set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false. A missing list is still downloaded once.", false),
+      connection("cisa-kev", "CISA known-exploited vulnerabilities catalog", "https://www.cisa.gov/feeds/kev.json", "Downloads the US government list of security flaws that criminals are actively using, to flag risky devices.", "Nothing about you or your devices. It is a plain download, about once a week or when you ask for it.", "Set HOMERADAR_CISA_KEV_URL to an empty value."),
       connection("abuseipdb", "AbuseIPDB reputation check", "api.abuseipdb.com", "Asks a reputation service whether an internet address your devices talked to is known to be malicious.", "Only the outside internet address being checked. Never your devices, names or traffic history.", "Remove HOMERADAR_ABUSEIPDB_API_KEY. Without a key this lookup never happens.", false),
-      connection("smtp-digest", "Weekly email digest", "not configured", "Sends your weekly security summary to the email address you chose, through your own mail provider.", "The digest email: counts of devices and alerts. It goes to your mail provider and the recipient only.", "Clear the server address under Weekly email in Settings (or HOMERADAR_SMTP_HOST). No email is sent without it.", false),
+      connection("smtp-digest", "Weekly email digest", "not configured", "Sends your weekly security summary to the email address you chose, through your own mail provider.", "The summary itself: your score, how many website lookups were checked and blocked, the names of new devices, and the week's alerts with the device each one is about. It never names a website. The email passes through your mail provider to the address you chose.", "Email is not set up, so nothing is sent.", false),
       connection("health-https-probe", "Internet connection test", "https://www.gstatic.com/generate_204", "Quickly loads a tiny web page to check that your internet is working.", "A normal empty web request. Nothing about your devices.", "Set HOMERADAR_HEALTH_PROBE_ENABLED=false (or turn off the whole health check)."),
       connection("dns-upstream-1", "Upstream DNS server (1.1.1.1)", "1.1.1.1:53", "Looks up the address of websites your devices visit, when Home Radar doesn't already know the answer.", "The website name being looked up (for example example.com). Not which device asked.", "Change the DNS server in Settings. DNS lookups need some upstream server to work."),
     ],
@@ -95,7 +95,7 @@ const tv = { device_id: 4, device_name: "Living room TV" };
 const timeline = { has_more: true, next_cursor: "c1", items: [
   entry(1, "new_device", "Living room TV joined your network", "A new device showed up. Check that you recognize it.", tv),
   entry(2, "approval", "Living room TV was approved", "You said this device is allowed on your network.", tv),
-  entry(3, "block", "Living room TV was blocked", "This device can no longer use your internet connection.", tv),
+  entry(3, "block", "Living room TV was blocked", "Websites and most apps stop working on it while it uses Home Radar.", tv),
   entry(4, "pending", "A device is waiting for approval", "It has not been approved yet.", { device_id: 9 }),
   entry(5, "alert_resolved", "An alert was marked as handled", "\"New device connected\" was resolved."),
   entry(6, "protection_change", "A protection setting changed", "Protection rules for this device were changed", tv),
@@ -103,8 +103,8 @@ const timeline = { has_more: true, next_cursor: "c1", items: [
   entry(8, "alert_raised", "New alert: New device connected", "Device (private address) joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet.", { device: { custom_name: null, device_type: "unknown", vendor: "Private / randomized MAC", uses_private_address: true, display_name: "Device (private address)" } }),
   entry(9, "alert_raised", "New alert: Many Wi-Fi disconnect frames seen", "Simulated: 40 deauth frames in 10 seconds."),
   entry(10, "score_change", "Living room TV's safety score dropped to 60", "It dropped from 90 to 60.", tv),
-  entry(11, "threat_blocked", "Stopped 3 dangerous connections from Living room TV", "Living room TV tried to reach a known-bad website 3 times this hour. Example: bad.example.com. It was blocked before it could cause harm.", tv),
-  entry(12, "threat_blocked", "Stopped 1 dangerous connection", "A device tried to reach a known-bad website 1 time this hour. It was blocked before it could cause harm."),
+  entry(11, "threat_blocked", "Stopped 3 lookups of dangerous websites from Living room TV", "Living room TV tried to reach a known-bad website 3 times this hour. Example: bad.example.com. It was blocked before it could cause harm.", tv),
+  entry(12, "threat_blocked", "Stopped 1 lookup of a dangerous website", "A device tried to reach a known-bad website 1 time this hour. It was blocked before it could cause harm."),
 ] };
 
 function serve(map) {
@@ -148,7 +148,7 @@ describe("pages in Spanish leave no English behind", () => {
     expect(await screen.findByText("Living room TV se conectó a tu red")).toBeInTheDocument();
     expect(screen.getByText("Se bloqueó: Living room TV")).toBeInTheDocument();
     expect(screen.getByText("Alerta nueva: Se conectó un dispositivo nuevo")).toBeInTheDocument();
-    expect(screen.getByText("Se detuvieron 3 conexiones peligrosas de Living room TV")).toBeInTheDocument();
+    expect(screen.getByText("Se detuvieron 3 consultas de Living room TV a sitios web peligrosos")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cargar más" })).toBeInTheDocument();
     expect(leftoverEnglish(container, englishTexts)).toEqual([]);
   });

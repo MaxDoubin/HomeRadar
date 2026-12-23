@@ -282,7 +282,9 @@ def test_list_bedtimes_reports_active_window(client, auth_headers, patched_db):
         assert entry["active_now"] is True and entry["next_change_at"].startswith("2026-01-10T09:00")
         # Monday 12:00: next is Monday night's school window
         entry = list_bedtimes(conn, datetime(2026, 1, 5, 12, 0, tzinfo=NY))["devices"][0]
-        assert entry["block_start"] == "21:00:00" and entry["summary"] == "Goes offline at 9:00 PM"
+        assert (
+            entry["block_start"] == "21:00:00" and entry["summary"] == "Bedtime starts at 9:00 PM"
+        )
 
 
 def test_list_bedtimes_reports_timed_pause(client, auth_headers, patched_db, monkeypatch):

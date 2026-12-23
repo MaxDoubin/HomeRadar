@@ -3,6 +3,7 @@ import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { deviceName, deviceSubtitle, hasCustomName } from "../insights";
 import { translateBackend } from "../lib/backendText";
+import { blockedText } from "../lib/dnsApi";
 import { t } from "../lib/i18n";
 import { identificationLabel, signedPoints, stateLabel, trustFactors, trustScore, trustStatus } from "../lib/status";
 import { timeAgo } from "../lib/time";
@@ -133,7 +134,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
     try {
       const updated = await api(`/devices/${device.id}/authorization`, { method: "PATCH", body: JSON.stringify({ state: next }) });
       onUpdate(updated);
-      setDecision({ message, error: false });
+      setDecision({ message: next === 2 ? blockedText(updated, message) : message, error: false });
     } catch (err) {
       setDecision({ message: err?.message || t("Couldn't update this device. Try again."), error: true });
     }
@@ -169,7 +170,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
         <button className="danger-button" onClick={() => changeState(2, t("This device is blocked."))}>{t("Block this device")}</button>
         <button onClick={() => changeState(0, t("Decision reset. This device needs review again."))}>{t("Reset decision")}</button>
       </div>
-      <p className="subtle small-note">{t("Trust it if it's yours. Block it to cut it off from the internet. Reset puts it back on your review list.")}</p>
+      <p className="subtle small-note">{t("Trust it if it's yours. Block it to stop websites and most apps on it, as long as it uses Home Radar. Reset puts it back on your review list.")}</p>
       <p className={decision.error ? "inline-error" : "good-text"} role="status">{decision.message}</p>
     </section>
 
@@ -183,7 +184,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
       <details className="tech-details">
         <summary>{t("Technical details")}</summary>
         <dl className="facts">
-          <div><dt>{t("IP address")}</dt><dd className="mono">{device.ip}</dd></div>
+          <div><dt>{t("IP address")}</dt>{device.ip ? <dd className="mono">{device.ip}</dd> : <dd>{t("Not known right now. Another device has its old address.")}</dd>}</div>
           <div><dt>{t("Hardware address")}</dt><dd className="mono">{device.mac}</dd></div>
         </dl>
       </details>
@@ -195,7 +196,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
     <Group id="activity" title={t("Activity & habits")}>
       {habits && <div className="habits"><h4>{t("Learned habits")}</h4>
         {habits.status === "ready"
-          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation, device) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
+          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation, device) || t("Home Radar knows when this device is usually active and tells you when an hour looks very different.")}</p></>
           : <p className="subtle">{t("Still learning: {samples} of {needed} hours observed. Home Radar learns each device's normal routine before judging it.", { samples: habits.samples ?? 0, needed: habits.samples_needed ?? 48 })}</p>}
       </div>}
       <h4>{t("Recent websites")}</h4>

@@ -747,7 +747,7 @@ def test_a_container_is_not_given_dockers_private_address(client, network):
 
 def test_a_passed_self_test_remembers_the_address_and_a_failed_one_does_not(client, auth_headers, network, monkeypatch):
     for ok, expected in ((False, None), (True, OLD)):
-        monkeypatch.setattr(protection, "run_self_test", lambda blocklist, ok=ok: {"ok": ok})
+        monkeypatch.setattr(protection, "run_self_test", lambda *_lists, ok=ok: {"ok": ok})
         client.post("/protection/self-test", headers=auth_headers)
         assert client.get("/protection/status").json()["address"]["expected"] == expected
 

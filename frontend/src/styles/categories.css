@@ -65,7 +65,6 @@
 /* "Set up protection" jumps here: stay clear of the sticky top bar and the demo line above it. */
 .protection-page .dns-guide :is(h2, h3) { scroll-margin-top: 106px; }
 .family-blocked { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-.check-as { margin: 6px 0 0; max-width: 340px; }
 
 /* The drawer is as narrow as a phone, so its choices always sit under their text. */
 .device-categories .category-row:not(:has(.coverage-pill)) { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }

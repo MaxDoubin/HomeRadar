@@ -34,7 +34,7 @@ function wording(action, device) {
     case "fix-warning-findings": return [pick(count, "Fix {count}\u00a0security warning", "Fix {count}\u00a0security warnings"), t("Open the device and follow the advice shown there.")];
     case "update-cisa-catalog": return [t("Refresh the list of known security holes"), t("The list is more than 30 days old. Refresh it under Security checks on this page.")];
     case "enable-dns": return [t("Turn on website protection"), t("Home Radar can't block dangerous websites while protection is off.")];
-    case "point-dns": return [t("Send your devices through Home Radar"), t("Some devices aren't using Home Radar to check websites yet. One change on your router covers them all.")];
+    case "point-dns": return [t("Send your devices through Home Radar"), t("Some devices aren't using Home Radar to check websites yet. One change on your router covers nearly all of them.")];
     case "download-blocklists": return [t("Download the blocklists"), t("Home Radar needs its lists of dangerous websites before it can block them.")];
     case "update-blocklists": return [t("Update the blocklists"), t("The lists of dangerous websites are more than 14 days old.")];
     case "more-improvements": return [pick(count, "{count}\u00a0more small improvement", "{count}\u00a0more small improvements"), ""];

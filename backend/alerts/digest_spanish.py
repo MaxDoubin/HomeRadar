@@ -73,7 +73,7 @@ def _joined(m: re.Match[str], named: _NAMED) -> str:
 def _headline(m: re.Match[str], _named: _NAMED) -> str:
     parts = []
     if m[1]:
-        parts.append(f"se {'detuvo' if m[1] == '1' else 'detuvieron'} {_count(m[1], 'conexión peligrosa', 'conexiones peligrosas')}")
+        parts.append(f"se {'detuvo' if m[1] == '1' else 'detuvieron'} {_count(m[1], 'consulta de un sitio web peligroso', 'consultas de sitios web peligrosos')}")
     if joined := m[2] or m[3]:
         parts.append(f"se {'conectó' if joined == '1' else 'conectaron'} {_count(joined, 'dispositivo nuevo', 'dispositivos nuevos')}")
     if m[4]:
@@ -137,7 +137,7 @@ _LINES = _rules({
         "Este es un correo de prueba de Home Radar. Tus ajustes de correo funcionan.",
     r"Household security score: (\d+/100)": r"Puntuación de seguridad del hogar: \1",
     rf"Website lookups checked: {_NUMBER}": r"Consultas de sitios web revisadas: \1",
-    rf"Dangerous connections stopped: {_NUMBER}": r"Conexiones peligrosas detenidas: \1",
+    rf"Dangerous website lookups stopped: {_NUMBER}": r"Consultas de sitios web peligrosos detenidas: \1",
     rf"Ads and trackers blocked: {_NUMBER}": r"Anuncios y rastreadores bloqueados: \1",
     rf"New devices: {_NUMBER}": r"Dispositivos nuevos: \1",
     r"New devices": "Dispositivos nuevos",
@@ -159,16 +159,15 @@ _LINES = _rules({
         "Tu red se ve bien. Mantén actualizados los dispositivos y el firmware del router.",
     r"Open Home Radar: (.+)": r"Abrir Home Radar: \1",
     r"A quiet week: nothing needed your attention\.": "Una semana tranquila: nada necesitó tu atención.",
-    r"(\d+) dangerous connections? stopped this week(?:, and (\d+) new devices? joined)?()()\.": _headline,
+    r"(\d+) lookups? of (?:a )?dangerous websites? stopped this week(?:, and (\d+) new devices? joined)?()()\.": _headline,
     r"This week: ()()(?:(\d+) new devices? joined)?(?: and )?(?:(\d+) alerts? raised)?\.": _headline,
 })
 _HIGHLIGHTS = _rules({
-    r"Home Radar stopped (\d+) dangerous connections?\.(?: Most came from (.+)\.)?": lambda m, named:
-        f"Home Radar detuvo {_count(m[1], 'conexión peligrosa', 'conexiones peligrosas')}."
+    r"Home Radar stopped (\d+) lookups? of (?:a )?dangerous websites?\.(?: Most came from (.+)\.)?": lambda m, named:
+        f"Home Radar detuvo {_count(m[1], 'consulta de un sitio web peligroso', 'consultas de sitios web peligrosos')}."
         + (f" De dónde vino la mayoría: {named(m[2])}." if m[2] else ""),
     r"(\d+) new devices? joined your network(?:: (.+?)(?:, and (\d+) more)?)?\.": _joined,
-    r"(\d+) devices? blocked from your network\.":
-        lambda m, _: f"Se {'bloqueó' if m[1] == '1' else 'bloquearon'} {_count(m[1], 'dispositivo', 'dispositivos')} en tu red.",
+    r"You blocked (\d+) devices?\.": lambda m, _: f"Bloqueaste {_count(m[1], 'dispositivo', 'dispositivos')}.",
     r"(\d+) alerts? raised, all handled\.":
         lambda m, _: f"{_count(m[1], 'alerta, ya atendida', 'alertas, todas atendidas')}.",
     r"(\d+) alerts? raised, (\d+) still open\.":

@@ -40,13 +40,13 @@ const ALERT_GUIDES = [
     kind: "new_device",
     match: /new device/i,
     meaning: "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
-    action: "Recognize it? Mark it as yours. If not, block it and Home Radar cuts off its web access.",
+    action: "Recognize it? Mark it as yours. If not, block it: websites and most apps stop working on it while it uses Home Radar. To take it off your Wi-Fi completely, change your Wi-Fi password.",
   },
   {
     kind: "deauth",
     match: WIFI_DISCONNECTS,
     meaning: "Something is telling devices to leave your Wi-Fi. It can be ordinary, like a router restarting, but a steady stream can also be someone trying to push devices onto a fake network.",
-    action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack.",
+    action: "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting protects the devices that support it.",
   },
   {
     kind: "malicious",
@@ -56,9 +56,9 @@ const ALERT_GUIDES = [
   },
   {
     kind: "blocked",
-    match: /blocked dns request/i,
-    meaning: "Home Radar stopped a device from reaching a website on a malware, phishing, or tracking blocklist. Nothing got through.",
-    action: "No action needed. This is Home Radar doing its job.",
+    match: /blocked dns request|blocked a dangerous website/i,
+    meaning: "A device tried to open a website on a list of known malware, phishing or scam sites. Home Radar refused to look it up, so nothing was loaded.",
+    action: "You don't need to do anything right now. If it keeps happening, check that device for apps or browser extensions you don't recognize.",
   },
   {
     kind: "anomaly",
@@ -342,7 +342,7 @@ export function friendlyError(message = "", context = "") {
     return t("Weekly email is off. Add your mail server to turn it on.");
   }
   if (/urlopen|ssl|certificate|timed out|timeout|network is unreachable|name or service|temporary failure|connection/i.test(text) || context === "update") {
-    return t("Couldn't update just now. Home Radar will retry automatically.");
+    return t("Couldn't update just now. The lists you already have keep working. Try again in a while.");
   }
   return t("Something went wrong. Try again in a moment.");
 }
@@ -399,7 +399,7 @@ export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {
   }
   const bedtimes = extras.bedtime?.devices;
   if (Array.isArray(bedtimes) && bedtimes.length === 0 && devices.some((device) => ["tablet", "game_console"].includes(device.device_type))) {
-    tips.push(t("Set a bedtime for kids' tablets and game consoles so they go offline at night automatically."));
+    tips.push(t("Set a bedtime for kids' tablets and game consoles so websites and most apps stop on them at night."));
   }
   tips.push(
     t("Change your router's admin password from the factory default and keep its firmware up to date."),

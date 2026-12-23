@@ -42,6 +42,13 @@ describe("Alerts in Spanish", () => {
     expect(screen.getByText("Dispositivo inteligente Espressif se conectó a la red en 192.168.1.30 (24:0a:c4:00:00:01) y parece ser: dispositivo inteligente (62% de certeza).")).toBeInTheDocument();
   });
 
+  it("shows the alert itself in Spanish, not only the page around it", () => {
+    render(<Alerts alerts={[make(1, { title: "New device connected", description: "Laptop joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet." })]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Se conectó un dispositivo nuevo" })).toBeInTheDocument();
+    expect(screen.queryByText(/New device connected|joined the network|could not be/)).toBeNull();
+    expect(screen.getByText(/Laptop/)).toBeInTheDocument();
+  });
+
   it("translates the empty state", () => {
     render(<Alerts alerts={[]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
     expect(screen.getByText("Todo en orden")).toBeInTheDocument();
@@ -58,13 +65,13 @@ describe("Live view in Spanish", () => {
     expect(screen.getByRole("button", { name: /Reproducir historia de demostración/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ataque al wifi/ })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Mapa de la red de tu casa" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "camera, Cámara, bloqueado, 192.168.1.21" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "tablet, Tableta, por revisar, 192.168.1.20" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "camera, bloqueado, Cámara, 192.168.1.21" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tablet, por revisar, Tableta, 192.168.1.20" })).toBeInTheDocument();
     expect(screen.getByText(/Nada sospechoso últimamente/)).toBeInTheDocument();
   });
 
   it("describes a device in Spanish", () => {
-    expect(nodeDescription(devices[1])).toMatch(/, por revisar, 192\.168\.1\.20$/);
+    expect(nodeDescription(devices[1])).toMatch(/, por revisar, Tableta, 192\.168\.1\.20$/);
   });
 
   it("translates the investigation panel", () => {
@@ -75,8 +82,8 @@ describe("Live view in Spanish", () => {
   });
 
   it("translates the blocked-request panel as whole sentences", () => {
-    renderLive({ event: { id: 2, kind: "malicious_dns", device: devices[1], alert: make(8, { title: "Suspicious connection: evil.example", device_id: 1 }) } });
+    renderLive({ event: { id: 2, kind: "malicious_dns", device: devices[1], alert: make(8, { title: "Blocked a dangerous website: evil.example", device_id: 1 }) } });
     expect(screen.getByRole("heading", { name: "Se bloqueó evil.example" })).toBeInTheDocument();
-    expect(screen.getByText(/^tablet \(192\.168\.1\.20\) intentó conectarse/)).toBeInTheDocument();
+    expect(screen.getByText(/^tablet \(192\.168\.1\.20\) intentó abrir un sitio web que está en una lista de sitios peligrosos/)).toBeInTheDocument();
   });
 });

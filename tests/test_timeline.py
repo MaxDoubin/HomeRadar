@@ -230,7 +230,7 @@ def test_threat_blocks_are_aggregated_and_capped(conn):
     items = timeline.get_timeline(conn, kind="threats", limit=200)["items"]
     assert len(items) == 2
     assert [i["meta"]["blocked"] for i in items] == [20, 500]
-    assert "500 dangerous connections" in items[1]["title"]
+    assert "500 lookups of dangerous websites" in items[1]["title"]
     assert items[1]["meta"]["distinct_domains"] > 1
     assert all(i["ts"].endswith(":00:00+00:00") for i in items)
 
@@ -307,9 +307,12 @@ def test_weekly_summary_counts_and_highlights(conn):
         "score_changes": 1,
     }
     assert 1 <= len(s["highlights"]) <= 5
-    assert s["highlights"][0].startswith("Home Radar stopped 7 dangerous connections")
+    assert s["highlights"][0].startswith("Home Radar stopped 7 lookups of dangerous websites")
     assert "Most came from Laptop" in s["highlights"][0]
-    assert s["headline"] == "7 dangerous connections stopped this week, and 2 new devices joined."
+    assert (
+        s["headline"]
+        == "7 lookups of dangerous websites stopped this week, and 2 new devices joined."
+    )
     text = timeline.render_weekly_summary_text(s)
     assert s["headline"] in text and "Threats stopped:      7" in text and "Highlights" in text
 
@@ -359,16 +362,16 @@ def test_impact_numbers(conn):
     assert out["devices_protected"]["value"] == 2
     assert out["days_protected"]["value"] == 40
     assert out["since"] == ts(days=40)
-    assert out["threats_stopped"]["label"].startswith("3 dangerous connections")
+    assert out["threats_stopped"]["label"].startswith("3 lookups of dangerous websites stopped")
 
 
 def test_impact_singular_labels(conn):
     out = timeline.impact_summary(conn, now=NOW)
-    assert out["threats_stopped"]["label"].startswith("0 dangerous connections")
+    assert out["threats_stopped"]["label"].startswith("0 lookups of dangerous websites stopped")
     dev = add_device(conn)
     add_threats(conn, dev, 1, ts(days=1))
     out = timeline.impact_summary(conn, now=NOW)
-    assert out["threats_stopped"]["label"].startswith("1 dangerous connection ")
+    assert out["threats_stopped"]["label"].startswith("1 lookup of a dangerous website stopped")
 
 
 # --- upgrade of an existing DB ----------------------------------------------

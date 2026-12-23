@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api } from "../api";
 import { explainAlert } from "../insights";
+import { blockedText } from "../lib/dnsApi";
 import { t } from "../lib/i18n";
 
 export function SimulatedTag({ alert, simulated = explainAlert(alert).simulated }) {
@@ -37,8 +38,8 @@ function ServerActions({ alert, actions, onResolve }) {
     try {
       const options = { method: action.method.toUpperCase() };
       if (action.body != null) options.body = JSON.stringify(action.body);
-      await api(action.path, options);
-      setDone(action.id === "approve" ? t("Device approved.") : action.id === "block" ? t("Device blocked.") : t("Done."));
+      const reply = await api(action.path, options);
+      setDone(action.id === "approve" ? t("Device approved.") : action.id === "block" ? blockedText(reply, t("Device blocked.")) : t("Done."));
       // The action is finished even if the follow-up refresh fails; onResolve reports its own errors.
       if (onResolve) await Promise.resolve(onResolve(alert.id)).catch(() => {});
     } catch (err) {
@@ -50,7 +51,7 @@ function ServerActions({ alert, actions, onResolve }) {
   const pending = actions.map((action, index) => [action, key(action, index)]).find(([, id]) => id === confirming);
   return <>
     {pending ? <div className="alert-actions" role="group" aria-label={t("Confirm blocking this device")}>
-      <span>{t("Block this device? It will lose access to your network.")}</span>
+      <span>{t("Block this device? Websites and most apps will stop working on it while it uses Home Radar. It stays on your Wi-Fi.")}</span>
       <button className="danger-button" onClick={() => run(pending[0], pending[1])}>{t("Yes, block it")}</button>
       <button onClick={() => setConfirming("")}>{t("Cancel")}</button>
     </div> : <div className="alert-actions">

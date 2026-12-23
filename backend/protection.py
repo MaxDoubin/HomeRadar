@@ -3,26 +3,34 @@
 Kept separate from the route module so the logic can be tested without HTTP and
 so the socket use sits in one place (tests replace ``socket`` here).
 
-Self-test design: the proxy has no reserved "always blocked" test name and
-``backend/dns/proxy.py`` is owned by another group. A made-up name cannot prove
-blocking either, because an unknown name and a blocked name both answer
-NXDOMAIN. So the blocked test asks for a *real* domain taken from the loaded
-community blocklist: upstream would normally resolve it, so an NXDOMAIN answer
-can only mean Home Radar blocked it. With an empty blocklist the blocked test is
-reported as not passed with an explanation. The allowed test asks for a
-well-known name and expects a real address back.
+Self-test design: a made-up name cannot prove blocking, because an unknown name and a
+blocked name both answer NXDOMAIN. So the blocked test asks the running filter for a
+*real* name that Home Radar's own lists and settings say it must block right now, and
+accepts only the answer that carries Home Radar's mark (``proxy.is_own_block``). An
+ordinary "no such website", or a block made by a filter further upstream, looks the
+same to a person but never counts as ours. The allowed test asks for a well-known name
+and expects a real address back.
+
+These lookups are Home Radar's own, so the filter answers them without recording them:
+testing the protection never raises an alert or counts as somebody's visit.
 """
 from __future__ import annotations
 
+import logging
 import socket
 import threading
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from dnslib import DNSRecord, QTYPE, RCODE
 
-from backend import config
-from backend.dns.proxy import BLOCK_SOA_NAME
+from backend import config, services
+from backend.dns.proxy import (
+    decide_or_allow, is_own_block, lookup_context, own_lookup, read_snapshot,
+)
 from backend.insights.naming import identity_fields
+
+logger = logging.getLogger("homeradar.protection")
 
 # A device that asked the filter anything within this window counts as covered.
 COVERAGE_WINDOW_MINUTES = 60
@@ -34,7 +42,6 @@ OFFLINE_AFTER_MINUTES = 15
 ANSWERING_WINDOW_MINUTES = 15
 
 SELF_TEST_ALLOWED_NAMES = ("example.com", "example.org")
-SELF_TEST_TIMEOUT_SECONDS = 3.0
 STANDARD_DNS_PORT = 53
 _WILDCARD_HOSTS = ("0." + "0.0.0", "", "::")
 
@@ -342,53 +349,143 @@ def probe_host() -> str:
     return "127.0.0.1" if config.DNS_HOST in _WILDCARD_HOSTS else config.DNS_HOST
 
 
-def query_dns(name: str) -> tuple[int, int, int]:
-    """Send one real UDP query to the local proxy; return (rcode, answers, foreign authority records).
+@dataclass(frozen=True)
+class SelfTestReply:
+    rcode: int
+    addresses: tuple[str, ...]  # A and AAAA records
+    own_block: bool             # carries Home Radar's mark: we blocked it, nobody else
 
-    The SOA record that signs Home Radar's own "blocked" answer is not counted."""
+
+# Addresses other filters answer with when they block a name.
+_NOWHERE = frozenset({"0." + "0.0.0", "::", "127.0.0.1"})
+
+
+def self_test_timeout() -> float:
+    """Longer than the filter itself waits for the internet, so a slow connection is
+    reported as that and not as a filter that never answered."""
+    return config.DNS_TIMEOUT_SECONDS + 1.0
+
+
+def query_dns(name: str) -> SelfTestReply:
+    """Send one real UDP query to the local filter, as a device would, and read the reply."""
     request = DNSRecord.question(name, "A")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.settimeout(SELF_TEST_TIMEOUT_SECONDS)
-        sock.sendto(request.pack(), (probe_host(), config.DNS_PORT))
-        data, _ = sock.recvfrom(4096)
+        sock.settimeout(self_test_timeout())
+        sock.connect((probe_host(), config.DNS_PORT))  # nothing listening is an error at once
+        # The filter must not record this as a visit: see ``own_lookup``.
+        with own_lookup(sock.getsockname()[0], request.header.id, name.lower().rstrip(".")):
+            sock.send(request.pack())
+            data = sock.recv(4096)
     reply = DNSRecord.parse(data)
-    answers = sum(1 for rr in reply.rr if rr.rtype in (QTYPE.A, QTYPE.AAAA, QTYPE.CNAME))
-    foreign = sum(
-        1 for rr in reply.auth if str(getattr(rr.rdata, "mname", "")).lower() != BLOCK_SOA_NAME
-    )
-    return reply.header.rcode, answers, foreign
+    if reply.header.id != request.header.id:
+        raise ValueError("reply to another question")
+    addresses = tuple(str(rr.rdata) for rr in reply.rr if rr.rtype in (QTYPE.A, QTYPE.AAAA))
+    return SelfTestReply(reply.header.rcode, addresses, is_own_block(reply))
 
 
 BLOCKED_CANDIDATES = 3
+_SAMPLE_SIZE = 25  # listed names looked at to find ones the settings really block
 _self_test_lock = threading.Lock()
 
 
-def pick_blocked_names(blocklist) -> list[str]:
-    names = blocklist.sample_domains(BLOCKED_CANDIDATES + len(SELF_TEST_ALLOWED_NAMES))
-    return [n for n in names if n not in SELF_TEST_ALLOWED_NAMES][:BLOCKED_CANDIDATES]
+def listed_names(blocklist, categories=None) -> list[str]:
+    """A few names from the lists that are loaded: the community list, then dangerous sites."""
+    names = blocklist.sample_domains(_SAMPLE_SIZE)
+    if categories is not None:
+        names = [*names, *categories.sample_domains("threat", _SAMPLE_SIZE)]
+    return [name for name in names if name not in SELF_TEST_ALLOWED_NAMES]
 
 
-def _ask(name: str) -> tuple[int | None, int, int, str | None]:
+def pick_blocked_names(names: list[str]) -> list[str]:
+    """The names that must be blocked for a lookup from this machine under today's settings.
+
+    A listed site the household allows, or a list it switched off, proves nothing.
+    """
+    from backend.db import get_conn
+
+    with get_conn() as conn:
+        household = read_snapshot(conn)
+    device = household.devices_by_ip.get(probe_host())
+    sources = services.block_sources()
+    picked: list[str] = []
+    for name in names:
+        if decide_or_allow(lookup_context(household, device, name, "A", sources)).blocked:
+            picked.append(name)
+            if len(picked) == BLOCKED_CANDIDATES:
+                break
+    return picked
+
+
+_NOT_ANSWERING = "The filter isn't answering on this computer. Restart Home Radar, then try again."
+
+
+def _ask(name: str) -> tuple[SelfTestReply | None, str]:
+    """(reply, "") or (None, why there is none)."""
     try:
-        rcode, answers, authority = query_dns(name)
+        return query_dns(name), ""
     except (socket.timeout, TimeoutError):
-        return None, 0, 0, "No answer came back in time."
-    except Exception as exc:  # any failure is a failed test
-        return None, 0, 0, f"The test lookup failed ({type(exc).__name__})."
-    return rcode, answers, authority, None
+        return None, "No answer came back in time."
+    except ConnectionRefusedError:
+        return None, _NOT_ANSWERING
+    except Exception:  # any failure is a failed test
+        logger.warning("Self-test lookup failed", exc_info=True)
+        return None, _NOT_ANSWERING
 
 
-def run_self_test(blocklist) -> dict | None:
+def run_self_test(blocklist, categories=None) -> dict | None:
     """Run the self-test; returns None if another test is already running."""
     if not _self_test_lock.acquire(blocking=False):
         return None
     try:
-        return _run_self_test(blocklist)
+        return _run_self_test(blocklist, categories)
     finally:
         _self_test_lock.release()
 
 
-def _run_self_test(blocklist) -> dict:
+def _test_allowed(name: str) -> dict:
+    reply, problem = _ask(name)
+    if reply is None:
+        detail = problem
+    elif reply.own_block:
+        detail = ("Home Radar blocked this normal website itself. A pause or a block rule "
+                  "applies to the machine it runs on.")
+    elif reply.rcode == RCODE.NOERROR and reply.addresses:
+        return {"name": name, "passed": True, "detail": "A normal website looked up fine."}
+    else:
+        detail = "A normal website didn't resolve. Check the appliance's internet connection."
+    return {"name": name, "passed": False, "detail": detail}
+
+
+def _test_blocked(blocklist, categories) -> dict:
+    listed = listed_names(blocklist, categories)
+    if not listed:
+        return {"name": None, "passed": False,
+                "detail": "There is no blocklist loaded yet, so blocking can't be tested. Update the blocklists first."}
+    names = pick_blocked_names(listed)
+    if not names:
+        return {"name": None, "passed": False,
+                "detail": "Your settings allow every website this test could use, so blocking can't be tested. "
+                          "Turn on ad and tracker blocking, or update the blocklists."}
+    attempt: dict = {}
+    for name in names:
+        reply, problem = _ask(name)
+        if reply is not None and reply.own_block:
+            return {"name": name, "passed": True, "detail": "A known bad website was blocked."}
+        attempt = {"name": name, "passed": False}
+        if reply is None:
+            attempt["detail"] = problem
+            break
+        if any(address not in _NOWHERE for address in reply.addresses):
+            attempt["detail"] = "A known bad website was NOT blocked. It resolved normally."
+            break
+        attempt["detail"] = (
+            "A known bad website didn't open, but it wasn't Home Radar that stopped it, so this "
+            "proves nothing. Another DNS service may be answering instead."
+        )
+    return attempt
+
+
+def _run_self_test(blocklist, categories) -> dict:
     if not config.DNS_ENABLED:
         return {
             "ok": False,
@@ -397,44 +494,8 @@ def _run_self_test(blocklist) -> dict:
             "summary": "Web filtering is turned off, so there is nothing to test. Turn it on first.",
             "filtering_enabled": False,
         }
-    allowed_name = SELF_TEST_ALLOWED_NAMES[0]
-    blocked_names = pick_blocked_names(blocklist)
-
-    rcode, answers, _auth, error = _ask(allowed_name)
-    allowed: dict[str, object]
-    if error:
-        allowed = {"name": allowed_name, "passed": False, "detail": error}
-    elif rcode == RCODE.NOERROR and answers > 0:
-        allowed = {"name": allowed_name, "passed": True, "detail": "A normal website looked up fine."}
-    else:
-        allowed = {"name": allowed_name, "passed": False,
-                   "detail": "A normal website didn't resolve. Check the appliance's internet connection."}
-
-    blocked: dict[str, object]
-    if not blocked_names:
-        blocked = {"name": None, "passed": False,
-                   "detail": "There is no blocklist loaded yet, so blocking can't be tested. Update the blocklists first."}
-    else:
-        found: dict[str, object] | None = None
-        attempt: dict[str, object] = {}
-        for blocked_name in blocked_names:
-            rcode, answers, authority, error = _ask(blocked_name)
-            # Home Radar's own "blocked" answer carries only its own SOA record; a
-            # genuine upstream "no such domain" (a dead listed site) carries its zone's,
-            # so it must not count as proof of blocking.
-            if error:
-                attempt = {"name": blocked_name, "passed": False, "detail": error}
-            elif rcode == RCODE.NXDOMAIN and answers == 0 and authority == 0:
-                found = {"name": blocked_name, "passed": True, "detail": "A known bad website was blocked."}
-                break
-            elif rcode == RCODE.NXDOMAIN and answers == 0:
-                attempt = {"name": blocked_name, "passed": False,
-                           "detail": "That listed website doesn't seem to exist any more, so it proves nothing."}
-            else:
-                attempt = {"name": blocked_name, "passed": False,
-                           "detail": "A known bad website was NOT blocked. It resolved normally."}
-                break
-        blocked = found or attempt
+    allowed = _test_allowed(SELF_TEST_ALLOWED_NAMES[0])
+    blocked = _test_blocked(blocklist, categories)
 
     ok = allowed["passed"] and blocked["passed"]
     if ok:

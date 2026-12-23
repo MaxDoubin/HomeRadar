@@ -114,7 +114,7 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
     </fieldset>
     <fieldset className="family-fieldset">
       <legend>{t("Bedtime")}</legend>
-      <p className="subtle family-hint">{t("Internet turns off for their devices between these times. Leave both empty for no bedtime.")}</p>
+      <p className="subtle family-hint">{t("Between these times, websites and most apps stop working on their devices. Websites you always allow still open. Leave both empty for no bedtime.")}</p>
       <div className="family-bedtime">
         <span className="family-bedtime-name">{t("School nights (Sunday to Thursday)")}</span>
         <label className="family-field"><span>{t("School night bedtime")}</span><input type="time" value={draft.school_start} onChange={(event) => set("school_start", event.target.value)} /></label>

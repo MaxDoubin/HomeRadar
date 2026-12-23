@@ -93,7 +93,11 @@ def load(conn) -> SmtpSettings:
     tls_mode = str(pick("tls_mode", "starttls" if config.SMTP_USE_TLS else "none"))
     if tls_mode not in TLS_MODES:
         tls_mode = "starttls"
-    recipient = saved.get("smtp_to") or saved.get("digest_email") or config.SMTP_TO
+    recipient = saved.get("smtp_to") or saved.get("digest_email")
+    if not recipient and saved.get("smtp_to") != "":
+        # A family that emptied the address in Settings (saved as "") means "no email", so
+        # the value from the environment must not bring it back.
+        recipient = config.SMTP_TO
     return SmtpSettings(
         host=str(pick("host", config.SMTP_HOST)),
         port=port,

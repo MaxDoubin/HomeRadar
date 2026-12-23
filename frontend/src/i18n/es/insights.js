@@ -8,16 +8,15 @@ export default {
 
   // Alert explanations
   "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.": "Un dispositivo que tu familia no ha aprobado acaba de unirse a tu red. Puede ser el teléfono de una visita o un aparato nuevo, o alguien que no debería estar ahí.",
-  "Recognize it? Mark it as yours. If not, block it and Home Radar cuts off its web access.": "¿Lo reconoces? Márcalo como tuyo. Si no, bloquéalo y Home Radar le cortará el acceso a internet.",
   "Something is telling devices to leave your Wi-Fi. It can be ordinary, like a router restarting, but a steady stream can also be someone trying to push devices onto a fake network.": "Algo les está diciendo a los dispositivos que se salgan de tu wifi. Puede ser normal, por ejemplo cuando el router se reinicia, pero si no para también puede ser alguien que intenta llevarlos a una red falsa.",
-  "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting stops this attack.": "Usa WPA3 (o WPA2) con una contraseña de wifi segura y activa \"Protected Management Frames\" en la configuración de tu router, si la tiene. Esa opción detiene este ataque.",
+  "Use WPA3 (or WPA2) with a strong Wi-Fi password, and turn on \"Protected Management Frames\" in your router settings if it has them. That setting protects the devices that support it.": "Usa WPA3 (o WPA2) con una contraseña de wifi segura y activa \"Protected Management Frames\" en la configuración de tu router, si la tiene. Esa opción protege a los dispositivos que la admiten.",
   "One of your devices contacted an internet address that's on a known threat list. That can mean malware, a hacked smart gadget, or a dangerous ad.": "Uno de tus dispositivos se comunicó con una dirección de internet que está en una lista de amenazas conocidas. Puede ser software malicioso, un aparato inteligente hackeado o un anuncio peligroso.",
   "Block the device if you don't recognize this activity, then update it and run a malware scan.": "Bloquea el dispositivo si no reconoces esta actividad; luego actualízalo y ejecuta un análisis contra software malicioso.",
-  "Home Radar stopped a device from reaching a website on a malware, phishing, or tracking blocklist. Nothing got through.": "Home Radar impidió que un dispositivo entrara a un sitio web que está en una lista de bloqueo por software malicioso, fraude (phishing) o rastreo. No pasó nada.",
-  "No action needed. This is Home Radar doing its job.": "No tienes que hacer nada. Home Radar está haciendo su trabajo.",
   "Home Radar was restored from a backup, and backups never contain your email password. It can't send email until you type it again.": "Home Radar se restauró desde una copia de seguridad, y las copias nunca incluyen la contraseña de tu correo. No puede enviar correos hasta que la escribas otra vez.",
   "Go to Weekly email": "Ir a Correo semanal",
   "Open Settings, find Weekly email, and type the password of your email account again.": "Abre Configuración, busca Correo semanal y escribe otra vez la contraseña de tu cuenta de correo.",
+  "A device tried to open a website on a list of known malware, phishing or scam sites. Home Radar refused to look it up, so nothing was loaded.": "Un dispositivo intentó abrir un sitio web de una lista de sitios conocidos de malware, phishing o estafas. Home Radar se negó a buscarlo, así que no se cargó nada.",
+  "You don't need to do anything right now. If it keeps happening, check that device for apps or browser extensions you don't recognize.": "No tienes que hacer nada por ahora. Si sigue pasando, revisa si ese dispositivo tiene apps o extensiones del navegador que no reconoces.",
   "This device is acting differently than it normally does, with far more traffic or far more websites than usual.": "Este dispositivo se está comportando distinto a lo normal, con mucho más tráfico o muchos más sitios web que de costumbre.",
   "Often harmless, like a big update or a new app. If it keeps happening or you don't recognize the device, block it.": "Muchas veces es inofensivo, como una actualización grande o una app nueva. Si sigue pasando o no reconoces el dispositivo, bloquéalo.",
   "A device on your network is reachable in a way that's riskier than it needs to be.": "Un dispositivo de tu red es accesible de una forma más riesgosa de lo necesario.",
@@ -98,7 +97,7 @@ export default {
 
   // Friendly errors
   "Weekly email is off. Add your mail server to turn it on.": "El correo semanal está apagado. Agrega tu servidor de correo para activarlo.",
-  "Couldn't update just now. Home Radar will retry automatically.": "No se pudo actualizar en este momento. Home Radar lo intentará de nuevo automáticamente.",
+  "Couldn't update just now. The lists you already have keep working. Try again in a while.": "No se pudo actualizar en este momento. Las listas que ya tienes siguen funcionando. Inténtalo de nuevo más tarde.",
   "Something went wrong. Try again in a moment.": "Algo salió mal. Inténtalo de nuevo en un momento.",
 
   // Clock and vulnerabilities
@@ -117,8 +116,9 @@ export default {
   "Check {name}: its trust score is {score}/100. Update it, or block it if nobody uses it.": "Revisa {name}: su puntaje de confianza es {score}/100. Actualízalo o bloquéalo si nadie lo usa.",
   "{name} contacted tracking companies {count} times today, mostly {company}. Turn off ad personalization and viewing-data sharing in its settings.": "{name} se comunicó con empresas de rastreo {count} veces hoy, sobre todo con {company}. Desactiva la personalización de anuncios y el uso compartido de datos de visualización en su configuración.",
   "{name} contacted tracking companies {count} times today. Turn off ad personalization and viewing-data sharing in its settings.": "{name} se comunicó con empresas de rastreo {count} veces hoy. Desactiva la personalización de anuncios y el uso compartido de datos de visualización en su configuración.",
-  "Set a bedtime for kids' tablets and game consoles so they go offline at night automatically.": "Programa una hora de dormir para las tabletas y consolas de los niños para que se desconecten solas por la noche.",
+  "Set a bedtime for kids' tablets and game consoles so websites and most apps stop on them at night.": "Pon una hora de dormir a las tabletas y consolas de los niños para que los sitios web y la mayoría de las apps dejen de funcionar en ellas por la noche.",
   "Change your router's admin password from the factory default and keep its firmware up to date.": "Cambia la contraseña de administrador de tu router por una distinta a la de fábrica y mantén su firmware actualizado.",
   "Put visitors and smart-home gadgets on a separate guest Wi-Fi network.": "Pon a las visitas y a los aparatos de casa inteligente en una red wifi de invitados aparte.",
   "Turn on automatic updates for phones, laptops, and smart TVs.": "Activa las actualizaciones automáticas en teléfonos, laptops y smart TVs.",
+  "Recognize it? Mark it as yours. If not, block it: websites and most apps stop working on it while it uses Home Radar. To take it off your Wi-Fi completely, change your Wi-Fi password.": "¿Lo reconoces? Márcalo como tuyo. Si no, bloquéalo: los sitios web y la mayoría de las apps dejan de funcionar en él mientras use Home Radar. Para sacarlo del todo de tu Wi-Fi, cambia la contraseña del Wi-Fi.",
 };

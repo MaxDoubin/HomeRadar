@@ -128,4 +128,22 @@ test.describe("phone viewport", () => {
       expect(overflow, `horizontal overflow on ${name}`).toBeLessThanOrEqual(0);
     }
   });
+
+  test("the first-run guide stays inside the screen with the setup steps open", async ({ page }) => {
+    await page.route("**/setup", async (route) => {
+      const response = await route.fetch();
+      return route.fulfill({ response, json: { ...(await response.json()), complete: false } });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByText("Show me how to point devices at Home Radar").click();
+    const undo = page.getByText(/set DNS back to Automatic/).first();
+    await undo.scrollIntoViewIfNeeded();
+    for (const part of [page.locator(".setup"), undo]) {
+      const box = await part.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+  });
 });

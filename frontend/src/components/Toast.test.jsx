@@ -20,6 +20,16 @@ describe("Toast", () => {
     expect(screen.getByText("Saved").closest('[role="status"]')).toHaveAttribute("aria-live", "polite");
   });
 
+  it("is a named region, and can offer one button that also closes it", () => {
+    setup();
+    const go = vi.fn();
+    act(() => { toast.info("Marked as blocked.", { label: "See Protection", onClick: go }); });
+    expect(screen.getByRole("region", { name: "Notifications" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "See Protection" }));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Marked as blocked.")).not.toBeInTheDocument();
+  });
+
   it("auto-hides after about five seconds", () => {
     setup();
     act(() => { toast.success("Saved"); });

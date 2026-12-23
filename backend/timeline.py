@@ -247,7 +247,10 @@ def _event_item(row, device: dict | None) -> dict[str, Any]:
     elif kind == "approval":
         title, detail = f"{who} was approved", "You said this device is allowed on your network."
     elif kind == "block":
-        title, detail = f"{who} was blocked", "This device can no longer use your internet connection."
+        title, detail = (
+            f"{who} was blocked",
+            "Websites and most apps stop working on it while it uses Home Radar.",
+        )
         severity = "notice"
     elif kind == "pending":
         title, detail = f"{who} is waiting for approval", "It has not been approved yet."
@@ -467,7 +470,6 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
         device = devices.get(r["device_id"])
         who = _who(device)
         count = r["n"]
-        noun = "dangerous connection" if count == 1 else "dangerous connections"
         detail = (
             f"{who} tried to reach a known-bad website "
             f"{count} time{'s' if count != 1 else ''} this hour."
@@ -476,7 +478,7 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             detail += f" Example: {r['example']}."
         items.append(_item(
             f"threat:{r['gid']}", r["ts"], "threat_blocked", "warning",
-            f"Stopped {count} {noun}" + (f" from {who}" if device else ""),
+            f"Stopped {_dangerous_lookups(count)}" + (f" from {who}" if device else ""),
             detail + " It was blocked before it could cause harm.",
             r["device_id"], device,
             {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"],
@@ -575,6 +577,15 @@ def _plural(n: int, one: str, many: str | None = None) -> str:
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def _dangerous_lookups(n: int) -> str:
+    """What was really stopped: the lookup of a name, before any connection was made."""
+    return (
+        "1 lookup of a dangerous website"
+        if n == 1
+        else f"{_plural(n, 'lookup')} of dangerous websites"
+    )
+
+
 def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     """What changed in the 7 days before ``now`` (default: the current time).
 
@@ -646,7 +657,7 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
 
 def _headline(c: dict[str, int]) -> str:
     if c["threats_stopped"]:
-        text = f"{_plural(c['threats_stopped'], 'dangerous connection')} stopped this week"
+        text = f"{_dangerous_lookups(c['threats_stopped'])} stopped this week"
         if c["new_devices"]:
             text += f", and {_plural(c['new_devices'], 'new device')} joined"
         return text + "."
@@ -677,7 +688,7 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> tuple[list[str
                GROUP BY device_id ORDER BY n DESC LIMIT 1""",
             (categories.THREAT, start, end),
         ).fetchone()
-        line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
+        line = f"Home Radar stopped {_dangerous_lookups(c['threats_stopped'])}."
         device = _devices(conn, [top]).get(top["device_id"]) if top else None
         if device and c["threats_stopped"] / 2 < top["n"] < c["threats_stopped"]:
             named.append(device)
@@ -698,7 +709,7 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> tuple[list[str
         line = f"{_plural(c['new_devices'], 'new device')} joined your network"
         out.append(line + (f": {_listed(names, c['new_devices'])}." if names else "."))
     if c["blocks"]:
-        out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
+        out.append(f"You blocked {_plural(c['blocks'], 'device')}.")
     if c["alerts_raised"]:
         open_now = conn.execute(
             "SELECT COUNT(*) FROM alerts WHERE is_resolved = 0 AND created_at >= ? AND created_at < ?",
@@ -772,7 +783,7 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     return {
         "threats_stopped": {
             "value": threats,
-            "label": f"{_plural(threats, 'dangerous connection')} stopped before they could reach your devices",
+            "label": f"{_dangerous_lookups(threats)} stopped before anything was loaded",
         },
         "trackers_blocked": {
             "value": trackers,

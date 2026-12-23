@@ -51,7 +51,7 @@
       unknown: "ESTADO DESCONOCIDO",
       quiet: "SIN ALERTAS ABIERTAS",
       limited: "EN LÍNEA",
-      limitedNote: "Los detalles solo se muestran en la pantalla del propio equipo, o en el panel desde un dispositivo vinculado.",
+      limitedNote: "Los detalles solo se muestran en la pantalla de la propia computadora, o en el panel desde un dispositivo vinculado.",
       gettingStarted: "Primeros pasos",
       openAlert: "{n} ALERTA ABIERTA",
       openAlerts: "{n} ALERTAS ABIERTAS",
@@ -71,7 +71,7 @@
       net_offline: "Sin conexión",
       net_unknown: "Aún sin comprobar",
       lanIntro: "Abre el panel desde cualquier dispositivo de tu red: ",
-      lanPairing: "Código de vinculación inicial: consulta el registro del equipo (PAIRING CODE)."
+      lanPairing: "Código de vinculación inicial: consulta el registro de la computadora (PAIRING CODE)."
     }
   };
 

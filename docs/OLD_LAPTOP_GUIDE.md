@@ -66,7 +66,7 @@ Do not change router DNS until one test device works.
 2. On the same page, click **Test my protection**, and check that this device is counted as protected.
 3. When you are happy, set the router's **DNS server** (often under DHCP or LAN) to the laptop's address and leave the second DNS box empty. Write the old value on the rescue card (Protection page) and keep the card on the fridge: it is your way back.
 
-From then on your devices need the laptop to look up websites, so leave it plugged in and switched on. If it ever fails, [put the old value back](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
+From then on your devices need the laptop to look up websites, so leave it plugged in, awake and connected. If it is off, websites stop opening on every device that uses it. Turn it back on, or [put the old value back](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 
 ## Optional: a status screen
 

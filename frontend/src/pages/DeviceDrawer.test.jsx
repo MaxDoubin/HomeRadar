@@ -92,6 +92,17 @@ describe("DeviceDrawer what to block", () => {
   });
 });
 
+describe("DeviceDrawer address", () => {
+  it("says why a device has no address instead of leaving the line empty", async () => {
+    render(<DeviceDrawer device={{ ...device, ip: null }} onClose={() => {}} />);
+    expect(await screen.findByText("Not known right now. Another device has its old address.")).toBeInTheDocument();
+  });
+  it("says that always-allowed websites still open at bedtime", async () => {
+    render(<DeviceDrawer device={device} onClose={() => {}} />);
+    expect(await screen.findByText(/Websites you always allow still open at bedtime\./)).toBeInTheDocument();
+  });
+});
+
 describe("DeviceDrawer rename", () => {
   it("saves a family name through PATCH /devices/{id}/name and returns focus", async () => {
     const onUpdate = vi.fn();

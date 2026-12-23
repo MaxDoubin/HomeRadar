@@ -576,7 +576,7 @@ def test_every_screen_says_whether_anything_is_really_blocked(home, monkeypatch)
         return {home.client.get(path).json()["protection_on"] for path in paths}
 
     assert answers() == {False}
-    running = SimpleNamespace(failure=None, block_sources=list)
+    running = SimpleNamespace(failure=None, block_sources=list, redirect_targets=lambda _name: ())
     monkeypatch.setattr(services, "dns_proxy", running)
     monkeypatch.setattr(config, "DNS_ENABLED", True)
     assert answers() == {True}
@@ -584,16 +584,19 @@ def test_every_screen_says_whether_anything_is_really_blocked(home, monkeypatch)
     assert answers() == {False}
 
 
-def test_the_outside_connections_list_names_the_category_lists(home):
-    body = home.client.get("/privacy/connections", headers=home.headers).json()
-    entry = next(c for c in body["connections"] if c["id"] == "category-lists")
-    assert entry["enabled"] is True and entry["last_used_at"] is None
-    assert entry["destination"] == "raw.githubusercontent.com"
-    # Switching the home off is not enough while a person still blocks it.
+def test_the_outside_connections_list_follows_the_choice_of_one_person(home):
+    def adult():
+        body = home.client.get("/privacy/connections", headers=home.headers).json()
+        return next(c for c in body["connections"] if c["id"] == "category-adult")
+
+    entry = adult()
+    assert entry["state"] == "off" and entry["last_used_at"] is None
+    assert entry["destination"].startswith("https://raw.githubusercontent.com/")
+    # Nobody has to switch it on for the whole home: one person who blocks it is enough.
     home.choose(home.person("Mia", home.device(1)), adult="on")
     with models.get_conn(home.db) as conn:
         assert cat.ADULT in services.categories.wanted(conn)
-    assert "for every person and device that has its own choice" in entry["how_to_disable"]
+    assert adult()["state"] == "in_use" and "somewhere at home" in entry["purpose"]
 
 
 # --- overview numbers and history -----------------------------------------------------------

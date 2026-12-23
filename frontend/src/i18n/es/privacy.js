@@ -28,7 +28,7 @@ export default {
 
   // Your data: outside connections
   "Your data": "Tus datos",
-  "Home Radar keeps everything on this computer. Here's exactly what it contacts, how long it remembers things, and how to take it with you or erase it.": "Home Radar guarda todo en esta computadora. Aquí tienes exactamente con qué se comunica, cuánto tiempo recuerda las cosas y cómo llevártelo o borrarlo.",
+  "Home Radar keeps its history on this computer. Here's what it contacts, how long it remembers things, and how to take a copy with you or erase it.": "Home Radar guarda su historial en esta computadora. Aquí ves con qué se conecta, cuánto tiempo recuerda las cosas y cómo llevarte una copia o borrarlo.",
   "Outside connections": "Conexiones externas",
   "How long to keep history": "Cuánto tiempo guardar el historial",
   "Download my data": "Descargar mis datos",
@@ -45,19 +45,19 @@ export default {
   // Your data: retention
   "Website lookups": "Consultas de sitios web",
   "How long to remember which websites each device looked up.": "Cuánto tiempo recordar qué sitios web consultó cada dispositivo.",
-  "How long to keep past alerts, including ones you've dealt with.": "Cuánto tiempo guardar las alertas pasadas, incluidas las que ya atendiste.",
+  "How long to keep alerts that have been handled.": "Cuánto tiempo guardar las alertas que ya se atendieron.",
   "Internet checks": "Comprobaciones de internet",
   "How long to keep internet speed and outage history.": "Cuánto tiempo guardar el historial de velocidad y cortes de internet.",
   "Couldn't load your history settings.": "No se pudieron cargar tus ajustes de historial.",
   "Enter a whole number of days from {min} to {max}.": "Escribe un número entero de días entre {min} y {max}.",
   "{hint} ({min} to {max} days)": "{hint} (de {min} a {max} días)",
   "days": "días",
-  "Saved. Older history is cleared out automatically each night.": "Guardado. El historial más antiguo se borra automáticamente cada noche.",
+  "Saved. Anything older is cleared out within about an hour.": "Guardado. Lo más antiguo se borra en aproximadamente una hora.",
   "Couldn't save: {message}": "No se pudo guardar: {message}",
   "Use recommended": "Usar los recomendados",
 
   // Your data: download
-  "Get a copy of everything Home Radar has stored: devices, alerts, website lookups and settings. Passwords and keys are never included.": "Obtén una copia de todo lo que Home Radar ha guardado: dispositivos, alertas, consultas de sitios web y ajustes. Las contraseñas y las claves nunca se incluyen.",
+  "Get a copy of what Home Radar has stored: devices, family rules, alerts, website lookups and settings. It holds the newest 200,000 entries of each kind. Passwords and keys are never included.": "Descarga una copia de lo que Home Radar ha guardado: dispositivos, reglas de la familia, alertas, consultas de sitios web y configuración. Incluye las 200,000 entradas más recientes de cada tipo. Las contraseñas y claves nunca se incluyen.",
   "Preparing…": "Preparando…",
   "Download as JSON": "Descargar como JSON",
   "Download as spreadsheets (ZIP)": "Descargar como hojas de cálculo (ZIP)",
@@ -65,7 +65,7 @@ export default {
   "The download didn't work. Try again.": "La descarga no funcionó. Inténtalo de nuevo.",
 
   // Your data: delete history
-  "Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept.": "Elimina el historial guardado en esta computadora. Esto no se puede deshacer. Tus dispositivos, reglas familiares y ajustes se conservan.",
+  "Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.": "Borra el historial guardado en esta computadora. Esto no se puede deshacer. Se conservan tus dispositivos, las reglas de la familia y la configuración. Las copias de seguridad hechas antes todavía tienen el historial hasta que otras más nuevas las reemplacen.",
   "So are the totals on Home, which are only numbers and name no website or device.": "También se conservan los totales de Inicio, que son solo números y no mencionan ningún sitio ni dispositivo.",
   "What should be deleted?": "¿Qué quieres eliminar?",
   "Which sites your devices looked up": "Qué sitios consultaron tus dispositivos",
@@ -93,4 +93,11 @@ export default {
   "Deleted {items}. Your devices and settings were not touched.": "Historial eliminado ({items}). Tus dispositivos y ajustes no se tocaron.",
   "That confirmation expired. Nothing was deleted. Review and confirm again.": "Esa confirmación caducó. No se eliminó nada. Revisa y confirma de nuevo.",
   "The deletion failed, so nothing may have been deleted. Try again.": "La eliminación falló, así que puede que no se haya eliminado nada. Inténtalo de nuevo.",
+  "remembered website names": "nombres de sitios web recordados",
+  "learned habits": "hábitos aprendidos",
+  "unusual hours": "horas fuera de lo normal",
+  "Downloaded, not updating": "Descargada, sin actualizar",
+  "The list you have keeps working.": "La lista que ya tienes sigue funcionando.",
+  "Not in use ({count})": "Sin usar ({count})",
+  "More about this": "Más sobre esto",
 };

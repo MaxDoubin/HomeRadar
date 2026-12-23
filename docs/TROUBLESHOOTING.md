@@ -208,8 +208,10 @@ mentions it. It is a possibility, not a finding.
 The **rescue card** (Protection, then **Open the rescue card**) has these steps on one page
 in English or Spanish, for anyone in the house. Print it before you change the router.
 
-Home Radar sits beside your router, not inline, so the internet itself keeps working. Only
-name resolution is affected if the router hands out the appliance as its DNS server.
+Home Radar sits beside your router, not inline, so your internet connection stays up. But if
+the router hands out the appliance as its only DNS server, websites and most apps stop
+working on every device that uses it until the appliance is back or the setting is changed.
+If the computer is simply off or asleep, turning it on is enough.
 
 Fastest recovery, no matter what failed:
 

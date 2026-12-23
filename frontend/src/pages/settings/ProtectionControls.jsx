@@ -48,7 +48,7 @@ export function SafeSearchSettings() {
   return <div className="panel protection-controls">
     <header><h3>{t("Safe search")}</h3></header>
     <label className="toggle-row">
-      <span><b>{t("Safe search for search engines")}</b><small>{t("Hides adult and explicit results in Google, Bing and DuckDuckGo on every device. Other search engines aren't changed. You can change this for one device in its details.")}</small></span>
+      <span><b>{t("Safe search for search engines")}</b><small>{t("Hides adult and explicit results in Google, Bing and DuckDuckGo on every device that uses Home Radar. Other search engines aren't changed. You can change this for one device in its details.")}</small></span>
       <input type="checkbox" checked={Boolean(data?.enabled)} disabled={!data || busy} onChange={(e) => change({ enabled: e.target.checked }, e.target.checked ? t("Safe search is on.") : t("Safe search is off."))} />
     </label>
     <fieldset className="radio-group" disabled={!data || busy}>
@@ -88,7 +88,7 @@ export function BypassSettings() {
   const detected = data?.devices_detected || [];
   return <div className="panel protection-controls">
     <header><h3>{t("Stop apps from skipping Home Radar")}</h3></header>
-    <p className="subtle">{t("Some apps and phones can send their website lookups through a private route that Home Radar can't see or filter. These switches close those gaps.")}</p>
+    <p className="subtle">{t("Some apps and phones can send their website lookups through a private route that Home Radar can't see or filter. These switches close the most common ones.")}</p>
     {BYPASS.map(([key, label, help]) => <label key={key} className="toggle-row">
       <span><b>{t(label)}</b><small>{t(help)}</small></span>
       <input type="checkbox" checked={Boolean(data?.[key])} disabled={!data || busy === key} onChange={(e) => toggle(key, e.target.checked, label)} />

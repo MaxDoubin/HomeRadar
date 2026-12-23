@@ -6,20 +6,16 @@ from dataclasses import replace
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from backend import category_choices, quarantine, services
+from backend import category_choices, protection, services
 from backend.activity import record_event
 from backend.api.deps import logger, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories, category_lists, essential
 from backend.dns.blocklists import normalize_domain
-from backend.dns.decision import (
-    REASON_PAUSED,
-    REASON_QUARANTINE,
-    QueryContext,
-    decide,
-)
-from backend.dns.policy import active_span, household_now
-from backend.protection import is_blocking
+from backend.dns.decision import ALLOW, REASON_PAUSED, REASON_QUARANTINE, REWRITE, QueryContext, decide
+from backend.dns.policy import active_span
+from backend.dns.proxy import alias_decision, decide_or_allow, lookup_context, read_snapshot
+from backend.insights.naming import identity_fields
 
 router = APIRouter(tags=["DNS protection"])
 
@@ -27,30 +23,14 @@ _BAD_DOMAIN = "That doesn't look like a website address. Try something like exam
 
 
 def _block_sources() -> list:
-    proxy = services.dns_proxy
-    if proxy is not None:
-        return proxy.block_sources()
-    # Protection is off: answer with the lists and choices it would use when switched on.
-    return [*services.categories.sources(), services.categories.gate(services.blocklists)]
+    return services.block_sources()
 
 
-def _category_modes(device: dict | None) -> dict[str, str]:
-    """The same per-device on/off choices the DNS proxy keeps in its policy snapshot."""
-    if device is None:
-        return {}
-    with get_conn() as conn:
-        return category_lists.device_modes(conn, device["id"])
-
-
-def _load_device_context(device_id: int | None):
-    """(device, policy, settings) for a device id, or (None, None, settings)."""
-    with get_conn() as conn:
-        settings = models.get_settings(conn)
-        device = models.get_device(conn, device_id) if device_id is not None else None
-        if device_id is not None and device is None:
-            raise HTTPException(status_code=404, detail="That device wasn't found.")
-        policy = models.get_device_policy(conn, device["id"]) if device else None
-    return device, policy, settings
+def _get_device(conn, device_id: int | None) -> dict | None:
+    device = models.get_device(conn, device_id) if device_id is not None else None
+    if device_id is not None and device is None:
+        raise HTTPException(status_code=404, detail="That device wasn't found.")
+    return device
 
 
 def _whose_choice(category: str | None, device: dict | None) -> dict | None:
@@ -96,14 +76,6 @@ def _exempt_from(ctx: QueryContext) -> dict | None:
     }
 
 
-def _quarantine_decision(device: dict | None, domain: str):
-    """The same "waiting for approval" check the DNS proxy makes for this device."""
-    if device is None:
-        return None
-    with get_conn() as conn:
-        return quarantine.dns_decision(conn, device["id"], domain)
-
-
 def _scope_words(scope: str, device: dict | None) -> str:
     if scope != "device":
         return "for the whole household"
@@ -124,30 +96,76 @@ def _evict(domain: str) -> None:
         proxy.cache.evict_domain(domain)
 
 
+_HELD_EXPLANATIONS = {
+    "paused": "This device is paused, so allowing a website won't help until that changes.",
+    "waiting": "This device is waiting for your approval, so allowing a website won't help until that changes.",
+    "blocked": "This device is blocked by your household, so allowing a website won't help until that changes.",
+}
+_LEADS_TO_DANGER = "This website sends visitors on to an address on the dangerous list, so allowing it won't help."
+
+
+_BEDTIME = "device schedule"  # Decision.source of a bedtime
+
+
+def _is_held(decision) -> bool:
+    """Blocked because of the device itself (paused, blocked, waiting), not the website."""
+    return decision.blocked and (
+        decision.category == categories.QUARANTINE
+        or decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
+    )
+
+
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
 def check_domain(domain: str = Query(...), device_id: int | None = None):
     clean = normalize_domain(domain)
     if not clean:
         raise HTTPException(status_code=400, detail=_BAD_DOMAIN)
-    device, policy, settings = _load_device_context(device_id)
-    ctx = QueryContext(
-        domain=clean,
-        device=device,
-        policy=policy,
-        now=household_now(settings.get("household_timezone")),
-        settings=settings,
-        block_sources=_block_sources(),
-        category_modes=_category_modes(device),
-        quarantine=_quarantine_decision(device, clean),
-    )
-    decision = decide(ctx)
-    span = None
-    if decision.source == "device schedule" and ctx.now is not None:
-        span = active_span(policy, ctx.now)
+    with get_conn() as conn:
+        device = _get_device(conn, device_id)
+        household = read_snapshot(conn)
+    # The same context, the same decision and the same look at redirects as a real lookup
+    # from this device gets (backend/dns/proxy.py), so the answer here can be trusted.
+    proxy = services.dns_proxy
+    sources = _block_sources()
+    targets: tuple[str, ...] | None = None  # looked up once, and only when a site is allowed
+
+    def judge(who: dict | None):
+        nonlocal targets
+        ctx = lookup_context(household, who, clean, "A", sources)
+        decision = decide_or_allow(ctx)
+        if proxy is None or decision.action != ALLOW or (
+            clean in household.custom and essential.match(clean) is None  # help never follows a custom record
+        ):
+            return ctx, decision, None
+        if targets is None:
+            targets = proxy.redirect_targets(clean)
+        return (ctx, *(alias_decision(ctx, decision, targets) or (decision, None)))
+
+    def exceptions(blocked_at_home: bool) -> tuple[list[dict], list[dict]]:
+        """The devices the answer for the home does not hold for: (blocked on, open on)."""
+        blocked_on, open_on = [], []
+        for other in household.devices:
+            verdict = judge(other)[1]
+            if verdict.blocked == blocked_at_home:
+                continue
+            # The naming fields let the page say a name we made up in the reader's language.
+            named = identity_fields(other)
+            entry = {**named, "device_id": other["id"], "name": named["display_name"]}
+            if blocked_at_home:
+                open_on.append(entry)
+            else:
+                # A pause, a block, a wait or a bedtime: not about this website at all.
+                closed = _is_held(verdict) or verdict.source == _BEDTIME
+                blocked_on.append({**entry, "all_websites": closed})
+        return blocked_on, open_on
+
+    ctx, decision, redirects_to = judge(device)
+    blocked_on, open_on = exceptions(decision.blocked) if device is None else ([], [])
+    span = active_span(ctx.policy, ctx.now) if ctx.policy and decision.source == _BEDTIME else None
     waiting = decision.blocked and decision.category == categories.QUARANTINE
-    locked = waiting or (
-        decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
-    )
+    held = _is_held(decision)  # nothing about a website changes this
+    # Allowing a site never lets it forward a device to a dangerous one.
+    locked = held or (redirects_to is not None and decision.is_threat)
     result = {
         "domain": clean,
         "device_id": device_id,
@@ -165,8 +183,14 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         # whose choice lets this device visit it although the home blocks it.
         "decided_by": _whose_choice(decision.category, device) if decision.blocked else None,
         "exempt": None,
-        # False while protection is switched off: the answer is what *would* happen.
-        "protection_on": is_blocking(services.dns_proxy),
+        "redirects_to": redirects_to,
+        "safe_version": (decision.rewrite or {}).get("provider") if decision.action == REWRITE else None,
+        "protection_on": protection.is_blocking(proxy),  # False: this is what would happen
+        # Asked about the home and not blocked there: the devices whose own rule, bedtime
+        # or pause blocks it all the same, so "not blocked" never hides one of them.
+        "blocked_on": blocked_on,
+        # Asked about the home and blocked there: the devices that may open it all the same.
+        "open_on": open_on,
     }
     if not decision.blocked and (
         decision.source == essential.SOURCE or (decision.reason or "").startswith("allowed by")
@@ -175,15 +199,20 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         result["matched_rule"] = decision.matched_rule
     elif not decision.blocked:
         result["exempt"] = _exempt_from(ctx)
-    if locked:
-        result["explanation"] = (
-            "This device is "
-            + ("paused" if decision.reason == REASON_PAUSED
-               else "waiting for your approval" if waiting
-               else "blocked by your household")
-            + ", so allowing a website won't help until that changes."
-        )
+    if held:
+        result["explanation"] = _HELD_EXPLANATIONS[
+            "paused" if decision.reason == REASON_PAUSED else "waiting" if waiting else "blocked"
+        ]
+    elif locked:
+        result["explanation"] = _LEADS_TO_DANGER
     return result
+
+
+def _is_listed_as_dangerous(domain: str, sources) -> bool:
+    return any(
+        (m := source.match(domain)) is not None and categories.is_threat(m.category)
+        for source in sources
+    )
 
 
 class AllowRequest(BaseModel):
@@ -217,7 +246,9 @@ def allow_domain(body: AllowRequest):
         )
     device = policy = None
     if body.device_id is not None:
-        device, policy, _ = _load_device_context(body.device_id)
+        with get_conn() as conn:
+            device = _get_device(conn, body.device_id)
+            policy = models.get_device_policy(conn, body.device_id)
     if device and device.get("is_authorized") == 2:
         raise HTTPException(
             status_code=409,
@@ -230,10 +261,7 @@ def allow_domain(body: AllowRequest):
             detail="This device's internet is paused, so allowing a website won't help until you "
                    "turn its internet back on.",
         )
-    on_threat_list = any(
-        (m := source.match(clean)) is not None and categories.is_threat(m.category)
-        for source in _block_sources()
-    )
+    on_threat_list = _is_listed_as_dangerous(clean, _block_sources())
     if on_threat_list and not body.confirm_threat:
         raise HTTPException(
             status_code=409,
@@ -284,4 +312,13 @@ def remove_allowed_domain(
 
 @router.get("/dns/allow", summary="List allowed domains")
 def list_allowed_domains():
-    return allowlist.list_entries()
+    listed = allowlist.list_entries()
+    sources = _block_sources()
+    for entries in listed.values():
+        for entry in entries:
+            # Allowed first and listed as dangerous later: it stays blocked until somebody
+            # confirms the warning, so the list must not show it as simply open.
+            entry["blocked_as_dangerous"] = not entry[
+                "threat_confirmed"
+            ] and _is_listed_as_dangerous(entry["domain"], sources)
+    return listed
