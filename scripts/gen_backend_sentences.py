@@ -436,15 +436,16 @@ def _protection(_conn) -> Iterator[str]:
 
 
 def _address(_conn) -> Iterator[str]:
-    """What is said when this computer's own address changes."""
+    """What is said when this computer's own address changes, or a Mac holds Home Radar back."""
     from backend import protection
-    from backend.monitor import address_guard
+    from backend.monitor import address_guard, lan_access
 
     old, new = "192.168.1.50", "192.168.1.60"
     yield address_guard.ALERT_TITLE
     for changes in ({}, {"other_connection": True}, {"other_network": True}, {"used": False}):
         yield address_guard.alert_text(old, new, **changes)
     yield protection.moved_headline({"expected": old, "address": new})
+    yield from (lan_access.BEGAN, lan_access.ENDED, protection.HELD_BACK_HEADLINE)
     yield from (protection.NO_NETWORK_HEADLINE, protection.WAITING_HEADLINE, protection.OVERDUE_HEADLINE)
 
 

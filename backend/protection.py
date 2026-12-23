@@ -169,6 +169,7 @@ NO_NETWORK_HEADLINE = (
     "Check its cable or Wi-Fi."
 )
 WAITING_HEADLINE = "Waiting for your devices to find the new address. This can take a few minutes."
+HELD_BACK_HEADLINE = "Your Mac is holding Home Radar back. It won't let Home Radar talk to the devices in your home."
 OVERDUE_HEADLINE = "None of your devices has asked Home Radar at its new address yet, so check your router's settings again."
 
 
@@ -193,12 +194,18 @@ def summarize(devices: list[dict], dns: dict) -> tuple[str, str]:
     return "partial", f"{covered} of your {total} devices {'is' if covered == 1 else 'are'} protected. The rest still need to be pointed at Home Radar."
 
 
-def protection_status(conn, proxy, now: datetime | None = None) -> dict:
-    from backend.monitor import address_guard  # imported late: it uses lan_ipv4() above
+def protection_status(conn, proxy, now: datetime | None = None, *, past_the_mac: bool = False) -> dict:
+    """The whole answer to "Am I protected?".
+
+    ``past_the_mac`` leaves out that a Mac may hold Home Radar back (the grade asks that
+    way: a switch in the Mac's settings makes a home no more dangerous).
+    """
+    from backend.monitor import address_guard, lan_access  # imported late: address_guard uses lan_ipv4() above
 
     devices = compute_devices(conn, now)
     dns = dns_state(conn, proxy, now)
     address = address_guard.describe(conn, now)
+    access = lan_access.describe(conn, address["address"], now)
     offline = address["state"] == address_guard.NO_NETWORK
     if address["count_from"]:
         uncover_since(devices, address["count_from"])
@@ -222,6 +229,14 @@ def protection_status(conn, proxy, now: datetime | None = None) -> dict:
         for d in devices:
             if d["coverage"] == "covered":
                 d["coverage"] = "not_covered"
+    if access["state"] == lan_access.HELD_BACK and not past_the_mac:
+        # Comes before everything else. Questions still arrive, but the answers may not get
+        # out, so nobody can say who is protected.
+        headline = HELD_BACK_HEADLINE
+        level = "off" if level == "off" else "unprotected"
+        for d in devices:
+            if d["coverage"] == "covered":
+                d["coverage"] = "unknown"
     return {
         "protected_devices": 0 if not config.DNS_ENABLED else sum(1 for d in devices if d["coverage"] == "covered"),
         "total_devices": len(devices),
@@ -231,6 +246,7 @@ def protection_status(conn, proxy, now: datetime | None = None) -> dict:
         "headline": headline,
         "level": level,
         "address": address,
+        "lan_access": access,
         "devices": devices,
     }
 

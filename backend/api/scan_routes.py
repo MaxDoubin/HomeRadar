@@ -7,6 +7,7 @@ from backend import config
 from backend.api.deps import require_token
 from backend.db import get_conn
 from backend.discovery.scan_runner import ScanBusyError, run_discovery_scan
+from backend.monitor import lan_access
 
 router = APIRouter(tags=["System"])
 
@@ -20,6 +21,7 @@ def trigger_scan():
     try:
         with get_conn() as conn:
             found = run_discovery_scan(conn, wait=False)
+            lan_access.look(conn)
     except ScanBusyError as exc:
         raise HTTPException(
             status_code=409, detail="A scan is already running. Try again in a minute."

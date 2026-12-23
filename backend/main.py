@@ -25,7 +25,7 @@ from backend.alerts import digest_scheduler, smtp_settings
 from backend.dns.proxy import DNSProxy
 from backend.maintenance import backup_if_due, cleanup_database, forget_help_history
 from backend.protection import dashboard_address, lan_ipv4 as _lan_ipv4
-from backend.monitor import address_guard
+from backend.monitor import address_guard, lan_access
 from backend.monitor.exposure_audit import audit_all
 from backend.monitor.internet_health import run_health_check
 from backend.monitor.cisa_kev import refresh_catalog_if_stale
@@ -60,12 +60,44 @@ async def _discovery_loop():
         except Exception as exc:
             logger.exception("Discovery scan failed")
             _record_loop("discovery", exc)
-        await asyncio.sleep(config.ARP_SCAN_INTERVAL_SECONDS)
+        await _look_at_lan_access()
+        await _rest_between_scans()
 
 
 def _run_discovery() -> None:
     with get_conn() as conn:
         run_discovery_scan(conn)
+
+
+def _run_lan_access() -> None:
+    """Does this Mac let Home Radar talk to the home? One datagram to the router, only on a Mac."""
+    with get_conn() as conn:
+        lan_access.look(conn)
+
+
+async def _look_at_lan_access() -> None:
+    try:
+        await asyncio.to_thread(_run_lan_access)
+        _record_loop("lan_access")
+    except Exception as exc:
+        logger.exception("Could not tell whether this Mac lets Home Radar talk to the home")
+        _record_loop("lan_access", exc)
+
+
+HELD_BACK_LOOK_SECONDS = 15
+
+
+async def _rest_between_scans() -> None:
+    """Wait for the next scan. While a Mac holds Home Radar back, look more often, and scan
+    as soon as it lets go: the family is sitting there waiting for their devices."""
+    left = float(config.ARP_SCAN_INTERVAL_SECONDS)
+    while lan_access.held_back() and left > HELD_BACK_LOOK_SECONDS:
+        await asyncio.sleep(HELD_BACK_LOOK_SECONDS)
+        left -= HELD_BACK_LOOK_SECONDS
+        await _look_at_lan_access()
+        if not lan_access.held_back():
+            return
+    await asyncio.sleep(left)
 
 
 def _trust_pass() -> None:

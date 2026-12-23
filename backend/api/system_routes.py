@@ -8,6 +8,7 @@ from backend import services
 from backend.api.alert_routes import list_decorated_alerts
 from backend.db import get_conn, models
 from backend.maintenance import health_report, write_health
+from backend.monitor import lan_access
 from backend.monitor.blocklist_status import blocklist_status
 from backend.monitor.household_grade import summary as grade_summary
 from backend.monitor.trust_scoring import household_score
@@ -102,6 +103,8 @@ def live_dashboard(conn) -> dict:
             "threats_blocked": traffic["threats_blocked"],
             "trackers_blocked": traffic["trackers_blocked"],
             "other_blocked": traffic["other_blocked"],
+            # When this changes, Home and the Protection page ask again what to say about it.
+            "lan_access": lan_access.state(),
             "demo_mode": config.DEMO_MODE_ENABLED,
             # Demo devices are in the list, so the dashboard says what is shown is not real.
             "simulated_household": config.DEMO_MODE_ENABLED and any(map(_is_simulated, devices)),
