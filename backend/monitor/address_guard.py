@@ -576,7 +576,7 @@ def confirm(conn, address: str | None = None, now: datetime | None = None) -> No
     state.pop("moved", None)
     if old and old != reading.address:
         since = moved["at"] if moved else now.isoformat()
-        nobody_asks = bool(moved) and not moved.get("used", True)
+        nobody_asks = moved is not None and not moved.get("used", True)
         state["accepted"] = {"old": old, "moved_at": since, "at": now.isoformat(), "seen": nobody_asks}
     _resolve_alerts(conn)
     _save(conn, state)
