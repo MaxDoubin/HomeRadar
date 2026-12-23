@@ -77,9 +77,12 @@
 .address-steady { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; font-weight: 600; }
 .address-steady .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
 .address-confirmed { margin: 0 0 20px; }
+.address-confirmed, .keep-address .address-steady { scroll-margin: 90px 0; } /* clear of the top bar when it gets the focus */
 .address-confirmed > p { margin: 0; }
 .address-reprint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; color: var(--text); }
 .address-reprint p { margin: 0; font-size: 15px; }
+.address-moved p.notice { margin: 10px 0; }
+.address-choice h2 { margin-bottom: 6px; }
 .address-choice-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .address-choice-buttons button { min-height: 44px; font-family: var(--mono); font-size: 17px; }
 .address-moved .isp-note { margin: 0; background: var(--surface); }
@@ -173,7 +176,7 @@
   .rescue-print .rescue-lead { font-size: 10.5pt; }
   .rescue-print h4 { margin: 7pt 0 2pt; font-size: 12.5pt; }
   .rescue-print h5 { font-size: 10pt; }
-  .rescue-print .rescue-devices { gap: 4pt 16pt; font-size: 9pt; }
+  .rescue-print .rescue-devices { gap: 5pt 12pt; font-size: 9pt; }
   .rescue-print .rescue-facts b { font-size: 16pt; }
   @page { margin: 12mm; }
 }
@@ -211,7 +214,11 @@
   .address-values > div { grid-template-columns: 1fr; gap: 0; }
 }
 @media print {
-  .rescue-print .rescue-facts, .rescue-print .rescue-devices, .rescue-print .rescue-helper { grid-template-columns: 1fr 1fr; }
+  .rescue-print .rescue-helper { grid-template-columns: 1fr 1fr; }
+  .rescue-print .rescue-devices { grid-template-columns: repeat(3, 1fr); }
+  /* Three in a row, like the devices: the Spanish text needs the height to stay on one page. */
+  .rescue-print .rescue-facts { grid-template-columns: 1fr 1fr 1.5fr; }
+  .rescue-print .rescue-facts p:last-child { grid-column: auto; }
 }
 
 @media (max-width: 640px) {

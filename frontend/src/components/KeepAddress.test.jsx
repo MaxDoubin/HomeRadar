@@ -277,6 +277,7 @@ describe("when the address moved", () => {
     const notice = await screen.findByTestId("address-not-found");
     expect(within(notice).getByText(/^Make sure the DNS server is 192\.168\.1\.73, not 192\.168\.1\.50\./)).toBeInTheDocument();
     expect(within(notice).getByRole("button", { name: "Open the rescue card" })).toBeInTheDocument();
+    expect(screen.queryByTestId("address-confirmed")).toBeNull(); // no thanks while it isn't working
     unmount();
     render(<ProtectionBanner status={waitingStatus(true)} />);
     expect(screen.getByRole("button", { name: "See how to fix it" })).toBeInTheDocument();
@@ -358,7 +359,7 @@ describe("when the address moved", () => {
   it("gives the exact fix in the alert, with a way to the steps, and reads fully in Spanish", async () => {
     const onNavigate = vi.fn();
     const { unmount } = render(<AlertGuide alert={ALERT} onNavigate={onNavigate} />);
-    expect(screen.getByText(/find the DNS server 192\.168\.1\.50 and change it to 192\.168\.1\.73/)).toBeInTheDocument();
+    expect(screen.getByText(/^Is this computer away from home right now\? Then change nothing\..*find the DNS server 192\.168\.1\.50 and change it to 192\.168\.1\.73/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "See how to fix it" }));
     expect(onNavigate).toHaveBeenCalledWith("Protection");
     unmount();

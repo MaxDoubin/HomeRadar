@@ -85,7 +85,9 @@ const onOtherNetwork = (alert) => isAddressAlert(alert) && / This is a different
 function addressAction(alert, guide) {
   if (onOtherNetwork(alert)) return t("If this computer is away from home or using a VPN, change nothing. If it's at home and you have a new router, open Protection to see the steps.");
   const [, old, next] = /^This computer was at (\d+(?:\.\d+){3}) and is now at (\d+(?:\.\d+){3})\. /.exec(alert.description || "") || [];
-  return next ? t("Open your router's settings, find the DNS server {old} and change it to {new}. Then open Protection and choose “Yes, I moved it”.", { old, new: next }) : t(guide.action);
+  const steps = next ? t("Open your router's settings, find the DNS server {old} and change it to {new}. Then open Protection and choose “Yes, I moved it”.", { old, new: next }) : t(guide.action);
+  // A friend's home can use the same addresses, so this can't be ruled out from here.
+  return `${t("Is this computer away from home right now? Then change nothing. This message goes away when it's back.")} ${steps}`;
 }
 
 export function explainAlert(alert) {

@@ -140,7 +140,7 @@ export function Protection({ openAlerts = 0 }) {
     {error && <div className="panel empty-state"><Icon name="shield" /><h2>{t("Couldn't check your protection")}</h2><p className="subtle">{t("Home Radar didn't answer. Check that it's running, then try again.")}</p><div className="row-center"><button onClick={load}>{t("Try again")}</button></div></div>}
     {!error && !status && <p className="empty">{t("Checking…")}</p>}
     {status && <>
-      {thanks && !moved && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
+      {thanks && !moved && !waiting?.overdue && <AddressConfirmed address={thanks.address} reprint={thanks.reprint} focus={Boolean(confirmed)} />}
       {moved ? <AddressMoved address={status.address} onConfirmed={onConfirmed} /> : waiting?.overdue ? <AddressNotFound address={status.address} /> : <div className={`protection-hero ${level.tone}`} data-level={status.level}>
         <span className="protection-hero-icon"><Icon name={level.icon} /></span>
         <div>
