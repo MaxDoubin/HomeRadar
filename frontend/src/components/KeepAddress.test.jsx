@@ -253,18 +253,23 @@ describe("when the address moved", () => {
   });
 
   it("waits for the devices after the family's word, then turns green by itself", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval"] });
+    // The page starts its timer a moment after it shows the answer: the clock only moves here.
+    const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    vi.useFakeTimers();
     try {
       let answer = waitingStatus(false);
       mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : answer));
       render(<Protection />);
-      expect(await screen.findByRole("heading", { name: "Waiting for your devices" })).toBeInTheDocument();
+      await pass(0);
+      expect(screen.getByRole("heading", { name: "Waiting for your devices" })).toBeInTheDocument();
       expect(screen.getByText(/^Waiting for your devices to find the new address/)).toBeInTheDocument();
       expect(screen.getByTestId("address-confirmed")).toHaveTextContent("Print a new one."); // also after a reload
       expect(screen.queryByRole("heading", { name: "Your devices are protected" })).toBeNull();
       answer = status({ level: "protected", protected_devices: 3, address: address({ address: "192.168.1.73", expected: "192.168.1.73" }) });
-      act(() => { vi.advanceTimersByTime(21_000); });
-      expect(await screen.findByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+      await pass(19_000);
+      expect(screen.queryByRole("heading", { name: "Your devices are protected" })).toBeNull();
+      await pass(1_000);
+      expect(screen.getByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
       expect(screen.getByTestId("protection-news")).toHaveTextContent("Your devices are protected");
     } finally {
       vi.useRealTimers();
