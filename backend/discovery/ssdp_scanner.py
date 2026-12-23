@@ -175,9 +175,9 @@ def discover(
                 try:
                     sock.sendto(M_SEARCH, SSDP_ADDRESS)
                     sock.sendto(M_SEARCH_ROOT, SSDP_ADDRESS)
-                except OSError:
+                except OSError as error:
                     if rounds_sent == 0:
-                        logger.warning("SSDP discovery could not send on the local network", exc_info=True)
+                        logger.warning("SSDP discovery could not send on the local network: %s", error)
                         return {}
                 rounds_sent += 1
                 next_send = time.monotonic() + SEND_INTERVAL

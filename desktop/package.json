@@ -44,7 +44,10 @@
       "target": "dmg",
       "category": "public.app-category.utilities",
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Home Radar shows the devices in your home and protects them. Without this it cannot see or answer them."
+      }
     },
     "win": {
       "target": [

@@ -252,8 +252,8 @@ def discover(timeout: float = config.MDNS_DISCOVERY_TIMEOUT_SECONDS) -> dict[str
         listener = _Listener(zeroconf, raw_results, lock, executor)
         browsers = [ServiceBrowser(zeroconf, service_type, listener) for service_type in SERVICE_TYPES]
         time.sleep(max(0.05, timeout))
-    except OSError:
-        logger.warning("mDNS discovery could not bind to the local network", exc_info=True)
+    except OSError as error:
+        logger.warning("mDNS discovery could not bind to the local network: %s", error)
     finally:
         if listener is not None:
             wait(list(listener.futures), timeout=RESOLVE_DRAIN_SECONDS)

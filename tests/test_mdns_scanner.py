@@ -133,7 +133,7 @@ def test_discover_returns_empty_when_service_browser_raises_oserror(monkeypatch)
     assert mdns_scanner.discover(timeout=0.05) == {}
 
 
-def test_discover_returns_empty_when_zeroconf_init_raises_oserror(monkeypatch):
+def test_discover_returns_empty_when_zeroconf_init_raises_oserror(monkeypatch, caplog):
     fake_module = _make_fake_zeroconf_module(
         service_map={},
         service_info_map={},
@@ -143,3 +143,5 @@ def test_discover_returns_empty_when_zeroconf_init_raises_oserror(monkeypatch):
     monkeypatch.setattr(mdns_scanner.time, "sleep", lambda *_a, **_kw: None)
 
     assert mdns_scanner.discover(timeout=0.05) == {}
+    line, = caplog.records
+    assert "bind failed" in line.getMessage() and not line.exc_info
