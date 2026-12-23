@@ -7,7 +7,7 @@ import {
 import { timeAgo } from "../lib/time";
 import { localeFor } from "../lib/format";
 import { t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 
 const STATUS = {
   online: { tone: "good", icon: "internet", title: "Your internet is working" },
@@ -121,8 +121,8 @@ export function OutageList({ outages }) {
   return <ol className="outage-list">{outages.map((o) => <li key={o.id} className={o.ongoing ? "ongoing" : ""}>
     <span className={`coverage-pill ${o.kind === "slowdown" ? "warn" : "bad"}`}>{o.ongoing ? t("Happening now") : o.kind === "slowdown" ? t("Slowdown") : t("Outage")}</span>
     <span>
-      <strong>{serverText(o.summary)}</strong>
-      <small>{serverText(o.cause_text)}</small>
+      <strong>{translateBackend(o.summary)}</strong>
+      <small>{translateBackend(o.cause_text)}</small>
       <small>{formatWhen(o.started_at)}{o.ongoing ? t(", still going") : t(", lasted {duration}", { duration: formatDuration(o.duration_seconds) })}</small>
     </span>
   </li>)}</ol>;
@@ -156,18 +156,18 @@ export function RouterCheckupCard() {
       {running && <p className="subtle">{t("Checking your router. This can take up to a minute…")}</p>}
       {error && <p className="selftest-error">{error}</p>}
     </div>
-    {report && !report.checked_at && !running && <p className="subtle">{serverText(report.summary) || t("No router checkup has been run yet.")}</p>}
+    {report && !report.checked_at && !running && <p className="subtle">{translateBackend(report.summary) || t("No router checkup has been run yet.")}</p>}
     {report?.checked_at && <>
-      <p className="checkup-summary"><Icon name={report.all_clear ? "check" : "alerts"} /><span>{serverText(report.summary)}<small>{t("Checked {when}", { when: timeAgo(report.checked_at) })}{report.gateway_ip ? t(" · router {ip}", { ip: report.gateway_ip }) : ""}</small></span></p>
+      <p className="checkup-summary"><Icon name={report.all_clear ? "check" : "alerts"} /><span>{translateBackend(report.summary)}<small>{t("Checked {when}", { when: timeAgo(report.checked_at) })}{report.gateway_ip ? t(" · router {ip}", { ip: report.gateway_ip }) : ""}</small></span></p>
       {report.all_clear && !findings.length && <div className="notice good"><p>{t("All clear. We didn't find anything to fix.")}</p></div>}
       {findings.length > 0 && <ul className="finding-list">{findings.map((f) => {
         const sev = SEVERITY[f.severity] || SEVERITY.info;
         return <li key={f.key} className={`finding ${sev.tone}`}>
           <span className={`coverage-pill ${sev.tone}`}>{t(sev.label)}</span>
-          <h3>{serverText(f.title)}</h3>
-          <p>{serverText(f.description)}</p>
-          {f.recommendation && <p className="finding-fix"><b>{t("How to fix it:")}</b> {serverText(f.recommendation)}</p>}
-          {f.evidence?.length > 0 && <details><summary>{t("What we found")}</summary><ul>{f.evidence.map((item, i) => <li key={i}>{serverText(item)}</li>)}</ul></details>}
+          <h3>{translateBackend(f.title, f.device)}</h3>
+          <p>{translateBackend(f.description, f.device)}</p>
+          {f.recommendation && <p className="finding-fix"><b>{t("How to fix it:")}</b> {translateBackend(f.recommendation)}</p>}
+          {f.evidence?.length > 0 && <details><summary>{t("What we found")}</summary><ul>{f.evidence.map((item, i) => <li key={i}>{translateBackend(item)}</li>)}</ul></details>}
         </li>;
       })}</ul>}
     </>}
@@ -222,7 +222,7 @@ export function InternetHealth() {
         <span className="protection-hero-icon"><Icon name={info.icon} /></span>
         <div>
           <h2>{t(info.title)}</h2>
-          {status.headline && <p className="lead">{serverText(status.headline)}</p>}
+          {status.headline && <p className="lead">{translateBackend(status.headline)}</p>}
           <p className="subtle">{status.last_checked_at ? t("Last checked {when}.", { when: timeAgo(status.last_checked_at) }) : t("Not checked yet.")}</p>
           <div className="hero-actions"><button className="primary" onClick={checkNow} disabled={checking}>{checking ? t("Checking…") : t("Check now")}</button></div>
           <p className="subtle" role="status" aria-live="polite">{checkedNote}</p>

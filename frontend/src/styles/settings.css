@@ -27,7 +27,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .cve-list li:first-child { border-top: 0; }
 .cve-list small { font-size: 13px; color: var(--muted); }
 .email-preview { margin-top: 12px; padding: 14px 16px; border-radius: 8px; background: var(--surface-2); }
-.email-preview pre { margin: 8px 0 0; white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.email-preview pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .pairing-code-block { text-align: right; }
 .pairing-code { display: block; font-size: 26px; font-weight: 600; letter-spacing: 0.08em; }
 .pairing-code-block small { font-size: 13px; color: var(--muted); }

@@ -79,6 +79,12 @@ the backend serve the built dashboard from the same origin (its default behavior
   unused pictures in the documentation. It is part of the test suite too.
 - The pictures in `docs/images/` are taken by a script; see
   [e2e/README.md](../e2e/README.md#screenshots-for-the-documentation).
+- The dashboard translates text the backend writes (alerts, timeline entries, check results,
+  refusals) by recognising it. After adding or rewording such a sentence, run
+  `python3 scripts/gen_backend_sentences.py`, add its Spanish to
+  `frontend/src/i18n/es/backend-*.js`, and commit both. `tests/test_backend_copy.py` fails
+  when the list is stale or a sentence is missing from it, and
+  `frontend/src/lib/backendSentences.test.js` when one has no Spanish.
 
 ## Reporting issues
 

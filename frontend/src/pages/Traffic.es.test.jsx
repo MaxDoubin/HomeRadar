@@ -14,6 +14,12 @@ afterEach(() => setLanguage("en"));
 describe("Traffic in Spanish", () => {
   beforeEach(() => setLanguage("es"));
 
+  it("counts lookups, not every connection the traffic monitor saw", () => {
+    render(<ToastProvider><Traffic traffic={{ queries: 40, lookups: 31, blocked: 3, timeline: [], top_domains: [] }} /></ToastProvider>);
+    expect(screen.getByText("31")).toBeInTheDocument();
+    expect(screen.queryByText("40")).toBeNull();
+  });
+
   it("translates the heading, summary, panels and empty state", () => {
     render(<ToastProvider><Traffic traffic={{ queries: 12, blocked: 3, timeline: [], top_domains: [] }} /></ToastProvider>);
     expect(screen.getByRole("heading", { level: 1, name: "Tráfico" })).toBeInTheDocument();

@@ -12,6 +12,7 @@ from backend.api.deps import require_token
 from backend.db import get_conn, models
 from backend.discovery.scan_runner import create_new_device_alert
 from backend.dns import categories
+from backend.insights.naming import display_names
 from backend.monitor import habits
 from backend.monitor.traffic_analyzer import deauth_description
 from backend.monitor.trust_scoring import refresh_device_trust
@@ -75,7 +76,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
                     query_type="A",
                     block_category=categories.THREAT,
                 )
-            source = device["ip"] if device else "a device on your network"
+            source = display_names(conn, [device_id]).get(device_id or 0, "A device on your network")
             alert_id = models.create_alert(
                 conn,
                 device_id=device_id,

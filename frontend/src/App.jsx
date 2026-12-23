@@ -234,7 +234,7 @@ function AppShell() {
         {page === "Settings" && <Settings onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>
-    <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} />
+    <DeviceDrawer device={selected ? (data.devices || []).find((device) => device.id === selected.id) || selected : null} devices={data.devices} onClose={() => setSelected(null)} onNavigate={navigate} onUpdate={(updated) => { setSelected(updated); load(); }} />
     {!setupComplete && <SetupWizard onComplete={() => { markWhatsNewSeen(); setSetupComplete(true); }} />}
   </div>
   {showReport && loadState === "ready" && <ReportCard data={{ ...data, alerts: data.alerts || [] }} onClose={() => setShowReport(false)} />}

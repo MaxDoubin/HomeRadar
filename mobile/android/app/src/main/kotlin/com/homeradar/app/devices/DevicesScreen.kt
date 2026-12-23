@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.homeradar.app.DashboardViewModel
+import com.homeradar.core.insights.deviceMaker
 import com.homeradar.core.insights.deviceName
 import com.homeradar.core.insights.deviceTypeLabel
 import com.homeradar.core.insights.relativeTimeLabel
@@ -156,7 +157,7 @@ private fun DeviceCard(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     listOfNotNull(
-                        device.vendor?.takeIf { it.isNotBlank() }?.let { "Maker: $it" },
+                        deviceMaker(device)?.let { "Maker: $it" },
                         device.model?.takeIf { it.isNotBlank() }?.let { "Model: $it" },
                         device.mac.takeIf { it.isNotBlank() }?.let { "MAC: $it" },
                         device.hostname?.takeIf { it.isNotBlank() }?.let { "Hostname: $it" },

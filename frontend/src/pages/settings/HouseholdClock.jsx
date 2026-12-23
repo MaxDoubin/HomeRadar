@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from "react";
 import { getLanguage, t } from "../../lib/i18n";
 import { SaveStatus } from "./SaveStatus";
 import { useSettingsForm } from "./useSettingsForm";
+import { clockTime } from "../../lib/clock";
 
 const KEYS = ["household_timezone", "wake_time"];
 export const DEFAULT_WAKE_TIME = "07:00";
@@ -46,7 +47,10 @@ export function otherZones(...mustInclude) {
 export function timeInZone(zone, language) {
   if (!zone) return "";
   try {
-    return new Intl.DateTimeFormat(language, { timeZone: zone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(new Date());
+    const now = new Date();
+    const weekday = new Intl.DateTimeFormat(language === "es" ? "es-US" : "en-US", { timeZone: zone, weekday: "long" }).format(now);
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+    return `${weekday} ${clockTime(time)}`;
   } catch {
     return "";
   }

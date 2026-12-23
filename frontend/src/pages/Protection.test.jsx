@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
+import { setLanguage } from "../lib/i18n";
 import { Protection } from "./Protection";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { ProtectionBanner } from "../components/ProtectionBanner";
@@ -51,6 +52,17 @@ describe("Protection page", () => {
     expect(screen.getByText("Not sure yet")).toBeInTheDocument();
     expect(screen.getAllByText(/no website lookups seen yet/)).toHaveLength(3);
     expect(await screen.findByRole("heading", { name: "Set up protection" })).toBeInTheDocument();
+  });
+
+  it("names an unnamed device like Devices does, in Spanish too", async () => {
+    const device = { device_id: 5, name: "Phone (private address)", display_name: "Phone (private address)", custom_name: null, hostname: null, device_type: "phone", uses_private_address: true, ip: "192.168.1.14", coverage: "covered", last_query_at: null };
+    route({ "GET /protection/status": status({ devices: [device] }), "GET /protection/setup": setup });
+    setLanguage("es");
+    try {
+      render(<Protection />);
+      expect(await screen.findByText("Teléfono (dirección privada)")).toBeInTheDocument();
+      expect(screen.queryByText(/private address/)).toBeNull();
+    } finally { setLanguage("en"); }
   });
 
   it("never says protected when protection is off", async () => {

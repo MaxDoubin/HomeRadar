@@ -5,7 +5,7 @@ import { DEVICE_TABS } from "../lib/deviceTabs";
 import { NO_ADDRESS, openedAt } from "../lib/homeAddress";
 import { getProtectionSetup } from "../lib/protectionApi";
 import { LANGUAGES, getLanguage, t, translateTo } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 import { usePrintSheet } from "../hooks/usePrintSheet";
 
 // This dashboard by number: names can't be looked up while websites don't open. The port the

@@ -327,6 +327,8 @@ struct Device: Decodable, Identifiable, Equatable {
     let hostname: String?
     /// The household's own name for the device (preferred when present).
     let displayName: String?
+    /// The maker as people say it (`vendor_name`, "Apple"), or the raw registry
+    /// text (`vendor`, "Apple, Inc.") from appliances that don't send that.
     let vendor: String?
     let model: String?
     let deviceType: String
@@ -344,6 +346,7 @@ struct Device: Decodable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, mac, ip, hostname, vendor, model, services, trust
         case displayName = "display_name"
+        case vendorName = "vendor_name"
         case deviceType = "device_type"
         case fingerprintConfidence = "fingerprint_confidence"
         case openPorts = "open_ports"
@@ -399,7 +402,8 @@ struct Device: Decodable, Identifiable, Equatable {
         ip = nonBlank(container.lenient(String.self, .ip))
         hostname = nonBlank(container.lenient(String.self, .hostname))
         displayName = nonBlank(container.lenient(String.self, .displayName))
-        vendor = nonBlank(container.lenient(String.self, .vendor))
+        vendor = nonBlank(container.lenient(String.self, .vendorName))
+            ?? nonBlank(container.lenient(String.self, .vendor))
         model = nonBlank(container.lenient(String.self, .model))
         deviceType = nonBlank(container.lenient(String.self, .deviceType)) ?? "unknown"
         fingerprintConfidence = container.lenient(Double.self, .fingerprintConfidence) ?? 0

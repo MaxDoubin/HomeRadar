@@ -204,8 +204,9 @@ def outage_summary(row: dict, now: datetime | None = None) -> str:
     when = _local_time(start)
     if row["kind"] == "slowdown":
         return f"Your internet was slow for {length} starting at {when}"
-    state = "has been down" if not row["ended_at"] else "was down"
-    return f"Your internet {state} for {length} at {when}"
+    if not row["ended_at"]:
+        return f"Your internet has been down for {length}, since {when}"
+    return f"Your internet was down for {length} starting at {when}"
 
 
 # ---------------------------------------------------------------- the check
@@ -243,9 +244,9 @@ def _close(conn, row, now: datetime, *, alert: bool) -> None:
         when = _local_time(started)
         length = format_duration(seconds)
         title = (
-            f"Your internet was slow for {length} at {when}"
+            f"Your internet was slow for {length} starting at {when}"
             if row["kind"] == "slowdown"
-            else f"Your internet was down for {length} at {when}"
+            else f"Your internet was down for {length} starting at {when}"
         )
         alert_id = models.create_alert(conn, None, "info", title, text)
     conn.execute(

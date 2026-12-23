@@ -2,11 +2,13 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon } from "../icons";
 import {
-  deviceName, deviceTypeLabel, explainAlert, formatClock, reportTips,
+  entryName, deviceName, deviceTypeLabel, explainAlert, reportTips,
 } from "../insights";
 import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
+import { translateBackend } from "../lib/backendText";
 import { getLanguage, t } from "../lib/i18n";
+import { clockRange, endSentence } from "../lib/clock";
 import { stateLabel, tone } from "../lib/status";
 import { Modal } from "../components/Modal";
 
@@ -39,7 +41,7 @@ export function groupAlerts(alerts = [], devices = []) {
   alerts.forEach((alert) => {
     const guide = explainAlert(alert);
     const key = guide.kind === "general" ? `title:${alert.title}` : guide.kind;
-    if (!groups.has(key)) groups.set(key, { title: (alert.title || t("Alert")).split(":")[0].trim(), alerts: [], rank: 9 });
+    if (!groups.has(key)) groups.set(key, { title: (translateBackend(alert.title, alert.device) || t("Alert")).split(":")[0].trim(), alerts: [], rank: 9 });
     const group = groups.get(key);
     group.alerts.push(alert);
     group.rank = Math.min(group.rank, SEVERITY_ORDER[alert.severity] ?? 5);
@@ -107,7 +109,7 @@ export function ReportCard({ data, onClose }) {
     : !grouped ? t("{count}\u00a0open alerts.", { count: alerts.length })
     : groups.length === 1 ? t("{count}\u00a0open alerts, grouped into {groups}\u00a0kind.", { count: alerts.length, groups: 1 })
     : t("{count}\u00a0open alerts, grouped into {groups}\u00a0kinds.", { count: alerts.length, groups: groups.length });
-  const hiddenList = hiddenGroups.map((group) => `${group.count === 1 ? group.alerts[0].title : group.title} (${group.count})`).join(", ");
+  const hiddenList = hiddenGroups.map((group) => `${group.count === 1 ? translateBackend(group.alerts[0].title, group.alerts[0].device) : group.title} (${group.count})`).join(", ");
   const hiddenVars = { alerts: hiddenAlerts, kinds: hiddenGroups.length, list: hiddenList };
   const hiddenSummary = hiddenAlerts === 1 ? t("…and {alerts}\u00a0more alert in {kinds}\u00a0other kind: {list}. See the Alerts page for every one.", hiddenVars)
     : hiddenGroups.length === 1 ? t("…and {alerts}\u00a0more alerts in {kinds}\u00a0other kind: {list}. See the Alerts page for every one.", hiddenVars)
@@ -160,7 +162,7 @@ export function ReportCard({ data, onClose }) {
           : <p>{t("A quiet week. Nothing needed your attention.")}</p>}
         {weekHighlights.length > 0 && <>
           <h4>{t("Highlights")}</h4>
-          <ul className="report-list">{weekHighlights.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
+          <ul className="report-list">{weekHighlights.map((line, index) => <li key={`${index}-${line}`}>{translateBackend(line, extras.week.devices)}</li>)}</ul>
         </>}
       </section>}
       {impactStats.length > 0 && <section className="report-section report-impact" data-testid="report-impact">
@@ -176,7 +178,7 @@ export function ReportCard({ data, onClose }) {
         <h3>{t("What needs attention")}</h3>
         {groups.length > 0 && <p className="subtle">{openSummary}</p>}
         {shownGroups.map((group, index) => <div className="report-alert" key={index}>
-          <b>{group.count === 1 ? group.alerts[0].title : group.title}{group.simulated ? ` ${t("(simulated)")}` : ""}</b>{group.count > 1 && <span className="report-count">{t("{count} alerts", { count: group.count })}</span>}
+          <b>{group.count === 1 ? translateBackend(group.alerts[0].title, group.alerts[0].device) : group.title}{group.simulated ? ` ${t("(simulated)")}` : ""}</b>{group.count > 1 && <span className="report-count">{t("{count} alerts", { count: group.count })}</span>}
           <p>{group.guide.meaning}</p>
           {group.specifics.length > 0 && <p>{seenLine(group.specifics)}</p>}
           {group.deviceNames.length > 0 && <p>{deviceLine(group.deviceNames)}</p>}
@@ -189,11 +191,11 @@ export function ReportCard({ data, onClose }) {
         <h3>{t("Privacy and security")}</h3>
         <ul className="report-list">
           {privacyTotals?.dns_queries > 0 && <li>{trackerSummary()}</li>}
-          {extras.vulnerabilities?.status === "catalog_empty" && <li>{extras.vulnerabilities.message}</li>}
+          {extras.vulnerabilities?.status === "catalog_empty" && <li>{translateBackend(extras.vulnerabilities.message)}</li>}
           {extras.vulnerabilities?.status === "ok" && <li>{vulnerable.length
-            ? t(vulnerable.length === 1 ? "{count}\u00a0device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date." : "{count}\u00a0devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.", { count: vulnerable.length, names: vulnerable.map((entry) => entry.name).join(", ") })
+            ? t(vulnerable.length === 1 ? "{count}\u00a0device comes from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date." : "{count}\u00a0devices come from makers with actively exploited vulnerabilities on CISA's list: {names}. That doesn't mean they're affected; keep their software up to date.", { count: vulnerable.length, names: vulnerable.map((entry) => entryName(entry)).join(", ") })
             : t("No device matched a maker on CISA's list of actively exploited vulnerabilities.")}</li>}
-          {bedtimes.map((entry) => <li key={entry.device_id}>{formatClock(entry.block_start) && formatClock(entry.block_end) ? t("Bedtime for {name}: every night, {start} to {end}.", { name: entry.name, start: formatClock(entry.block_start), end: formatClock(entry.block_end) }) : t("Bedtime for {name}: {summary}.", { name: entry.name, summary: entry.summary })}</li>)}
+          {bedtimes.map((entry) => <li key={entry.device_id}>{endSentence(clockRange(entry.block_start, entry.block_end) ? t("Bedtime for {name}: every night, {window}.", { name: entryName(entry), window: clockRange(entry.block_start, entry.block_end) }) : t("Bedtime for {name}: {summary}", { name: entryName(entry), summary: translateBackend(entry.summary) }))}</li>)}
         </ul>
       </section>}
       <section className="report-section">

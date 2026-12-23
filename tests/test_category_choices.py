@@ -664,7 +664,9 @@ def test_the_family_card_knows_which_devices_differ(home):
     home.choose_device(phone, "gambling", "on")  # its own choice, but the same result
     person = home.client.get(f"/people/{sofia}").json()
     assert [d["device_id"] for d in person["differing_devices"]] == [laptop]
-    assert person["differing_devices"][0]["device_name"]
+    different = person["differing_devices"][0]
+    # The naming fields let the dashboard say a made-up description in Spanish.
+    assert different["device_name"] and different["device"]["display_name"] == different["device_name"]
 
 
 def test_list_state_never_overstates_a_list(home, monkeypatch):

@@ -288,7 +288,8 @@ puede tardar un momento en notarse en los dispositivos.
 Un resumen corto de la semana enviado a un solo buzón: dispositivos nuevos, amenazas
 bloqueadas y un consejo. Configúralo en **Configuración**, en "Correo semanal":
 
-1. Escribe la dirección en "Enviar el resumen a" y guarda. Sin dirección, el correo queda
+1. Escribe la dirección en "Enviar el resumen a", elige el idioma del correo (inglés o
+   español) y guarda. Sin dirección, el correo queda
    apagado.
 2. Home Radar envía por medio de tu propio proveedor de correo, así que necesita los datos
    del servidor de ese proveedor. Llena "Servidor de correo" en esa misma sección (las

@@ -7,6 +7,7 @@ import re
 import unicodedata
 from datetime import time
 from functools import lru_cache
+from typing import Literal
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, Field, field_validator
@@ -137,6 +138,7 @@ def _protection_default(key: str) -> str:
 class SettingsUpdate(BaseModel):
     household_name: str | None = Field(default=None, max_length=120)
     digest_email: str | None = Field(default=None, max_length=320)
+    digest_language: Literal["en", "es"] | None = None
     dns_upstream: str | None = Field(default=None, max_length=255)
     notifications_enabled: bool | None = None
     custom_dns_records: str | None = Field(default=None)
@@ -184,6 +186,7 @@ class SettingsUpdate(BaseModel):
 class SetupRequest(BaseModel):
     household_name: str = Field(min_length=1, max_length=120)
     digest_email: str = Field(default="", max_length=320)
+    digest_language: Literal["en", "es"] = "en"
     dns_upstream: str = Field(default_factory=_default_upstreams, max_length=255)
     notifications_enabled: bool = True
 
@@ -212,6 +215,8 @@ def get_settings():
     return {
         "household_name": saved.get("household_name", config.HOUSEHOLD_NAME),
         "digest_email": saved.get("digest_email", config.SMTP_TO),
+        # "" means the family never chose one; the weekly email is then in English.
+        "digest_language": saved.get("digest_language", ""),
         "dns_upstream": saved.get("dns_upstream", _default_upstreams()),
         "notifications_enabled": saved.get("notifications_enabled", "true") == "true",
         "dns_enabled": config.DNS_ENABLED,

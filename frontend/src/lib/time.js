@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { localeFor } from "./format";
+import { localeFor } from "./clock";
 
 const NAIVE_STAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 // Clock drift between the appliance and this device up to this long still reads "just now".

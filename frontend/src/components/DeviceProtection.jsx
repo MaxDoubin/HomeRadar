@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { t } from "../lib/i18n";
+import { rawMessage } from "../lib/format";
 import {
   allowDomain, deviceLabel, DURATIONS, formatRemaining, getSafeSearch, isMissing, listAllowed, looksLikeDomain,
   removeAllowed, resetDeviceSafeSearch, setDeviceSafeSearch,
@@ -63,7 +64,7 @@ export function AllowedWebsites({ deviceId = null, devices: devicesProp, onMissi
       setDomain(""); setMinutes("");
       await load();
     } catch (err) {
-      const text = err.status === 409 && /malware|phishing|scam/i.test(err.message || "")
+      const text = err.status === 409 && /malware|phishing|scam/i.test(rawMessage(err))
         ? t("That website is on a list of known dangerous sites. Use \"Check a website\" in Traffic to review it and confirm.")
         : err.message || t("Couldn't allow that website. Try again.");
       setError(text); toast.error(text);

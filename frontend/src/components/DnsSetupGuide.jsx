@@ -8,7 +8,7 @@ import { NO_ADDRESS, openedAt } from "../lib/homeAddress";
 import { getProtectionSetup } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { usePrintSheet } from "../hooks/usePrintSheet";
-import { tServer } from "../lib/serverText";
+import { tServer } from "../lib/backendText";
 
 const PRINT_CLASS = "printing-dns-setup";
 

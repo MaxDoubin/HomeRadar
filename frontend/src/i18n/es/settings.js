@@ -31,7 +31,8 @@ export default {
   // Weekly email
   "A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.": "Un resumen corto de la semana enviado a un correo: dispositivos nuevos, amenazas bloqueadas y un consejo.",
   "Send the summary to": "Enviar el resumen a",
-  "Save email address": "Guardar correo",
+  "Save address and language": "Guardar dirección e idioma",
+  "Language of the email": "Idioma del correo",
   "Saved. The weekly email will go to this address.": "Guardado. El correo semanal se enviará a esta dirección.",
   "Saved. The weekly email is turned off until you add an address.": "Guardado. El correo semanal está desactivado hasta que agregues una dirección.",
   "Security summary": "Resumen de seguridad",

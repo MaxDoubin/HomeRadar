@@ -1,6 +1,8 @@
 import React from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
+import { entryName } from "../insights";
 import { bedtimeRange } from "./clock";
 
 export function BedtimeCard({ bedtime, onOpenDevice }) {
@@ -12,8 +14,8 @@ export function BedtimeCard({ bedtime, onOpenDevice }) {
     {devices?.map((entry) => <button key={entry.device_id} className="bedtime-row" onClick={() => onOpenDevice?.(entry.device_id)}>
       <span className={`bedtime-icon${entry.active_now ? " active" : ""}`}><Icon name="moon" /></span>
       <span>
-        <strong>{entry.name}</strong>
-        <small className={entry.schedule_valid === false ? "warn-text" : ""}>{entry.summary}</small>
+        <strong>{entryName(entry)}</strong>
+        <small className={entry.schedule_valid === false ? "warn-text" : ""}>{translateBackend(entry.summary, entry)}</small>
         {entry.internet_enabled !== false && entry.schedule_valid !== false && bedtimeRange(entry.block_start, entry.block_end) && <small>{t("Every night, {window}", { window: bedtimeRange(entry.block_start, entry.block_end) })}</small>}
       </span>
       {entry.active_now && <span className="status pending">{t("Offline now")}</span>}

@@ -3,8 +3,10 @@ import { api } from "../api";
 import { categoryInline, reasonFor } from "../lib/categories";
 import { formatClock } from "../insights";
 import { t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
+import { rawMessage } from "../lib/format";
 import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
+import { distinctNames } from "../insights";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
@@ -26,6 +28,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const [understood, setUnderstood] = useState(false);
   const [allowing, setAllowing] = useState(false);
   const [allowed, setAllowed] = useState(false);
+  const labels = distinctNames(devices, deviceLabel);
   const inputRef = useRef(null);
   const latest = useRef(0);
   const warningRef = useRef(null);
@@ -53,7 +56,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     } catch (err) {
       if (ask !== latest.current) return;
       setResult(null);
-      if (isMissing(err) && !/device/i.test(err.message || "")) setMissing(true);
+      if (isMissing(err) && !/device/i.test(rawMessage(err))) setMissing(true);
       else explain(err, t("Couldn't check that website just now. Try again in a moment."));
     } finally {
       if (ask === latest.current) setBusy(false);
@@ -83,7 +86,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       toast.success(t("{domain} is now allowed.", { domain: result.domain }));
       onAllowed?.(result.domain);
     } catch (err) {
-      if (err.status === 409 && /malware|phishing|scam/i.test(err.message || "")) setConfirming(true);
+      if (err.status === 409 && /malware|phishing|scam/i.test(rawMessage(err))) setConfirming(true);
       else explain(err, t("Couldn't allow that website. Try again."));
     } finally {
       setAllowing(false);
@@ -116,18 +119,18 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {notForEveryone && <p className="subtle">{t("It isn't blocked for everyone at home. It was blocked earlier, so it may be blocked for just one person or device, or a rule has changed since.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && !notForEveryone && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && !notForEveryone && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
-      {result.explanation && <p className="subtle">{serverText(result.explanation)}</p>}
+      {result.explanation && <p className="subtle">{translateBackend(result.explanation)}</p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {deviceId == null && devices?.length > 0 && <label className="field check-as"><span>{t("Check it for")}</span>
         <select value={checkAs ?? ""} aria-busy={busy || undefined} onChange={(e) => run(result.domain, e.target.value ? Number(e.target.value) : null, true)}>
           <option value="">{t("Everyone at home")}</option>
-          {devices.map((device) => <option key={device.id} value={String(device.id)}>{deviceLabel(device)}</option>)}
+          {devices.map((device, index) => <option key={device.id} value={String(device.id)}>{labels[index]}</option>)}
         </select></label>}
       {canAllow && !allowed && !confirming && <div className="allow-controls">
         {deviceId == null && <label className="field"><span>{t("Allow for")}</span>
           <select value={scope} onChange={(e) => setScope(e.target.value)}>
             <option value="household">{t("The whole household")}</option>
-            {(devices || []).map((device) => <option key={device.id} value={String(device.id)}>{deviceLabel(device)}</option>)}
+            {(devices || []).map((device, index) => <option key={device.id} value={String(device.id)}>{labels[index]}</option>)}
           </select></label>}
         <label className="field"><span>{t("For how long")}</span>
           <select value={minutes} onChange={(e) => setMinutes(e.target.value)}>

@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
-import { friendlyError, vulnerabilitySummary } from "../insights";
+import { entryName, friendlyError, vulnerabilitySummary } from "../insights";
 import { catalogDate } from "../lib/format";
 import { t } from "../lib/i18n";
+import { translateBackend } from "../lib/backendText";
 import { deviceCount, entryCount } from "./counts";
 
 export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
@@ -27,7 +28,7 @@ export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
     <header><h2>{t("Security checks")}</h2></header>
     {!data && <p className="empty">{t("Checking…")}</p>}
     {data?.status === "catalog_empty" && <>
-      <p className="subtle">{data.message}</p>
+      <p className="subtle">{translateBackend(data.message)}</p>
       <div className="row-start"><button onClick={update} disabled={busy}>{busy ? t("Updating…") : t("Update catalog")}</button></div>
     </>}
     {data?.status === "ok" && <>
@@ -40,7 +41,7 @@ export function SecurityChecksCard({ vulnerabilities, onRefresh }) {
       </p>
       {matches.map((entry) => <div className="vuln-row" key={entry.device_id}>
         <i className="sev warn" aria-hidden="true" />
-        <span><strong>{entry.name}</strong><small>{vulnerabilitySummary(entry)} {t("Keep its software up to date.")}</small></span>
+        <span><strong>{entryName(entry)}</strong><small>{vulnerabilitySummary(entry)} {t("Keep its software up to date.")}</small></span>
       </div>)}
       {!matches.length && <p className="good-text check-line"><Icon name="check" />{t("No matches for the makers Home Radar recognized.")}</p>}
       {data.catalog_is_sample && <div className="row-start"><button onClick={update} disabled={busy}>{busy ? t("Updating…") : t("Download the full catalog")}</button></div>}

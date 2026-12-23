@@ -2,9 +2,9 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { YourData } from "../components/YourData";
-import { plural } from "../insights";
+import { entryName, plural } from "../insights";
 import { t } from "../lib/i18n";
-import { serverText } from "../lib/serverText";
+import { translateBackend } from "../lib/backendText";
 
 const PERIODS = [{ hours: 24, label: "Last 24 hours" }, { hours: 168, label: "Last 7 days" }];
 
@@ -47,7 +47,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
           <article className="panel">
             <header><h2>{t("Top companies")}</h2></header>
             <ol className="company-list">{companies.map((company) => <li key={company.company}>
-              <span><strong>{company.company}</strong><small>{serverText(company.category)} · {plural(company.devices || 0, "device")}</small></span>
+              <span><strong>{company.company}</strong><small>{translateBackend(company.category)} · {plural(company.devices || 0, "device")}</small></span>
               <span className="company-count"><b>{Number(company.requests).toLocaleString()}</b><small>{company.blocked ? t("{count} blocked", { count: Number(company.blocked).toLocaleString() }) : t("none blocked")}</small></span>
             </li>)}</ol>
           </article>
@@ -58,7 +58,7 @@ export function Privacy({ onNavigate, onOpenDevice }) {
               return <button className="privacy-device" key={device.device_id} onClick={() => onOpenDevice?.(device.device_id)}>
                 <span className="device-avatar"><DeviceIcon type={device.device_type} /></span>
                 <span>
-                  <strong>{device.name}</strong>
+                  <strong>{entryName(device)}</strong>
                   <small>{t("{trackers} of {lookups} lookups ({share}%) went to trackers", { trackers: Number(device.tracker_requests).toLocaleString(), lookups: Number(device.dns_queries).toLocaleString(), share })}</small>
                   <small className="company-chips">{(device.companies || []).slice(0, 3).map((company) => <span key={company.company}>{company.company}</span>)}</small>
                 </span>

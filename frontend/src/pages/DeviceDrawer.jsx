@@ -116,7 +116,7 @@ function RenameDevice({ device, onUpdate }) {
   </form>;
 }
 
-function DrawerBody({ device, onClose, onUpdate, onNavigate }) {
+function DrawerBody({ device, devices, onClose, onUpdate, onNavigate }) {
   const [trust, trustStatus] = useDeviceResource(device.id, "trust");
   const [traffic, trafficStatus] = useDeviceResource(device.id, "traffic?limit=30");
   const [findings, findingsStatus] = useDeviceResource(device.id, "findings");
@@ -195,7 +195,7 @@ function DrawerBody({ device, onClose, onUpdate, onNavigate }) {
     <Group id="activity" title={t("Activity & habits")}>
       {habits && <div className="habits"><h4>{t("Learned habits")}</h4>
         {habits.status === "ready"
-          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
+          ? <><HabitProfile hours={habits.typical_active_hours} /><p className="subtle">{translateBackend(habits.last_explanation, device) || t("Home Radar knows when this device is usually active and will flag anything unusual.")}</p></>
           : <p className="subtle">{t("Still learning: {samples} of {needed} hours observed. Home Radar learns each device's normal routine before judging it.", { samples: habits.samples ?? 0, needed: habits.samples_needed ?? 48 })}</p>}
       </div>}
       <h4>{t("Recent websites")}</h4>
@@ -227,7 +227,7 @@ function DrawerBody({ device, onClose, onUpdate, onNavigate }) {
         {findingsStatus === "loading" && <p className="subtle">{t("Checking…")}</p>}
         {findingsStatus === "error" && loadError(t("Couldn't load the exposure check right now."))}
         {findingsStatus === "ready" && <>
-          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{translateBackend(finding.title)}</b><p>{translateBackend(finding.description)}</p><small>{translateBackend(finding.recommendation)}</small></div>)}
+          {(findings || []).map((finding) => <div className={`finding ${finding.severity}`} key={finding.id}><b>{translateBackend(finding.title, devices)}</b><p>{translateBackend(finding.description, devices)}</p><small>{translateBackend(finding.recommendation)}</small></div>)}
           {!findings?.length && <p className="subtle">{t("Nothing risky found on this device.")}</p>}
         </>}
       </section>
@@ -239,10 +239,11 @@ function DrawerBody({ device, onClose, onUpdate, onNavigate }) {
   </>;
 }
 
-export function DeviceDrawer({ device, onClose, onUpdate, onNavigate }) {
+// `devices`: everything on the network, because a finding on the router can name another device.
+export function DeviceDrawer({ device, devices, onClose, onUpdate, onNavigate }) {
   if (!device) return null;
   // The modal stays mounted while the device changes; only the body is keyed by device.
   return <Modal as="aside" className="drawer" backdropClassName="drawer-backdrop" labelledBy="device-drawer-title" onClose={onClose} closeOnBackdrop>
-    <DrawerBody key={device.id} device={device} onClose={onClose} onUpdate={onUpdate} onNavigate={onNavigate} />
+    <DrawerBody key={device.id} device={device} devices={devices} onClose={onClose} onUpdate={onUpdate} onNavigate={onNavigate} />
   </Modal>;
 }
