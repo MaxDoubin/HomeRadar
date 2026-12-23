@@ -13,6 +13,7 @@
 .decision-steps li + li { border-top: 1px solid var(--line); }
 .decision-steps li b { font-weight: 600; }
 .decision-steps li small { display: block; color: var(--muted); font-size: 0.867rem; }
+.decision-steps li .link-button { display: flex; align-items: center; width: fit-content; padding-left: 0; }
 .decision-steps li.decided { border: 1px solid var(--accent); border-radius: 0.667rem; background: var(--surface-2); }
 .decision-steps li.decided + li { border-top: 0; }
 .decided-mark { display: block; width: fit-content; margin-top: 0.267rem; color: var(--accent); font-size: 0.867rem; font-weight: 600; }

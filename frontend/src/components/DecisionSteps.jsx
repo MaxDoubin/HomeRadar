@@ -160,8 +160,9 @@ export function DecisionSteps({ result, simulated = false, onNavigate }) {
 
   const now = other || result;
   const steps = shown(now.steps || [], result.device_id);
+  const missing = steps.findIndex((step) => step.code === "no_list"); // the link is there once
   // "None of the rules stops it" only when that is all there is to say.
-  const nothing = !now.exempt && !now.blocked_on?.length && !steps.some((step) => step.outcome === "decided" || step.code === "no_list");
+  const nothing = !now.exempt && !now.blocked_on?.length && missing === -1 && !steps.some((step) => step.outcome === "decided");
   return <details className="decision-steps">
     <summary>{t("Show how this was decided")}</summary>
     <p className="subtle">{t("Home Radar asks these questions in this order and stops at the first one that settles it.")}{simulated && ` ${t("The rules are those of the simulated household; the way they are applied is the real one.")}`}</p>
@@ -172,7 +173,7 @@ export function DecisionSteps({ result, simulated = false, onNavigate }) {
         <span>{question}</span> <b>{answer}</b>
         {settled && <span className="decided-mark">{t("This settled it")}</span>}
         {notes.map((note) => <small key={note}>{note}</small>)}
-        {page && onNavigate && <button type="button" className="link-button" onClick={() => onNavigate(page)}>{t("See Protection")}</button>}
+        {page && onNavigate && index === missing && <button type="button" className="link-button" onClick={() => onNavigate(page)}>{t("See Protection")}</button>}
       </li>;
     })}</ol>
     <p className="decision-answer" role="status"><b>{finalAnswer(now)}</b>{nothing && ` ${t("None of the rules stops it.")}`}</p>

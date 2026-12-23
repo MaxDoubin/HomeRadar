@@ -222,10 +222,10 @@ describe("Show how this was decided", () => {
     await open();
     expect(lines()).toEqual([
       "Is it on the list of dangerous websites? Not known yet: the full list has not been downloadedSee Protection",
-      "Is it on another block list you use? Not known yet: not every list has been downloadedSee Protection",
+      "Is it on another block list you use? Not known yet: not every list has been downloaded",
     ]);
     expect(answer()).toBe("The answer: doubleclick.net would open.");
-    await userEvent.click(screen.getAllByRole("button", { name: "See Protection" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "See Protection" }));
     expect(go).toHaveBeenCalledWith("Protection");
   });
 
