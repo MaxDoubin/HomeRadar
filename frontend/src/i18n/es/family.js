@@ -23,7 +23,7 @@ export default {
   "No devices found yet. Run a scan, then come back.": "Todavía no hay dispositivos. Haz un escaneo y vuelve aquí.",
   "Now with {name}": "Ahora es de {name}",
   "Bedtime": "Hora de dormir",
-  "Internet turns off for their devices between these times. Leave both empty for no bedtime.": "El internet de sus dispositivos se apaga entre estas horas. Deja las dos vacías si no quieres hora de dormir.",
+  "Between these times, websites and most apps stop working on their devices. Websites you always allow still open. Leave both empty for no bedtime.": "Entre estas horas, los sitios web y la mayoría de las apps dejan de funcionar en sus dispositivos. Los sitios que siempre permites se siguen abriendo. Deja las dos vacías si no quieres hora de dormir.",
   "School nights (Sunday to Thursday)": "Noches de escuela (domingo a jueves)",
   "School night bedtime": "Hora de dormir en noches de escuela",
   "School night wake-up": "Hora de despertar en días de escuela",

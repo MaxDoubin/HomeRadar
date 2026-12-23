@@ -88,8 +88,8 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
     await expect(leo.getByRole("button", { name: /Resume/ })).toBeVisible();
     if (!hasWhatToBlock) return;
     await open(/^Traffic/);
+    await checker.getByLabel("Check for").selectOption({ label: "Kids' tablet" });
     await check("khanacademy.org");
-    await checker.getByLabel("Check it for").selectOption({ label: "Kids' tablet" });
     await expect(answer).toContainText("khanacademy.org would be blocked");
     await expect(answer).toContainText(/paused/i);
   });
@@ -119,7 +119,7 @@ test("the eight steps of the five-minute quick start", async ({ page }) => {
     await open(/^Privacy/);
     await expect(page.getByRole("heading", { name: "Who's tracking you?" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Outside connections" })).toBeVisible();
-    await expect(main.getByText(/Ad and tracker blocklist/).first()).toBeVisible();
+    await expect(main.getByText(/Ads & trackers list/).first()).toBeVisible();
   });
 
   await test.step("8: dark, Spanish, and as narrow as a phone", async () => {

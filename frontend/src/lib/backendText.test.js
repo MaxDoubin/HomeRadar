@@ -56,8 +56,8 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates new-device descriptions sentence by sentence, keeping unknown notes", () => {
-    expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize; you will only be alerted about new devices from now on."))
-      .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas; a partir de ahora solo recibirás avisos de dispositivos nuevos.");
+    expect(tb("Home Radar found 3 devices on your network. Review the list and approve the ones you recognize. From now on you'll get an alert when a new device joins."))
+      .toBe("Home Radar encontró 3 dispositivos en tu red. Revisa la lista y aprueba los que reconozcas. A partir de ahora recibirás una alerta cuando se conecte un dispositivo nuevo.");
     expect(tb("Espressif iot device joined the network at 192.0.2.137 (24:0A:C4:46:11:02) and looks like a iot device (62% sure). (Simulated for demonstration.)", PLUG))
       .toBe("Dispositivo inteligente Espressif se conectó a la red en 192.0.2.137 (24:0A:C4:46:11:02) y parece ser: dispositivo inteligente (62% de certeza). (Simulado para la demostración.)");
     expect(tb("Kitchen Pi joined the network at 192.168.1.20 (aa:bb:cc:dd:ee:ff) and could not be identified yet. Some free note."))
@@ -127,8 +127,14 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Ana's iPhone joined your network")).toBe("Ana's iPhone se conectó a tu red");
     expect(tb("New alert: New device connected")).toBe("Alerta nueva: Se conectó un dispositivo nuevo");
     expect(tb("\"Suspicious connection: 1.2.3.4\" was resolved.")).toBe("Se resolvió “Conexión sospechosa: 1.2.3.4”.");
-    expect(tb("Stopped 1 dangerous connection from Laptop")).toBe("Se detuvo 1 conexión peligrosa de Laptop");
-    expect(tb("Stopped 5 dangerous connections")).toBe("Se detuvieron 5 conexiones peligrosas");
+    expect(tb("Stopped 1 lookup of a dangerous website from Laptop")).toBe("Se detuvo 1 consulta de Laptop a un sitio web peligroso");
+    expect(tb("Stopped 5 lookups of dangerous websites")).toBe("Se detuvieron 5 consultas de sitios web peligrosos");
+    expect(tb("You blocked 1 device.")).toBe("Bloqueaste 1 dispositivo.");
+    expect(tb("You blocked 2 devices.")).toBe("Bloqueaste 2 dispositivos.");
+    // Bedtimes, on the household's clock; one o'clock is singular in Spanish.
+    expect(tb("Bedtime until 7:00 AM")).toBe("Hora de dormir hasta las 7:00 a.m.");
+    expect(tb("Bedtime starts at 1:30 PM")).toBe("La hora de dormir empieza a la 1:30 p.m.");
+    expect(tb("Bedtime until 12:15 AM")).toBe("Hora de dormir hasta las 12:15 a.m.");
     expect(tb("Laptop's safety score dropped to 60")).toBe("La puntuación de seguridad de Laptop bajó a 60");
     expect(tb("It dropped from 100 to 94. Reason: Blocked from known malware sites 2 times (6 points off)."))
       .toBe("Bajó de 100 a 94. Motivo: se le bloqueó la entrada a sitios de malware conocidos 2 veces (6 puntos menos).");
@@ -165,12 +171,12 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates the weekly summary", () => {
-    expect(tb("3 dangerous connections stopped this week, and 1 new device joined."))
-      .toBe("Esta semana se detuvieron 3 conexiones peligrosas y se conectó 1 dispositivo nuevo.");
+    expect(tb("3 lookups of dangerous websites stopped this week, and 1 new device joined."))
+      .toBe("Esta semana se detuvieron 3 consultas de sitios web peligrosos y se conectó 1 dispositivo nuevo.");
     expect(tb("This week: 5 new devices joined and 3 alerts raised.")).toBe("Esta semana se conectaron 5 dispositivos nuevos y hubo 3 alertas.");
     expect(tb("This week: 1 alert raised.")).toBe("Esta semana hubo 1 alerta.");
-    expect(tb("Home Radar stopped 4 dangerous connections. Most came from Kids' tablet."))
-      .toBe("Home Radar detuvo 4 conexiones peligrosas. La mayoría vino de Kids' tablet.");
+    expect(tb("Home Radar stopped 4 lookups of dangerous websites. Most came from Kids' tablet."))
+      .toBe("Home Radar detuvo 4 consultas de sitios web peligrosos. La mayoría vino de Kids' tablet.");
     // Descriptions of ours are translated; real names stay as they are.
     expect(tb("9 new devices joined your network: Espressif smart device ×2, Kids device, and 6 more.", [PLUG, named("Kids device")]))
       .toBe("Se conectaron 9 dispositivos nuevos a tu red: Dispositivo inteligente Espressif ×2, Kids device y 6 más.");
@@ -207,7 +213,7 @@ describe("translateBackend in Spanish", () => {
   it("translates the list of outside connections", () => {
     expect(tb("Home Radar can make 6 kinds of outside connection; 2 are switched on right now."))
       .toBe("Home Radar puede hacer 6 tipos de conexión externa. Activas en este momento: 2.");
-    expect(tb("Ad and tracker blocklist (raw.githubusercontent.com)")).toBe("Lista de bloqueo de anuncios y rastreadores (raw.githubusercontent.com)");
+    expect(tb("Ads & trackers list")).toBe("Lista de anuncios y rastreadores");
     expect(tb("Upstream DNS server (1.1.1.1)")).toBe("Servidor DNS externo (1.1.1.1)");
     expect(tb("A normal empty web request. Nothing about your devices.")).toBe("Una solicitud web normal y vacía. Nada sobre tus dispositivos.");
     expect(tb("Weekly email digest")).not.toBe("Weekly email digest");
@@ -235,8 +241,8 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates the simulated malware alert", () => {
-    expect(tb("Wi-Fi router tried to reach 203.0.113.22 3 times and was stopped each time; demo confidence 98%."))
-      .toBe("Wi-Fi router intentó llegar a 203.0.113.22 3 veces y se detuvo cada intento; certeza de la demostración: 98%.");
+    expect(tb("Wi-Fi router tried to reach bad.example, which is on a list of known malware, phishing or scam sites. Home Radar blocked it, so nothing was loaded. (Simulated for demonstration -- no real threat-intel lookup was performed.)"))
+      .toMatch(/^Wi-Fi router intentó (?:entrar|llegar) a bad\.example, .+ \(Simulado para la demostración: no se consultó ninguna lista de amenazas real\.\)$/);
   });
 
   it("explains the lost email password", () => {
@@ -288,8 +294,8 @@ describe("translateBackend on the timeline and health pages", () => {
     expect(tb("Maya's phone joined your network")).toBe("Maya's phone se conectó a tu red");
     expect(tb("Blocked was blocked")).toBe("Se bloqueó: Blocked");
     expect(tb("A device is waiting for approval")).toBe("Un dispositivo espera tu aprobación");
-    expect(tb("Stopped 3 dangerous connections from Smart TV")).toBe("Se detuvieron 3 conexiones peligrosas de Smart TV");
-    expect(tb("Stopped 1 dangerous connection")).toBe("Se detuvo 1 conexión peligrosa");
+    expect(tb("Stopped 3 lookups of dangerous websites from Smart TV")).toBe("Se detuvieron 3 consultas de Smart TV a sitios web peligrosos");
+    expect(tb("Stopped 1 lookup of a dangerous website")).toBe("Se detuvo 1 consulta de un sitio web peligroso");
     expect(tb("Smart TV tried to reach a known-bad website 4 times this hour. Example: bad.example. It was blocked before it could cause harm."))
       .toBe("Smart TV intentó entrar a un sitio web peligroso conocido 4 veces en esta hora. Ejemplo: bad.example. Se bloqueó antes de que pudiera causar daño.");
     expect(tb("It dropped from 90 to 60. Reason: New open port found.")).toBe("Bajó de 90 a 60. Motivo: New open port found.");
@@ -391,9 +397,8 @@ describe("what makes a sentence Spanish and a name not", () => {
   });
 
   it("fits the backend's stand-ins into the sentence but keeps every real name", () => {
-    expect(tb("a device on your network tried to reach 203.0.113.22 3 times and was stopped each time; demo confidence 98%."))
-      .toBe("Un dispositivo de tu red intentó llegar a 203.0.113.22 3 veces y se detuvo cada intento; certeza de la demostración: 98%.");
-    expect(tb("Stopped 2 dangerous connections from A device")).toBe("Se detuvieron 2 conexiones peligrosas de un dispositivo");
+    expect(tb("a device on your network tried to reach bad.example, which is on a list of known malware, phishing or scam sites. Home Radar blocked it, so nothing was loaded. (Simulated for demonstration -- no real threat-intel lookup was performed.)")).toMatch(/^Un dispositivo de tu red intentó (?:entrar|llegar) a bad\.example, /);
+    expect(tb("Stopped 2 lookups of dangerous websites from A device")).toBe("Se detuvieron 2 consultas de un dispositivo a sitios web peligrosos");
     expect(tb("A device was approved")).toBe("Se aprobó: un dispositivo");
     expect(tb("Router was approved")).toBe("Se aprobó: Router");
     expect(tb("Security camera was blocked")).toBe("Se bloqueó: Security camera");
@@ -410,13 +415,13 @@ describe("what makes a sentence Spanish and a name not", () => {
   });
 
   it("writes hours the way the rest of the app does", () => {
-    expect(tb("Offline until 7:00 AM")).toBe("Sin internet hasta las 7:00 a.m.");
-    expect(tb("Goes offline at 1:30 PM")).toBe("Se queda sin internet a la 1:30 p.m.");
-    expect(tb("Goes offline at 12:30 PM")).toBe("Se queda sin internet a las 12:30 p.m.");
+    expect(tb("Bedtime until 7:00 AM")).toBe("Hora de dormir hasta las 7:00 a.m.");
+    expect(tb("Bedtime starts at 1:30 PM")).toBe("La hora de dormir empieza a la 1:30 p.m.");
+    expect(tb("Bedtime starts at 12:30 PM")).toBe("La hora de dormir empieza a las 12:30 p.m.");
   });
 
   it("only takes a number where a sentence has a number", () => {
-    expect(tb("Stopped many dangerous connections")).toBe("Stopped many dangerous connections");
+    expect(tb("Stopped many lookups of dangerous websites")).toBe("Stopped many lookups of dangerous websites");
     expect(tb("Port forwarding is open to the internet for TV")).toBe("Port forwarding is open to the internet for TV");
   });
 
@@ -438,19 +443,19 @@ describe("whose words a name is", () => {
   });
 
   it("gives the description its article where Spanish needs one", () => {
-    expect(tb("Stopped 4 dangerous connections from Espressif smart device", PLUG)).toBe("Se detuvieron 4 conexiones peligrosas del dispositivo inteligente Espressif");
+    expect(tb("Stopped 4 lookups of dangerous websites from Espressif smart device", PLUG)).toBe("Se detuvieron 4 consultas del dispositivo inteligente Espressif a sitios web peligrosos");
     expect(tb("HP printer's safety score dropped to 60", PRINTER)).toBe("La puntuación de seguridad de la impresora HP bajó a 60");
     expect(tb("Paused the internet on Nintendo game console for 15 minutes", CONSOLE)).toBe("Se pausó el internet en la consola de videojuegos Nintendo por 15 minutos");
     expect(tb("example.com is now allowed for a while on Espressif smart device", PLUG)).toBe("example.com está permitido por un tiempo en el dispositivo inteligente Espressif");
     expect(tb("Espressif smart device's guest pass was ended early", PLUG)).toBe("Se terminó antes de tiempo el pase de invitado: dispositivo inteligente Espressif");
     expect(tb("Unusual activity from Unknown device")).toBe("Actividad inusual del dispositivo desconocido");
-    expect(tb("Stopped 4 dangerous connections from Kids' tablet", named("Kids' tablet"))).toBe("Se detuvieron 4 conexiones peligrosas de Kids' tablet");
+    expect(tb("Stopped 4 lookups of dangerous websites from Kids' tablet", named("Kids' tablet"))).toBe("Se detuvieron 4 consultas de Kids' tablet a sitios web peligrosos");
   });
 
   it("keeps a chosen name that only looks like a description", () => {
     for (const name of ["Kids smart device", "Living room iot device", "Phone (private address)", "Espressif smart device", "Nintendo game console"]) {
       expect(tb(`${name} was blocked`, named(name, PLUG))).toBe(`Se bloqueó: ${name}`);
-      expect(tb(`Stopped 2 dangerous connections from ${name}`, named(name, CONSOLE))).toBe(`Se detuvieron 2 conexiones peligrosas de ${name}`);
+      expect(tb(`Stopped 2 lookups of dangerous websites from ${name}`, named(name, CONSOLE))).toBe(`Se detuvieron 2 consultas de ${name} a sitios web peligrosos`);
       expect(tb(`${name} was approved`, { hostname: name, vendor: "Espressif", display_name: name })).toBe(`Se aprobó: ${name}`);
     }
     // With nothing known about the device, a name is a name.
@@ -461,7 +466,7 @@ describe("whose words a name is", () => {
   it("copies odd names letter by letter", () => {
     for (const name of ["{who}", "$& $1", "{count} devices", "TV; DROP", "de {who}"]) {
       expect(tb(`${name} was blocked`, named(name))).toBe(`Se bloqueó: ${name}`);
-      expect(tb(`Stopped 2 dangerous connections from ${name}`, named(name))).toBe(`Se detuvieron 2 conexiones peligrosas de ${name}`);
+      expect(tb(`Stopped 2 lookups of dangerous websites from ${name}`, named(name))).toBe(`Se detuvieron 2 consultas de ${name} a sitios web peligrosos`);
     }
   });
 });

@@ -32,7 +32,7 @@ describe("household cards in Spanish", () => {
     unmount();
     render(<BedtimeCard bedtime={{ devices: [{ device_id: 1, name: "Tablet", summary: "x", block_start: "21:00", block_end: "07:00", active_now: true }] }} />);
     expect(screen.getByText(/Todas las noches, de 9:00/)).toBeTruthy();
-    expect(screen.getByText("Sin conexión ahora")).toBeTruthy();
+    expect(screen.getByText("Hora de dormir ahora")).toBeTruthy();
   });
 
   it("translates the security checks card", () => {

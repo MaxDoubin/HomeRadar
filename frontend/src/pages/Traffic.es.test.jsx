@@ -36,7 +36,7 @@ describe("Traffic in Spanish", () => {
     render(<ToastProvider><ProtectionSection blocklists={{ domain_count: 1500, sources: ["a", "b"] }} setBlocklists={vi.fn()} settings={{}} setSettings={vi.fn()} /></ToastProvider>);
     expect(screen.getByRole("heading", { level: 2, name: "Protección" })).toBeInTheDocument();
     expect(screen.getByText("Qué bloquea Home Radar y de qué servicios externos depende.")).toBeInTheDocument();
-    expect(screen.getByText(/^Bloqueando 1.?500 dominios conocidos de malware, phishing y rastreo de 2\sfuentes\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^1.?500 sitios web conocidos de malware, phishing y rastreo en las listas, de 2\sfuentes\. Se bloquean en los dispositivos que usan Home Radar\.$/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualizar ahora" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Buscar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualizar lista" })).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe("Traffic in Spanish", () => {
 describe("Traffic strings in English", () => {
   it("keeps the English text unchanged", () => {
     setLanguage("en");
-    expect(t("Blocking {count} known malware, phishing, and tracking domains from {sources}.", { count: "1,500", sources: "2 sources" })).toBe("Blocking 1,500 known malware, phishing, and tracking domains from 2 sources.");
+    expect(t("{count} known malware, phishing and tracking websites on the lists, from {sources}. They are blocked on devices that use Home Radar.", { count: "1,500", sources: "2 sources" })).toBe("1,500 known malware, phishing and tracking websites on the lists, from 2 sources. They are blocked on devices that use Home Radar.");
     expect(t("Updated: {count} known vulnerabilities on file.", { count: "12" })).toBe("Updated: 12 known vulnerabilities on file.");
   });
 });

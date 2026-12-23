@@ -91,9 +91,9 @@ def test_device_bedtime_summaries():
     device = {"id": 4, "hostname": "Kids' tablet"}
     policy = {"internet_enabled": True, "block_start": "21:00", "block_end": "07:00"}
     asleep = device_bedtime(policy, device, datetime(2026, 3, 2, 22, 0, tzinfo=LA))
-    assert asleep["active_now"] and asleep["summary"] == "Offline until 7:00 AM"
+    assert asleep["active_now"] and asleep["summary"] == "Bedtime until 7:00 AM"
     awake = device_bedtime(policy, device, datetime(2026, 3, 2, 15, 0, tzinfo=LA))
-    assert not awake["active_now"] and awake["summary"] == "Goes offline at 9:00 PM"
+    assert not awake["active_now"] and awake["summary"] == "Bedtime starts at 9:00 PM"
     assert awake["next_change_at"].startswith("2026-03-02T21:00:00")
     paused = device_bedtime({"internet_enabled": False}, device, datetime(2026, 3, 2, 15, tzinfo=LA))
     assert paused["active_now"] and paused["next_change_at"] is None

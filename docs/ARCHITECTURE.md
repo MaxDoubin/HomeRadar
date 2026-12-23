@@ -8,9 +8,12 @@ dashboard, the kiosk page, and (in a background thread) the DNS proxy. State liv
 single SQLite file.
 
 It never sits inline between devices and the router: no web page, video or file passes
-through it. It discovers devices passively and actively, and it answers DNS for the LAN. If
-it is switched off, connections that are already open carry on, but devices that use only
-Home Radar for DNS cannot look up new names until it is back or their DNS setting is changed.
+through it. It discovers devices passively and actively, and it answers DNS for the LAN.
+That is a real dependency: setup leaves the second DNS box empty (a second server lets
+devices skip Home Radar), so when Home Radar is off, connections that are already open carry
+on, but devices that use it cannot open websites by name. Recovery is to start it again or
+put the router's old DNS setting back; see
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 
 ```
 backend/      FastAPI app, DNS proxy, discovery, monitors, SQLite data layer
@@ -141,7 +144,7 @@ Stages 0 and 1c end the decision, so no later stage can change the answer, and
 `_record` drops those lookups, so nothing is stored about them (see
 [SECURITY.md](../SECURITY.md)). Matching costs one dictionary probe per label.
 
-An override (3-4) cancels stages 5-8, except that a `threat` list hit is only allowed
+An override (3-4) cancels stages 5-8, bedtime included, except that a `threat` list hit is only allowed
 when the allowlist entry is `threat_confirmed`. The bypass and safesearch stages and the
 household allowlist are imported lazily, so a missing optional module never breaks DNS.
 The proxy passes the block sources in order, most dangerous first: each enabled category
@@ -430,10 +433,10 @@ the kiosk page use no inline scripts.
 
 Bridge or router mode would give deeper visibility, but any Home Radar crash would then
 take the family's internet down. Passive discovery plus being the LAN's DNS server gives
-most of the same visibility (every device, every lookup) with a milder and easily undone
-failure mode: the network itself keeps working, and changing one DNS setting on the router
-brings names back. It is not free of failure. Families are told to leave the router's second
-DNS box empty, because a second server lets devices skip Home Radar, so while the appliance
-is off new names do not resolve ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) has the
-two-minute way back). The listeners are supervised and restarted for the same reason, and a
-bug in a decision stage fails open to plain resolution and is logged.
+most of the same visibility (the devices, and the lookups they send it) with a failure that
+a family can undo without touching the appliance: if the proxy dies, connections and the
+local network stay up but names stop resolving, until it restarts or the router gets its old
+DNS setting back ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) has the two-minute way back).
+There is no automatic fallback, because a second DNS server would let devices skip bedtimes
+and blocking whenever they liked. The listeners are supervised and restarted for the same
+reason, and a bug in a decision stage fails open to plain resolution and is logged.

@@ -204,7 +204,7 @@ def test_digest_counts_agree_with_the_weekly_summary_and_the_words_used(db_path)
     assert week["new_devices"] == 2
     assert "New devices: 2" in body and "- Others were removed from your list since" in body
     assert body.count("\n- tv\n") == 1 and "smart_tv" not in body
-    assert "Dangerous connections stopped: 1\n" in body and "Ads and trackers blocked: 2\n" in body
+    assert "Dangerous website lookups stopped: 1\n" in body and "Ads and trackers blocked: 2\n" in body
     assert "Website lookups checked: 7\n" in body
     assert (week["threats_stopped"], week["trackers_blocked"]) == (1, 2)
 
@@ -218,4 +218,4 @@ def test_blocking_one_device_twice_is_one_blocked_device(db_path):
             models.set_device_authorization(conn, tv, state)
         summary = timeline.weekly_summary(conn)
     assert (summary["counts"]["approvals"], summary["counts"]["blocks"]) == (1, 1)
-    assert "1 device blocked from your network." in summary["highlights"]
+    assert "You blocked 1 device." in summary["highlights"]

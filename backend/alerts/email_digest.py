@@ -174,7 +174,7 @@ def _compose(conn) -> tuple[str, str]:
         "=" * 42,
         f"Household security score: {score['score']}/100",
         f"Website lookups checked: {traffic['lookups']}",
-        f"Dangerous connections stopped: {traffic['threats_blocked']}",
+        f"Dangerous website lookups stopped: {traffic['threats_blocked']}",
         f"Ads and trackers blocked: {traffic['trackers_blocked']}",
         f"New devices: {joined}",
         "",

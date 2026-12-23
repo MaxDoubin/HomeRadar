@@ -42,6 +42,13 @@ describe("DnsSetupGuide print sheet", () => {
     expect(within(screen.getByRole("tabpanel")).queryByText("android step one")).toBeNull();
   });
 
+  it("asks for the old DNS setting to be written down, on the page and on paper", async () => {
+    const { sheet } = await openSheet();
+    // Only shown twice when both copies are there: the guide itself and the sheet beside the router.
+    expect(screen.getAllByText(/write down the DNS setting it has now\. If this computer is ever off, websites stop opening/)).toHaveLength(2);
+    expect(within(sheet).getByText(/put the old setting back/)).toBeInTheDocument();
+  });
+
   it("says so when a device has no steps", async () => {
     const { sheet } = await openSheet({ setup: { ...setup, os_steps: { windows: ["only windows"] } } });
     expect(sheet.querySelectorAll(".dns-print-device")).toHaveLength(KEYS.length);

@@ -58,7 +58,7 @@ says is only true once they are all in. Their order does not matter to git. Befo
 result is pushed or released, this does:
 
 1. **`fin-categories` must be in.** Steps 4 and 5 of the
-   [five-minute quick start](../EVALUATOR_QUICKSTART.md) use its "Check it for" and "What to
+   [five-minute quick start](../EVALUATOR_QUICKSTART.md) use its "Check for" and "What to
    block". Until then `tests/test_docs.py` lets exactly these two names pass; once
    `frontend/src/components/WhatToBlock.jsx` exists it demands them like every other name.
 2. **Family guides, "Blocking kinds of websites":** keep one version. It has the picture, the

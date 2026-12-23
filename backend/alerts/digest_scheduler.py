@@ -98,6 +98,11 @@ def _read_config(conn) -> tuple[bool, int, time]:
     return enabled, day, time.fromisoformat(clock).replace(second=0, microsecond=0)
 
 
+def is_enabled(conn) -> bool:
+    """Whether the family switched the weekly email on."""
+    return _read_config(conn)[0]
+
+
 def get_schedule(conn, now: datetime | None = None) -> dict:
     local = _local_now(conn, now)
     enabled, day, at = _read_config(conn)

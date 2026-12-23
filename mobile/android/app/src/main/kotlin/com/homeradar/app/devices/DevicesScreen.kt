@@ -73,7 +73,7 @@ fun DevicesScreen(viewModel: DashboardViewModel) {
         AlertDialog(
             onDismissRequest = { confirmBlock = null },
             title = { Text("Block ${deviceName(device)}?") },
-            text = { Text("Home Radar will cut off its web access. You can undo this right after.") },
+            text = { Text("Websites and most apps will stop working on it while it uses Home Radar. It stays on your Wi-Fi. You can undo this right after.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.setDeviceAuthorization(device.id, 2, undoable = true)

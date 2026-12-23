@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Step 1: enter/discover the appliance address.
 /// Step 2: enter the 6-digit pairing code (read off the household's web
-/// dashboard/kiosk screen) and claim it via `POST /pair/claim`.
+/// dashboard) and claim it via `POST /pair/claim`.
 /// Step 3: success -- store the address+token and hand off to the tabs.
 struct ConnectView: View {
     @EnvironmentObject private var session: AppSession
@@ -154,7 +154,7 @@ struct ConnectView: View {
             } header: {
                 Text("Pairing Code")
             } footer: {
-                Text("Enter the 6-digit code shown on your HomeRadar dashboard or kiosk screen.")
+                Text("Enter the 6-digit pairing code. You can make one in Settings on your HomeRadar dashboard.")
             }
 
             if let errorMessage {

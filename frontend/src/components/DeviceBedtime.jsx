@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
-import { t } from "../lib/i18n";
 import { translateBackend } from "../lib/backendText";
+import { t } from "../lib/i18n";
 import { clockRange, endSentence } from "../lib/clock";
 
 export const BEDTIME_PRESET = { block_start: "21:00", block_end: "07:00" };
@@ -44,10 +44,10 @@ export function DeviceBedtime({ device, policy, onPolicySaved }) {
   const current = clockRange(policy?.block_start, policy?.block_end);
   return <section className="device-bedtime" data-testid="device-bedtime">
     <h3>{t("Bedtime")}</h3>
-    <p className="subtle">{current ? endSentence(t("Every night, {window}.", { window: current })) : t("Pause this device's internet every night, automatically.")}{status?.summary && current ? ` ${endSentence(translateBackend(status.summary))}` : ""}</p>
+    <p className="subtle">{current ? endSentence(t("Every night, {window}.", { window: current })) : t("Stop websites and most apps on this device every night.")}{status?.summary && current ? ` ${endSentence(translateBackend(status.summary))}` : ""} {t("Websites you always allow still open at bedtime.")}</p>
     <div className="policy-times">
-      <label><span>{t("Offline from")}</span><input type="time" aria-label={t("Bedtime starts")} value={start} onChange={(e) => setStart(e.target.value)} /></label>
-      <label><span>{t("Back online at")}</span><input type="time" aria-label={t("Bedtime ends")} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label><span>{t("Bedtime starts")}</span><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label><span>{t("Bedtime ends")}</span><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
     </div>
     <div className="button-pair">
       <button onClick={() => { setStart(BEDTIME_PRESET.block_start); setEnd(BEDTIME_PRESET.block_end); }}>{t("9 PM to 7 AM")}</button>

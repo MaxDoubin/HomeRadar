@@ -255,13 +255,9 @@ the finding in that record that the change addresses.
 
 ### Fixed
 
-- **Test my protection** can pass: it took Home Radar's own "blocked" answer for a foreign
-  one and reported a problem in every home.
 - A demo household leaves the network it runs on alone: no scan, no router check, no
   announcement. It stays current when it runs for hours, and a line above every page says
   that the data is simulated.
-- The Privacy page no longer shows the ad and tracker lists as "Off" although a missing list
-  is always downloaded.
 - Visitors of a demo appliance no longer get stuck in the first-run setup, which demo mode
   does not let them finish.
 - `HOMERADAR_API_PORT` works for the native Debian service and in `.env` for Docker Compose,
@@ -335,6 +331,30 @@ the finding in that record that the change addresses.
 - "What happened" names the device that is waiting for approval or has a guest pass, and
   marks everything made up for a demonstration as simulated.
 - Corrected the clone URL case in `docs/CONTRIBUTING.md`.
+
+**Promises kept**
+
+- What the dashboard, the phone apps and the guides promise was checked against the code;
+  where the two differed, the code or the sentence was corrected, in both languages.
+- "Test my protection" can pass: it took Home Radar's own "blocked" answer for a foreign one
+  and reported a problem in every home. Now a real block counts in every blocking style, and
+  a site that is gone or blocked by another DNS service proves nothing. The test no longer
+  raises an alert or adds to the statistics.
+- "Check a website" and the DNS filter decide with the same code, so they always agree. It can
+  be asked for one device ("Check for"), names the devices the answer for the home does not
+  hold for, says when protection is off, and names the address a site forwards to.
+- When an address moves to another device, the old device gives it up, and when two devices
+  claim one address in a scan, the one that really answered keeps it. Rules, alerts and
+  history can no longer land on the wrong device.
+- Blocking a device while protection is off says that the block waits for protection.
+- "Outside connections" lists each kind of list once with all its addresses, and tells a
+  downloaded list that is no longer updated from one that is off. It says what the weekly
+  email contains and what is never sent.
+- Deleting or ageing out website history also clears the names and habits learned from it,
+  without keeping other changes waiting, and the export holds family rules.
+- Sentences that promised too much now say what happens: websites stop opening if the Home
+  Radar computer is off (and what to do), always-allowed sites open at bedtime but not during
+  a pause, and a blocked device stays on the Wi-Fi.
 
 ### Security
 

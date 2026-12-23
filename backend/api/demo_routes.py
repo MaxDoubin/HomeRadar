@@ -21,6 +21,8 @@ from backend.monitor.trust_scoring import refresh_device_trust
 
 # Malware retries: one stopped attempt would only move the score by 3 points.
 MALICIOUS_ATTEMPTS = 3
+# RFC 2606 example names: they never exist.
+DEMO_DANGEROUS_SITES = ("free-prizes.example", "account-check.example", "video-player-update.example")
 
 router = APIRouter(tags=["Demo"])
 
@@ -45,7 +47,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
         raise HTTPException(status_code=404, detail="Not found")
     with get_conn() as conn:
         device = conn.execute(
-            "SELECT id, ip, mac FROM devices ORDER BY last_seen DESC LIMIT 1"
+            "SELECT id, ip, mac FROM devices WHERE ip IS NOT NULL ORDER BY last_seen DESC, id DESC LIMIT 1"
         ).fetchone()
         device_id = device["id"] if device else None
         habits_payload = None
@@ -58,7 +60,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
             existing = conn.execute(
                 "SELECT ip FROM devices WHERE mac = ?", (habits.DEMO_CAMERA_MAC,)
             ).fetchone()
-            ip = existing["ip"] if existing else _demo_free_ip(conn, device["ip"] if device else None)
+            ip = existing["ip"] if existing and existing["ip"] else _demo_free_ip(conn, device["ip"] if device else None)
             camera, result, alert_id = habits.simulate_night_upload(conn, ip)
             device_id = camera["id"]
             habits_payload = {
@@ -67,12 +69,14 @@ def simulate_demo_attack(request: DemoAttackRequest):
                 "typical_active_hours": habits.profile(conn, device_id)["typical_active_hours"],
             }
         elif request.kind == "malicious_dns":
-            fake_ip = f"203.0.113.{random.randint(2, 254)}"  # RFC 5737 TEST-NET-3
+            # The same alert the DNS filter raises for a listed website. Home Radar blocks
+            # by refusing the lookup, so the target is a name, never an address.
+            site = random.choice(DEMO_DANGEROUS_SITES)
             for _ in range(MALICIOUS_ATTEMPTS):
                 models.log_traffic(
                     conn,
                     device_id=device_id,
-                    dest_ip=fake_ip,
+                    domain=site,
                     was_blocked=True,
                     threat_level="critical",
                     threat_reason=SIMULATED_REASONS[1],
@@ -84,10 +88,10 @@ def simulate_demo_attack(request: DemoAttackRequest):
                 conn,
                 device_id=device_id,
                 severity="critical",
-                title=f"Suspicious connection: {fake_ip}",
+                title=f"Blocked a dangerous website: {site}",
                 description=(
-                    f"{source} tried to reach {fake_ip} {MALICIOUS_ATTEMPTS} times and was "
-                    "stopped each time; demo confidence 98%. "
+                    f"{source} tried to reach {site}, which is on a list of known malware, "
+                    "phishing or scam sites. Home Radar blocked it, so nothing was loaded. "
                     "(Simulated for demonstration -- no real threat-intel lookup "
                     "was performed.)"
                 ),

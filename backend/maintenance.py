@@ -375,6 +375,60 @@ def forget_help_history(conn) -> int:
     return removed + len(alerts) + len(events)
 
 
+FORGOTTEN_BEFORE_SETTING = "websites_forgotten_before"
+
+
+def _forget_old_websites(conn, cutoff: str) -> int:
+    """Forget the websites a device last looked up before ``cutoff``.
+
+    ``seen_domains`` lets the habit check tell a new website from a familiar one. A name
+    stays only while the lookup history still holds it, so "how long to remember which
+    websites each device looked up" is true for this table as well.
+
+    Comparing the two means reading a device's whole history, which takes seconds on a
+    busy home. So it runs once a day (or at once when the family shortens the time), and
+    the reading is a plain SELECT, which holds nobody up: only the short deletes at the
+    end take the write lock that DNS logging needs.
+    """
+    if not _table_exists(conn, "seen_domains"):
+        return 0
+    from backend.db import models
+
+    done = models.get_setting(conn, FORGOTTEN_BEFORE_SETTING)
+    try:
+        if done and datetime.fromisoformat(cutoff) - datetime.fromisoformat(done) < timedelta(days=1):
+            return 0
+    except (TypeError, ValueError):
+        pass  # an unreadable note only means the work is done again
+    removed = 0
+    devices = [row[0] for row in conn.execute(
+        "SELECT DISTINCT device_id FROM seen_domains WHERE first_seen < ?", (cutoff,)
+    ).fetchall()]
+    for device_id in devices:
+        newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM traffic_logs").fetchone()[0]
+        forgotten = [row[0] for row in conn.execute(
+            """SELECT domain FROM seen_domains WHERE device_id = ? AND first_seen < ?
+               EXCEPT SELECT domain FROM traffic_logs WHERE device_id = ?""",
+            (device_id, cutoff, device_id),
+        ).fetchall()]
+        for start in range(0, len(forgotten), DELETE_BATCH_ROWS):
+            batch = forgotten[start:start + DELETE_BATCH_ROWS]
+            # Looked up again since the reading above? Then it is still remembered.
+            again = {row[0] for row in conn.execute(
+                "SELECT domain FROM traffic_logs WHERE id > ? AND +device_id = ?",
+                (newest, device_id),
+            )}
+            removed += conn.executemany(
+                "DELETE FROM seen_domains WHERE device_id = ? AND domain = ?",
+                [(device_id, domain) for domain in batch if domain not in again],
+            ).rowcount
+            conn.commit()
+            time.sleep(DELETE_BATCH_PAUSE_SECONDS)
+    models.set_settings(conn, {FORGOTTEN_BEFORE_SETTING: cutoff})
+    conn.commit()
+    return removed
+
+
 def cleanup_database(conn) -> dict:
     retention = get_retention(conn)
     # Count rows into the lifetime totals first; only counted rows may go.
@@ -385,6 +439,7 @@ def cleanup_database(conn) -> dict:
         "created_at < ? AND id <= ?",
         (cutoff_iso(days=retention["traffic_days"]), counted),
     )
+    _forget_old_websites(conn, cutoff_iso(days=retention["traffic_days"]))
     alerts = _delete_in_batches(
         conn,
         "alerts",

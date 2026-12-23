@@ -1,7 +1,7 @@
 // Spanish strings for the Alerts page and the alert guide (default export: { "English": "Español" }).
 export default {
   "Alerts": "Alertas",
-  "Every alert explained in plain English, with a one-tap fix.": "Cada alerta explicada con palabras sencillas y con una solución en un toque.",
+  "Every alert explained in plain words, with what to do next.": "Cada alerta explicada con palabras sencillas y con lo que conviene hacer.",
   "Filter alerts": "Filtrar alertas",
   "All": "Todas",
   "Needs attention": "Requiere atención",
@@ -36,7 +36,7 @@ export default {
   "Resolve": "Resolver",
   "Resolve all {count}": "Resolver las {count}",
   "All clear": "Todo en orden",
-  "No open alerts. Home Radar will let you know if anything changes.": "No hay alertas abiertas. Home Radar te avisará si algo cambia.",
+  "No open alerts. New ones will show up here.": "No hay alertas abiertas. Las nuevas aparecerán aquí.",
   "Nothing in “{filter}”": "Nada en “{filter}”",
   "None of your open alerts fit this view.": "Ninguna de tus alertas abiertas encaja en esta vista.",
   "Show all alerts": "Mostrar todas las alertas",

@@ -27,7 +27,7 @@
 .drawer .drawer-decision { padding-top: 0; }
 .reasons { margin: 0; padding-left: 18px; color: var(--text-2); }
 .reasons li { margin: 4px 0; }
-.policy-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.policy-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin: 12px 0; }
 .policy-times label { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
 .finding { margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
 .finding p { font-size: 14px; color: var(--text-2); }

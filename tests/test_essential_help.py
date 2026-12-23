@@ -271,7 +271,7 @@ def test_blocked_and_failed_help_lookups_leave_no_trace_either(
     lookup(proxy, "poison.org")
     ctx = QueryContext(domain="rainn.org")
     helped = proxy_mod.Decision(source=essential.SOURCE)
-    assert proxy._alias_decision(ctx, helped, ("rainn.org.cdn.example",)) is None
+    assert proxy_mod.alias_decision(ctx, helped, ("rainn.org.cdn.example",)) is None
 
     assert traces(everything_on_disk(patched_db)) == []
     messages = "\n".join(logging.Formatter().format(r) for r in caplog.records)

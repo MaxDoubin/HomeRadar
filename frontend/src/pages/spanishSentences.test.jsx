@@ -34,7 +34,7 @@ const tablet = { ...plug, id: 8, device_id: 8, ip: "192.168.1.8", custom_name: "
 const MESSAGE = "The CISA catalog hasn't been downloaded yet. Update it from Settings to check your devices.";
 const WARNING = "less than 500 MB disk space remains";
 const PAUSED = "This device is paused, so allowing a website won't help until that changes.";
-const HEADLINE = "2 dangerous connections stopped this week, and 1 new device joined.";
+const HEADLINE = "2 lookups of dangerous websites stopped this week, and 1 new device joined.";
 const week = { headline: HEADLINE, counts: {}, highlights: ["1 new device joined your network: Espressif smart device."], devices: [plug] };
 const alert = (over = {}) => ({ id: 1, title: "New device connected", description: "Espressif smart device joined your network.", severity: "info", created_at: new Date().toISOString(), device_id: 7, device: plug, ...over });
 
@@ -71,7 +71,7 @@ describe("the backend's sentences, screen by screen", () => {
   it("Home: this week, with no \"quiet week\" beside a headline", async () => {
     serve({ "/timeline/weekly-summary": week });
     render(<WeeklySummaryCard />);
-    expect(await screen.findByText(/^Esta semana se detuvieron 2 conexiones peligrosas y se conectó 1 dispositivo nuevo\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Esta semana se detuvieron 2 consultas de sitios web peligrosos y se conectó 1 dispositivo nuevo\.$/)).toBeInTheDocument();
     expect(screen.getByText(/dispositivo inteligente Espressif/i)).toBeInTheDocument();
     expect(screen.queryByText(/Una semana tranquila/)).toBeNull();
   });
@@ -184,10 +184,11 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("Check a website: the reason, and twins told apart by their address", async () => {
     serve({ "/dns/check": { domain: "ads.example", blocked: true, overridable: true, needs_confirm: false, category: "ads", explanation: PAUSED }, "/devices": [plug, { ...plug, id: 9, ip: "192.168.1.9" }, tablet] });
-    render(<WebsiteCheck initialDomain="ads.example" autoCheck />);
+    render(<WebsiteCheck initialDomain="ads.example" />);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar" }));
     expect(await screen.findByText(/^Este dispositivo está en pausa/)).toBeInTheDocument();
     await screen.findAllByRole("option", { name: "Kids smart device" });
-    for (const menu of ["Revisarlo para", "Permitir para"]) {
+    for (const menu of ["Revisar para", "Permitir para"]) {
       const names = within(screen.getByRole("combobox", { name: menu })).getAllByRole("option").map((option) => option.textContent);
       expect(names).toEqual(expect.arrayContaining([`${PLUG} · 192.168.1.7`, `${PLUG} · 192.168.1.9`, "Kids smart device"]));
     }
@@ -195,9 +196,9 @@ describe("the backend's sentences, screen by screen", () => {
 
   it("a device's bedtime ends with one full stop, also after \"a.m.\"", async () => {
     const policy = { internet_enabled: true, block_start: "20:30", block_end: "07:00" };
-    serve({ "/bedtime": { devices: [{ ...plug, summary: "Offline until 7:00 AM" }] }, "/devices/7/policy": policy });
+    serve({ "/bedtime": { devices: [{ ...plug, summary: "Bedtime until 7:00 AM" }] }, "/devices/7/policy": policy });
     const { container } = render(<DeviceBedtime device={plug} policy={policy} />);
-    expect(await screen.findByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\. [^.]+ 7:00\sa\.m\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Todas las noches, de 8:30\sp\.m\. a 7:00\sa\.m\. [^.]+ 7:00\sa\.m\. Los sitios que siempre permites [^.]+\.$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
     expect(await screen.findByText(/^Hora de dormir guardada: de 8:30\sp\.m\. a 7:00\sa\.m\.$/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/m\.\./);

@@ -7,6 +7,10 @@ from dnslib import A, DNSRecord, QTYPE, RCODE, RR
 
 from backend import config, protection, services
 from backend.db import models
+from backend.dns import categories
+from backend.dns.blocklists import BlocklistManager
+from backend.dns.decision import Decision
+from backend.dns.proxy import _blocked_reply
 
 
 def _iso(minutes_ago):
@@ -132,14 +136,18 @@ def test_lan_ipv4_probe(monkeypatch):
 
 # ---- self-test ----
 
-class FakeBlocklist:
-    def __init__(self, domains):
-        import threading
-        self._lock = threading.RLock()
-        self._domains = set(domains)
+def _load(monkeypatch, tmp_path, domains):
+    """Give the appliance (and its running filter) a community list holding ``domains``."""
+    lists = BlocklistManager(tmp_path / "blocklist.txt")
+    if domains:
+        lists.replace(set(domains))
+    monkeypatch.setattr(services, "blocklists", lists)
+    monkeypatch.setattr(services.dns_proxy, "block_sources", lambda: [lists], raising=False)
 
-    def sample_domains(self, limit=3):
-        return sorted(self._domains)[:limit]
+
+def _own_block(name):
+    """The filter's real blocked reply."""
+    return _blocked_reply(DNSRecord.question(name), Decision("block", categories.ADS_TRACKERS))
 
 
 def _reply(name, rcode, with_answer):
@@ -155,24 +163,37 @@ def _patch_dns(monkeypatch, behaviour):
     sent = []
 
     class Sock:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def settimeout(self, t): pass
-        def sendto(self, data, addr):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def connect(self, addr):
+            self.addr = addr
+
+        def getsockname(self):
+            return ("127.0.0.1", 40000)
+
+        def send(self, data):
+            self.id = data[:2]
             self.name = str(DNSRecord.parse(data).questions[0].qname).rstrip(".")
-            sent.append((self.name, addr))
-        def recvfrom(self, n):
-            return behaviour(self.name), ("x", 53)
+            sent.append((self.name, self.addr))
+        def recv(self, n):
+            return self.id + behaviour(self.name)[2:]
 
     fake = type("S", (), {"AF_INET": 2, "SOCK_DGRAM": 2, "timeout": TimeoutError, "socket": lambda *a: Sock()})
     monkeypatch.setattr(protection, "socket", fake)
     return sent
 
 
-def test_self_test_pass(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+def test_self_test_pass(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, {"bad.example.net"})
     monkeypatch.setattr(config, "DNS_HOST", "0.0.0.0")
-    sent = _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NXDOMAIN, False) if n == "bad.example.net"
+    sent = _patch_dns(monkeypatch, lambda n: _own_block(n) if n == "bad.example.net"
                       else _reply(n, RCODE.NOERROR, True))
     body = client.post("/protection/self-test", headers=auth_headers).json()
     assert body["ok"] is True and body["filtering_enabled"] is True
@@ -181,30 +202,30 @@ def test_self_test_pass(client, auth_headers, monkeypatch):
     assert all(addr == ("127.0.0.1", 53) for _, addr in sent)
 
 
-def test_self_test_blocked_not_blocked(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+def test_self_test_blocked_not_blocked(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, {"bad.example.net"})
     _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NOERROR, True))
     body = client.post("/protection/self-test", headers=auth_headers).json()
     assert body["ok"] is False and body["allowed_test"]["passed"] and not body["blocked_test"]["passed"]
     assert "NOT blocked" in body["blocked_test"]["detail"]
 
 
-def test_self_test_allowed_fails(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
-    _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NXDOMAIN, False))
+def test_self_test_allowed_fails(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, {"bad.example.net"})
+    _patch_dns(monkeypatch, lambda n: _own_block(n) if n == "bad.example.net" else _reply(n, RCODE.NXDOMAIN, False))
     body = client.post("/protection/self-test", headers=auth_headers).json()
     assert body["ok"] is False and not body["allowed_test"]["passed"] and body["blocked_test"]["passed"]
 
 
-def test_self_test_empty_blocklist(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist(set()))
+def test_self_test_empty_blocklist(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, set())
     _patch_dns(monkeypatch, lambda n: _reply(n, RCODE.NOERROR, True))
     body = client.post("/protection/self-test", headers=auth_headers).json()
     assert body["ok"] is False and body["blocked_test"]["name"] is None
 
 
-def test_self_test_timeout(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+def test_self_test_timeout(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, {"bad.example.net"})
 
     def boom(name):
         raise TimeoutError
@@ -215,8 +236,8 @@ def test_self_test_timeout(client, auth_headers, monkeypatch):
     assert "in time" in body["allowed_test"]["detail"] and "in time" in body["blocked_test"]["detail"]
 
 
-def test_self_test_on_a_new_install_without_internet_names_the_internet(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist(set()))
+def test_self_test_on_a_new_install_without_internet_names_the_internet(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, set())
 
     def no_answer(name):
         raise TimeoutError
@@ -225,17 +246,23 @@ def test_self_test_on_a_new_install_without_internet_names_the_internet(client, 
     monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": None})())
     summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
     assert "running" in summary and "Check your internet connection" in summary
+    # A website Home Radar itself stopped says nothing about the internet connection.
+    _patch_dns(monkeypatch, _own_block)
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "internet connection" not in summary
+    _patch_dns(monkeypatch, no_answer)
     # A filter that is not running is still called that.
     monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": "port taken"})())
     summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
     assert "isn't answering as expected" in summary
 
 
-def test_self_test_garbage_reply(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"bad.example.net"}))
+def test_self_test_garbage_reply(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, {"bad.example.net"})
     _patch_dns(monkeypatch, lambda n: b"junk")
     body = client.post("/protection/self-test", headers=auth_headers).json()
-    assert body["ok"] is False and "failed" in body["allowed_test"]["detail"]
+    # Whatever answered is not the filter, and "failed" gave a family nothing to do.
+    assert body["ok"] is False and body["allowed_test"]["detail"].startswith("The filter isn't answering")
 
 
 def test_self_test_off_sends_nothing(client, auth_headers, monkeypatch):
@@ -250,10 +277,10 @@ def test_self_test_requires_token(client):
     assert client.post("/protection/self-test").status_code in (401, 403)
 
 
-def test_self_test_upstream_nxdomain_is_not_proof(client, auth_headers, monkeypatch):
+def test_self_test_upstream_nxdomain_is_not_proof(client, auth_headers, monkeypatch, tmp_path):
     """A dead listed domain answers NXDOMAIN with an SOA from upstream; that is not blocking."""
     from dnslib import SOA
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"dead.example.net"}))
+    _load(monkeypatch, tmp_path, {"dead.example.net"})
 
     def behaviour(n):
         if n == "dead.example.net":
@@ -269,9 +296,9 @@ def test_self_test_upstream_nxdomain_is_not_proof(client, auth_headers, monkeypa
     assert body["ok"] is False and not body["blocked_test"]["passed"]
 
 
-def test_self_test_second_candidate_can_prove_blocking(client, auth_headers, monkeypatch):
+def test_self_test_second_candidate_can_prove_blocking(client, auth_headers, monkeypatch, tmp_path):
     from dnslib import SOA
-    monkeypatch.setattr(services, "blocklists", FakeBlocklist({"a-dead.example.net", "b-live.example.net"}))
+    _load(monkeypatch, tmp_path, {"a-dead.example.net", "b-live.example.net"})
 
     def behaviour(n):
         if n == "a-dead.example.net":
@@ -280,7 +307,7 @@ def test_self_test_second_candidate_can_prove_blocking(client, auth_headers, mon
             r.add_auth(RR("example.net", QTYPE.SOA, rdata=SOA("ns.example.net", "h.example.net", (1, 2, 3, 4, 5))))
             return r.pack()
         if n == "b-live.example.net":
-            return _reply(n, RCODE.NXDOMAIN, False)
+            return _own_block(n)
         return _reply(n, RCODE.NOERROR, True)
 
     _patch_dns(monkeypatch, behaviour)
@@ -308,6 +335,7 @@ def test_self_test_recognises_a_real_blocked_answer_from_the_real_filter(client,
         return _reply(name, RCODE.NOERROR, True)
 
     monkeypatch.setattr(services, "blocklists", manager)
+    monkeypatch.setattr(services, "dns_proxy", proxy)
     _patch_dns(monkeypatch, behaviour)
     body = client.post("/protection/self-test", headers=auth_headers).json()
     assert seen and DNSRecord.parse(seen[0]).auth, "the filter signs blocked answers with an SOA"

@@ -463,7 +463,8 @@ describe("Check a website, by kind and by whose choice", () => {
     });
     await check();
     expect(await screen.findByText("is not blocked", { exact: false })).toBeInTheDocument();
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Check it for" }), "7");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Check for" }), "7");
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(await screen.findByText(/which is blocked for Mia/)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Allow for" })).toHaveValue("7");
   });
@@ -481,13 +482,13 @@ describe("Check a website, by kind and by whose choice", () => {
     [{ category: "gaming", decided_by: { scope: "device" } }, "Está en la lista de videojuegos, que se bloquea solo en este dispositivo."],
     [{ category: "threat", decided_by: { scope: "always" } }, /^Está en una lista de sitios .*, así que Home Radar evita/],
     [{ category: "policy", reason: "scheduled pause 20:30:00-07:00:00", source_list: "device schedule", bedtime_until: "07:00" }, /^Es hora de dormir en este dispositivo \(hasta 7:00 a\. ?m\.\)\.$/],
-    [{ category: "policy", reason: "internet paused for device", overridable: false, explanation: "This device is paused, so allowing a website won't help until that changes." }, "El internet está en pausa en este dispositivo."],
-    [{ category: "policy", reason: "device blocked by household", overridable: false, explanation: "This device is blocked by your household, so allowing a website won't help until that changes." }, "Este dispositivo tiene bloqueado el internet."],
+    [{ category: "policy", reason: "internet paused for device", overridable: false, explanation: "This device is paused, so allowing a website won't help until that changes." }, "Este dispositivo está en pausa, así que permitir un sitio web no servirá hasta que eso cambie."],
+    [{ category: "policy", reason: "device blocked by household", overridable: false, explanation: "This device is blocked by your household, so allowing a website won't help until that changes." }, "Este dispositivo está bloqueado por tu hogar, así que permitir un sitio web no servirá hasta que eso cambie."],
     [{ category: "policy", reason: "custom device domain rule" }, "Está en la lista de sitios bloqueados de este dispositivo."],
-    [{ category: "policy", reason: "something new" }, "Está bloqueado por una regla del hogar (como la hora de dormir o un bloqueo personalizado)."],
-    [{ category: "quarantine", overridable: false, explanation: "This device is waiting for your approval, so allowing a website won't help until that changes." }, "Este dispositivo espera tu aprobación, así que todavía no puede abrir sitios web."],
-    [{ category: "bypass" }, "Está bloqueado por la protección contra apps que se saltan Home Radar."],
-    [{ category: "unheard of" }, "Está bloqueado por una de las listas de bloqueo de Home Radar."],
+    [{ category: "policy", reason: "something new" }, "Está bloqueado por una regla del hogar, como la hora de dormir o un bloqueo personalizado."],
+    [{ category: "quarantine", overridable: false, explanation: "This device is waiting for your approval, so allowing a website won't help until that changes." }, "Este dispositivo espera tu aprobación, así que permitir un sitio web no servirá hasta que eso cambie."],
+    [{ category: "bypass" }, "Las apps pueden usarlo para saltarse Home Radar, y elegiste evitarlo."],
+    [{ category: "unheard of" }, "Está en una de las listas de bloqueo de Home Radar."],
   ])("explains %o in Spanish, with no English left", async (over, sentence) => {
     setLanguage("es");
     route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ decided_by: null, ...over }) });
@@ -528,7 +529,8 @@ describe("Check a website, by kind and by whose choice", () => {
     route({ "GET /dns/check?domain=instagram.com&device_id=7": answer({ blocked: false, category: null, protection_on: false, exempt: { category: "social", decided_by: { scope: "person", person_name: "Mia" } } }) });
     await check({ deviceId: 7 });
     expect(await screen.findByText("It's on the social media list, which is blocked at home but allowed for Mia.")).toBeInTheDocument();
-    expect(screen.getByText(/this is what would happen once it is on/)).toBeInTheDocument();
+    expect(screen.getByText("Protection isn't running, so nothing is being blocked right now.")).toBeInTheDocument();
+    expect(screen.getByText("Once it is on, this site would open.")).toBeInTheDocument();
   });
 });
 

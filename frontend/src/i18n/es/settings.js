@@ -29,7 +29,7 @@ export default {
   "Changes right away on this device.": "Se aplica de inmediato en este dispositivo.",
 
   // Weekly email
-  "A short summary of the week sent to one inbox: new devices, blocked threats, and one tip.": "Un resumen corto de la semana enviado a un correo: dispositivos nuevos, amenazas bloqueadas y un consejo.",
+  "A short summary of the week sent to one inbox: your score, new devices, alerts and what was blocked.": "Un resumen corto de la semana enviado a un correo: tu puntuación, los dispositivos nuevos, las alertas y lo que se bloqueó.",
   "Send the summary to": "Enviar el resumen a",
   "Save address and language": "Guardar dirección e idioma",
   "Language of the email": "Idioma del correo",
@@ -98,14 +98,14 @@ export default {
   "Simulate Wi-Fi deauth attack": "Simular ataque de desconexión Wi-Fi",
   "Simulate malicious connection": "Simular conexión maliciosa",
   "Load sample household activity": "Cargar actividad de ejemplo del hogar",
-  "The demo story opens Live view: a new device joins, then it contacts a malware server, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.": "La historia de demostración abre la Vista en vivo: se une un dispositivo nuevo, luego contacta a un servidor de virus y después empieza un ataque Wi-Fi. La actividad de ejemplo llena la página de Privacidad, las horas de dormir y las revisiones de seguridad con datos simulados y marcados.",
+  "The demo story opens Live view: a new device joins, then it tries to open a dangerous website, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.": "La historia de demostración abre la Vista en vivo: se une un dispositivo nuevo, luego intenta abrir un sitio web peligroso y después empieza un ataque al Wi-Fi. La actividad de ejemplo llena la página Privacidad, las horas de dormir y las revisiones de seguridad con datos simulados y etiquetados.",
   "Added simulated activity: {parts}. Everything added is labeled as simulated.": "Se agregó actividad simulada: {parts}. Todo lo agregado está marcado como simulado.",
   "{total} device": "{total} dispositivo",
   "{total} devices": "{total} dispositivos",
   "{count} website lookups": "{count} consultas de sitios web",
   "a {time} bedtime for {name}": "una hora de dormir a las {time} para {name}",
   "Alert triggered. Check Home or Alerts.": "Alerta activada. Revisa Inicio o Alertas.",
-  "Demo mode isn't enabled on this appliance. Set HOMERADAR_DEMO_MODE=true to turn it on.": "El modo de demostración no está activado en este equipo. Define HOMERADAR_DEMO_MODE=true para activarlo.",
+  "Demo mode isn't enabled on this appliance. Set HOMERADAR_DEMO_MODE=true to turn it on.": "El modo de demostración no está activado en esta computadora. Define HOMERADAR_DEMO_MODE=true para activarlo.",
   "Error: {message}": "Error: {message}",
 
   // DNS settings

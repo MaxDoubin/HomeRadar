@@ -43,10 +43,10 @@ export default {
   "Device trusted and alert resolved.": "Dispositivo de confianza y alerta resuelta.",
   "That didn't work. {error}": "Eso no funcionó. {error}",
   "That didn't work: {error}": "Eso no funcionó: {error}",
-  "Demo mode isn't enabled on this appliance.": "El modo de demostración no está activado en este equipo.",
-  "Demo mode is off on this appliance.": "El modo de demostración está apagado en este equipo.",
+  "Demo mode isn't enabled on this appliance.": "El modo de demostración no está activado en esta computadora.",
+  "Demo mode is off on this appliance.": "El modo de demostración está apagado en esta computadora.",
   "The demo step didn't work. {error}": "El paso de la demostración no funcionó. {error}",
-  "Demo story stopped: demo mode isn't enabled on this appliance.": "La historia de demostración se detuvo: el modo de demostración no está activado en este equipo.",
+  "Demo story stopped: demo mode isn't enabled on this appliance.": "La historia de demostración se detuvo: el modo de demostración no está activado en esta computadora.",
   "Demo story stopped: {error}": "La historia de demostración se detuvo: {error}",
 
   // Toasts, notices, theme
@@ -82,10 +82,10 @@ export default {
   // Pairing screen (built before the app loads)
   "SECURE DEVICE PAIRING": "VINCULACIÓN SEGURA DE DISPOSITIVOS",
   "Connect to Home Radar": "Conéctate a Home Radar",
-  "Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device.": "Escribe el código de seis dígitos que aparece en el equipo Home Radar o que se genera en Configuración desde un dispositivo ya vinculado.",
+  "Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device.": "Escribe el código de seis dígitos que aparece en la computadora de Home Radar o que se genera en Configuración desde un dispositivo ya vinculado.",
   "Six-digit pairing code": "Código de vinculación de seis dígitos",
   "Pair this device": "Vincular este dispositivo",
-  "The code expires after ten minutes and can be used only once. Home Radar never sends your network history to a cloud account.": "El código vence a los diez minutos y solo se puede usar una vez. Home Radar nunca envía el historial de tu red a una cuenta en la nube.",
+  "The code can be used only once and expires 10 minutes after it is made, or 30 minutes for the first one. Home Radar never sends your network history to a cloud account.": "El código solo se puede usar una vez y vence 10 minutos después de crearlo, o 30 minutos si es el primero. Home Radar nunca envía el historial de tu red a una cuenta en la nube.",
   "Enter all six digits.": "Escribe los seis dígitos.",
   "That code is invalid or expired.": "Ese código no es válido o ya venció.",
   "Pairing failed. Try again.": "No se pudo vincular. Inténtalo de nuevo.",

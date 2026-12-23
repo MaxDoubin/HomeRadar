@@ -868,10 +868,27 @@ describe("Live view", () => {
     });
   });
 
+  it("says a block waits for protection, and leads there, while protection is off", async () => {
+    mockLive();
+    const base = mocks.api.getMockImplementation();
+    mocks.api.mockImplementation(async (path, options) => {
+      const reply = await base(path, options);
+      return path === "/devices/9/authorization" ? { ...reply, protection_on: false } : reply;
+    });
+    const user = await openLive();
+    await user.click(screen.getByRole("button", { name: /unknown device joins/i }));
+    await user.click(await screen.findByRole("button", { name: /block this device/i }, { timeout: 6000 }));
+    expect(await screen.findByText(/^Marked as blocked\. This takes effect once protection is on\./)).toBeInTheDocument();
+    expect(screen.queryByText("Device blocked and alert resolved.")).not.toBeInTheDocument();
+    const region = screen.getByRole("region", { name: "Notifications" });
+    await user.click(within(region).getByRole("button", { name: "See Protection" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Am I protected?" })).toBeInTheDocument();
+  });
+
   it("shows the blocked destination from the real alert for the malware scenario", async () => {
     mockLive();
     const user = await openLive();
-    await user.click(screen.getByRole("button", { name: /malware connection/i }));
+    await user.click(screen.getByRole("button", { name: /dangerous website/i }));
     expect(kinds()).toEqual(["malicious_dns"]);
     expect(await screen.findByRole("heading", { name: /blocked 203\.0\.113\.9/i })).toBeInTheDocument();
   });
@@ -972,13 +989,13 @@ describe("Bedtime", () => {
   }
 
   it("lists devices with a bedtime on Home", async () => {
-    withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Offline until 7:00 AM" }] }]]);
+    withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Bedtime until 7:00 AM" }] }]]);
     await renderApp();
     const card = await screen.findByTestId("bedtime-card");
     expect(await within(card).findByText("Kids' tablet")).toBeInTheDocument();
-    expect(within(card).getByText("Offline until 7:00 AM")).toBeInTheDocument();
+    expect(within(card).getByText("Bedtime until 7:00 AM")).toBeInTheDocument();
     expect(within(card).getByText(/every night, 9:00 PM to 7:00 AM/i)).toBeInTheDocument();
-    expect(within(card).getByText(/offline now/i)).toBeInTheDocument();
+    expect(within(card).getByText("Bedtime now")).toBeInTheDocument();
   });
 
   it("shows an empty state when nothing has a bedtime", async () => {
@@ -1100,7 +1117,7 @@ describe("Report card household insights", () => {
     withHousehold([
       [/^\/privacy\/report/, privacyReport],
       ["/vulnerabilities", { status: "ok", catalog_size: 1756, catalog_is_sample: false, devices_with_matches: 1, devices: [netgearMatch] }],
-      ["/bedtime", { devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: false, schedule_valid: true, summary: "Goes offline at 9:00 PM" }] }],
+      ["/bedtime", { devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: false, schedule_valid: true, summary: "Bedtime starts at 9:00 PM" }] }],
     ]);
     await renderApp();
     const user = userEvent.setup();

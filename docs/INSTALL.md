@@ -184,7 +184,7 @@ Before you start, open **Protection** in the dashboard, print the **rescue card*
 5. Write down the router's current DNS setting. It is your way back, and the rescue card has a box for it.
 6. Set the router's DNS server (often under DHCP or LAN) to `<appliance-ip>`. Leave the second DNS box empty, because a second server lets devices skip Home Radar.
 
-While the appliance is switched off, devices that use only Home Radar cannot look up website names. [Troubleshooting](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback) has the quick way back.
+While the appliance is switched off, devices that use only Home Radar cannot open websites. [Troubleshooting](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback) has the quick way back.
 
 Port 53 requires `NET_BIND_SERVICE`; ARP discovery requires `NET_RAW`. DNS filtering still works when optional passive traffic capture is disabled.
 

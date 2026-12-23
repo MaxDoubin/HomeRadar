@@ -73,7 +73,7 @@ export function ProtectionSection({ blocklists, setBlocklists, settings, setSett
   return <SettingsGroup id="protection" title={t("Protection")} intro={t("What Home Radar blocks, and which outside services it relies on.")}>
     <div className="panel">
       <div className="setting-row">
-        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("Blocking {count} known malware, phishing, and tracking domains from {sources}.", { count: domainCount.toLocaleString(), sources: plural(blocklists.sources.length, "source") }) : t("Blocking {count} known malware, phishing, and tracking domains.", { count: domainCount.toLocaleString() })) : t("Blocklists haven't downloaded yet.")}</p></div>
+        <div><b>{t("Dangerous website blocklists")} <InfoTip term="blocklist" /></b><p className="subtle">{domainCount ? (blocklists?.sources?.length ? t("{count} known malware, phishing and tracking websites on the lists, from {sources}. They are blocked on devices that use Home Radar.", { count: domainCount.toLocaleString(), sources: plural(blocklists.sources.length, "source") }) : t("{count} known malware, phishing and tracking websites on the lists. They are blocked on devices that use Home Radar.", { count: domainCount.toLocaleString() })) : t("Blocklists haven't downloaded yet.")}</p></div>
         <button onClick={updateBlocklists} disabled={blocklistBusy}>{blocklistBusy ? t("Updating…") : t("Update now")}</button>
       </div>
       {blocklistError && <Notice tone="warn" text={friendlyError(blocklistError.raw, "update")} detail={blocklistError.text} />}

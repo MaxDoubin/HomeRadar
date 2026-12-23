@@ -36,6 +36,7 @@
 .selftest-result.good .selftest-summary { color: var(--accent); }
 .selftest-result.warn .selftest-summary { color: var(--warn); }
 .selftest-checks { margin-top: 10px; }
+.selftest-checks li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .selftest-checks li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); color: var(--text); }
 .selftest-error { color: var(--danger); font-weight: 550; }
 

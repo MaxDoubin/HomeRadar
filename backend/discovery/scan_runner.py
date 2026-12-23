@@ -33,6 +33,8 @@ FIRST_SCAN_SUMMARY_MIN = 3
 
 # Higher wins when sources disagree about a MAC's current IP.
 SOURCE_PRIORITY = {"arp": 3, "active_neighbor": 2, "neighbor_cache": 1}
+# Neighbor states ranked below this (STALE, NOARP) only say the device was here once.
+_ANSWERED_NOW = STATE_RANK["DELAY"]
 
 
 def _run_source(name: str, function):
@@ -98,11 +100,15 @@ def merge_discovery_results(
     the best source wins (ARP > active neighbor probe > OS neighbor cache, and a
     REACHABLE neighbor beats a STALE one). Every candidate IP is remembered so
     mDNS/SSDP observations attach no matter which address they answered from.
+
+    One address belongs to one device. When two MACs claim it, the best source wins the
+    same way and only the winner carries it. A device left with nothing but an old cache
+    entry for an address somebody else now has is not here any more and is dropped; one
+    that did answer just now is kept, without an address.
     Hosts outside ``networks`` (Docker/VPN/other interfaces) are dropped.
     """
     by_mac: dict[str, dict] = {}
-    best_rank: dict[str, tuple[int, int]] = {}
-    ips_by_mac: dict[str, set[str]] = {}
+    ranks: dict[str, dict[str, tuple[int, int]]] = {}  # mac -> ip -> best evidence
     claims: dict[str, tuple[tuple[int, int], str]] = {}  # ip -> (rank, mac)
 
     for default_source, hosts in (("arp", arp_hosts), ("neighbor_cache", neighbor_hosts)):
@@ -116,14 +122,13 @@ def merge_discovery_results(
             entry = by_mac.setdefault(
                 mac, {"ip": ip, "mac": mac, "observation": {"sources": []}}
             )
-            if mac not in best_rank or rank > best_rank[mac]:
-                best_rank[mac] = rank
-                entry["ip"] = ip
             entry["observation"]["sources"] = sorted(
                 set(entry["observation"]["sources"]) | {source_name}
             )
-            ips_by_mac.setdefault(mac, set()).add(ip)
-            if ip not in claims or rank > claims[ip][0]:
+            seen = ranks.setdefault(mac, {})
+            seen[ip] = max(rank, seen.get(ip, rank))
+            # The MAC breaks a tie, so the answer never depends on who replied first.
+            if ip not in claims or (rank, mac) > claims[ip]:
                 claims[ip] = (rank, mac)
 
     for source_name, observations in (("mdns", mdns_results), ("ssdp", ssdp_results)):
@@ -136,10 +141,25 @@ def merge_discovery_results(
             target["sources"] = sorted(set(target["sources"]) | {source_name})
             _merge_observation(target, observation)
 
+    hosts = []
     for mac, entry in by_mac.items():
-        if len(ips_by_mac[mac]) > 1:
-            entry["ips"] = sorted(ips_by_mac[mac], key=ip_address)
-    return sorted(by_mac.values(), key=lambda host: ip_address(host["ip"]))
+        own = {ip: rank for ip, rank in ranks[mac].items() if claims[ip][1] == mac}
+        if own:
+            entry["ip"] = max(own, key=lambda ip: own[ip])
+        elif max(rank[1] for rank in ranks[mac].values()) >= _ANSWERED_NOW:
+            entry["ip"] = None
+        else:
+            logger.debug("Dropping %s: its last known address belongs to another device now", mac)
+            continue
+        if len(ranks[mac]) > 1:
+            entry["ips"] = sorted(ranks[mac], key=ip_address)
+        hosts.append(entry)
+    return sorted(hosts, key=_address_order)
+
+
+def _address_order(item: dict) -> tuple:
+    """Sort key: by address, then devices without one."""
+    return (item["ip"] is None, ip_address(item["ip"] or "0.0.0.0"), item["mac"])  # nosec B104
 
 
 def _lan_networks() -> list:
@@ -203,7 +223,7 @@ def _fingerprint_hosts(hosts: list[dict]) -> list[dict]:
                 results.append(future.result())
             except Exception:
                 logger.exception("Fingerprinting failed for %s", host["ip"])
-    return sorted(results, key=lambda item: ip_address(item["ip"]))
+    return sorted(results, key=_address_order)
 
 
 def _json_list(value) -> list:
@@ -334,9 +354,12 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
         clean_legacy_vendors(conn)
         first_run = known_count == 0
         created: list[dict] = []
+        lookalikes: dict[int, str | None] = {}
         now_iso = now.isoformat()
         for info in results:
             is_new = info["mac"] not in rows
+            # Looked up before storing: storing hands this address over to the new device.
+            lookalike = _find_rotation_candidate(conn, info) if is_new else None
             conn.execute("SAVEPOINT discovery_device")
             try:
                 device_id = models.upsert_device(
@@ -364,13 +387,13 @@ def run_discovery_scan(conn, *, force_full: bool = False) -> list[dict]:
             info["id"] = device_id
             if is_new:
                 created.append(info)
+                lookalikes[device_id] = lookalike
 
         if first_run and len(created) >= FIRST_SCAN_SUMMARY_MIN:
             create_first_scan_summary(conn, created)
         else:
             for info in created:
-                lookalike = _find_rotation_candidate(conn, info)
-                create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
+                create_new_device_alert(conn, info["id"], info, rotation_hint=lookalikes[info["id"]])
 
         # Commit before the scan lock is released: under WAL a waiting scan on
         # another connection reads the last *committed* state, so without this it
@@ -409,7 +432,7 @@ def create_first_scan_summary(conn, devices: list[dict]) -> int:
         title=f"Home Radar found {count} {noun} on your network",
         description=(
             f"Home Radar found {count} {noun} on your network. Review the list and "
-            "approve the ones you recognize; you will only be alerted about new devices from now on."
+            "approve the ones you recognize. From now on you'll get an alert when a new device joins."
         ),
     )
 
@@ -425,7 +448,8 @@ def create_new_device_alert(
         classified = f"and looks like {with_article(type_words(kind))}"
         if info.get("confidence"):
             classified += f" ({round(info['confidence'] * 100)}% sure)"
-    description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."
+    where = f"at {info['ip']} ({info['mac']})" if info.get("ip") else f"({info['mac']})"
+    description = f"{label} joined the network {where} {classified}."
     severity = "warning"
     if info.get("mac_randomized"):
         severity = "info"

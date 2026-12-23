@@ -6,7 +6,7 @@ import { fetchImpact } from "../lib/timelineApi";
 // whether or not protection was on, so those two are worded as "watched" and "with
 // Home Radar" rather than "protected". Threats and trackers are lookups it really blocked.
 const ITEMS = [
-  ["threats_stopped", "threat stopped", "threats stopped", "Dangerous connections stopped before they reached your devices"],
+  ["threats_stopped", "threat stopped", "threats stopped", "Dangerous website lookups stopped"],
   ["trackers_blocked", "tracker blocked", "trackers blocked", "Ad and tracking requests kept out to protect your privacy"],
   ["devices_protected", "device watched over", "devices watched over", "Devices Home Radar has seen on your network"],
   ["days_protected", "day with Home Radar", "days with Home Radar", "How long Home Radar has been looking after your network"],
