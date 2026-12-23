@@ -94,7 +94,7 @@ enumerates every route and fails if one is outside that boundary. `hardening.py`
 | `email_routes` | `/settings/email`, `/settings/email/test`, `/settings/digest-schedule` |
 | `timeline_routes` | `/timeline`, `/timeline/weekly-summary`, `/impact` |
 | `quarantine_routes` | `/settings/quarantine`, `/quarantine/devices`, `/devices/{id}/guest-pass` |
-| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule), `/devices/{id}/pause` |
+| `family_routes` | `/people` (CRUD, devices, pause, summary, schedule, categories), `/devices/{id}/pause` |
 
 Two routers are mounted directly by `main.py`: `insights_routes` (`/bedtime`,
 `/privacy/report`, `/devices/{id}/privacy`, `/vulnerabilities`,
@@ -222,6 +222,14 @@ Upstream forwarding is plain DNS on port 53. The bugs the DNS fuzzer found, all 
 
 ### Family, quarantine, timeline, activity
 
+- **`category_choices.py`**: what to block for a person and who decided it. The DNS proxy
+  only reads `device_category_overrides`, which it keeps in its policy snapshot, so a
+  person's choice is written there for each of their devices and lookups cost nothing
+  extra. `device_category_person` marks the rows a profile wrote and keeps the device's
+  own earlier choice, which comes back when the device leaves the person. The later choice
+  wins: changing a category for the person replaces a device's own choice, and a choice
+  made on the device afterwards stays until the person's is changed again. Age presets
+  live here too.
 - **`family.py`**: a person owns devices (`devices.person_id`). Everything a person
   does to their devices goes through `apply_person_settings_to_devices`, which writes the
   existing `device_policies` rows. Timed pauses store a UTC `paused_until` that the DNS
@@ -269,7 +277,7 @@ worker thread so the event loop stays free.
 | --- | --- | --- |
 | `_discovery_loop` | `run_discovery_scan` | `HOMERADAR_ARP_SCAN_INTERVAL`, default 60 s |
 | `_trust_loop` | `exposure_audit.audit_all`, `trust_scoring.recalculate_all` | `HOMERADAR_TRUST_SCORE_INTERVAL`, default 300 s |
-| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
+| `_blocklist_loop` | Downloads any missing list shortly after start (even with auto-update off), refreshes the community and wanted category lists when `HOMERADAR_BLOCKLIST_AUTO_UPDATE` is on, retries failures with backoff (30 s up to 1 h), starts within seconds when a choice needs a list that is missing (`services.list_downloads`, `wake.py`), and reloads a list file another process rewrote | `HOMERADAR_BLOCKLIST_UPDATE_HOURS`, default 24 h |
 | `_kev_loop` | `cisa_kev.refresh_catalog_if_stale` | every 6 h, first run 2 min after start |
 | `_maintenance_loop` | `cleanup_database`, `quarantine.expire_guest_passes`, `backup_if_due` | `HOMERADAR_MAINTENANCE_INTERVAL`, default 3600 s, minimum 300 s |
 | `_digest_loop` | `digest_scheduler.tick` | 300 s |
@@ -324,7 +332,9 @@ Carried over: `devices`, `events`, `alerts`, `traffic_logs`, `trust_scores`, `se
 | `events.meta` | `models.py` | Optional JSON for structured activity fields |
 | `device_safesearch_overrides` | `schema.sql` | Per-device SafeSearch / YouTube override; `NULL` follows the household |
 | `dns_allowlist` | `schema.sql` | Household or device allow entries with `expires_at` and `threat_confirmed` |
-| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category; no row follows the household |
+| `device_category_overrides` | `schema.sql` | Per-device `on`/`off` for a block category, chosen for the device or written by its owner's profile; no row follows the household |
+| `person_category_choices` | `models.py` | `on`/`off` per person and block category; no row follows the household |
+| `device_category_person` | `models.py` | Marks the overrides a person's profile wrote, with the device's own choice that was set aside (`own_mode`) |
 | `schema_version` | `schema.sql` | Applied migration versions |
 | Trust columns on `devices` | `models.py` | `trust_factors` (the stored breakdown), `trust_computed_at`, `trust_status` |
 | Discovery columns on `devices` | `models.py` | `friendly_name`, `name_source`, `mac_randomized`, `brand`, `product_family`, `last_fingerprinted_at` |

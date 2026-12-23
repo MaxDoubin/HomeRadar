@@ -1,4 +1,5 @@
 import { t } from "./lib/i18n";
+import { serverText } from "./lib/serverText";
 import { isAddressAlert } from "./lib/status";
 
 const GRADE_CUTOFFS = [
@@ -302,7 +303,7 @@ export function vulnerabilitySummary(entry) {
       ? t("{count} known exploited vulnerability affects products from {maker}.", { count: entry.kev_count, maker })
       : t("{count} known exploited vulnerabilities affect products from {maker}.", { count: entry.kev_count, maker });
   }
-  return entry.advice || "";
+  return serverText(entry.advice || "");
 }
 
 export function reportTips({ devices = [], alerts = [], extras = {} } = {}) {

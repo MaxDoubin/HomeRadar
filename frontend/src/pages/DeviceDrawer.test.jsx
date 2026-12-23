@@ -76,6 +76,21 @@ describe("DeviceDrawer trust", () => {
   });
 });
 
+describe("DeviceDrawer what to block", () => {
+  it("closes and opens the Protection page from Set up protection", async () => {
+    const answer = api.getMockImplementation();
+    api.mockImplementation((path, options) => (path === "/devices/5/dns/categories"
+      ? Promise.resolve({ device_id: 5, person: null, protection_on: false, categories: [{ id: "gambling", mode: "inherit", effective_enabled: false, list_state: "ready" }] })
+      : answer(path, options)));
+    const onClose = vi.fn();
+    const onNavigate = vi.fn();
+    open({ onClose, onNavigate });
+    await userEvent.click(await screen.findByRole("button", { name: "Set up protection" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledWith("Protection");
+  });
+});
+
 describe("DeviceDrawer rename", () => {
   it("saves a family name through PATCH /devices/{id}/name and returns focus", async () => {
     const onUpdate = vi.fn();

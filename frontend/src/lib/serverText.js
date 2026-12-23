@@ -17,6 +17,11 @@ export const TEMPLATES = [
   "{who} is waiting for approval",
   "\"{title}\" was resolved.",
   "New alert: {title}",
+  // What to block (backend/api/category_routes.py)
+  "{category} is now blocked for {who}",
+  "{category} is now allowed for {who}",
+  "{category} for {who} is back to the usual setting",
+  "What to block was changed for {who}",
   "{who}'s safety score improved to {score}",
   "{who}'s safety score dropped to {score}",
   "It improved from {from} to {to}. Reason: {reason}.",
@@ -54,6 +59,14 @@ export const TEMPLATES = [
   "http://{address}/ answered; https://{other}/ did not",
   "page title: {text}",
   "{address} advertises an Internet Gateway Device",
+  // Known vulnerabilities of one device (backend/insights/vulnerabilities.py)
+  "{maker} makes network chips used inside many brands' products, so it doesn't identify this device's brand. Home Radar doesn't match it against the catalog.",
+  "The demo sample of CISA's catalog doesn't cover {maker}. Download the full catalog from Settings for a real check.",
+  "CISA lists no recent actively exploited router issues from {maker}.",
+  "CISA lists no recent actively exploited camera issues from {maker}.",
+  "CISA lists no recent actively exploited NAS issues from {maker}.",
+  "CISA lists no recent actively exploited TV or streaming-device issues from {maker}.",
+  "CISA lists no recent actively exploited printer issues from {maker}.",
   // Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
   "Ad and tracker blocklist ({host})",
@@ -81,7 +94,9 @@ function translateLength(text) {
 }
 
 function translateValue(name, value) {
-  if (name === "who") return value === "A device" ? t(value) : value; // never touch a device's own name
+  // Only words the appliance wrote itself; never touch a person's or device's own name.
+  if (name === "who") return ["A device", "one device", "everyone at home"].includes(value) ? t(value) : value;
+  if (name === "category") return t(value);
   if (name === "title") return serverText(value);
   if (name === "length") return translateLength(value);
   return value;

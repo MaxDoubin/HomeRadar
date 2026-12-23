@@ -32,7 +32,7 @@ describe("Toast", () => {
   it("pauses while hovered and can be dismissed", () => {
     setup();
     act(() => { toast.error("Oops"); });
-    const region = screen.getByLabelText("Notifications");
+    const region = screen.getByRole("region", { name: "Notifications" });
     fireEvent.mouseEnter(region);
     act(() => { vi.advanceTimersByTime(20000); });
     expect(screen.getByText("Oops")).toBeInTheDocument();

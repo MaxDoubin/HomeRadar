@@ -6,11 +6,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from backend import family
+from backend import category_choices, family, services
 from backend.activity import record_event
-from backend.api.deps import require_token
+from backend.api.category_routes import fetch_missing_lists, list_state, record_choice
+from backend.api.deps import PathId, require_token
 from backend.db import get_conn, models
+from backend.dns import category_lists
 from backend.dns.policy import is_valid_clock
+from backend.protection import is_blocking
 
 router = APIRouter(tags=["Family"])
 
@@ -77,6 +80,32 @@ class ScheduleUpdate(BaseModel):
                 if value is not None and not is_valid_clock(value):
                     raise ValueError("Use a 24-hour time like 21:00.")
         return self
+
+
+class DeviceChoice(BaseModel):
+    device_id: int = Field(ge=1, le=2**31 - 1)
+    category: str = Field(max_length=40)
+    mode: Literal["on", "off"]
+
+
+class CategoryChoices(BaseModel):
+    """Only the categories being changed. ``inherit`` = same as home.
+
+    ``device_choices`` puts back choices that single devices had of their own (an undo).
+    """
+
+    choices: dict[str, Literal["on", "off", "inherit"]] = Field(min_length=1, max_length=20)
+    device_choices: list[DeviceChoice] = Field(default_factory=list, max_length=2000)
+
+    @field_validator("choices")
+    @classmethod
+    def _choosable(cls, value: dict[str, str]) -> dict[str, str]:
+        for category in value:
+            if category not in category_lists.INFO:
+                raise ValueError("Unknown category.")
+            if category not in category_choices.CHOICES:
+                raise ValueError("Malware and phishing protection is always on for everyone.")
+        return value
 
 
 def _person_or_404(conn, person_id: int):
@@ -270,6 +299,77 @@ def set_person_schedule(person_id: int, body: ScheduleUpdate):
             meta={"person_id": person_id, **body.model_dump()},
         )
         return _person_response(conn, person_id)
+
+
+def _categories_response(conn, person_id: int) -> dict:
+    household = category_lists.household_choices(models.get_settings(conn))
+    modes = category_choices.person_modes(conn, person_id)
+    blocked = category_choices.blocked_for_person(household, modes)
+    return {
+        "person": _person_response(conn, person_id),
+        "categories": [
+            {
+                "id": c, "name": category_lists.INFO[c]["name"],
+                "always_on": category_lists.INFO[c]["always_on"],
+                "household_enabled": household[c],
+                "mode": modes.get(c, "inherit"),
+                "effective_enabled": category_lists.INFO[c]["always_on"] or c in blocked,
+                "list_state": list_state(c),
+            }
+            for c in category_lists.ORDER
+        ],
+        # Devices of this person with a later choice of their own, which wins on that device.
+        "device_choices": category_choices.own_choices_on_devices_of(conn, person_id),
+        "presets": [
+            {"id": name, "blocks": list(blocks)}
+            for name, blocks in category_choices.PRESETS.items()
+        ],
+        "protection_on": is_blocking(services.dns_proxy),
+    }
+
+
+@router.get("/people/{person_id}/categories", summary="What is blocked for a family member")
+def get_person_categories(person_id: PathId):
+    with get_conn() as conn:
+        _person_or_404(conn, person_id)
+        return _categories_response(conn, person_id)
+
+
+@router.put(
+    "/people/{person_id}/categories",
+    summary="Choose what to block for a family member, on all their devices",
+    dependencies=[Depends(require_token)],
+)
+def set_person_categories(person_id: PathId, body: CategoryChoices):
+    """Applies to every device of this person now, and to devices added later. A choice
+    already made for one device in these categories is replaced: the later choice wins.
+    ``undo`` in the reply is the body that puts everything back, those device choices too."""
+    modes = {c: None if mode == "inherit" else mode for c, mode in body.choices.items()}
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")  # so "undo" is exactly what this change replaces
+        person = _person_or_404(conn, person_id)
+        before = category_choices.person_modes(conn, person_id)
+        undo = {
+            "choices": {c: before.get(c, "inherit") for c in modes},
+            "device_choices": [
+                {key: choice[key] for key in ("device_id", "category", "mode")}
+                for choice in category_choices.own_choices_on_devices_of(conn, person_id)
+                if choice["category"] in modes
+            ],
+        }
+        family.set_person_categories(
+            conn, person_id, modes,
+            [(c.device_id, c.category, c.mode) for c in body.device_choices],
+        )
+        changed = [c for c, mode in modes.items() if before.get(c) != mode]
+        if changed:
+            record_choice(
+                conn, changed, person["name"], modes[changed[0]], person_id=person_id
+            )
+        reply = {**_categories_response(conn, person_id), "undo": undo}
+    if "on" in modes.values():
+        fetch_missing_lists()
+    return reply
 
 
 @router.post(

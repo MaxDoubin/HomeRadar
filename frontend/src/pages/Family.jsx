@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { PersonCategories } from "../components/PersonCategories";
 import { deviceName as baseName } from "../insights";
+import { categoryList } from "../lib/categories";
 import { friendlyError } from "../lib/format";
 import { t, getLanguage } from "../lib/i18n";
 
@@ -45,6 +47,24 @@ export function pauseLabel(person) {
   if (Number.isNaN(until.getTime())) return t("Internet paused");
   const locale = getLanguage() === "es" ? "es-US" : undefined;
   return t("Internet paused until {time}", { time: until.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) });
+}
+
+// One honest line for the card: what is *set* to be blocked, the home's choices included.
+// An older Home Radar doesn't send it, and then the card says nothing.
+export function blockedLine(person) {
+  if (!Array.isArray(person.blocked_categories)) return "";
+  return person.blocked_categories.length
+    ? t("Set to block: {list}", { list: categoryList(person.blocked_categories) })
+    : t("Set to block: only malware and phishing");
+}
+
+// The card's blocked line is about the person, so say when a device of theirs is different.
+export function differsLine(person) {
+  const different = person.differing_devices || [];
+  if (!different.length) return "";
+  return different.length === 1 && different[0].device_name
+    ? t("{device} is different.", { device: different[0].device_name })
+    : different.length === 1 ? t("1 device is different.") : t("{count} devices are different.", { count: different.length });
 }
 
 function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onCancel }) {
@@ -112,7 +132,7 @@ function PersonForm({ draft, devices, people, busy, error, onChange, onSave, onC
   </form>;
 }
 
-function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume }) {
+function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock }) {
   const [confirming, setConfirming] = useState(false);
   const [pausing, setPausing] = useState(false);
   const owned = (person.device_ids || []).map((id) => devices.find((device) => device.id === id)).filter(Boolean);
@@ -138,10 +158,12 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
         : owned.length > 0 ? owned.map(deviceName).join(", ") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}
     </p>
     {bedtimes.length > 0 && <p className="family-bedtimes subtle">{t("Bedtime")}: {bedtimes.join(" · ")}</p>}
+    {blockedLine(person) && <p className="family-blocked subtle">{blockedLine(person)}{differsLine(person) && ` · ${differsLine(person)}`}</p>}
     <div className="family-actions">
       {person.paused
         ? <button className="primary" disabled={busy} onClick={() => onResume(person)}>{t("Resume internet")}</button>
         : <button disabled={busy} aria-expanded={pausing} onClick={() => setPausing((open) => !open)}>{t("Pause internet")}</button>}
+      {blockedLine(person) && <button disabled={busy} aria-haspopup="dialog" aria-label={t("What to block for {name}", { name: person.name })} onClick={() => onBlock(person)}>{t("What to block")}</button>}
       <button disabled={busy} onClick={() => onEdit(person)}>{t("Edit")}</button>
       <button disabled={busy} onClick={() => setConfirming(true)}>{t("Remove")}</button>
     </div>
@@ -158,7 +180,7 @@ function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume
   </li>;
 }
 
-export function Family() {
+export function Family({ onNavigate }) {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -166,6 +188,7 @@ export function Family() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [pageError, setPageError] = useState("");
+  const [blocking, setBlocking] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -252,7 +275,8 @@ export function Family() {
       <p className="subtle">{t("Add the people in your home so you can pause their internet or set a bedtime for all their devices at once.")}</p>
     </div>}
     {status === "ready" && people.length > 0 && <ul className="family-list">
-      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} />)}
+      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
     </ul>}
+    {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} onSetUp={onNavigate && (() => { setBlocking(null); onNavigate("Protection"); })} />}
   </section>;
 }

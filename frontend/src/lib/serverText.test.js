@@ -17,6 +17,11 @@ describe("serverText", () => {
     expect(serverText("not configured")).toBe("sin configurar");
   });
 
+  it("translates what CISA's catalog says about a maker", () => {
+    expect(serverText("CISA lists no recent actively exploited router issues from TP-Link.")).toMatch(/^CISA no .*router.*TP-Link\.$/i);
+    expect(serverText("Espressif makes network chips used inside many brands' products, so it doesn't identify this device's brand. Home Radar doesn't match it against the catalog.")).toMatch(/^Espressif fabrica/);
+  });
+
   it("translates sentences with a name or a number inside, keeping the name as it is", () => {
     expect(serverText("Maya's phone joined your network")).toBe("Maya's phone se unió a tu red");
     expect(serverText("Blocked was blocked")).toBe("Se bloqueó: Blocked");

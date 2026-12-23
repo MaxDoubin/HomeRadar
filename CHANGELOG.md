@@ -62,13 +62,13 @@ the finding in that record that the change addresses.
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
   ads & trackers (on by default), and adult, gambling, social media, gaming and streaming
-  (off by default), each set for the household with per-device overrides
-  (`/dns/categories`, `/devices/{id}/dns/categories`). Adult, gambling and social media have
-  a small built-in list plus a downloaded one; gaming and streaming have only the built-in
-  list; malware & phishing and ads & trackers are downloaded.
+  (off by default), each set for the household, a person or one device
+  (`/dns/categories`, `/people/{id}/categories`, `/devices/{id}/dns/categories`). Adult,
+  gambling and social media have a small built-in list plus a downloaded one; gaming and
+  streaming have only the built-in list; malware & phishing and ads & trackers are downloaded.
 - "What to block", the screen for those categories: for the home on the Protection page,
-  for one device in its panel under Rules, and for a person's devices on the Family page,
-  with starting points by age.
+  for one device in its panel under Rules, and for a person's devices on the Family page.
+  The website check names the category and whose choice it was.
 - Household and per-device allow lists that actually unblock sites. A site on the malware
   list needs an explicit confirmation, and a confirmed household entry applies even when a
   device also lists the site.
@@ -83,6 +83,8 @@ the finding in that record that the change addresses.
 
 - People profiles (kid/teen/adult/guest) that own devices, `/people` endpoints, a
   per-person summary, and a Family page in the dashboard.
+- What to block per person, applied to all their devices, with age starting points (kid,
+  teen, adult) and an undo. A later choice for one device wins on that device.
 - Timed pauses per person or per device that expire on their own.
 - Weekly school-night (Sun–Thu) and weekend (Fri–Sat) bedtimes; the original single
   bedtime still works unchanged.

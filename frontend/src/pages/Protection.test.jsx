@@ -60,6 +60,18 @@ describe("Protection page", () => {
     expect(screen.queryByText("Your devices are protected")).not.toBeInTheDocument();
   });
 
+  it.each([["off", false], ["partial", true]])("takes Set up protection to the guide when protection is %s", async (level, listening) => {
+    route({
+      "GET /protection/status": status({ level, dns: { listening } }), "GET /protection/setup": setup,
+      "GET /dns/categories": { categories: [{ id: "gambling", enabled: false, locked: false, list_state: "ready", people: [], people_count: 0, device_overrides_count: 0, blocked_24h: 0 }], people: [], protection_on: false },
+    });
+    render(<Protection />);
+    await userEvent.click(await screen.findByRole("button", { name: "Set up protection" }));
+    expect(screen.getByRole("heading", { name: "Set up protection" })).toHaveFocus();
+    // Pointing a router at a service that is off would take the home offline.
+    expect(screen.queryAllByText(/lookup service is off\. Ask whoever set it up/)).toHaveLength(listening ? 0 : 1);
+  });
+
   it("collapses the setup guide when fully protected", async () => {
     route({ "GET /protection/status": status({ level: "protected", protected_devices: 4, headline: "All good." }), "GET /protection/setup": setup });
     render(<Protection />);

@@ -120,6 +120,19 @@ export default {
   "Keep its software up to date.": "Mantén su software actualizado.",
   "No matches for the makers Home Radar recognized.": "No hay coincidencias con los fabricantes que Home Radar reconoció.",
 
+  // One device, as the appliance words it (backend/insights/vulnerabilities.py)
+  "Home Radar doesn't know who made this device yet.": "Home Radar todavía no sabe quién fabricó este dispositivo.",
+  "Home Radar couldn't match this maker to the CISA catalog.": "Home Radar no encontró a este fabricante en el catálogo de CISA.",
+  "Nothing relevant to check for this device. Home Radar only matches CISA's list of actively exploited vulnerabilities against routers, cameras, NAS drives, TVs and printers.": "No hay nada que revisar en este dispositivo. Home Radar solo compara la lista de CISA de vulnerabilidades explotadas activamente con routers, cámaras, NAS, televisores e impresoras.",
+  "The CISA catalog hasn't been downloaded yet. Update it from Settings to check your devices.": "El catálogo de CISA todavía no se ha descargado. Actualízalo desde Configuración para revisar tus dispositivos.",
+  "{maker} makes network chips used inside many brands' products, so it doesn't identify this device's brand. Home Radar doesn't match it against the catalog.": "{maker} fabrica chips de red que se usan en productos de muchas marcas, así que no indica la marca de este dispositivo. Home Radar no lo compara con el catálogo.",
+  "The demo sample of CISA's catalog doesn't cover {maker}. Download the full catalog from Settings for a real check.": "La muestra de demostración del catálogo de CISA no incluye a {maker}. Descarga el catálogo completo desde Configuración para una revisión real.",
+  "CISA lists no recent actively exploited router issues from {maker}.": "CISA no registra fallas recientes explotadas activamente de routers de {maker}.",
+  "CISA lists no recent actively exploited camera issues from {maker}.": "CISA no registra fallas recientes explotadas activamente de cámaras de {maker}.",
+  "CISA lists no recent actively exploited NAS issues from {maker}.": "CISA no registra fallas recientes explotadas activamente de NAS de {maker}.",
+  "CISA lists no recent actively exploited TV or streaming-device issues from {maker}.": "CISA no registra fallas recientes explotadas activamente de televisores o reproductores de streaming de {maker}.",
+  "CISA lists no recent actively exploited printer issues from {maker}.": "CISA no registra fallas recientes explotadas activamente de impresoras de {maker}.",
+
   // Habits
   "Typical activity by hour of day. This event happened at {hour}.": "Actividad típica por hora del día. Este evento ocurrió a las {hour}.",
   "Typical activity by hour of day": "Actividad típica por hora del día",
