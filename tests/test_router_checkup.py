@@ -204,3 +204,22 @@ def test_gateway_from_proc_malformed(tmp_path):
     p.write_text("Iface\tDestination\tGateway\tFlags\neth0\t00000000\tZZ\n"
                  "eth0\t00000000\tXYZ\t0003\n")
     assert rc._gateway_from_proc(str(p)) is None
+
+
+@pytest.mark.parametrize("current_first", [True, False])
+def test_an_address_two_rows_hold_belongs_to_the_newest(patched_db, net, current_first):
+    """Databases from before addresses were handed over can hold one twice."""
+    net["location"] = f"http://{GW}/desc.xml"
+    net["mappings"] = [(3389, "192.168.1.50", 3389)]
+    with models.get_conn(patched_db) as conn:
+        gateway = add_device(conn, "AA:BB:CC:00:00:01", GW)
+        first = add_device(conn, "AA:BB:CC:00:00:02", "192.168.1.50", hostname="first")
+        second = add_device(conn, "AA:BB:CC:00:00:03", "192.168.1.51", hostname="second")
+        current, gone = (first, second) if current_first else (second, first)
+        conn.execute("UPDATE devices SET ip = '192.168.1.50' WHERE id IN (?, ?)", (first, second))
+        conn.execute(
+            "UPDATE devices SET last_seen = '2026-01-01T00:00:00+00:00' WHERE id = ?", (gone,)
+        )
+        report = rc.run_checkup(conn)
+    assert report["gateway_device_id"] == gateway
+    assert [mapping["device_id"] for mapping in report["upnp"]["mappings"]] == [current]

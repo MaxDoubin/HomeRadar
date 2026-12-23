@@ -289,7 +289,7 @@ def _stable_classification(prior: dict, classification: dict) -> dict:
     }
 
 
-def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> dict:
+def fingerprint_device(ip: str | None, mac: str, observation: dict | None = None) -> dict:
     """Run active and advertised fingerprinting signals for one discovered host.
 
     ``observation["prior"]`` (stored device row fields) and
@@ -299,11 +299,12 @@ def fingerprint_device(ip: str, mac: str, observation: dict | None = None) -> di
     """
     observation = observation or {}
     prior = observation.get("prior") or {}
-    full_scan = bool(observation.get("full_scan", True))
+    # A device whose address belongs to another one now has nothing to look up or scan.
+    full_scan = bool(observation.get("full_scan", True)) and bool(ip)
     vendor = lookup_vendor(mac)
     randomized = is_randomized_mac(mac)
 
-    if full_scan or not prior.get("hostname"):
+    if ip and (full_scan or not prior.get("hostname")):
         hostname = lookup_hostname(ip)
     else:
         hostname = None  # stored hostname is kept by the upsert's COALESCE

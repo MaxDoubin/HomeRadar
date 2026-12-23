@@ -192,10 +192,16 @@ def get_conn(db_path: str = config.DB_PATH):
         conn.close()
 
 
+def _record_address(conn, device_id: int, old: str | None, new: str | None, now: str) -> None:
+    """Keep the device's address history, also when another device took its address."""
+    detail = f"{old or 'none'} -> {new or 'none (now used by another device)'}"
+    record_event(conn, "ip_changed", detail, device_id=device_id, created_at=now)
+
+
 def upsert_device(
     conn,
     mac: str,
-    ip: str,
+    ip: str | None,
     hostname: str | None,
     vendor: str | None,
     *,
@@ -212,7 +218,11 @@ def upsert_device(
     if ip:
         # The router handed this address to a new device: whoever held it before has gone.
         # Left in place, the old device's rules and history would follow the address.
-        conn.execute("UPDATE devices SET ip = NULL WHERE ip = ? AND mac != ?", (ip, mac))
+        for (old_id,) in conn.execute(
+            "SELECT id FROM devices WHERE ip = ? AND mac != ?", (ip, mac)
+        ).fetchall():
+            conn.execute("UPDATE devices SET ip = NULL WHERE id = ?", (old_id,))
+            _record_address(conn, old_id, ip, None, now)
     row = conn.execute(
         "SELECT id, ip, device_type FROM devices WHERE mac = ?",
         (mac,),
@@ -234,7 +244,8 @@ def upsert_device(
             ),
         )
         device_id = cur.lastrowid
-        record_event(conn, "new_device", f"First seen at {ip}", device_id=device_id, created_at=now)
+        record_event(conn, "new_device", f"First seen at {ip}" if ip else "First seen",
+                     device_id=device_id, created_at=now)
         from backend import quarantine  # Group C: family
         quarantine.on_new_device(conn, device_id, ip, device_type)  # Group C: family
         from backend.monitor.trust_scoring import refresh_device_trust
@@ -243,8 +254,8 @@ def upsert_device(
         return device_id
 
     device_id = row["id"]
-    if row["ip"] and row["ip"] != ip:
-        record_event(conn, "ip_changed", f"{row['ip']} -> {ip}", device_id=device_id, created_at=now)
+    if (row["ip"] or None) != (ip or None):
+        _record_address(conn, device_id, row["ip"], ip, now)
     if (
         device_type != "unknown"
         and row["device_type"] != device_type

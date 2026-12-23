@@ -79,7 +79,7 @@ def simulate_demo_attack(request: DemoAttackRequest):
                     query_type="A",
                     block_category=categories.THREAT,
                 )
-            source = device["ip"] if device else "a device on your network"
+            source = (device and device["ip"]) or "a device on your network"
             alert_id = models.create_alert(
                 conn,
                 device_id=device_id,
