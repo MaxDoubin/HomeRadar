@@ -51,6 +51,9 @@ def started(app):
 def test_checking_allowing_and_blocking_names_no_website(
         patched_db, patched_blocklists, home, monkeypatch, caplog, auth_headers):
     caplog.set_level(logging.DEBUG)
+    for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):  # a server of an earlier test may have changed them
+        monkeypatch.setattr(logging.getLogger(name), "propagate", True)
+        monkeypatch.setattr(logging.getLogger(name), "disabled", False)
     monkeypatch.setattr("backend.services.blocklists", patched_blocklists)
     proxy = real_proxy(monkeypatch)
     phone, address = home.devices["phone"], home.addresses["phone"]

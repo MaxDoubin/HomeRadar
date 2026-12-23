@@ -1,24 +1,25 @@
-/* "Show how this was decided", under an answer of Check a website. */
-.decision-steps { margin-top: 12px; border-top: 1px solid var(--line); }
-.decision-steps > summary { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; min-height: 44px; margin-left: -8px; padding: 0 8px; border-radius: 8px; font-weight: 600; color: var(--accent); cursor: pointer; }
-.decision-steps > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin-right: 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+/* "Show how this was decided", under an answer of Check a website.
+   In rem of the page's 15px, so that everything grows with the text. */
+.decision-steps { margin-top: 0.8rem; border-top: 1px solid var(--line); }
+.decision-steps > summary { display: flex; align-items: center; gap: 0.533rem; width: fit-content; max-width: 100%; min-height: max(44px, 2.933rem); margin-left: -0.533rem; padding: 0 0.533rem; border-radius: 0.533rem; font-weight: 600; color: var(--accent); cursor: pointer; }
+.decision-steps > summary::before { content: ""; flex: none; width: 0.467rem; height: 0.467rem; margin-right: 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .decision-steps > summary:focus-visible { outline-offset: -2px; }
 .decision-steps[open] > summary::before { transform: rotate(45deg); }
 .decision-steps > summary::-webkit-details-marker { display: none; }
-.decision-steps p { margin: 0 0 12px; overflow-wrap: anywhere; }
-.decision-steps ol { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: step; }
-.decision-steps li { position: relative; padding: 8px 12px 8px 40px; counter-increment: step; overflow-wrap: anywhere; }
-.decision-steps li::before { content: counter(step); position: absolute; left: 8px; min-width: 20px; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: right; }
+.decision-steps p { margin: 0 0 0.8rem; overflow-wrap: anywhere; }
+.decision-steps ol { margin: 0 0 0.8rem; padding: 0; list-style: none; counter-reset: step; }
+.decision-steps li { position: relative; padding: 0.533rem 0.8rem 0.533rem 2.667rem; counter-increment: step; overflow-wrap: anywhere; }
+.decision-steps li::before { content: counter(step); position: absolute; left: 0.533rem; min-width: 1.333rem; color: var(--muted); font-size: 0.867rem; line-height: 1.7; text-align: right; }
 .decision-steps li + li { border-top: 1px solid var(--line); }
 .decision-steps li b { font-weight: 600; }
-.decision-steps li small { display: block; color: var(--muted); font-size: 13px; }
-.decision-steps li.decided { border: 1px solid var(--accent); border-radius: 10px; background: var(--surface-2); }
+.decision-steps li small { display: block; color: var(--muted); font-size: 0.867rem; }
+.decision-steps li.decided { border: 1px solid var(--accent); border-radius: 0.667rem; background: var(--surface-2); }
 .decision-steps li.decided + li { border-top: 0; }
-.decided-mark { display: block; width: fit-content; margin-top: 4px; color: var(--accent); font-size: 13px; font-weight: 600; }
-.decision-time { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 12px; }
-.decision-time label { display: grid; gap: 6px; font-weight: 600; }
-.decision-time input { width: auto; min-width: 140px; min-height: 44px; }
-.decision-time button { min-height: 44px; }
+.decided-mark { display: block; width: fit-content; margin-top: 0.267rem; color: var(--accent); font-size: 0.867rem; font-weight: 600; }
+.decision-time { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.533rem 0.8rem; margin: 0 0 0.8rem; }
+.decision-time label { display: grid; gap: 0.4rem; font-weight: 600; }
+.decision-time input { width: auto; min-width: 9.333rem; min-height: max(44px, 2.933rem); }
+.decision-time button { min-height: max(44px, 2.933rem); }
 @media (max-width: 640px) {
   .decision-time > *, .decision-time input { width: 100%; }
 }

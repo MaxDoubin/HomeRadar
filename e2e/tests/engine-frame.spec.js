@@ -75,6 +75,13 @@ for (const [language, words] of Object.entries(WORDS)) {
     await expect(decided).toContainText(words.ads);
     await expect(steps.getByLabel(words.time)).toBeFocused();
 
+    // On a small phone the words wrap; nothing is wider than the screen.
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    for (const control of [line, steps.getByLabel(words.time), steps.getByRole("button", { name: words.checkTime })]) {
+      expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+
     // Closed again the same way.
     await line.focus();
     await page.keyboard.press("Enter");
