@@ -398,9 +398,9 @@ def cleanup_database(conn) -> dict:
     traffic = _delete_in_batches(
         conn, "traffic_logs", "created_at < ?", (cutoff_iso(days=retention["traffic_days"]),)
     )
-    traffic += _delete_in_batches(
-        conn, "traffic_logs", "id <= (SELECT MAX(id) FROM traffic_logs) - ?", (TRAFFIC_MAX_ROWS,)
-    )
+    newest = conn.execute("SELECT MAX(id) FROM traffic_logs").fetchone()[0] or 0
+    if newest > TRAFFIC_MAX_ROWS:
+        traffic += _delete_in_batches(conn, "traffic_logs", "id <= ?", (newest - TRAFFIC_MAX_ROWS,))
     _forget_old_domains(conn)
     alerts = _delete_in_batches(
         conn,
