@@ -11,10 +11,12 @@ import { setLanguage } from "../lib/i18n";
 const now = Date.now();
 const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
 const online = { status: "online", headline: "Everything looks good.", last_checked_at: iso(1), gateway: { ip: "192.168.1.1", ok: true, ms: 2 }, dns: { ok: true, ms: 18, upstreams: [{ upstream: "1.1.1.1", ok: true, ms: 18 }] }, https: { ok: true, ms: 120 }, open_outage: null };
-const history = { range: "24h", bucket_seconds: 600, availability_pct: 99.4, buckets: [
+const twoChecks = { range: "24h", bucket_seconds: 600, availability_pct: 99.4, buckets: [
   { start: iso(120), samples: 10, availability_pct: 100, gateway_ms_avg: 2, dns_ms_avg: 20, dns_ms_min: 10, dns_ms_max: 30, https_ms_avg: 110, https_ms_min: 90, https_ms_max: 150 },
   { start: iso(60), samples: 10, availability_pct: 80, gateway_ms_avg: 3, dns_ms_avg: 40, dns_ms_min: 10, dns_ms_max: 90, https_ms_avg: 200, https_ms_min: 90, https_ms_max: 400 },
 ] };
+// The same two, over and over for a whole day: a share of the day needs checks from most of it.
+const history = { ...twoChecks, buckets: Array.from({ length: 144 }, (_, n) => ({ ...twoChecks.buckets[n % 2], start: iso(1440 - n * 10) })) };
 const outages = [
   { id: 1, kind: "outage", cause: "isp", started_at: iso(300), ended_at: iso(290), duration_seconds: 600, ongoing: false, cause_text: "Your internet provider was down.", summary: "Internet out for 10 minutes" },
   { id: 2, kind: "slowdown", cause: "slow", started_at: iso(30), ended_at: null, duration_seconds: 1800, ongoing: true, cause_text: "Lookups were slow.", summary: "Slow internet" },
@@ -59,6 +61,7 @@ describe("InternetHealth in Spanish", () => {
 
   it("translates the helpers and keeps English unchanged", () => {
     expect(formatDuration(45)).toBe("45 s");
+    expect(describeHistory(twoChecks, "24 hours")).toMatch(/^Tu internet funcionó en el 99\.4% de las revisiones que Home Radar hizo en las últimas 24 horas\./);
     expect(describeHistory({ buckets: [] }, "7 days")).toBe("Todavía no se registraron revisiones del internet en los últimos 7 días.");
     setLanguage("en");
     expect(formatDuration(45)).toBe("45 sec");

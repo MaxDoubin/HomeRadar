@@ -29,5 +29,7 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 560px) {
   .whats-new { padding: 20px; }
   .whats-new-list li { flex-wrap: wrap; }
+  /* A whole row for the text, or it would shrink beside the button instead of wrapping. */
+  .whats-new-text { flex-basis: calc(100% - 54px); }
   .whats-new-go { margin-left: 54px; }
 }
