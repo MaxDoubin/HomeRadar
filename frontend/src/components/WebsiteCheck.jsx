@@ -10,6 +10,12 @@ import { distinctNames } from "../insights";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
+// Why a name stays open whatever this home's rules say, by the source /dns/check gives.
+const whyOpen = (source) => ({
+  "always reachable": t("This is always reachable, even during a pause or bedtime. Home Radar does not write visits down, but the browser's own history can still show them."),
+  "connection test": t("Phones use this name to test your Wi-Fi. It keeps working during a pause or bedtime, so that the phone doesn't take your Wi-Fi for broken and switch to mobile data. Everything else stays closed."),
+})[source] || t("It is on your always-allowed list.");
+
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
 // (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed.
@@ -115,7 +121,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       {!result.blocked && exemptText(result) && <p>{exemptText(result)}</p>}
       {result.protection_on === false && <p className="subtle">{t("Protection isn't running, so this is what would happen once it is on.")}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
-      {!result.blocked && result.allowed_by && <p className="subtle">{result.allowed_by === "always reachable" ? t("This is always reachable, even during a pause or bedtime. Home Radar does not write visits down, but the browser's own history can still show them.") : t("It is on your always-allowed list.")}</p>}
+      {!result.blocked && result.allowed_by && <p className="subtle">{whyOpen(result.allowed_by)}</p>}
       {notForEveryone && <p className="subtle">{t("It isn't blocked for everyone at home. It was blocked earlier, so it may be blocked for just one person or device, or a rule has changed since.")}</p>}
       {!result.blocked && !result.allowed_by && wasBlocked && !notForEveryone && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
       {!result.blocked && !result.allowed_by && !notForEveryone && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}

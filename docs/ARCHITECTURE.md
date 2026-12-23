@@ -115,6 +115,7 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 | `category_lists.py` | `CategoryManager`: built-in and downloaded list per category, household and per-device switches, the source and licence table |
 | `blocklist_schedule.py` | Decides which downloads are due and the retry backoff |
 | `policy.py` | Per-device policy: custom domains, quiet hours, weekly schedules, timed pauses, household timezone |
+| `connection_test.py` | The two names phones use to test the Wi-Fi, left alone by a pause and a bedtime so that the phone does not switch to mobile data |
 | `allowlist.py` | Household and per-device "always allow" entries (in memory, expiry checked per lookup) |
 | `bypass.py` | Encrypted-DNS / Private Relay canaries, public resolver names, bypass detection |
 | `blocklists.py` | `BlocklistManager`: parse, match (exact and parent domain), persist, safe HTTPS updates |
@@ -127,11 +128,12 @@ not allowed, 4401 token missing, wrong or revoked, 1013 more than 50 connections
 1. Device blocked by the household (`is_authorized == 2`) -> block, `policy`.
    1b. New device waiting for approval (from `backend/quarantine.py`) -> block, `quarantine`.
    1c. Help that is always reachable (`essential.py`) -> allow, unless a `threat` list has it.
-2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Only 0 and 1c get past this.
+2. Internet paused for the device (hard switch or timed pause) -> block, `policy`. Only 0, 1c and
+   a phone's own test of the Wi-Fi (`connection_test.py`) get past this.
 3. Device's own allowed domains -> override.
 4. Household allowlist -> override.
 5. Device's own blocked domains -> block, `policy`.
-6. Scheduled quiet hours / bedtime -> block, `policy`.
+6. Scheduled quiet hours / bedtime -> block, `policy`, except for that test.
 7. Bypass canaries and public encrypted-DNS resolvers -> block, `bypass`.
 8. Block lists -> block with the list's category.
 9. SafeSearch / YouTube Restricted Mode -> rewrite.

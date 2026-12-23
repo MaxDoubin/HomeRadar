@@ -401,7 +401,7 @@ Home Radar is at version 2.0.0, which is **not released yet**. The 2.0 overhaul 
 
 What is implemented and tested in the appliance: discovery, the DNS decision pipeline with categories, SafeSearch, allow lists and bypass protection, family profiles, pauses, bedtimes, new-device approval and guest passes, honest scores and grade, internet health, the timeline, privacy controls, pairing and the hardened management interface, backups and restore, the Spanish interface, and the desktop, Docker and mobile build paths.
 
-Known open items: upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device.
+Known open items: upstream DNS is plain port 53, and the dashboard is plain HTTP on the LAN. The iOS companion changes were written without a Swift toolchain and have not been run on a device. A pause leaves a phone's own test of the Wi-Fi alone so that the phone stays on it; that follows what Apple and Android publish and has not been tried with real phones.
 
 Before Home Radar is described as production-ready, it still needs documented real-network validation on multiple old machines, physical ISO boot testing, DNS-failure drills, and at least one uninterrupted week-long household reliability test. The load and endurance work so far is incomplete: capacity was measured, but the long endurance run and the outage and restart drills were not ([docs/perf/SUMMARY.md](docs/perf/SUMMARY.md)).
 

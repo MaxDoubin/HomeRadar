@@ -10,12 +10,13 @@ Order (first stage that has an opinion wins):
  1. device blocked by the household, or waiting for
     approval                                          -> block, POLICY / QUARANTINE
  1c. help that is always reachable (essential.py)     -> allow (except a THREAT list hit)
- 2. device's internet paused                          -> block, POLICY   (only 0 and 1c get past)
+ 2. device's internet paused                          -> block, POLICY   (only 0, 1c and a
+                                                         phone's own test of the Wi-Fi get past)
  3. device's own allowed domains                      -> allow (beats everything below,
                                                          except a THREAT list hit)
  4. household allowlist                               -> allow (same exception)
  5. device's own blocked domains                      -> block, POLICY
- 6. device's scheduled quiet hours (bedtime)          -> block, POLICY
+ 6. device's scheduled quiet hours (bedtime)          -> block, POLICY   (not that test)
  7. bypass canaries / public encrypted-DNS resolvers  -> block, BYPASS
  8. community and category block lists                -> block, THREAT / ADS_TRACKERS / ...
  9. SafeSearch / YouTube Restricted Mode              -> rewrite
@@ -29,6 +30,10 @@ names lead only to the phone company's gateway, which serves nothing but a phone
 working SIM, so a stranger gains no way to browse while a visitor can still call 911.
 The help sites come after stage 1: a device nobody in the home vouches for gets no
 exception from being blocked. The proxy keeps no record of a lookup for any of them.
+
+Stages 2 and 6 let a phone's own test of the Wi-Fi pass (backend/dns/connection_test.py), so
+that the phone does not take the Wi-Fi for broken and leave for mobile data. Every other
+stage treats these names like any other.
 
 Stages 3-4 are "overrides": they only cancel stages 5, 6 and 8 (and 7) when the block
 isn't a THREAT; a threat-list hit needs an explicit, confirmed allowlist entry
@@ -44,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from backend.dns import categories, essential
+from backend.dns import categories, connection_test, essential
 from backend.dns.policy import _domain_matches, _entry_set, active_span, pause_active
 
 logger = logging.getLogger("homeradar.dns.decision")
@@ -222,9 +227,17 @@ def decide(ctx: QueryContext) -> Decision:
     if entry is not None:
         return _always_reachable(ctx, entry)
 
-    # 2. paused internet (hard switch or timed pause): only the help above gets past this
+    # A phone that cannot test the Wi-Fi may leave it for mobile data, so its test gets past
+    # a pause and a bedtime, and the later stages still have their say.
+    is_test = ctx.domain in connection_test.NAMES
+    resting = False
+
+    # 2. paused internet (hard switch or timed pause): besides that test, only the help above
+    # gets past this
     if policy and (not policy.get("internet_enabled", True) or pause_active(policy, ctx.now)):
-        return Decision(BLOCK, categories.POLICY, REASON_PAUSED, "device policy")
+        if not is_test:
+            return Decision(BLOCK, categories.POLICY, REASON_PAUSED, "device policy")
+        resting = True
 
     override = _pick_override(ctx)
 
@@ -237,7 +250,9 @@ def decide(ctx: QueryContext) -> Decision:
                 _matched_entry(ctx.domain, blocked_domains),
             )
         span = active_span(policy, ctx.now) if ctx.now is not None else None  # weekly-aware (Group C)
-        if span:
+        if span and is_test:
+            resting = True
+        elif span:
             start, end = span[2]
             return Decision(
                 BLOCK, categories.POLICY,
@@ -271,6 +286,8 @@ def decide(ctx: QueryContext) -> Decision:
     if override is not None:
         return Decision(ALLOW, None, f"allowed by {override.source}", override.source,
                         override.matched_rule)
+    if resting:
+        return Decision(ALLOW, None, connection_test.REASON, connection_test.SOURCE, ctx.domain)
     return Decision()
 
 

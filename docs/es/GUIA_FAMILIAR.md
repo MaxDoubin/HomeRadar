@@ -177,6 +177,14 @@ La página de Inicio reúne tus horas de dormir en un solo lugar.
 ya está conectada, o un video que ya se está reproduciendo, puede seguir un rato. Un
 teléfono que cambia a datos móviles ya no está en tu red.
 
+**Teléfonos con plan de datos.** De vez en cuando, un teléfono prueba si tu Wi-Fi funciona, y
+puede usar los datos móviles si cree que el Wi-Fi falla. Por eso una pausa o la hora de dormir
+no toca dos nombres: el que usan los iPhone para esa prueba (`captive.apple.com`) y el primero
+de los dos que usa Android (`connectivitycheck.gstatic.com`). No abren nada más. La segunda
+prueba de Android va al sitio de Google, que la pausa sí cierra, así que un teléfono Android
+puede cambiar de todos modos. Si el teléfono de tu hijo o hija tiene plan de datos, pon límites
+también en el teléfono: Tiempo en pantalla en un iPhone, Family Link en un Android.
+
 ## Ayuda siempre disponible
 
 Un niño o una niña en apuros debe poder llegar a la ayuda aunque su teléfono esté en pausa,
