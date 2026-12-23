@@ -119,18 +119,16 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       </div>
     </Fold>
 
-    <div className="overview-row">
-      <article className="panel devices-panel">
-        <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{devices.length > HOME_DEVICES ? t("See all {count}", { count: devices.length }) : t("See all")}</button></header>
-        {devices.slice(0, HOME_DEVICES).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
-        {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find the devices on your network.")}</p>}
-      </article>
-      <article className="panel activity">
-        <header><h2>{t("Internet activity today")}</h2></header>
-        <p className="figure"><b>{formatNumber(traffic.lookups ?? traffic.queries)}</b> {t("lookups")} · <b className="warn-text">{formatNumber(blocks.total)}</b> {tc("requests", "blocked")}</p>
-        <ActivityChart timeline={traffic.timeline} />
-        {traffic.timeline?.length > 0 && <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>}
-      </article>
-    </div>
+    <article className="panel devices-panel">
+      <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{devices.length > HOME_DEVICES ? t("See all {count}", { count: devices.length }) : t("See all")}</button></header>
+      {devices.slice(0, HOME_DEVICES).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
+      {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find the devices on your network.")}</p>}
+    </article>
+    <article className="panel activity">
+      <header><h2>{t("Internet activity today")}</h2></header>
+      <p className="figure"><b>{formatNumber(traffic.lookups ?? traffic.queries)}</b> {t("lookups")} · <b className="warn-text">{formatNumber(blocks.total)}</b> {tc("requests", "blocked")}</p>
+      <ActivityChart timeline={traffic.timeline} />
+      {traffic.timeline?.length > 0 && <p className="legend"><span><i className="key" />{t("Requests")}</span><span><i className="key blocked" />{tc("requests", "Blocked")}</span></p>}
+    </article>
   </div>;
 }

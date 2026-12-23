@@ -125,3 +125,14 @@ test("a new home sees no card about a menu it never had", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("check-list")).toHaveCount(0);
 });
+
+test("a device on Home has room for its name on a computer", async ({ page }) => {
+  for (const width of [1366, 1024]) {
+    await page.setViewportSize({ width, height: 850 });
+    await open(page);
+    const rows = page.locator(".devices-panel .device-row");
+    await expect(rows.first()).toBeVisible();
+    const tallest = Math.max(...await rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height)));
+    expect(tallest, `${width}px`).toBeLessThan(110);
+  }
+});

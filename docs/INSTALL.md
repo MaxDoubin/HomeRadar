@@ -239,7 +239,7 @@ backups are in `backups` inside it.
 
 Afterwards every phone and browser pairs once more, because backups hold no pairing keys. (The
 desktop app pairs with itself.) They do not hold your email password either: type it again under
-**Settings → Weekly email**; Home Radar reminds you. The start-up log shows the code:
+**Settings → Messages**; Home Radar reminds you. The start-up log shows the code:
 `sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE:"` or
 `docker logs homeradar 2>&1 | grep "PAIRING CODE:"`. It works for 30 minutes; restarting Home
 Radar makes a new one.
