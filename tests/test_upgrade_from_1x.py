@@ -505,7 +505,7 @@ def test_a_full_disk_is_named_and_is_not_called_a_damaged_database(tmp_path, mon
     assert _restore_cli().main([str(backup), "--db", str(live), "--yes", "--ignore-running"]) == 3
     said = capsys.readouterr().err
     assert "disk is full" in said and "Your current data was not changed." in said and "make room" in said
-    assert "damaged" not in caplog.text
+    assert "cannot read" not in caplog.text
     assert not list((live.parent / "pre-restore").iterdir())
 
 

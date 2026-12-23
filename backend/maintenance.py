@@ -760,7 +760,7 @@ def _copy_aside(live: Path, target: Path) -> None:
         except sqlite3.DatabaseError as exc:
             if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
                 raise
-            logger.warning("The current database is damaged; keeping an exact copy of its files")
+            logger.warning("SQLite cannot read the current database; keeping an exact copy of its files")
         for suffix in ("", *_SIDE_FILES):
             source = Path(f"{live}{suffix}")
             if source.exists():
