@@ -11,13 +11,14 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 
 from dnslib import A, AAAA, DNSHeader, DNSRecord, EDNS0, EDNSOption, QTYPE, RCODE, RD, RR, SOA
 
 from backend import config, quarantine  # Group C: family
 from backend.db import get_conn, models
 from backend.discovery import neighbor_scanner
-from backend.dns import bypass, connection_test, essential
+from backend.dns import bypass, connection_test, essential, home_names, hooks
 from backend.dns.blocklists import BlocklistManager
 from backend.dns.cache import (
     DNSCache, alias_targets, echo_question, may_have_aliases, question_end,
@@ -39,6 +40,8 @@ ALERT_WINDOW_MINUTES = 24 * 60
 # filtered, but no longer written down line by line.
 LOG_ROWS_PER_SECOND = 20.0
 LOG_ROWS_BURST = 600.0
+# Addresses whose last lookup is remembered in memory (``DNSProxy.last_seen``).
+MAX_LAST_LOOKUPS = 4096
 
 
 def block_alert_key(category: str | None, domain: str | None) -> str:
@@ -461,6 +464,8 @@ def alias_decision(
     elif decision.source == connection_test.SOURCE:
         awake = {**(ctx.policy or {}), "internet_enabled": True, "paused_until": None}
         ctx = replace(ctx, now=None, policy=awake)
+    if ctx.trace is not None:
+        ctx = replace(ctx, trace=None)  # the steps are about the website that was asked for
     for target in targets[:_MAX_ALIASES]:
         if target == ctx.domain:
             continue
@@ -473,10 +478,9 @@ def alias_decision(
             probe = replace(ctx, domain=target)
         try:
             found = decide(probe)
-        except Exception:
-            # The name behind a help site often repeats it ("site.org.cdn.example").
-            logger.error("DNS alias check failed for %s",
-                         essential.UNLOGGED if always else target, exc_info=not always)
+        except Exception as error:
+            # Never the name: the one behind a website often repeats it ("site.org.cdn.example").
+            logger.error("The check of a redirect failed: %s", hooks.where(error))
             continue
         if found.action != BLOCK or (allowlisted and not found.is_threat):
             continue
@@ -542,6 +546,10 @@ class DNSProxy:
         self._tcp_lock = threading.Lock()
         self._snapshot: Snapshot | None = None
         self._snapshot_lock = threading.Lock()
+        # {address: unix time of its last lookup}, also for lookups that are not written down
+        # (a website the family does not keep, one more of thousands). Help sites leave no
+        # mark here either.
+        self.last_lookup: dict[str, float] = {}
         self._learn_lock = threading.Lock()
         self._learn_after = 0.0
         self._learn_tried: dict[str, float] = {}
@@ -793,6 +801,19 @@ class DNSProxy:
             return self._snapshot
         finally:
             self._snapshot_lock.release()
+
+    def _note_lookup(self, client_ip: str) -> None:
+        self.last_lookup[client_ip] = time.time()
+        if len(self.last_lookup) > MAX_LAST_LOOKUPS:
+            # Drop the oldest quarter at once, so that a flood of addresses stays cheap.
+            by_age = sorted(self.last_lookup.copy().items(), key=lambda item: item[1])
+            for address, _when in by_age[: len(by_age) - MAX_LAST_LOOKUPS * 3 // 4]:
+                self.last_lookup.pop(address, None)
+
+    def last_seen(self, address: str | None) -> datetime | None:
+        """When something at this address last looked up a website here, since the start."""
+        when = self.last_lookup.get(address or "")
+        return None if when is None else datetime.fromtimestamp(when, timezone.utc)
 
     def _learn_address(self, client_ip: str) -> None:
         """Somebody asked from an address no device is known at. A known device may just
@@ -1099,10 +1120,14 @@ class DNSProxy:
             return early
         question = request.q
         domain = str(question.qname).rstrip(".").lower()
+        if home_names.ENDING in domain and (own := home_names.ours(domain)) is not None:
+            return self._answer_own_name(request, payload, client_ip, domain, own)
         query = QueryDecision(domain, QTYPE.get(question.qtype, str(question.qtype)), False, None)
 
         # Help that is always reachable (backend/dns/essential.py), None for nearly every name.
         help_group = essential.group_of(essential.match(domain))
+        if help_group is None:
+            self._note_lookup(client_ip)
         try:
             snapshot = self._get_snapshot()
         except Exception:
@@ -1163,8 +1188,30 @@ class DNSProxy:
                     )
         if response is None:
             return None
-        self._record(query, decision, device, client_ip, payload, response)
+        self._record(query, decision, device, client_ip, payload, response, ctx)
         return response
+
+    def _answer_own_name(
+        self, request: DNSRecord, payload: bytes, client_ip: str, domain: str, own: str
+    ) -> bytes | None:
+        """A name Home Radar made up (backend/dns/home_names.py): answered from memory, and
+        never written down, counted, kept or sent on."""
+        self._note_lookup(client_ip)
+        if own == home_names.ALIVE:
+            reply = request.reply()
+            if request.q.qtype in (QTYPE.A, QTYPE.ANY):
+                reply.add_answer(RR(request.q.qname, QTYPE.A, ttl=1, rdata=A(home_names.ALIVE_ADDRESS)))
+            return reply.pack()
+        self._observe(client_ip, domain, None, Decision())
+        return self._safe_error(payload, RCODE.NXDOMAIN)
+
+    @staticmethod
+    def _observe(client_ip: str, domain: str, ctx: QueryContext | None, decision: Decision) -> None:
+        for name, function in hooks.observe:
+            try:
+                function(client_ip, domain, ctx, decision)
+            except Exception as error:
+                hooks.tell_once(name, "observe", error)
 
     # --- CNAME cloaking ---------------------------------------------------------------
 
@@ -1213,17 +1260,16 @@ class DNSProxy:
             try:
                 response = self._resolve(payload)
             except Exception as exc:
-                logger.debug(  # the per-upstream failure line is already logged (throttled)
-                    "DNS upstream resolution failed for %s: %s",
-                    essential.loggable(pending.query.domain), str(exc) or type(exc).__name__,
-                )
+                # The per-upstream failure line is already logged (throttled).
+                logger.debug("One lookup got no answer from outside: %s", type(exc).__name__)
                 response = self._safe_error(payload, RCODE.SERVFAIL)
             else:
                 decision, response = self._screen_upstream_answer(pending, response)
         if response is None:
             return None
         self._record(
-            pending.query, decision, pending.device, pending.client_ip, payload, response
+            pending.query, decision, pending.device, pending.client_ip, payload, response,
+            pending.ctx,
         )
         return response
 
@@ -1272,7 +1318,10 @@ class DNSProxy:
                 )
                 self._writer.start()
 
-    def _record(self, query, decision: Decision, device, client_ip, payload, response) -> None:
+    def _record(
+        self, query, decision: Decision, device, client_ip, payload, response,
+        ctx: QueryContext | None = None,
+    ) -> None:
         """Queue the lookup for the log writer. Never blocks, never raises.
 
         Every lookup that could be stored passes through here, so this is the one place
@@ -1294,6 +1343,8 @@ class DNSProxy:
         ):
             self._keep_out_of_traffic_monitor(response)
             return
+        if hooks.observe:
+            self._observe(client_ip, query.domain, ctx, decision)
         # Dangerous sites have their own allowance, so ordinary noise cannot hide them.
         if not self._log_limiter.allow(f"{client_ip} threat" if decision.is_threat else client_ip):
             self._count("log_limited")
@@ -1396,7 +1447,7 @@ class DNSProxy:
             bytes_received=bytes_received,
             block_category=decision.category if blocked else None,
         )
-        bypass.detect(conn, device, query.domain)
+        bypass.detect(conn, device, query.domain, blocked)
         if is_threat:
             who = (device.get("display_name") if device else None) or client_ip
             models.create_alert_once(
@@ -1450,7 +1501,7 @@ class DNSProxy:
             if minimal is not None:
                 self._record(
                     result.query, result.decision, result.device, result.client_ip,
-                    payload, minimal,
+                    payload, minimal, result.ctx,
                 )
                 self._send_udp(payload, minimal, client)
                 return

@@ -130,7 +130,7 @@ def _person_response(conn, person_id: int) -> dict:
 def list_people():
     with get_conn() as conn:
         rows = conn.execute("SELECT * FROM people ORDER BY id").fetchall()
-        return [family.person_dict(conn, row) for row in rows]
+        return family.people(conn, rows)
 
 
 @router.post("/people", summary="Add a family member", status_code=201, dependencies=[Depends(require_token)])

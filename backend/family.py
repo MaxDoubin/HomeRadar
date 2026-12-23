@@ -76,8 +76,27 @@ def pause_view(paused_until: str | None, now: datetime) -> dict:
 
 # --- people ---------------------------------------------------------------
 
-def person_dict(conn, row, now: datetime | None = None) -> dict:
+def people(conn, rows, now: datetime | None = None) -> list[dict]:
+    """``person_dict`` of several people, with one look at the household for all of them."""
+    from backend import features, person_state, services  # late: they ask about this module
+
     now = now or household_now(models.get_setting(conn, "household_timezone"))
+    rows = list(rows)
+    states = person_state.internet_states(conn, services.dns_proxy, [row["id"] for row in rows], now)
+    extras = features.person_extras(conn)
+    return [
+        {**_stored_person(conn, row, now), "internet_state": states[row["id"]], "extras": extras.get(row["id"], {})}
+        for row in rows
+    ]
+
+
+def person_dict(conn, row, now: datetime | None = None) -> dict:
+    """A person as every page and app gets them. ``internet_state``: backend/person_state.py;
+    ``extras``: {feature: what a feature file adds}."""
+    return people(conn, [row], now)[0]
+
+
+def _stored_person(conn, row, now: datetime) -> dict:
     person = dict(row)
     person["schedule"] = {key: person.pop(key) for key in SCHEDULE_FIELDS}
     person.update(pause_view(person.pop("paused_until"), now))
@@ -323,7 +342,9 @@ def person_summary(conn, person_id: int, now: datetime | None = None) -> dict:
             f"SELECT COUNT(*) FROM alerts WHERE is_resolved = 0 AND device_id IN ({marks})",  # nosec B608
             ids,
         ).fetchone()[0]
-    return {
+    from backend import features  # late: a feature file may ask about this module
+
+    return features.person_summary(conn, person_id, {
         "person": person_dict(conn, get_person(conn, person_id), now),
         "devices": devices,
         "devices_total": len(devices),
@@ -335,4 +356,4 @@ def person_summary(conn, person_id: int, now: datetime | None = None) -> dict:
         ),
         "blocked_lookups_today": blocked,
         "open_alerts": alerts,
-    }
+    })

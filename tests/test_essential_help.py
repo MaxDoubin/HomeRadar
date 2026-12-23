@@ -268,6 +268,7 @@ def test_blocked_and_failed_help_lookups_leave_no_trace_either(
     def broken(ctx):
         raise RuntimeError(f"bug while looking at {ctx.domain}")
     monkeypatch.setattr(proxy_mod, "decide", broken)
+    monkeypatch.setattr("backend.dns.context.decide", broken)
     lookup(proxy, "poison.org")
     ctx = QueryContext(domain="rainn.org")
     helped = proxy_mod.Decision(source=essential.SOURCE)
@@ -275,7 +276,8 @@ def test_blocked_and_failed_help_lookups_leave_no_trace_either(
 
     assert traces(everything_on_disk(patched_db)) == []
     messages = "\n".join(logging.Formatter().format(r) for r in caplog.records)
-    assert "never logged" in messages, "the failures were logged, without the name"
+    assert "got no answer from outside" in messages, "the failures were logged, without the name"
+    assert "decision failed" in messages and "redirect failed" in messages
     assert traces(messages.lower().encode()) == []
 
 

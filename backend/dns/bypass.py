@@ -91,6 +91,17 @@ _CANARY_SET = frozenset(CANARIES)
 _RESOLVER_SET = frozenset(PUBLIC_RESOLVERS)
 
 ALERT_TITLE = "This device may be using its own encrypted DNS"
+TRIED_TITLE = "This device tried to use its own encrypted DNS"
+_USING = (
+    "This device may be using its own encrypted DNS, which skips Home Radar's "
+    "protection. To fix it, turn off 'Secure DNS', 'Private DNS' or 'DNS over "
+    "HTTPS' in the browser or in the device's network settings, or turn on "
+    "blocking of public encrypted DNS in Home Radar."
+)
+_TRIED = (
+    "This device looked for its own encrypted DNS, which would skip Home Radar's "
+    "protection. Home Radar did not let it through, so there is nothing you need to do."
+)
 ALERT_WINDOW_MINUTES = 24 * 60
 ALERT_KEY = "encrypted-dns-bypass"
 
@@ -155,7 +166,7 @@ def stage(ctx: QueryContext) -> Decision | None:
     return None
 
 
-def detect(conn: Any, device: dict | None, domain: str) -> int | None:
+def detect(conn: Any, device: dict | None, domain: str, blocked: bool = False) -> int | None:
     """Raise at most one alert per device per day when it looks up a public encrypted-DNS resolver.
 
     The alert has its own ``alert_key`` (not one derived from the title), and the rule is:
@@ -165,6 +176,9 @@ def detect(conn: Any, device: dict | None, domain: str) -> int | None:
     * after the household resolves it, the device is not flagged again until
       ``ALERT_WINDOW_MINUTES`` (one day) after that alert was raised. Browsers look these
       names up constantly, so without this a resolved alert would come straight back.
+
+    A lookup that Home Radar ``blocked`` is told as an attempt, not as "may be using". When a
+    later one gets through while that alert is open, the alert says so.
 
     Canary lookups alone are only probes and never alert.  Returns the new alert's id, or None.
     """
@@ -177,7 +191,7 @@ def detect(conn: Any, device: dict | None, domain: str) -> int | None:
         return None
     legacy_key = models.derive_alert_key(ALERT_TITLE)  # alerts raised before the explicit key
     latest = conn.execute(
-        """SELECT id, is_resolved, created_at, alert_key FROM alerts
+        """SELECT id, title, is_resolved, created_at, alert_key FROM alerts
            WHERE device_id = ? AND alert_key IN (?, ?)
            ORDER BY is_resolved ASC, created_at DESC LIMIT 1""",
         (device["id"], ALERT_KEY, legacy_key),
@@ -186,19 +200,19 @@ def detect(conn: Any, device: dict | None, domain: str) -> int | None:
         if not latest["is_resolved"]:
             if latest["alert_key"] != ALERT_KEY:
                 conn.execute("UPDATE alerts SET alert_key = ? WHERE id = ?", (ALERT_KEY, latest["id"]))
+            if latest["title"] == TRIED_TITLE and not blocked:
+                conn.execute(
+                    "UPDATE alerts SET title = ?, description = ? WHERE id = ?",
+                    (ALERT_TITLE, _USING, latest["id"]),
+                )
         elif latest["created_at"] >= cutoff_iso(minutes=ALERT_WINDOW_MINUTES):
             return None
     return models.create_alert_once(
         conn,
         device_id=device["id"],
         severity="info",
-        title=ALERT_TITLE,
-        description=(
-            "This device may be using its own encrypted DNS, which skips Home Radar's "
-            "protection. To fix it, turn off 'Secure DNS', 'Private DNS' or 'DNS over "
-            "HTTPS' in the browser or in the device's network settings, or turn on "
-            "blocking of public encrypted DNS in Home Radar."
-        ),
+        title=TRIED_TITLE if blocked else ALERT_TITLE,
+        description=_TRIED if blocked else _USING,
         alert_key=ALERT_KEY,
     )
 

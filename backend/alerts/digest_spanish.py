@@ -94,6 +94,7 @@ _ALERTS = _rules({
     r"Many Wi-Fi disconnect frames seen": "Se detectaron muchos intentos de desconexión del Wi-Fi",
     r"Blocked a dangerous website": "Se bloqueó un sitio web peligroso",
     r"This device may be using its own encrypted DNS": "Este dispositivo podría estar usando su propio DNS cifrado",
+    r"This device tried to use its own encrypted DNS": "Este dispositivo intentó usar su propio DNS cifrado",
     r"Busier than usual online": "Más actividad en internet de lo habitual",
     r"Contacting more websites than usual": "Visita más sitios web de lo habitual",
     r"Sending more data than usual": "Envía más datos de lo habitual",

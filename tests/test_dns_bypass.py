@@ -172,9 +172,9 @@ def test_resolver_lookup_allowed_when_blocking_off(patched_db, db_path, tmp_path
 
 # --- detection ---------------------------------------------------------------
 
-def _alerts(db_path):
+def _alerts(db_path, title=bypass.ALERT_TITLE):
     with models.get_conn(db_path) as conn:
-        return [a for a in models.list_alerts(conn) if a["title"] == bypass.ALERT_TITLE]
+        return [a for a in models.list_alerts(conn) if a["title"] == title]
 
 
 def test_detection_dedups_per_device(patched_db, db_path, tmp_path, monkeypatch):
@@ -262,8 +262,26 @@ def test_alert_raised_before_the_explicit_key_is_adopted(patched_db, db_path):
 def test_detection_works_when_blocking_is_on(patched_db, db_path, tmp_path):
     _insert_device(db_path, "AA:BB:CC:DD:EE:22", "10.0.0.22")
     _set(db_path, block_public_doh="true")
-    _proxy(tmp_path, [])._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
-    assert len(_alerts(db_path)) == 1
+    proxy = _proxy(tmp_path, [])
+    proxy._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
+    proxy._process(DNSRecord.question("dns.quad9.net", "A").pack(), "10.0.0.22")
+    # It was stopped, so the household is told about an attempt and not about a success.
+    assert _alerts(db_path) == []
+    tried, = _alerts(db_path, bypass.TRIED_TITLE)
+    assert "did not let it through" in tried["description"]
+    assert tried["alert_key"] == bypass.ALERT_KEY and tried["occurrence_count"] == 2
+
+
+def test_an_attempt_that_later_gets_through_is_told_as_such(patched_db, db_path):
+    device = _device_row(db_path, "AA:BB:CC:DD:EE:24", "10.0.0.24")
+    with models.get_conn(db_path) as conn:
+        first = bypass.detect(conn, device, "dns.google", blocked=True)
+        assert first is not None and bypass.detect(conn, device, "dns.google", blocked=False) is None
+    now_open, = _alerts(db_path)
+    assert now_open["id"] == first and "may be using" in now_open["description"]
+    with models.get_conn(db_path) as conn:
+        assert bypass.detect(conn, device, "dns.google", blocked=True) is None
+    assert len(_alerts(db_path)) == 1, "an attempt that was stopped does not take back the warning"
 
 
 def test_detection_can_be_turned_off(patched_db, db_path, tmp_path, monkeypatch):

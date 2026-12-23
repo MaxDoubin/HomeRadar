@@ -2,18 +2,22 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend import category_choices, protection, services
 from backend.activity import record_event
-from backend.api.deps import RowId, logger, require_token
+from backend.api.deps import RowId, require_token
 from backend.db import get_conn, models
 from backend.dns import allowlist, categories, category_lists, connection_test, essential
 from backend.dns.blocklists import normalize_domain
-from backend.dns.decision import ALLOW, REASON_PAUSED, REASON_QUARANTINE, REWRITE, QueryContext, decide
-from backend.dns.policy import active_span
+from backend.dns.decision import (
+    ALLOW, DECIDED, PASSED, REASON_PAUSED, REASON_QUARANTINE, REWRITE, SKIPPED, QueryContext, add_step, decide,
+)
+from backend.dns.policy import active_span, household_now
 from backend.dns.proxy import alias_decision, decide_or_allow, lookup_context, read_snapshot
 from backend.insights.naming import identity_fields
 
@@ -55,6 +59,7 @@ def _exempt_from(ctx: QueryContext) -> dict | None:
         theirs = category_choices.person_modes(conn, owner) if owner is not None else {}
         person = conn.execute("SELECT name FROM people WHERE id = ?", (owner,)).fetchone()
     # First without the device's own choices: is this blocked for its owner?
+    ctx = replace(ctx, trace=None)
     for_owner = decide(replace(ctx, category_modes=theirs))
     category = for_owner.category or ""
     if for_owner.blocked and theirs.get(category) == "on" and own.get(category) == "off":
@@ -116,7 +121,15 @@ def _is_held(decision) -> bool:
 
 
 @router.get("/dns/check", summary="Check whether a domain would be blocked and why")
-def check_domain(domain: str = Query(...), device_id: RowId | None = None):
+def check_domain(
+    domain: str = Query(...),
+    device_id: RowId | None = None,
+    trace: Annotated[bool, Query(description="1: also list every step of the decision, in order")] = False,
+    at: Annotated[str | None, Query(
+        pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+        description='Another time of today ("22:00", household time); every step goes by it',
+    )] = None,
+):
     clean = normalize_domain(domain)
     if not clean:
         raise HTTPException(status_code=400, detail=_BAD_DOMAIN)
@@ -127,11 +140,13 @@ def check_domain(domain: str = Query(...), device_id: RowId | None = None):
     # from this device gets (backend/dns/proxy.py), so the answer here can be trusted.
     proxy = services.dns_proxy
     sources = _block_sources()
+    moment = _today_at(at, household.settings.get("household_timezone")) if at else None
+    steps: list[dict] = []
     targets: tuple[str, ...] | None = None  # looked up once, and only when a site is allowed
 
-    def judge(who: dict | None):
+    def judge(who: dict | None, collect: list[dict] | None = None):
         nonlocal targets
-        ctx = lookup_context(household, who, clean, "A", sources)
+        ctx = lookup_context(household, who, clean, "A", sources, now=moment, trace=collect)
         decision = decide_or_allow(ctx)
         if proxy is None or decision.action != ALLOW or (
             clean in household.custom and essential.match(clean) is None  # help never follows a custom record
@@ -159,7 +174,11 @@ def check_domain(domain: str = Query(...), device_id: RowId | None = None):
                 blocked_on.append({**entry, "all_websites": closed})
         return blocked_on, open_on
 
-    ctx, decision, redirects_to = judge(device)
+    ctx, decision, redirects_to = judge(device, steps if trace else None)
+    if trace and redirects_to is not None:
+        for step in steps:  # an allowed website that leads to a blocked one: that decides
+            step["outcome"] = SKIPPED if step["outcome"] == SKIPPED else PASSED
+        add_step(steps, "redirect", DECIDED, decision.code, {**decision.vars, "domain": redirects_to})
     blocked_on, open_on = exceptions(decision.blocked) if device is None else ([], [])
     span = active_span(ctx.policy, ctx.now) if ctx.policy and decision.source == _BEDTIME else None
     waiting = decision.blocked and decision.category == categories.QUARANTINE
@@ -206,7 +225,18 @@ def check_domain(domain: str = Query(...), device_id: RowId | None = None):
         ]
     elif locked:
         result["explanation"] = _LEADS_TO_DANGER
+    if at:
+        result["at"] = at
+    if trace:
+        # [{"stage", "outcome": "passed" | "skipped" | "decided", "code", "vars"}], in the order
+        # the steps ran. The words for them are in the dashboard (components/DecisionSteps.jsx).
+        result["steps"] = steps
     return result
+
+
+def _today_at(clock: str, zone: str | None) -> datetime:
+    hour, minute = map(int, clock.split(":"))
+    return household_now(zone).replace(hour=hour, minute=minute, second=0, microsecond=0)
 
 
 def _is_listed_as_dangerous(domain: str, sources) -> bool:
@@ -284,7 +314,6 @@ def allow_domain(body: AllowRequest):
         f"{clean} is now {how} {_scope_words(body.scope, device)}",
         clean, body.scope, body.device_id,
     )
-    logger.info("Allowlist: %s allowed for %s", clean, body.scope)
     return entry
 
 
@@ -307,7 +336,6 @@ def remove_allowed_domain(
         raise HTTPException(status_code=404, detail=f"{clean} isn't on the allowed list.")
     _evict(clean)
     _record_allowlist_change(f"{clean} was taken off the allowed list", clean, scope, device_id)
-    logger.info("Allowlist: %s no longer allowed (%s)", clean, scope)
     return {"removed": True, "domain": clean, "scope": scope, "device_id": device_id}
 
 
