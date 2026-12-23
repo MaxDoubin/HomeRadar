@@ -323,7 +323,7 @@ def test_get_bypass(client, db_path):
     assert body["block_canaries"] is True  # fresh test db is a new install
     assert body["block_public_doh"] is False and body["detect_encrypted_dns"] is True
     assert "new install" in body["canary_default_reason"]
-    assert "use-application-dns.net" in body["canaries"]
+    assert set(body["canaries"]) >= {"use-application-dns.net", "mask.icloud.com"}
     assert body["resolvers"]["count"] == len(body["resolvers"]["list"]) >= 25
     assert body["devices_detected"] == []
 

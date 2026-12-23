@@ -82,20 +82,19 @@ def list_backups(backup_dir: Path = config.BACKUP_DIR) -> list[dict]:
 
 
 def backup_path(name: str, backup_dir: Path = config.BACKUP_DIR) -> Path | None:
-    """Resolve a generated backup name without allowing path traversal."""
-    if not _BACKUP_NAME.fullmatch(name):
-        return None
-    if Path(name).name != name or "/" in name or "\\" in name:
-        return None
-    candidate = backup_dir / name
+    """The backup with this name, or None.
+
+    The name is only ever compared with the files that are really in the backup
+    folder; it is never used to build a path, so it cannot point anywhere else.
+    """
     try:
-        resolved = candidate.resolve(strict=True)
-        root = backup_dir.resolve(strict=True)
-    except (FileNotFoundError, OSError):
+        for path in backup_dir.glob("homeradar-*.db"):
+            if path.name == name and _BACKUP_NAME.fullmatch(path.name):
+                # A link would hand out a file from outside the folder.
+                return path if path.is_file() and not path.is_symlink() else None
+    except OSError:
         return None
-    if resolved.parent != root or not resolved.is_file():
-        return None
-    return resolved
+    return None
 
 
 def prune_backups(

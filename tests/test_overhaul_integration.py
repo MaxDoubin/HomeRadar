@@ -7,7 +7,6 @@ the activity timeline, impact numbers, protection status and the privacy export.
 """
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -181,7 +180,9 @@ def test_household_allowlist_entry_unblocks_domain(client, auth_headers, househo
     )
     assert added.status_code == 201, added.text
     assert added.json()["domain"] == "ads.example.com"
-    assert "ads.example.com" in json.dumps(client.get("/dns/allow").json())
+    listed = client.get("/dns/allow").json()
+    assert [entry["domain"] for entry in listed["household"]] == ["ads.example.com"]
+    assert listed["devices"] == []
 
     for params in ({"domain": "ads.example.com"}, {"domain": "ads.example.com", "device_id": device_id}):
         allowed = client.get("/dns/check", params=params).json()

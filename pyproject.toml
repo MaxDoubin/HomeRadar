@@ -16,10 +16,6 @@ ignore = ["B008"]
 [tool.ruff.lint.per-file-ignores]
 # Existing tests keep a few unused imports/locals; not worth churning here.
 "tests/*" = ["F401", "F841"]
-# Hand-run attack and load tools, written compactly. Undefined names and bugbear still apply.
-"tests/fuzz/*" = ["E4", "E7", "F401", "F541", "F841"]
-"tests/fuzz_api/*" = ["E4", "E7", "F401", "F541", "F841"]
-"scripts/loadtest/*" = ["E4", "E7", "F401", "F541", "F841"]
 
 [tool.mypy]
 python_version = "3.11"

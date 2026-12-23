@@ -1,7 +1,0 @@
-# Used by the secret scan in .github/workflows/deep-audit.yml.
-[extend]
-useDefault = true
-
-[allowlist]
-description = "Made-up passwords that tests plant to prove they never leak"
-regexes = ['''^wrong-pass-123$''', '''^hunter2-planted-secret$''']
