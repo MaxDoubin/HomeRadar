@@ -50,7 +50,7 @@ def test_a_network_that_refuses_is_one_line_in_the_log(monkeypatch, fake_socket_
     fake_sock = _sock_with_setsockopt(fake_socket_factory, sendto_raises=refused)
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    assert ssdp_scanner.discover(timeout=0.05) == {}
+    assert ssdp_scanner.discover(timeout=30) == {}  # gives up at once, however busy the machine is
     line, = caplog.records
     assert "No route to host" in line.getMessage() and not line.exc_info
 
