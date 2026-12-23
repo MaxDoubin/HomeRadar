@@ -633,8 +633,8 @@ def test_the_overview_reads_only_the_last_day_of_the_log(home, monkeypatch):
     real = category_routes.get_conn
 
     def traced():
-        manager = real()
-        conn = manager.__enter__()
+        opened = real()
+        conn = opened.__enter__()
         statements = []
         conn.set_trace_callback(statements.append)
 
@@ -647,7 +647,7 @@ def test_the_overview_reads_only_the_last_day_of_the_log(home, monkeypatch):
                 for sql in statements:
                     if "traffic_logs" in sql:
                         plans.extend(r["detail"] for r in conn.execute("EXPLAIN QUERY PLAN " + sql))
-                return manager.__exit__(*exc)
+                return opened.__exit__(*exc)
 
         return Traced()
 

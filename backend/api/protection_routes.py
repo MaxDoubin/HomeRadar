@@ -142,7 +142,9 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         quarantine=_quarantine_decision(device, clean),
     )
     decision = decide(ctx)
-    span = active_span(policy, ctx.now) if decision.source == "device schedule" else None
+    span = None
+    if decision.source == "device schedule" and ctx.now is not None:
+        span = active_span(policy, ctx.now)
     waiting = decision.blocked and decision.category == categories.QUARANTINE
     locked = waiting or (
         decision.blocked and decision.reason in (REASON_PAUSED, REASON_QUARANTINE)
