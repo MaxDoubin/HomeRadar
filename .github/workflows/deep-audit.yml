@@ -84,6 +84,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          # Without this every run downloads everything again and Maven answers
+          # "too many requests".
+          cache: gradle
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           # The v3 default also installs the long-removed "tools" package, which
@@ -106,7 +109,9 @@ jobs:
 
   ios:
     name: iOS static analysis
-    runs-on: macos-15
+    # GitHub has few Apple silicon machines left for older macOS images: a job that waits
+    # 15 minutes for one is cancelled.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install XcodeGen
@@ -159,7 +164,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 2>&1 | tee actionlint.log
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 2>&1 | tee actionlint.log
       - id: hadolint
         name: Lint Dockerfile
         continue-on-error: true

@@ -14,7 +14,7 @@ const merged = Object.assign({}, ...files.map((file) => file.dict))
 // App code (not tests, not the dictionaries themselves).
 const code = Object.entries(import.meta.glob('../**/*.{js,jsx}', { eager: true, query: '?raw', import: 'default' }))
   .filter(([path]) => !/\.test\.jsx?$/.test(path) && !path.includes('/i18n/'))
-  .map(([path, source]) => ({ name: path.replace('../', ''), source: source.replace(/^\s*\/\/.*$/gm, '') }))
+  .map(([path, source]) => ({ name: path.replace(/^(?:\.\.\/)+/, ''), source: source.replace(/^\s*\/\/.*$/gm, '') }))
 
 // {Type} is {type} with a capital, for a word that opens the Spanish phrase.
 const placeholders = (text) => (String(text).match(/\{[^{}]*\}/g) || []).map((name) => name.toLowerCase()).sort()
@@ -22,7 +22,11 @@ const placeholders = (text) => (String(text).match(/\{[^{}]*\}/g) || []).map((na
 const CONTEXT = /^([a-z][a-z-]*)\|(.+)$/s
 const english = (key) => (CONTEXT.test(key) ? key.match(CONTEXT)[2] : key)
 const STRING = `"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'`
-const unquote = (literal) => JSON.parse(literal.startsWith("'") ? `"${literal.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"')}"` : literal)
+// Turns a source literal into its text. Escapes are read as pairs, so a backslash
+// before a quote is never mistaken for the start of another escape.
+const asJson = { '"': '\\"', "\\'": "'" }
+const unquote = (literal) =>
+  JSON.parse(literal.startsWith("'") ? `"${literal.slice(1, -1).replace(/\\[^]|"/g, (part) => asJson[part] ?? part)}"` : literal)
 const edge = (text) => [/^\s*/.exec(text)[0], /\s*$/.exec(text)[0]].join('|')
 
 describe('Spanish dictionaries', () => {

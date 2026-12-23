@@ -5,6 +5,7 @@ treats as the appliance itself. To exercise the "another device on the Wi-Fi"
 code path we run the ASGI app in-process and set the ASGI ``client`` tuple to a
 LAN address, exactly what uvicorn would report for a remote peer.
 """
+
 from __future__ import annotations
 
 import functools
@@ -30,12 +31,14 @@ def make_app(demo: bool = False):
     config.DB_PATH = db
     config.DEMO_MODE_ENABLED = demo
     config.BACKUP_DIR = __import__("pathlib").Path(tmp) / "backups"
-    config.DATA_DIR = __import__('pathlib').Path(tmp)
-    config.BLOCKLIST_PATH = config.DATA_DIR / 'blocklist.txt'
+    config.DATA_DIR = __import__("pathlib").Path(tmp)
+    config.BLOCKLIST_PATH = config.DATA_DIR / "blocklist.txt"
     models.init_db(db)
     factory = functools.partial(models.get_conn, db)
-    import importlib, pkgutil
+    import importlib
+    import pkgutil
     import backend.api
+
     for info in pkgutil.iter_modules(backend.api.__path__):
         m = importlib.import_module(f"backend.api.{info.name}")
         if hasattr(m, "get_conn"):
@@ -45,6 +48,7 @@ def make_app(demo: bool = False):
         if hasattr(m, "get_conn"):
             m.get_conn = factory
     from backend.main import app
+
     return app, factory
 
 
