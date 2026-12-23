@@ -24,6 +24,9 @@
 .family-help { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0 0 14px; font-size: 14px; }
 .family-help .link-button { min-height: 44px; padding: 0; font-size: 14px; text-align: left; }
 @media (max-width: 900px), (pointer: coarse) {
-  /* A phone number is a target for a thumb. */
-  .call-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: 0 -4px; padding: 0 4px; justify-content: center; }
+  /* A phone number is a target for a thumb: 44px, without pulling the sentence apart. The
+     room around each sentence keeps two numbers from sharing the same spot. */
+  .call-link { position: relative; padding: 16px 10px; margin: 0 -10px; }
+  .always-reachable-list .contact { margin: 12px 0; }
+  .always-reachable-list ul { row-gap: 22px; }
 }

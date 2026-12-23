@@ -31,16 +31,16 @@ function HowToReach({ service, emergency }) {
   const both = !!spanish && spanish === contact; // one sentence says it all for both languages
   if (getLanguage() !== "es") {
     return <>
-      <Contact text={contact} />
-      {spanish && <span>{both ? t("They answer in Spanish too.") : <>{t("In Spanish:")} <Contact text={spanish} /></>}</span>}
+      <Contact text={contact} className="contact" />
+      {spanish && <span className={both ? undefined : "contact"}>{both ? t("They answer in Spanish too.") : <>{t("In Spanish:")} <Contact text={spanish} /></>}</span>}
     </>;
   }
   if (!spanish) {
     // Never beside 911: nobody should hesitate to call it because of their language.
-    return <><Contact text={contact} />{!emergency && <span className="subtle">{t("We could not confirm that they answer in Spanish.")}</span>}</>;
+    return <><Contact text={contact} className="contact" />{!emergency && <span className="subtle">{t("We could not confirm that they answer in Spanish.")}</span>}</>;
   }
   const same = both || (!service.contact && service.spanish.includes(service.phone));
-  return <><Contact text={spanish} />{!same && <span className="subtle">{t("In English:")} <Contact text={contact} /></span>}</>;
+  return <><Contact text={spanish} className="contact" />{!same && <span className="contact subtle">{t("In English:")} <Contact text={contact} /></span>}</>;
 }
 
 function StoppedNow({ service }) {

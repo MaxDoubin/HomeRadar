@@ -599,8 +599,8 @@ def test_a_stopped_chat_is_shown_too(client, monkeypatch, make_proxy, patched_db
         "id": 1, "domain": "chat.988lifeline.org", "scope": "household", "device_id": None,
         "expires_at": None, "_expires": None, "threat_confirmed": 1, "note": None,
         "created_at": "2026-01-01"}])
-    proxy.categories.replace(categories.THREAT, {"chat.988lifeline.org", "911.gov"})
-    assert stopped_names(client) == {"911.gov": ["911.gov"]}
+    proxy.categories.replace(categories.THREAT, {"chat.988lifeline.org", "chat.trvr.org"})
+    assert stopped_names(client) == {"thetrevorproject.org": ["chat.trvr.org"]}
 
 
 def test_nothing_is_stopped_while_home_radar_answers_no_lookups(client, monkeypatch, patched_db):

@@ -195,16 +195,23 @@ disponible".
 
 - **988**: llama y oprime 2, o envía AYUDA por mensaje de texto al 988.
 - **Crisis Text Line**: envía HOLA por mensaje de texto al 741741.
+- **Salud mental, drogas o alcohol (SAMHSA)**: 1-800-662-4357.
 - **Violencia doméstica**: 1-800-799-7233, o espanol.thehotline.org.
-- **Abuso en el noviazgo**: espanol.loveisrespect.org.
+- **Abuso en el noviazgo**: 1-866-331-9474, o espanol.loveisrespect.org.
 - **Abuso infantil (Childhelp)**: 1-800-422-4453.
-- **Agresión sexual (RAINN)**: 1-800-656-4673.
+- **Agresión sexual (RAINN)**: 1-800-656-4673, o rainn.org/es.
 - **Menores desaparecidos o explotados (NCMEC)**: 1-800-843-5678.
+- **Personas trans (Trans Lifeline)**: 1-877-565-8860 y oprime 2; de lunes a viernes, de
+  10 a.m. a 6 p.m., hora del Pacífico.
 - **Trata de personas**: 1-888-373-7888.
 - **Envenenamientos**: 1-800-222-1222; pide que te atiendan en español.
 - **Veteranos**: veteranscrisisline.net/es.
+- **Nevada 211**: llama al 211 y elige español; de lunes a viernes, de 9 a.m. a 9 p.m.
+- **SafeVoice (seguridad escolar en Nevada)**: el formulario de safevoicenv.org tiene versión
+  en español.
 
-En los demás servicios de la lista no pudimos confirmar una línea de ayuda en español.
+En StrongHearts, National Runaway Safeline y The Trevor Project no pudimos confirmar
+atención en español.
 
 **No se puede desactivar.** A veces, quien maneja la red de la casa es la persona de la que
 alguien necesita protegerse. Todas las familias tienen la misma lista y nadie puede
@@ -225,7 +232,9 @@ que tus hijos sepan que pueden hablar contigo. Cuéntales a todos en casa que es
   Las copias de seguridad hechas antes de actualizar pueden conservar visitas anteriores.
 - Los datos móviles también sirven, sin tu Wi-Fi.
 - Un sitio de ayuda que llegue a la lista de sitios conocidos de malware y phishing queda
-  bloqueado. Configuración te avisa cuando eso pasa. Los teléfonos siguen funcionando.
+  bloqueado. Configuración muestra cuáles están en esa lista. No puede mostrar todos los
+  casos: si un sitio de ayuda no abre, llama o envía un mensaje de texto. Los teléfonos
+  siguen funcionando.
 - Un dispositivo que bloqueaste, o que todavía espera aprobación, solo puede usar las
   llamadas por Wi-Fi, para que un teléfono aún pueda llamar al 911. Con el acceso limitado
   de invitado también llega a los sitios de ayuda.

@@ -193,7 +193,8 @@ protection is a child who knows they can talk to you. Tell everyone at home that
   updated can still hold older visits.
 - Mobile data works too, without your Wi-Fi.
 - A help site that lands on the list of known malware and phishing sites is blocked. Settings
-  tells you when that happens. The phone numbers still work.
+  shows which ones are on that list. It can't show every case, so if a help site won't open,
+  call or text. The phone numbers still work.
 - A device you blocked, or one still waiting for approval, can only use Wi-Fi calling, so a
   phone can still call 911. With "Limited guest access" it can reach the help sites too.
 - 911.gov only explains how 911 works. In an emergency, call 911.
