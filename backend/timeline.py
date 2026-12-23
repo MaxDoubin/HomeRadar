@@ -25,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.dns import categories
+from backend.insights import device_display_name
+from backend.insights.naming import clean_announced
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -565,31 +567,37 @@ def _headline(c: dict[str, int]) -> str:
     return "A quiet week: nothing needed your attention."
 
 
+def _summary_name(device) -> str:
+    """The name the dashboard shows, on one line. Never an address: the weekly email
+    carries these sentences out of the home."""
+    return clean_announced(device_display_name(dict(device)))
+
+
 def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
     out: list[str] = []
     if c["threats_stopped"]:
         top = conn.execute(
-            f"""SELECT {_DEVICE_NAME_SQL} AS name, COUNT(*) AS n
+            """SELECT d.*, COUNT(*) AS n
                FROM traffic_logs t LEFT JOIN devices d ON d.id = t.device_id
                WHERE t.block_category = ? AND t.created_at >= ? AND t.created_at < ?
-               GROUP BY t.device_id ORDER BY n DESC LIMIT 1""",  # nosec B608
+               GROUP BY t.device_id ORDER BY n DESC LIMIT 1""",
             (categories.THREAT, start, end),
         ).fetchone()
         line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
-        if top and top["name"] and top["n"] < c["threats_stopped"]:
-            line += f" Most came from {top['name']}."
+        if top and top["id"] and top["n"] < c["threats_stopped"]:
+            line += f" Most came from {_summary_name(top)}."
         out.append(line)
     if c["new_devices"]:
         names = [
-            r[0] for r in conn.execute(
-                f"""SELECT {_DEVICE_NAME_SQL} FROM events e LEFT JOIN devices d ON d.id = e.device_id
+            _summary_name(r) for r in conn.execute(
+                """SELECT d.* FROM events e JOIN devices d ON d.id = e.device_id
                     WHERE e.event_type = 'new_device' AND e.created_at >= ? AND e.created_at < ?
-                    ORDER BY e.created_at DESC, e.id DESC LIMIT 3""",  # nosec B608
+                    ORDER BY e.created_at DESC, e.id DESC LIMIT 3""",
                 (start, end),
             ).fetchall()
         ]
         line = f"{_plural(c['new_devices'], 'new device')} joined your network"
-        out.append(line + (f": {', '.join(n for n in names if n)}." if names else "."))
+        out.append(line + (f": {', '.join(names)}." if names else "."))
     if c["blocks"]:
         out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
     if c["alerts_raised"]:

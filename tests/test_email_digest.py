@@ -39,6 +39,28 @@ def test_build_digest_with_seeded_device_and_alert(db_path):
     assert "Open Home Radar to see the details." in body
 
 
+def test_digest_never_names_a_device_by_its_address(db_path):
+    """A device that announces nothing used to appear in the summary under its IP address."""
+    with models.get_conn(db_path) as conn:
+        silent = models.upsert_device(conn, "02:00:00:DD:EE:02", "192.168.77.2", None, None)
+        named = models.upsert_device(conn, "02:00:00:DD:EE:03", "192.168.77.3", "sm-t510", None)
+        models.set_device_custom_name(conn, named, "Emma's tablet")
+        for device_id, times in ((silent, 3), (named, 1)):
+            for _ in range(times):
+                models.log_traffic(conn, device_id=device_id, domain="bad.example", was_blocked=True,
+                                   block_category="threat")
+        _, body = build_digest(conn)
+        assert "Most came from Unknown device." in body
+        assert "2 new devices joined your network: Emma's tablet, Unknown device." in body
+        for _ in range(5):
+            models.log_traffic(conn, device_id=named, domain="bad.example", was_blocked=True,
+                               block_category="threat")
+        _, later = build_digest(conn)
+        assert "Most came from Emma's tablet." in later
+    for text in (body, later):
+        assert "192.168." not in text and "02:00:00" not in text and "sm-t510" not in text
+
+
 def test_digest_lists_a_limited_number_of_new_devices(db_path):
     with models.get_conn(db_path) as conn:
         for i in range(45):
