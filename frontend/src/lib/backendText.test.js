@@ -120,8 +120,14 @@ describe("translateBackend in Spanish", () => {
     expect(tb("Ana's iPhone joined your network")).toBe("Ana's iPhone se conectó a tu red");
     expect(tb("New alert: New device connected")).toBe("Nueva alerta: Se conectó un dispositivo nuevo");
     expect(tb("\"Suspicious connection: 1.2.3.4\" was resolved.")).toBe("Se resolvió «Conexión sospechosa: 1.2.3.4».");
-    expect(tb("Stopped 1 dangerous connection from Laptop")).toBe("Se detuvo 1 conexión peligrosa de Laptop");
-    expect(tb("Stopped 5 dangerous connections")).toBe("Se detuvieron 5 conexiones peligrosas");
+    expect(tb("Stopped 1 lookup of a dangerous website from Laptop")).toBe("Se detuvo 1 consulta de un sitio web peligroso desde Laptop");
+    expect(tb("Stopped 5 lookups of dangerous websites")).toBe("Se detuvieron 5 consultas de sitios web peligrosos");
+    expect(tb("You blocked 1 device.")).toBe("Bloqueaste 1 dispositivo.");
+    expect(tb("You blocked 2 devices.")).toBe("Bloqueaste 2 dispositivos.");
+    // Bedtimes, on the household's clock; one o'clock is singular in Spanish.
+    expect(tb("Bedtime until 7:00 AM")).toMatch(/^Hora de dormir hasta las 7:00\s*a\.\s*m\.$/);
+    expect(tb("Bedtime starts at 1:30 PM")).toMatch(/^La hora de dormir empieza a la 1:30\s*p\.\s*m\.$/);
+    expect(tb("Bedtime until 12:15 AM")).toMatch(/^Hora de dormir hasta las 12:15\s*a\.\s*m\.$/);
     expect(tb("Laptop's safety score dropped to 60")).toBe("La puntuación de seguridad de Laptop bajó a 60");
     expect(tb("It dropped from 100 to 94. Reason: Blocked from known malware sites 2 times: -6."))
       .toBe("Bajó de 100 a 94. Motivo: Bloqueado al intentar entrar en sitios de malware conocidos 2 veces: -6.");
@@ -153,12 +159,12 @@ describe("translateBackend in Spanish", () => {
   });
 
   it("translates the weekly summary", () => {
-    expect(tb("3 dangerous connections stopped this week, and 1 new device joined."))
-      .toBe("Esta semana se detuvieron 3 conexiones peligrosas y se unió 1 dispositivo nuevo.");
+    expect(tb("3 lookups of dangerous websites stopped this week, and 1 new device joined."))
+      .toBe("Esta semana se detuvieron 3 consultas de sitios web peligrosos y se unió 1 dispositivo nuevo.");
     expect(tb("This week: 5 new devices joined and 3 alerts raised.")).toBe("Esta semana: se unieron 5 dispositivos nuevos y hubo 3 alertas.");
     expect(tb("This week: 1 alert raised.")).toBe("Esta semana: hubo 1 alerta.");
-    expect(tb("Home Radar stopped 4 dangerous connections. Most came from Kids' tablet."))
-      .toBe("Home Radar detuvo 4 conexiones peligrosas. La mayoría vino de Kids' tablet.");
+    expect(tb("Home Radar stopped 4 lookups of dangerous websites. Most came from Kids' tablet."))
+      .toBe("Home Radar detuvo 4 consultas de sitios web peligrosos. La mayoría vino de Kids' tablet.");
     // The listed names are devices' own names and stay as they are.
     expect(tb("5 new devices joined your network: 192.0.2.1, Espressif device, Wi-Fi router."))
       .toBe("Se unieron 5 dispositivos nuevos a tu red: 192.0.2.1, Espressif device, Wi-Fi router.");

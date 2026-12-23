@@ -10,6 +10,7 @@
 // translated sentence by sentence. Anything not recognised is returned as it
 // came: a new backend sentence stays in English until someone translates it,
 // and a device name the family chose is never run through the dictionary.
+import { clockLabel } from "../components/clock";
 import { deviceTypeLabel } from "../insights";
 import { getLanguage, t } from "./i18n";
 import { names as esNames, patterns as esPatterns } from "../i18n/es/backend-text";
@@ -36,6 +37,11 @@ function helpers(language, depth) {
     name: (piece) => translateFrom(piece, language.names, language, depth + 1) ?? piece,
     // "smart tv" / "iot_device" -> the device type as shown elsewhere in the app.
     type: (words) => deviceTypeLabel(String(words).trim().toLowerCase().replace(/\s+/g, "_")),
+    // "9:00 PM" as the reader writes it, with its article: "las 9:00 p. m.", "la 1:30 a. m.".
+    clock: (text) => {
+      const [, hour, minute, half] = /^(\d{1,2}):(\d{2}) ([AP])M$/.exec(text);
+      return `${Number(hour) === 1 ? "la" : "las"} ${clockLabel(`${(Number(hour) % 12) + (half === "P" ? 12 : 0)}:${minute}`)}`;
+    },
     upperFirst,
     lowerFirst,
   };

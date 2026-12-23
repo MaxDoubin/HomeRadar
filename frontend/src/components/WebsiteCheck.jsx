@@ -2,21 +2,27 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/serverText";
-import { allowDomain, categoryWords, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
+import { allowDomain, blockReason, checkDomain, deviceLabel, DURATIONS, isMissing, looksLikeDomain } from "../lib/dnsApi";
 import { Notice } from "./Notice";
 import { useToast } from "./Toast";
 
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
-// (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed.
-export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, onAllowed }) {
+// (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed,
+// devices (the dashboard's list; fetched when it is needed and not given), onNavigate.
+//
+// Rules differ per device, so without a fixed device the person can choose one, and an
+// answer about the whole home always names the devices it does not hold for.
+export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, devices: given, onNavigate, onAllowed }) {
   const toast = useToast();
   const [domain, setDomain] = useState(initialDomain);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
-  const [devices, setDevices] = useState(null);
+  const [fetched, setFetched] = useState(null);
+  const devices = given || fetched;
+  const [checkFor, setCheckFor] = useState(deviceId != null ? String(deviceId) : "");
   const [scope, setScope] = useState(deviceId != null ? String(deviceId) : "household");
   const [minutes, setMinutes] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -24,10 +30,14 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const [allowing, setAllowing] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const inputRef = useRef(null);
+  const verdictRef = useRef(null);
+  const toVerdict = useRef(false);
   const warningRef = useRef(null);
+  // A device button that was pressed is gone once the new answer is here.
+  useEffect(() => { if (result && toVerdict.current) { toVerdict.current = false; verdictRef.current?.focus(); } }, [result]);
   useEffect(() => { if (confirming) warningRef.current?.focus(); }, [confirming]);
 
-  const run = async (value) => {
+  const run = async (value, forDevice = checkFor) => {
     const text = value.trim();
     setResult(null); setError(""); setConfirming(false); setUnderstood(false); setAllowed(false);
     if (!looksLikeDomain(text)) {
@@ -37,7 +47,9 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     }
     setBusy(true);
     try {
-      setResult(await checkDomain(text, deviceId));
+      setResult(await checkDomain(text, forDevice === "" ? null : Number(forDevice)));
+      // Whoever asked about one device most likely wants to allow it there, not for everybody.
+      setScope(forDevice === "" ? "household" : forDevice);
     } catch (err) {
       if (isMissing(err) && !/device/i.test(err.message || "")) setMissing(true);
       else setError(err.message || t("Couldn't check that website just now. Try again in a moment."));
@@ -47,13 +59,26 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   };
   const submit = (event) => { event.preventDefault(); run(domain); };
   useEffect(() => { if (autoCheck && initialDomain) run(initialDomain); }, []);
+  const pickDevice = (id) => {
+    setCheckFor(String(id));
+    toVerdict.current = true;
+    run(result.domain, String(id));
+  };
 
   // Only fetch the device list when the person might choose one device.
   const canAllow = result?.blocked && result.overridable;
   useEffect(() => {
     if (!canAllow || deviceId != null || devices) return;
-    api("/devices").then((list) => setDevices(Array.isArray(list) ? list : [])).catch(() => setDevices([]));
+    api("/devices").then((list) => setFetched(Array.isArray(list) ? list : [])).catch(() => setFetched([]));
   }, [canAllow, deviceId, devices]);
+
+  const nameOf = (id, fallback) => { const match = (devices || []).find((item) => Number(item.id) === Number(id)); return match ? deviceLabel(match) : fallback; };
+  const checkedDevice = result?.device_id != null && deviceId == null ? nameOf(result.device_id, t("One device")) : "";
+  // Asked about the home: devices with a rule about this site, and devices where no site opens.
+  const elsewhere = result?.blocked_on || [];
+  const ruled = elsewhere.filter((item) => !item.all_websites);
+  const closed = elsewhere.filter((item) => item.all_websites);
+  const off = result?.protection_on === false;
 
   const doAllow = async (confirmThreat) => {
     setAllowing(true); setError("");
@@ -80,6 +105,10 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   if (missing) return null;
   const input = <form className="inline-form website-check-form" onSubmit={submit}>
     <input ref={inputRef} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck="false" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={t("example.com")} aria-label={t("Website to check")} aria-invalid={error && !result ? "true" : undefined} />
+    {deviceId == null && devices?.length > 0 && <select className="website-check-for" aria-label={t("Check for")} value={checkFor} onChange={(e) => { setCheckFor(e.target.value); setResult(null); }}>
+      <option value="">{t("Any device")}</option>
+      {devices.map((device) => <option key={device.id} value={String(device.id)}>{deviceLabel(device)}</option>)}
+    </select>}
     <button type="submit" disabled={busy || !domain.trim()}>{busy ? t("Checking…") : t("Check")}</button>
   </form>;
   return <article className={`panel website-check${compact ? " compact" : ""}`} aria-label={t("Check a website")}>
@@ -88,18 +117,21 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     {!autoCheck && input}
     {error && <Notice tone="warn" text={error} />}
     {result && <div className="website-result" role="status">
-      <p className={`website-verdict ${result.blocked ? "blocked" : "ok"}`}>
-        <b>{result.domain}</b> {result.blocked ? t("would be blocked") : t("is not blocked")}
+      <p className={`website-verdict ${off ? "" : result.blocked || ruled.length ? "blocked" : "ok"}`} tabIndex={-1} ref={verdictRef}>
+        <b>{result.domain}</b>{off ? "" : ` ${verdict(result, checkedDevice, ruled)}`}
       </p>
-      {result.blocked && <p>{explainBlock(result)}</p>}
+      {off && <div className="website-off"><p><b>{t("Protection isn't running, so nothing is being blocked right now.")}</b>{onNavigate && <> <button type="button" className="link-button" onClick={() => onNavigate("Protection")}>{t("See Protection")}</button></>}</p>
+        <p>{result.blocked ? t("Once it is on, this site would be blocked.") : ruled.length ? t("Once it is on, this site would be blocked on some devices.") : t("Once it is on, this site would open.")}</p></div>}
+      {result.blocked && blockReason(result) && <p>{blockReason(result)}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
       {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
-      {!result.blocked && !result.allowed_by && wasBlocked && <p className="subtle">{t("It was blocked earlier, but a rule has changed since, so nothing is blocking it right now.")}</p>}
-      {!result.blocked && !result.allowed_by && <p className="subtle">{t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.")}</p>}
+      {ruled.length > 0 && <div className="website-devices"><p>{t("No rule for the whole home blocks it, but these devices have their own. Choose one to see why:")}</p>
+        <div className="button-row">{ruled.map((item) => <button key={item.device_id} type="button" className="small-button" disabled={busy} onClick={() => pickDevice(item.device_id)}>{nameOf(item.device_id, item.name)}</button>)}</div></div>}
+      {closed.length > 0 && !off && <p className="subtle">{t("Most websites are closed on these devices right now, this one too, because of a bedtime, a pause or a block: {names}.", { names: closed.map((item) => nameOf(item.device_id, item.name)).join(", ") })}</p>}
+      {!result.blocked && !result.allowed_by && !off && !ruled.length && <p className="subtle">{nothingBlocksIt(result, wasBlocked)}</p>}
       {result.blocked && result.redirects_to && <p className="subtle">{t("It sends visitors on to {target}, and that address is what gets blocked.", { target: result.redirects_to })}</p>}
       {result.safe_version && <p className="subtle">{result.safe_version === "youtube" ? t("It opens in YouTube Restricted Mode.") : t("It opens with safe search on.")}</p>}
       {result.explanation && <p className="subtle">{tServer(result.explanation)}</p>}
-      {result.protection_on === false && <p className="subtle"><b>{t("Protection isn't running, so nothing is being blocked right now. This is what would happen once it is on.")}</b></p>}
       {result.blocked && !result.overridable && !result.explanation && <p className="subtle">{t("This block can't be overridden with an allow rule.")}</p>}
       {canAllow && !allowed && !confirming && <div className="allow-controls">
         {deviceId == null && <label className="field"><span>{t("Allow for")}</span>
@@ -127,15 +159,22 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   </article>;
 }
 
-function explainBlock(result) {
-  const why = categoryWords(result.category);
-  if (result.category === "threat") return t("It's on {why}, so Home Radar stops devices from reaching it to keep your family safe.", { why });
-  return t("It's blocked because of {why}.", { why });
+function verdict(result, device, ruled) {
+  if (result.blocked) return device ? t("would be blocked on {device}", { device }) : t("would be blocked");
+  if (ruled.length) return t("is blocked on some devices");
+  return device ? t("is not blocked on {device}", { device }) : t("is not blocked");
+}
+
+function nothingBlocksIt(result, wasBlocked) {
+  // An answer about the home that does not say which devices were looked at promises less.
+  if (result.device_id == null && !result.blocked_on) return t("No household rule blocks it. One device may still have its own rule, a bedtime or a pause. Choose the device to be sure.");
+  if (wasBlocked) return t("It was blocked earlier, but nothing in Home Radar blocks it now.");
+  return t("Nothing in Home Radar stops it right now. If it still won't open, the problem is probably the website itself or your internet connection.");
 }
 
 // A small "Allow" button used beside blocked domains; expands the same check-and-allow flow.
-export function AllowButton({ domain, deviceId = null }) {
+export function AllowButton({ domain, deviceId = null, devices, onNavigate }) {
   const [open, setOpen] = useState(false);
-  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck wasBlocked initialDomain={domain} deviceId={deviceId} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
+  if (open) return <div className="allow-inline"><WebsiteCheck compact autoCheck wasBlocked initialDomain={domain} deviceId={deviceId} devices={devices} onNavigate={onNavigate} /><button type="button" className="link-button" onClick={() => setOpen(false)}>{t("Close")}</button></div>;
   return <button type="button" className="small-button" onClick={() => setOpen(true)} aria-label={t("Allow {domain}", { domain })}>{t("Allow")}</button>;
 }

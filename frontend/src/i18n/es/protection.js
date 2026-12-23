@@ -62,5 +62,6 @@ export default {
   "Or set it on one device": "O configúralo en un solo dispositivo",
   "Choose a kind of device": "Elige un tipo de dispositivo",
   "No steps available for this kind of device.": "No hay pasos disponibles para este tipo de dispositivo.",
-  "Before you change your router, write down the DNS setting it has now. If this computer is ever off, websites stop opening on the devices that use it. Turn it back on, or put the old setting back, and they open again.": "Antes de cambiar tu router, anota el ajuste de DNS que tiene ahora. Si este equipo se apaga, los sitios web dejan de abrirse en los dispositivos que lo usan. Vuelve a encenderlo, o vuelve a poner el ajuste anterior, y se abrirán de nuevo.",
+  "Before you change your router, write down the DNS setting it has now. If this computer is ever off, websites stop opening on the devices that use it. Turn it back on, or put the old setting back, and they open again.": "Antes de cambiar tu router, anota el ajuste de DNS que tiene ahora. Si esta computadora se apaga, los sitios web dejan de abrirse en los dispositivos que la usan. Vuelve a encenderla, o vuelve a poner el ajuste anterior, y se abrirán de nuevo.",
+  "If this computer is off, websites won't open on that device. To undo this, set DNS back to Automatic.": "Si esta computadora está apagada, los sitios web no se abrirán en ese dispositivo. Para deshacerlo, vuelve a poner el DNS en Automático.",
 };

@@ -23,10 +23,10 @@ export const TEMPLATES = [
   "It dropped from {from} to {to}. Reason: {reason}.",
   "It improved from {from} to {to}.",
   "It dropped from {from} to {to}.",
-  "Stopped 1 dangerous connection from {who}",
-  "Stopped {count} dangerous connections from {who}",
-  "Stopped 1 dangerous connection",
-  "Stopped {count} dangerous connections",
+  "Stopped 1 lookup of a dangerous website from {who}",
+  "Stopped {count} lookups of dangerous websites from {who}",
+  "Stopped 1 lookup of a dangerous website",
+  "Stopped {count} lookups of dangerous websites",
   "{who} tried to reach a known-bad website 1 time this hour. Example: {domain}. It was blocked before it could cause harm.",
   "{who} tried to reach a known-bad website {count} times this hour. Example: {domain}. It was blocked before it could cause harm.",
   "{who} tried to reach a known-bad website 1 time this hour. It was blocked before it could cause harm.",
@@ -56,10 +56,6 @@ export const TEMPLATES = [
   // Outside connections (backend/privacy.py)
   "Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
   "Ad and tracker blocklist ({host})",
-  "Malware & phishing list ({host})",
-  "Adult content list ({host})",
-  "Gambling list ({host})",
-  "Social media list ({host})",
   "Upstream DNS server ({host})",
 ];
 

@@ -3,7 +3,7 @@ export default {
   "My Home": "Mi casa",
   "Step {step} of 3": "Paso {step} de 3",
   "Turn this machine into your network lookout.": "Convierte esta computadora en la vigilante de tu red.",
-  "Home Radar finds the devices on your network, blocks dangerous websites on the ones that use it, and explains anything that needs your attention. Your history stays on this computer.": "Home Radar encuentra los dispositivos de tu red, bloquea sitios web peligrosos en los que lo usan y te explica todo lo que necesita tu atención. Tu historial se queda en este equipo.",
+  "Home Radar finds the devices on your network, blocks dangerous websites on the ones that use it, and explains anything that needs your attention. Your history stays on this computer.": "Home Radar encuentra los dispositivos de tu red, bloquea sitios web peligrosos en los que lo usan y te explica todo lo que necesita tu atención. Tu historial se queda en esta computadora.",
   "What should we call this household?": "¿Cómo llamamos a este hogar?",
   "Choose safe network defaults.": "Elige una configuración de red segura.",
   "Allowed requests go to this upstream DNS service. You'll test one device before changing anything on your router.": "Las solicitudes permitidas van a este servicio DNS. Probarás un dispositivo antes de cambiar nada en tu router.",
@@ -13,7 +13,6 @@ export default {
   "Start with visibility, then activate DNS.": "Primero mira tu red, luego activa el DNS.",
   "Open the dashboard and run a scan.": "Abre el panel y escanea tu red.",
   "Point one device at Home Radar for DNS and make sure it works.": "Configura un dispositivo para usar Home Radar como DNS y comprueba que funciona.",
-  "Then update your router so every device uses it.": "Después actualiza tu router para que todos los dispositivos lo usen.",
   "Browser notifications": "Notificaciones del navegador",
   "Get a notification here when something needs you, while this page is open.": "Recibe aquí una notificación cuando algo necesite tu atención, mientras esta página esté abierta.",
   "Back": "Atrás",
@@ -21,4 +20,5 @@ export default {
   "Saving…": "Guardando…",
   "Open Home Radar": "Abrir Home Radar",
   "Show me how to point devices at Home Radar": "Muéstrame cómo conectar los dispositivos a Home Radar",
+  "Then change your router so nearly every device uses it.": "Después cambia tu router para que casi todos los dispositivos lo usen.",
 };

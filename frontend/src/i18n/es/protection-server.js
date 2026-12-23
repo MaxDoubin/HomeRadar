@@ -18,13 +18,13 @@ export default {
   "Blocking looks fine, but normal websites didn't load through the filter.": "El bloqueo parece estar bien, pero los sitios web normales no cargaron a través del filtro.",
   "Normal websites load, but the blocking check didn't pass.": "Los sitios web normales cargan, pero la prueba de bloqueo no pasó.",
   "A normal website looked up fine.": "Un sitio web normal se consultó sin problemas.",
-  "A normal website didn't resolve. Check the appliance's internet connection.": "No se pudo consultar un sitio web normal. Revisa la conexión a internet del equipo de Home Radar.",
+  "A normal website didn't resolve. Check the appliance's internet connection.": "No se pudo consultar un sitio web normal. Revisa la conexión a internet de la computadora de Home Radar.",
   "There is no blocklist loaded yet, so blocking can't be tested. Update the blocklists first.": "Aún no hay ninguna lista de bloqueo cargada, así que no se puede probar el bloqueo. Actualiza primero las listas de bloqueo.",
   "A known bad website was blocked.": "Se bloqueó un sitio web peligroso conocido.",
   "A known bad website was NOT blocked. It resolved normally.": "Un sitio web peligroso conocido NO se bloqueó. Se consultó con normalidad.",
   "No answer came back in time.": "No llegó ninguna respuesta a tiempo.",
-  "The filter isn't answering on this computer. Restart Home Radar, then try again.": "El filtro no responde en este equipo. Reinicia Home Radar y vuelve a probar.",
-  "Home Radar blocked this normal website itself. A pause or a block rule applies to the machine it runs on.": "El propio Home Radar bloqueó este sitio web normal. Hay una pausa o una regla de bloqueo que se aplica al equipo donde funciona.",
+  "The filter isn't answering on this computer. Restart Home Radar, then try again.": "El filtro no responde en esta computadora. Reinicia Home Radar y vuelve a probar.",
+  "Home Radar blocked this normal website itself. A pause or a block rule applies to the machine it runs on.": "El propio Home Radar bloqueó este sitio web normal. Hay una pausa o una regla de bloqueo que se aplica a la computadora donde funciona.",
   "Your settings allow every website this test could use, so blocking can't be tested. Turn on ad and tracker blocking, or update the blocklists.": "Tu configuración permite todos los sitios que esta prueba podría usar, así que no se puede probar el bloqueo. Activa el bloqueo de anuncios y rastreadores, o actualiza las listas de bloqueo.",
   "A known bad website didn't open, but it wasn't Home Radar that stopped it, so this proves nothing. Another DNS service may be answering instead.": "Un sitio web peligroso conocido no se abrió, pero no fue Home Radar quien lo detuvo, así que esto no demuestra nada. Puede que esté respondiendo otro servicio de DNS.",
 
@@ -35,8 +35,8 @@ export default {
   "This website sends visitors on to an address on the dangerous list, so allowing it won't help.": "Este sitio envía a quienes lo visitan a una dirección de la lista de sitios peligrosos, así que permitirlo no servirá.",
 
   // Setup guide
-  "this appliance's IP address": "la dirección IP del equipo de Home Radar",
-  "Home Radar is listening for DNS on port {port}, not the standard port 53. Routers and phones can only send DNS to port 53, so they can't use it yet. Ask whoever set up the appliance to run it on port 53, or forward port 53 to port {port} on this machine.": "Home Radar está atendiendo las consultas DNS en el puerto {port}, no en el puerto estándar 53. Los routers y los teléfonos solo pueden enviar DNS al puerto 53, así que todavía no pueden usarlo. Pídele a quien instaló el equipo que lo ponga en el puerto 53, o que redirija el puerto 53 al puerto {port} de esta máquina.",
+  "this appliance's IP address": "la dirección IP de la computadora de Home Radar",
+  "Home Radar is listening for DNS on port {port}, not the standard port 53. Routers and phones can only send DNS to port 53, so they can't use it yet. Ask whoever set up the appliance to run it on port 53, or forward port 53 to port {port} on this machine.": "Home Radar está atendiendo las consultas DNS en el puerto {port}, no en el puerto estándar 53. Los routers y los teléfonos solo pueden enviar DNS al puerto 53, así que todavía no pueden usarlo. Pídele a quien instaló Home Radar que lo ponga en el puerto 53, o que redirija el puerto 53 al puerto {port} de esta computadora.",
   "Open your router's settings page (often 192.168.0.1 or 192.168.1.1) and sign in.": "Abre la página de configuración de tu router (suele ser 192.168.0.1 o 192.168.1.1) e inicia sesión.",
   "Find the DNS settings. They are usually under Internet, WAN, LAN or DHCP.": "Busca la configuración de DNS. Suele estar en Internet, WAN, LAN o DHCP.",
   "Set the primary DNS server to {address}. Leave the second DNS box empty, because a second server lets devices skip Home Radar.": "Pon {address} como servidor DNS primario. Deja vacía la casilla del segundo DNS, porque un segundo servidor permite que los dispositivos se salten Home Radar.",

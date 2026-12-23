@@ -69,6 +69,15 @@ describe("AlertGuide server-provided actions", () => {
     expect(onResolve).toHaveBeenCalledWith(9);
   });
 
+  it("says that a block waits for protection when protection is off", async () => {
+    api.mockResolvedValue({ id: 5, is_authorized: 2, protection_on: false });
+    render(<AlertGuide alert={quarantine()} onResolve={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Block" }));
+    expect(screen.getByText(/^Block this device\? .* while it uses Home Radar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, block it" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked as blocked. This takes effect once protection is on."));
+  });
+
   it("shows the error and does not refresh when the call fails", async () => {
     api.mockRejectedValue(new Error("Router said no"));
     const onResolve = vi.fn();
@@ -92,6 +101,6 @@ describe("AlertGuide server-provided actions", () => {
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Bloquear" }));
     expect(screen.getByRole("button", { name: "Sí, bloquearlo" })).toBeInTheDocument();
-    expect(screen.getByText("¿Bloquear este dispositivo? Los sitios web y la mayoría de las apps dejarán de funcionar en él. Seguirá conectado a tu Wi-Fi.")).toBeInTheDocument();
+    expect(screen.getByText("¿Bloquear este dispositivo? Los sitios web y la mayoría de las apps dejarán de funcionar en él mientras use Home Radar. Seguirá conectado a tu Wi-Fi.")).toBeInTheDocument();
   });
 });

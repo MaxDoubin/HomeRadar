@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
@@ -41,10 +41,28 @@ describe("Privacy - Your data", () => {
     expect(await screen.findByText("Blocklist download")).toBeInTheDocument();
     expect(screen.getByText("Home Radar talks to 1 outside place.")).toBeInTheDocument();
     expect(screen.getByText("In use")).toBeInTheDocument();
-    expect(screen.getByText("Off")).toBeInTheDocument();
+    // What is off waits in a closed section at the end, with no "how to turn it off".
+    const idle = screen.getByText("Not in use (1)").closest("details");
+    expect(idle).not.toHaveAttribute("open");
+    expect(within(idle).getByText("Email digest")).toBeInTheDocument();
+    expect(within(idle).getByText("Off")).toBeInTheDocument();
+    expect(within(idle).queryByText("How to turn it off")).toBeNull();
     expect(screen.getByText("Set HOMERADAR_BLOCKLIST_URLS to empty.")).toBeInTheDocument();
     expect(screen.getByText("Your browsing history")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Who's tracking you?" })).toBeInTheDocument();
+  });
+
+  it("says a list that is not updated still works, and shows one entry with all its addresses", async () => {
+    setup({ "GET /privacy/connections": { ...connections, connections: [{ id: "category-threat", name: "Malware & phishing list", kind: "category_download", state: "downloaded", enabled: false,
+      destination: "one.example/a", destinations: ["one.example/a", "two.example/b"], purpose: "Downloads a public list.", data_sent: "Nothing about you.", how_to_disable: "Set X.", last_used_at: "2026-07-01T00:00:00+00:00" }] } });
+    render(<Privacy />);
+    const row = (await screen.findByText("Malware & phishing list")).closest("li");
+    expect(within(row).getByText("Downloaded, not updating")).toBeInTheDocument();
+    expect(within(row).getByText("The list you have keeps working.")).toBeInTheDocument();
+    expect(within(row).getByText("one.example/a")).toBeInTheDocument();
+    expect(within(row).getByText("two.example/b")).toBeInTheDocument();
+    expect(within(row).queryByText("Off")).toBeNull();
+    expect(screen.queryByText(/Not in use/)).toBeNull();
   });
 
   it("validates and saves retention with feedback", async () => {
@@ -104,6 +122,8 @@ describe("Privacy - Your data", () => {
     expect(confirm).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
     expect(await screen.findByText(/Deleted 1,203 items|Deleted 1203 items/)).toBeInTheDocument();
+    // The confirmation is gone; the keyboard stays with the choices instead of the page top.
+    expect(screen.getByRole("group", { name: "What should be deleted?" })).toHaveFocus();
     expect(JSON.parse(confirm.mock.calls[0][0].body)).toEqual({ confirmation_token: "tok1", scope: ["alerts", "traffic"] });
   });
 
@@ -126,6 +146,7 @@ describe("Privacy - Your data", () => {
     await userEvent.click(screen.getByRole("button", { name: "Review what will be deleted" }));
     await userEvent.click(await screen.findByRole("button", { name: "Keep my history" }));
     expect(await screen.findByText("Nothing was deleted.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "What should be deleted?" })).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Review what will be deleted" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete permanently" }));
     await waitFor(() => expect(screen.getByText(/confirmation expired/)).toBeInTheDocument());

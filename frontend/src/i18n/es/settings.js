@@ -103,7 +103,7 @@ export default {
   "{count} website lookups": "{count} consultas de sitios web",
   "a {time} bedtime for {name}": "una hora de dormir a las {time} para {name}",
   "Alert triggered. Check Home or Alerts.": "Alerta activada. Revisa Inicio o Alertas.",
-  "Demo mode isn't enabled on this appliance. Set HOMERADAR_DEMO_MODE=true to turn it on.": "El modo de demostración no está activado en este equipo. Define HOMERADAR_DEMO_MODE=true para activarlo.",
+  "Demo mode isn't enabled on this appliance. Set HOMERADAR_DEMO_MODE=true to turn it on.": "El modo de demostración no está activado en esta computadora. Define HOMERADAR_DEMO_MODE=true para activarlo.",
   "Error: {message}": "Error: {message}",
 
   // DNS settings

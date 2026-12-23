@@ -61,6 +61,7 @@ export function DnsPrintSheet({ address, steps, osSteps, portNote, port }) {
       {steps.length ? <ol>{steps.map((step, index) => <li key={index}>{tServer(step, vars)}</li>)}</ol> : <p>{t("No router steps available.")}</p>}
     </section>
     <h2>{t("Or set it on one device")}</h2>
+    <p>{t("If this computer is off, websites won't open on that device. To undo this, set DNS back to Automatic.")}</p>
     <div className="dns-print-devices">
       {DEVICE_TABS.map((item) => {
         const list = osSteps[item.key] || [];
@@ -153,6 +154,7 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2 }) {
     </div>}
     <div className="dns-guide-step">
       <Sub>{t("Or set it on one device")}</Sub>
+      <div className="notice" role="note"><p>{t("If this computer is off, websites won't open on that device. To undo this, set DNS back to Automatic.")}</p></div>
       <div className="tab-row" role="tablist" aria-label={t("Choose a kind of device")}>
         {DEVICE_TABS.map((item, index) => <button key={item.key} role="tab" id={`dns-tab-${item.key}`} aria-selected={tab === item.key} aria-controls="dns-tab-panel" tabIndex={tab === item.key ? 0 : -1} ref={(node) => { tabRefs.current[item.key] = node; }} className={tab === item.key ? "selected" : ""} onClick={() => setTab(item.key)} onKeyDown={(event) => onKey(event, index)}>{t(item.label)}</button>)}
       </div>

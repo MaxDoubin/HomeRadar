@@ -6,7 +6,6 @@ export default {
   "Demo scenarios": "Escenarios de demostración",
   "Try a scenario": "Prueba un escenario",
   "Unknown device joins": "Se conecta un dispositivo desconocido",
-  "Malware connection": "Conexión de malware",
   "Wi-Fi attack": "Ataque al wifi",
   "Camera awake at 3 AM": "Cámara activa a las 3 a. m.",
   "Playing {step} of {total}…": "Reproduciendo {step} de {total}…",
@@ -27,7 +26,7 @@ export default {
   "Internet": "Internet",
   "Router": "Router",
   "Home Radar": "Home Radar",
-  "Checks website lookups": "Revisa las consultas de sitios",
+  "Checks website lookups": "Revisa sitios web",
   "Blocked {target}": "Se bloqueó {target}",
   "Devices on your network": "Dispositivos en tu red",
   "Manufacturer": "Fabricante",
@@ -82,4 +81,5 @@ export default {
   "simulated": "simulada",
   "Nothing suspicious lately. Home Radar is watching 1 device.": "Nada sospechoso últimamente. Home Radar está vigilando 1 dispositivo.",
   "Nothing suspicious lately. Home Radar is watching {count} devices.": "Nada sospechoso últimamente. Home Radar está vigilando {count} dispositivos.",
+  "Dangerous website": "Sitio web peligroso",
 };

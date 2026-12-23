@@ -45,7 +45,7 @@ describe("WebsiteCheck", () => {
     await userEvent.type(screen.getByLabelText("Website to check"), "ads.example.com");
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(await screen.findByText("would be blocked")).toBeInTheDocument();
-    expect(screen.getByText(/an ad and tracker list/)).toBeInTheDocument();
+    expect(screen.getByText("It's on a list of ads and trackers, so Home Radar blocks it.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Allow this website" }));
     await waitFor(() => expect(calls("POST /dns/allow")).toHaveLength(1));
     expect(JSON.parse(calls("POST /dns/allow")[0][1].body)).toMatchObject({ domain: "ads.example.com", scope: "household", confirm_threat: false });
@@ -79,6 +79,21 @@ describe("WebsiteCheck", () => {
   it("says when nothing is really being blocked, because protection is off", async () => {
     await check({ ...blockedAds, protection_on: false });
     expect(screen.getByText(/^Protection isn't running, so nothing is being blocked right now\./)).toBeInTheDocument();
+  });
+  it("puts the protection note first, with the way there, and says what would happen after that", async () => {
+    const onNavigate = vi.fn();
+    routes["GET /dns/check"] = { ...blockedAds, domain: "fine.example", blocked: false, category: null, reason: null, matched_rule: null, protection_on: false, blocked_on: [] };
+    render(<WebsiteCheck devices={[]} onNavigate={onNavigate} />);
+    await userEvent.type(screen.getByRole("textbox"), "fine.example{Enter}");
+    expect(await screen.findByText("Once it is on, this site would open.")).toBeInTheDocument();
+    // Neither a verdict nor advice about the site: nothing was filtering in the first place.
+    expect(screen.queryByText(/is not blocked|problem is probably the website/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "See Protection" }));
+    expect(onNavigate).toHaveBeenCalledWith("Protection");
+    cleanup();
+    await check({ ...blockedAds, protection_on: false });
+    expect(screen.getByText("Once it is on, this site would be blocked.")).toBeInTheDocument();
+    expect(screen.queryByText("would be blocked")).toBeNull();
   });
   it("stays quiet about protection while it is running, and with an older answer", async () => {
     await check({ ...blockedAds, protection_on: true });

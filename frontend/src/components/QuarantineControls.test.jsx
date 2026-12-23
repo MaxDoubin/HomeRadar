@@ -77,6 +77,15 @@ describe("QuarantineControls", () => {
     expect(calls("GET /quarantine/devices").length).toBeGreaterThanOrEqual(3);
   });
 
+  it("does not claim a device is blocked while protection is off", async () => {
+    routes["PATCH /devices/7/authorization"] = { id: 7, is_authorized: 2, protection_on: false };
+    render(<QuarantineControls />);
+    await screen.findByText("new-phone");
+    await userEvent.click(within(row("new-phone")).getByRole("button", { name: "Block" }));
+    expect(await screen.findByText("Marked as blocked. This takes effect once protection is on.")).toBeInTheDocument();
+    expect(screen.queryByText("new-phone is blocked.")).toBeNull();
+  });
+
   it("starts 1 hour / 4 hour / 1 day guest passes and ends one", async () => {
     routes["POST /devices/7/guest-pass"] = { device_id: 7, hours: 1, guest_pass_until: "2026-01-01T00:00:00+00:00" };
     routes["DELETE /devices/8/guest-pass"] = { device_id: 8, ended: true };

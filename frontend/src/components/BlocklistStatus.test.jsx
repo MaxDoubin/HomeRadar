@@ -59,7 +59,7 @@ describe("BlocklistStatus", () => {
     render(<BlocklistStatus data={{ status: { blocklist_domains: 277782, blocklist_status: "ready", dns_enabled: false }, blocklists: detail({ domain_count: 277782 }) }} onOpenSettings={() => {}} onOpenProtection={onOpenProtection} />);
     expect(screen.queryByText(/^Blocking/)).toBeNull();
     expect(screen.getByText(/Protection is off\. Nothing is being blocked\./)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Open the Protection page" }));
+    await userEvent.click(screen.getByRole("button", { name: "See Protection: Open the Protection page" }));
     expect(onOpenProtection).toHaveBeenCalledTimes(1);
   });
   it("mentions a list that has gone stale", () => {

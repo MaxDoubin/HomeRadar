@@ -29,7 +29,7 @@ const ALERT_GUIDES = [
     kind: "new_device",
     match: /new device/i,
     meaning: "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.",
-    action: "Recognize it? Mark it as yours. If not, block it so websites and most apps stop working on it. To take it off your Wi-Fi completely, change your Wi-Fi password.",
+    action: "Recognize it? Mark it as yours. If not, block it: websites and most apps stop working on it while it uses Home Radar. To take it off your Wi-Fi completely, change your Wi-Fi password.",
   },
   {
     kind: "deauth",

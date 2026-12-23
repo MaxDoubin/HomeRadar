@@ -15,7 +15,7 @@ export { HabitProfile, timeAgo };
 
 export const SCENARIOS = [
   { kind: "new_device", label: "Unknown device joins", icon: "devices" },
-  { kind: "malicious_dns", label: "Malware connection", icon: "stop" },
+  { kind: "malicious_dns", label: "Dangerous website", icon: "stop" },
   { kind: "deauth", label: "Wi-Fi attack", icon: "wave" },
 ];
 // Offered only when the appliance supports learned habits (feature-detected).
@@ -152,7 +152,7 @@ function LiveMap({ devices, event, onSelect }) {
         aria-label={nodeDescription(device)} title={nodeDescription(device)}>
         <span className="node-dot"><DeviceIcon type={device.device_type} />{isFocus && kind === "new_device" && <span key={event.id} className="scan-ring" aria-hidden="true" />}</span>
         <span className="node-label">{mapLabel(device)}</span>
-        <span className="node-meta">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
+        <span className="node-meta" aria-hidden="true">{state === "blocked" ? t("Blocked") : state === "pending" ? t("Needs review") : device.ip}</span>
       </button>;
     })}
     {kind === "malicious_dns" && focus && <span key={event.id} className="packet" aria-hidden="true" style={{

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Notice } from "./Notice";
+import { blockedText } from "../lib/dnsApi";
 import { t } from "../lib/i18n";
 
 // What each backend mode (backend/quarantine.py MODES) really does, in a parent's words.
@@ -87,8 +88,8 @@ export function QuarantineControls() {
   }, t("Couldn't change that setting. Try again in a moment."));
 
   const authorize = (device, state) => run(`row-${device.id}`, async () => {
-    await api(`/devices/${device.id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
-    setNotice({ tone: "good", text: state === 1 ? t("{name} is approved and can use the internet.", { name: deviceName(device) }) : t("{name} is blocked.", { name: deviceName(device) }) });
+    const updated = await api(`/devices/${device.id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
+    setNotice({ tone: "good", text: state === 1 ? t("{name} is approved and can use the internet.", { name: deviceName(device) }) : blockedText(updated, t("{name} is blocked.", { name: deviceName(device) })) });
     await loadDevices();
   }, t("Couldn't save that decision. Try again in a moment."));
 

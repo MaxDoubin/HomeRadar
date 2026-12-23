@@ -4,6 +4,15 @@
 .website-check-form { margin-top: 8px; }
 .website-result { margin-top: 12px; display: grid; gap: 6px; }
 .website-result p { margin: 0; }
+.website-result, .website-verdict { min-width: 0; overflow-wrap: anywhere; }
+.website-verdict:focus-visible { outline-offset: 4px; }
+.website-check-form { flex-wrap: wrap; }
+.website-check-form input { flex: 1 1 220px; min-width: 0; }
+.website-check-for { flex: 0 1 220px; min-width: 0; max-width: 100%; }
+.website-off { display: grid; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); }
+.website-devices { display: grid; gap: 8px; }
+.website-devices .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.website-devices .button-row button { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .website-verdict { font-size: 17px; }
 .website-verdict.blocked { color: var(--warn); }
 .website-verdict.ok { color: var(--accent); }
@@ -35,6 +44,7 @@
 .device-protection .field { margin-bottom: 8px; }
 @media (max-width: 640px) {
   .allow-controls { align-items: stretch; flex-direction: column; }
+  .website-check-for { flex: 1 1 100%; }
   .allowed-list li { flex-wrap: wrap; }
 }
 .threat-warning:focus { outline: 2px solid var(--danger); outline-offset: 2px; }

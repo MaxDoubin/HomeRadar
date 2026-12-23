@@ -8,6 +8,33 @@ import {
 } from "../lib/protectionApi";
 import { timeAgo } from "../lib/time";
 
+// "downloaded": the file is here and working, and is not fetched again. Calling that "off"
+// would sound like the protection itself is off.
+const CONNECTION_STATES = {
+  in_use: { label: "In use", tone: "warn" },
+  downloaded: { label: "Downloaded, not updating", tone: "good" },
+  off: { label: "Off", tone: "good" },
+};
+const stateOf = (c) => (CONNECTION_STATES[c.state] ? c.state : c.enabled ? "in_use" : "off");
+
+function Connection({ connection: c }) {
+  const state = stateOf(c);
+  const places = c.destinations?.length ? c.destinations : c.destination ? [c.destination] : [];
+  return <li className={state === "off" ? "off" : "on"}>
+    <div className="connection-head">
+      <strong>{serverText(c.name)}</strong>
+      <span className={`coverage-pill ${CONNECTION_STATES[state].tone}`}>{t(CONNECTION_STATES[state].label)}</span>
+    </div>
+    <p>{serverText(c.purpose)}{state === "downloaded" && <> <b>{t("The list you have keeps working.")}</b></>}</p>
+    <dl>
+      {places.length > 0 && <><dt>{t("Talks to")}</dt><dd>{places.map((place) => <span key={place} className="connection-place">{serverText(place)}</span>)}</dd></>}
+      <dt>{t("What it sends")}</dt><dd>{serverText(c.data_sent)}</dd>
+      {state !== "off" && <><dt>{t("Last used")}</dt><dd>{c.last_used_at ? timeAgo(c.last_used_at) : t("Not yet")}</dd></>}
+    </dl>
+    {c.how_to_disable && <details><summary>{state === "off" ? t("More about this") : t("How to turn it off")}</summary><p>{serverText(c.how_to_disable)}</p></details>}
+  </li>;
+}
+
 export function Connections() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -19,21 +46,14 @@ export function Connections() {
   if (error) return <p className="subtle">{t("Couldn't load the list of outside connections.")}</p>;
   if (!data) return <p className="empty">{t("Loading…")}</p>;
   const connections = data.connections || [];
+  const idle = connections.filter((c) => stateOf(c) === "off");
   return <>
     {data.summary?.text && <p className="lead-small">{serverText(data.summary.text)}</p>}
-    <ul className="connection-list">{connections.map((c) => <li key={c.id} className={c.enabled ? "on" : "off"}>
-      <div className="connection-head">
-        <strong>{serverText(c.name)}</strong>
-        <span className={`coverage-pill ${c.enabled ? "warn" : "good"}`}>{c.enabled ? t("In use") : t("Off")}</span>
-      </div>
-      <p>{serverText(c.purpose)}</p>
-      <dl>
-        {c.destination && <><dt>{t("Talks to")}</dt><dd>{serverText(c.destination)}</dd></>}
-        <dt>{t("What it sends")}</dt><dd>{serverText(c.data_sent)}</dd>
-        {c.enabled && <><dt>{t("Last used")}</dt><dd>{c.last_used_at ? timeAgo(c.last_used_at) : t("Not yet")}</dd></>}
-      </dl>
-      {c.how_to_disable && <details><summary>{t("How to turn it off")}</summary><p>{serverText(c.how_to_disable)}</p></details>}
-    </li>)}</ul>
+    <ul className="connection-list">{connections.filter((c) => stateOf(c) !== "off").map((c) => <Connection key={c.id} connection={c} />)}</ul>
+    {idle.length > 0 && <details className="connections-idle">
+      <summary>{t("Not in use ({count})", { count: idle.length })}</summary>
+      <ul className="connection-list">{idle.map((c) => <Connection key={c.id} connection={c} />)}</ul>
+    </details>}
     {data.never_sent?.length > 0 && <div className="never-sent">
       <h4>{t("Home Radar never sends")}</h4>
       <ul>{data.never_sent.map((item, i) => <li key={i}><Icon name="check" />{serverText(item)}</li>)}</ul>
@@ -143,7 +163,14 @@ export function DeleteHistory() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState({ tone: "", text: "" });
   const confirmTitle = useRef(null);
-  useEffect(() => { if (pending) confirmTitle.current?.focus(); }, [pending]);
+  const scopes = useRef(null);
+  const wasPending = useRef(false);
+  // The review replaces the list and the other way round, so the focus has to follow.
+  useEffect(() => {
+    if (pending) confirmTitle.current?.focus();
+    else if (wasPending.current) scopes.current?.focus();
+    wasPending.current = Boolean(pending);
+  }, [pending]);
   const toggle = (key) => { setScope((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key])); setStatus({ tone: "", text: "" }); };
   const review = async () => {
     setBusy(true);
@@ -173,7 +200,7 @@ export function DeleteHistory() {
   return <div>
     <p className="subtle">{t("Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.")}</p>
     {!pending && <>
-      <fieldset className="scope-picker"><legend>{t("What should be deleted?")}</legend>
+      <fieldset className="scope-picker" ref={scopes} tabIndex={-1}><legend>{t("What should be deleted?")}</legend>
         {SCOPES.map((s) => <label key={s.key} className="scope-option"><input type="checkbox" checked={scope.includes(s.key)} onChange={() => toggle(s.key)} /><span><b>{t(s.label)}</b><small>{t(s.hint)}</small></span></label>)}
       </fieldset>
       <button onClick={review} disabled={busy || !scope.length}>{busy ? t("Checking…") : t("Review what will be deleted")}</button>

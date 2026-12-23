@@ -2,6 +2,8 @@
 // Every caller treats a 404 as "this Home Radar is too old for the feature": use
 // isMissing(err) to hide the control instead of showing an error.
 import { api } from "../api";
+import { clockLabel } from "../components/clock";
+import { t } from "./i18n";
 
 export const isMissing = (err) => err?.status === 404;
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
@@ -31,20 +33,30 @@ export const resetDeviceSafeSearch = (deviceId) => api(`/devices/${deviceId}/dns
 export const getBypass = () => api("/dns/bypass");
 export const setBypass = (changes) => api("/dns/bypass", json("PUT", changes));
 
-// Plain-English wording for the "why" fields returned by /dns/check.
-const CATEGORY_WORDS = {
-  threat: "a list of known malware, phishing or scam sites",
-  ads_trackers: "an ad and tracker list",
-  adult: "the adult websites category",
-  gambling: "the gambling category",
-  social: "the social media category",
-  gaming: "the gaming category",
-  streaming: "the streaming category",
-  policy: "a household rule (such as bedtime or a custom block)",
-  quarantine: "a device that is waiting for your approval",
-  bypass: "protection against apps skipping Home Radar",
+// Why a website is blocked, one whole sentence per kind so every language can say it well.
+const BLOCK_REASONS = {
+  threat: "It's on a list of known malware, phishing or scam sites, so Home Radar stops devices from reaching it to keep your family safe.",
+  ads_trackers: "It's on a list of ads and trackers, so Home Radar blocks it.",
+  adult: "It's on the list of adult websites, which you chose to block.",
+  gambling: "It's on the list of gambling websites, which you chose to block.",
+  social: "It's on the list of social media websites, which you chose to block.",
+  gaming: "It's on the list of gaming websites, which you chose to block.",
+  streaming: "It's on the list of streaming websites, which you chose to block.",
+  policy: "It's on the blocked websites list of this device.",
+  bypass: "Apps can use it to skip Home Radar, and you chose to stop that.",
 };
-export const categoryWords = (category) => CATEGORY_WORDS[category] || "one of Home Radar's block lists";
+
+// `result` is the answer of /dns/check. "" when its own `explanation` says it all.
+export function blockReason(result) {
+  if (result.bedtime_until) return t("It's bedtime on this device until {time}.", { time: clockLabel(result.bedtime_until) });
+  if (result.explanation && (result.category === "policy" || result.category === "quarantine")) return "";
+  return t(BLOCK_REASONS[result.category] || "It's on one of Home Radar's block lists.");
+}
+
+// What to say after somebody blocked a device. `reply` is the answer of the server: a block
+// only does something while protection runs, so it never claims more than that.
+export const blockedText = (reply, done) => (reply?.protection_on === false
+  ? t("Marked as blocked. This takes effect once protection is on.") : done);
 
 export const DURATIONS = [
   { value: "", label: "For good" },

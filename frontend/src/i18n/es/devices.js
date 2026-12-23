@@ -87,8 +87,6 @@ export default {
   "Every night, {window}.": "Todas las noches, {window}.",
   "Every night, {window}": "Todas las noches, {window}",
   "Stop websites and most apps on this device every night.": "Haz que los sitios web y la mayoría de las apps dejen de funcionar en este dispositivo todas las noches.",
-  "Offline from": "Sin conexión desde",
-  "Back online at": "De nuevo en línea a las",
   "Bedtime starts": "Inicio de la hora de dormir",
   "Bedtime ends": "Fin de la hora de dormir",
   "9 PM to 7 AM": "9 p. m. a 7 a. m.",
@@ -97,7 +95,6 @@ export default {
   "Turn off": "Desactivar",
   "Checking schedules…": "Revisando horarios…",
   "No bedtimes yet. Open a device to give it one, like 9:00 PM to 7:00 AM for a kid's tablet.": "Aún no hay horas de dormir. Abre un dispositivo para ponerle una, como de 9:00 p. m. a 7:00 a. m. para la tableta de un niño.",
-  "Offline now": "Sin conexión ahora",
 
   // Vulnerabilities, tracking, security card
   "Known vulnerabilities": "Vulnerabilidades conocidas",
@@ -125,4 +122,6 @@ export default {
   "Typical activity by hour of day": "Actividad típica por hora del día",
   "Websites you always allow still open at bedtime.": "Los sitios que siempre permites se siguen abriendo a la hora de dormir.",
   "Not known right now. Another device has its old address.": "No se sabe ahora. Otro dispositivo tiene su dirección anterior.",
+  "Bedtime now": "Hora de dormir ahora",
+  "Paused now": "En pausa ahora",
 };

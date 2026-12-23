@@ -28,7 +28,7 @@ export default {
 
   // Your data: outside connections
   "Your data": "Tus datos",
-  "Home Radar keeps its history on this computer. Here's what it contacts, how long it remembers things, and how to take a copy with you or erase it.": "Home Radar guarda su historial en este equipo. Aquí ves con qué se conecta, cuánto tiempo recuerda las cosas y cómo llevarte una copia o borrarlo.",
+  "Home Radar keeps its history on this computer. Here's what it contacts, how long it remembers things, and how to take a copy with you or erase it.": "Home Radar guarda su historial en esta computadora. Aquí ves con qué se conecta, cuánto tiempo recuerda las cosas y cómo llevarte una copia o borrarlo.",
   "Outside connections": "Conexiones externas",
   "How long to keep history": "Cuánto tiempo guardar el historial",
   "Download my data": "Descargar mis datos",
@@ -65,7 +65,7 @@ export default {
   "The download didn't work. Try again.": "La descarga no funcionó. Inténtalo de nuevo.",
 
   // Your data: delete history
-  "Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.": "Borra el historial guardado en este equipo. Esto no se puede deshacer. Se conservan tus dispositivos, las reglas de la familia y la configuración. Las copias de seguridad hechas antes todavía tienen el historial hasta que otras más nuevas las reemplacen.",
+  "Remove stored history from this computer. This can't be undone. Your devices, family rules and settings are kept. Backups made before now still hold the history until newer backups replace them.": "Borra el historial guardado en esta computadora. Esto no se puede deshacer. Se conservan tus dispositivos, las reglas de la familia y la configuración. Las copias de seguridad hechas antes todavía tienen el historial hasta que otras más nuevas las reemplacen.",
   "What should be deleted?": "¿Qué quieres eliminar?",
   "Which sites your devices looked up": "Qué sitios consultaron tus dispositivos",
   "Past alerts, including resolved ones": "Alertas pasadas, incluidas las resueltas",
@@ -95,4 +95,8 @@ export default {
   "remembered website names": "nombres de sitios web recordados",
   "learned habits": "hábitos aprendidos",
   "unusual hours": "horas fuera de lo normal",
+  "Downloaded, not updating": "Descargada, sin actualizar",
+  "The list you have keeps working.": "La lista que ya tienes sigue funcionando.",
+  "Not in use ({count})": "Sin usar ({count})",
+  "More about this": "Más sobre esto",
 };

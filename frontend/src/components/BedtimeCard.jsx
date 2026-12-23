@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "../icons";
+import { translateBackend } from "../lib/backendText";
 import { t } from "../lib/i18n";
 import { bedtimeRange } from "./clock";
 
@@ -13,10 +14,10 @@ export function BedtimeCard({ bedtime, onOpenDevice }) {
       <span className={`bedtime-icon${entry.active_now ? " active" : ""}`}><Icon name="moon" /></span>
       <span>
         <strong>{entry.name}</strong>
-        <small className={entry.schedule_valid === false ? "warn-text" : ""}>{entry.summary}</small>
+        <small className={entry.schedule_valid === false ? "warn-text" : ""}>{translateBackend(entry.summary)}</small>
         {entry.internet_enabled !== false && entry.schedule_valid !== false && bedtimeRange(entry.block_start, entry.block_end) && <small>{t("Every night, {window}", { window: bedtimeRange(entry.block_start, entry.block_end) })}</small>}
       </span>
-      {entry.active_now && <span className="status pending">{t("Offline now")}</span>}
+      {entry.active_now && <span className="status pending">{entry.internet_enabled === false || entry.paused_until ? t("Paused now") : t("Bedtime now")}</span>}
     </button>)}
   </article>;
 }

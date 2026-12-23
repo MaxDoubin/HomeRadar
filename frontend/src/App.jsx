@@ -12,6 +12,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
 import { WhatsNew, markWhatsNewSeen, whatsNewPending } from "./components/WhatsNew";
 import { t, useLanguage } from "./lib/i18n";
+import { blockedText } from "./lib/dnsApi";
 import { friendlyError } from "./lib/format";
 import { NAV } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
@@ -140,9 +141,10 @@ function AppShell() {
   // Rethrows so the calling card/panel can show its own inline error as well.
   const actOnAlertDevice = async (alert, state) => {
     try {
-      await api(`/devices/${alert.device_id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
+      const updated = await api(`/devices/${alert.device_id}/authorization`, { method: "PATCH", body: JSON.stringify({ state }) });
       await api(`/alerts/${alert.id}`, { method: "PATCH", body: JSON.stringify({ resolved: true }) });
-      toast.success(state === 2 ? t("Device blocked and alert resolved.") : t("Device trusted and alert resolved."));
+      if (state === 2 && updated?.protection_on === false) toast.info(blockedText(updated), { label: t("See Protection"), onClick: () => navigate("Protection") });
+      else toast.success(state === 2 ? t("Device blocked and alert resolved.") : t("Device trusted and alert resolved."));
     } catch (err) {
       toast.error(t("That didn't work. {error}", { error: friendlyError(err) }));
       throw err;
@@ -221,7 +223,7 @@ function AppShell() {
         {page === "Devices" && <Devices devices={data.devices || []} onSelect={setSelected} onScan={scan} busy={busy} />}
         {page === "Family" && <Family />}
         {page === "Privacy" && <Privacy onNavigate={navigate} onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}
-        {page === "Traffic" && <Traffic traffic={data.traffic || {}} />}
+        {page === "Traffic" && <Traffic traffic={data.traffic || {}} devices={data.devices || []} onNavigate={navigate} />}
         {page === "Protection" && <Protection />}
         {page === "Health" && <InternetHealth />}
         {page === "Timeline" && <Timeline onOpenDevice={(id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); }} />}

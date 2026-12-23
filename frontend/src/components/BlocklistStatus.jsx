@@ -24,7 +24,7 @@ export function blocklistState(data = {}) {
 function Line({ state, children, action, actionLabel, actionHint }) {
   return <small data-blocklist-state={state}>
     {children}
-    {action && <> <button type="button" className="link-button" onClick={action} aria-label={actionHint}>{actionLabel}</button></>}
+    {action && <> <button type="button" className="link-button" onClick={action} aria-label={`${actionLabel}: ${actionHint}`}>{actionLabel}</button></>}
   </small>;
 }
 

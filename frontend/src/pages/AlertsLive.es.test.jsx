@@ -35,6 +35,13 @@ describe("Alerts in Spanish", () => {
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
   });
 
+  it("shows the alert itself in Spanish, not only the page around it", () => {
+    render(<Alerts alerts={[make(1, { title: "New device connected", description: "Laptop joined the network at 192.0.2.1 (02:FC:00:00:00:05) and could not be identified yet." })]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Se conectó un dispositivo nuevo" })).toBeInTheDocument();
+    expect(screen.queryByText(/New device connected|joined the network|could not be/)).toBeNull();
+    expect(screen.getByText(/Laptop/)).toBeInTheDocument();
+  });
+
   it("translates the empty state", () => {
     render(<Alerts alerts={[]} onResolve={vi.fn()} onAlertAction={vi.fn()} />);
     expect(screen.getByText("Todo en orden")).toBeInTheDocument();

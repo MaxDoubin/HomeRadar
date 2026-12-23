@@ -15,7 +15,7 @@ const week = {
   headline: "A busy week",
 };
 const impact = {
-  threats_stopped: { value: 37, label: "37 dangerous connections stopped" },
+  threats_stopped: { value: 37, label: "37 lookups of dangerous websites stopped before anything was loaded" },
   trackers_blocked: { value: 18204, label: "18204 ad and tracking requests blocked" },
   devices_protected: { value: 12, label: "12 devices watched over" },
   days_protected: { value: 90, label: "Protecting your home for 90 days" },

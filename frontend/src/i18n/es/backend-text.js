@@ -95,7 +95,6 @@ export default {
   // Timeline
   "A new device showed up. Check that you recognise it.": "Apareció un dispositivo nuevo. Revisa que lo reconozcas.",
   "You said this device is allowed on your network.": "Indicaste que este dispositivo puede estar en tu red.",
-  "Home Radar now refuses this device's website lookups, so websites and most apps stop working on it.": "Home Radar ahora rechaza las consultas de sitios web de este dispositivo, así que los sitios y la mayoría de las apps dejan de funcionar en él.",
   "It has not been approved yet.": "Todavía no se ha aprobado.",
   "An alert was marked as handled": "Una alerta se marcó como atendida",
   "An alert was resolved.": "Se resolvió una alerta.",
@@ -197,10 +196,6 @@ export default {
     "Resumen semanal por correo",
   "Sends your weekly security summary to the email address you chose, through your own mail provider.":
     "Envía tu resumen semanal de seguridad al correo que elegiste, a través de tu propio proveedor de correo.",
-  "The summary itself: your score, new devices with their names and addresses, and the week's alerts. It passes through your mail provider to the address you chose.":
-    "El resumen: tu puntuación, los dispositivos nuevos con sus nombres y direcciones, y las alertas de la semana. Pasa por tu proveedor de correo hasta la dirección que elegiste.",
-  "Clear the address the summary goes to, in Settings.":
-    "Borra en Configuración la dirección a la que llega el resumen.",
   "Downloads a public list of dangerous websites so Home Radar can block them.": "Descarga una lista pública de sitios web peligrosos para que Home Radar pueda bloquearlos.",
   "Downloads a public list of this kind of website, only while you block it somewhere at home.": "Descarga una lista pública de este tipo de sitios web, solo mientras lo bloqueas para alguien en casa.",
   "This list keeps your family safe from dangerous websites, so it has no off switch. Set HOMERADAR_BLOCKLIST_AUTO_UPDATE=false to download it only once.": "Esta lista protege a tu familia de sitios web peligrosos, así que no se puede apagar. Pon HOMERADAR_BLOCKLIST_AUTO_UPDATE=false para descargarla una sola vez.",
@@ -227,6 +222,9 @@ export default {
     "Tus alertas, eventos ni el historial de salud",
   "Your pairing code or access token":
     "Tu código de vinculación ni tu token de acceso",
+  "Websites and most apps stop working on it while it uses Home Radar.": "Los sitios web y la mayoría de las apps dejan de funcionar en él mientras use Home Radar.",
+  "Bedtime isn't working: the times aren't valid": "La hora de dormir no funciona: las horas no son válidas",
+  "Bedtime isn't working: the start and end times are the same": "La hora de dormir no funciona: empieza y termina a la misma hora",
 };
 
 // The backend's stand-ins for a device with no name of its own.
@@ -280,6 +278,9 @@ const ANOMALY_NOUNS = {
   "bytes of traffic": "bytes de tráfico",
 };
 
+// A lookup of a name that was refused: no connection was ever made.
+const DANGEROUS = ["consulta de un sitio web peligroso", "consultas de sitios web peligrosos"];
+
 export const patterns = [
   // Alerts
   [/^Home Radar found (\d+) devices? on your network(\.?)$/, (m) => `Home Radar encontró ${n(m[1], "dispositivo", "dispositivos")} en tu red${m[2]}`],
@@ -322,20 +323,24 @@ export const patterns = [
   // "Label: -3" as stored in the score history.
   [/^(.+): ([+-]\d+)$/, (m, { all }) => { const label = all([m[1]]); return label ? `${label[0]}: ${m[2]}` : null; }],
 
+  // Bedtime (backend/insights/bedtime.py)
+  [/^Bedtime until (\d{1,2}:\d{2} [AP]M)$/, (m, { clock }) => `Hora de dormir hasta ${clock(m[1])}`],
+  [/^Bedtime starts at (\d{1,2}:\d{2} [AP]M)$/, (m, { clock }) => `La hora de dormir empieza a ${clock(m[1])}`],
+
   // Weekly summary (backend/timeline.py)
-  [/^(\d+) dangerous connections? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
-    (m) => `Esta semana se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}${m[2] ? ` y se ${Number(m[2]) === 1 ? "unió" : "unieron"} ${n(m[2], "dispositivo nuevo", "dispositivos nuevos")}` : ""}.`],
+  [/^(\d+) lookups? of (?:a )?dangerous websites? stopped this week(?:, and (\d+) new devices? joined)?\.$/,
+    (m) => `Esta semana se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], ...DANGEROUS)}${m[2] ? ` y se ${Number(m[2]) === 1 ? "unió" : "unieron"} ${n(m[2], "dispositivo nuevo", "dispositivos nuevos")}` : ""}.`],
   [/^This week: (?:(\d+) new devices? joined)?(?: and )?(?:(\d+) alerts? raised)?\.$/, (m) => {
     const parts = [];
     if (m[1]) parts.push(`se ${Number(m[1]) === 1 ? "unió" : "unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")}`);
     if (m[2]) parts.push(`hubo ${n(m[2], "alerta", "alertas")}`);
     return parts.length ? `Esta semana: ${parts.join(" y ")}.` : null;
   }],
-  [/^Home Radar stopped (\d+) dangerous connections?\.$/, (m) => `Home Radar detuvo ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}.`],
+  [/^Home Radar stopped (\d+) lookups? of (?:a )?dangerous websites?\.$/, (m) => `Home Radar detuvo ${n(m[1], ...DANGEROUS)}.`],
   [/^Most came from (.+)\.$/, (m, { name }) => `La mayoría vino de ${name(m[1])}.`],
   [/^(\d+) new devices? joined your network(?:: (.+))?\.$/,
     (m) => `${Number(m[1]) === 1 ? "Se unió" : "Se unieron"} ${n(m[1], "dispositivo nuevo", "dispositivos nuevos")} a tu red${m[2] ? `: ${m[2]}` : ""}.`],
-  [/^(\d+) devices? blocked from your network\.$/, (m) => `${n(m[1], "dispositivo bloqueado", "dispositivos bloqueados")} en tu red.`],
+  [/^You blocked (\d+) devices?\.$/, (m) => `Bloqueaste ${n(m[1], "dispositivo", "dispositivos")}.`],
   [/^(\d+) alerts? raised, (?:(\d+) still open|all handled)\.$/,
     (m) => `${n(m[1], "alerta", "alertas")}, ${m[2] ? (Number(m[2]) === 1 ? "1 sigue abierta" : `${m[2]} siguen abiertas`) : "todas atendidas"}.`],
   [/^Protection settings were changed (\d+) times?\.$/, (m) => `Los ajustes de protección se cambiaron ${times(m[1])}.`],
@@ -354,7 +359,7 @@ export const patterns = [
   [/^(.+)'s safety score (improved|dropped) to (\d+)$/, (m, { name }) => `La puntuación de seguridad de ${name(m[1])} ${m[2] === "improved" ? "mejoró" : "bajó"} a ${m[3]}`],
   [/^It (improved|dropped) from (\d+) to (\d+)\.$/, (m) => `${m[1] === "improved" ? "Mejoró" : "Bajó"} de ${m[2]} a ${m[3]}.`],
   [/^Reason: (.+)\.$/, (m, { tr }) => `Motivo: ${m[1].split("; ").map(tr).join("; ")}.`],
-  [/^Stopped (\d+) dangerous connections?(?: from (.+))?$/, (m, { name }) => `Se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], "conexión peligrosa", "conexiones peligrosas")}${m[2] ? ` de ${name(m[2])}` : ""}`],
+  [/^Stopped (\d+) lookups? of (?:a )?dangerous websites?(?: from (.+))?$/, (m, { name }) => `Se ${Number(m[1]) === 1 ? "detuvo" : "detuvieron"} ${n(m[1], ...DANGEROUS)}${m[2] ? ` desde ${name(m[2])}` : ""}`],
   [/^(.+) tried to reach a known-bad website (\d+) times? this hour\.$/, (m, { name }) => `${name(m[1])} intentó entrar en un sitio web peligroso conocido ${times(m[2])} en esta hora.`],
   [/^Example: (.+)\.$/, (m) => `Ejemplo: ${m[1]}.`],
 
@@ -385,9 +390,5 @@ export const patterns = [
   tpl("Home Radar can make {total} kinds of outside connection; {enabled} are switched on right now.",
     "Home Radar puede hacer {total} tipos de conexión externa. Activas en este momento: {enabled}."),
   tpl("Ad and tracker blocklist ({host})", "Lista de bloqueo de anuncios y rastreadores ({host})"),
-  tpl("Malware & phishing list ({host})", "Lista: Malware y phishing ({host})"),
-  tpl("Adult content list ({host})", "Lista: Contenido para adultos ({host})"),
-  tpl("Gambling list ({host})", "Lista: Apuestas ({host})"),
-  tpl("Social media list ({host})", "Lista: Redes sociales ({host})"),
   tpl("Upstream DNS server ({host})", "Servidor DNS externo ({host})"),
 ];

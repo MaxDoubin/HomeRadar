@@ -3,6 +3,7 @@ import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
 import { deviceName, deviceSubtitle, hasCustomName } from "../insights";
 import { translateBackend } from "../lib/backendText";
+import { blockedText } from "../lib/dnsApi";
 import { t } from "../lib/i18n";
 import { identificationLabel, signedPoints, stateLabel, trustFactors, trustScore, trustStatus } from "../lib/status";
 import { timeAgo } from "../lib/time";
@@ -132,7 +133,7 @@ function DrawerBody({ device, onClose, onUpdate }) {
     try {
       const updated = await api(`/devices/${device.id}/authorization`, { method: "PATCH", body: JSON.stringify({ state: next }) });
       onUpdate(updated);
-      setDecision({ message, error: false });
+      setDecision({ message: next === 2 ? blockedText(updated, message) : message, error: false });
     } catch (err) {
       setDecision({ message: err?.message || t("Couldn't update this device. Try again."), error: true });
     }
