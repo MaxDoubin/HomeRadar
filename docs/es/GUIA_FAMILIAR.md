@@ -395,7 +395,7 @@ Configúralo en **Configuración**, en "Mensajes", "Correo semanal":
 Sale cada semana, el domingo a las 6:00 PM hora de la casa, a menos que cambies la
 programación. Si un envío falla, Home Radar lo vuelve a intentar no antes de una hora
 después y nunca envía dos veces la misma semana. El mismo resumen aparece en la página de
-Inicio.
+Inicio: abre "Esta semana y en total".
 
 ## ¿Estoy protegido? y configuración del DNS
 

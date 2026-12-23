@@ -140,9 +140,6 @@ test("a link to a part of a page ends at that part, also when the cards above it
       expect(top.y, `${title} at ${width} px is under the top bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
       expect(top.y, `${title} at ${width} px`).toBeLessThan(height / 2);
     }
-    // Whoever scrolls on is not pulled back.
-    await page.mouse.move(width / 2, height / 2);
-    await page.mouse.wheel(0, 600);
     await page.unroute("**/dns/categories");
   }
 });
