@@ -75,8 +75,12 @@ if [[ ! -e "${install_root}" && -d "${old_root}" ]]; then mv "${old_root}" "${in
 
 previous=false
 if [[ -f "${install_root}/backend/main.py" ]]; then previous=true; fi
-was_active=false
-if systemctl is-active --quiet homeradar.service 2>/dev/null; then was_active=true; fi
+# Only a service that was stopped on purpose stays off after a failed upgrade. One that is
+# waiting for its next restart, or that systemd gave up on, is meant to run.
+was_wanted=true
+case "$(systemctl is-active homeradar.service 2>/dev/null || true)" in
+  inactive | deactivating | unknown | "") was_wanted=false ;;
+esac
 
 timer_was_active=false
 if systemctl is-active --quiet homeradar-blocklists.timer 2>/dev/null; then timer_was_active=true; fi
@@ -100,6 +104,14 @@ api_port() {
 
 health() {
   curl --fail --silent --noproxy '*' --max-time 5 "http://127.0.0.1:$(api_port)/health"
+}
+
+# systemd counts the starts of the last minutes, crashed ones included, and refuses the next
+# one after too many. The version started here must not pay for the crashes of another.
+start_homeradar() {
+  # Fails when systemd never saw the service, and then there is nothing to forget.
+  systemctl reset-failed homeradar.service 2>/dev/null || true
+  systemctl restart homeradar.service
 }
 
 wait_until_healthy() {
@@ -188,8 +200,8 @@ finish() {
   if [[ ${rc} -ne 0 && "${timer_was_active}" == true ]]; then
     systemctl start homeradar-blocklists.timer
   fi
-  if [[ ${rc} -ne 0 && "${previous}" == true && "${was_active}" == true ]]; then
-    systemctl start homeradar.service
+  if [[ ${rc} -ne 0 && "${previous}" == true && "${was_wanted}" == true ]]; then
+    start_homeradar
     if wait_until_healthy; then
       echo "The upgrade failed. The previous version is running again, with your data unchanged." >&2
     else
@@ -270,7 +282,7 @@ fi
 # ---------------------------------------------------------------- switch over
 
 check_free_space # again: the build took some, and history grows
-if [[ "${was_active}" == true ]]; then systemctl stop homeradar.service; fi
+if [[ "${was_wanted}" == true ]]; then systemctl stop homeradar.service; fi
 systemctl stop homeradar-blocklists.timer homeradar-blocklists.service 2>/dev/null || true
 
 if [[ -f "${data_root}/homeradar.db" ]]; then
@@ -320,7 +332,7 @@ if [[ ! -s "${data_root}/blocklist.txt" ]]; then
 fi
 
 systemctl enable --quiet homeradar.service homeradar-blocklists.timer
-systemctl restart homeradar.service
+start_homeradar
 if ! wait_until_healthy; then
   journalctl -u homeradar --no-pager -n 30 >&2 || true
   fail "This version of Home Radar does not start; the end of its log is above."

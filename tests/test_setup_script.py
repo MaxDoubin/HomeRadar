@@ -18,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 START_SECONDS = 3  # what the script gives a start here, instead of minutes
+START_LIMIT = 5  # StartLimitBurst in deploy/homeradar.service
 FAMILY_DATA = "a year of history\n"
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the installer is for Debian and Ubuntu")
@@ -62,8 +63,8 @@ class Installation:
         self.database.write_text(FAMILY_DATA)
         (self.data / "blocklist.txt").write_text("ads.example\n")
         if running:
-            (self.state / "homeradar.service").touch()
-            (self.state / "homeradar-blocklists.timer").touch()
+            (self.state / "homeradar.service").write_text("active")
+            (self.state / "homeradar-blocklists.timer").write_text("active")
 
     def _release(self) -> None:
         (self.repo / "backend/db").mkdir(parents=True)
@@ -115,26 +116,46 @@ class Installation:
             mkdir -p "$3/bin"
             printf '#!/bin/bash\\n[[ $1 == -m ]] || exec {sys.executable} "$@"\\n' > "$3/bin/python"
             chmod +x "$3/bin/python" """)
-        # A unit is active while its file is in the state folder.
+        # A unit's file in the state folder holds its state. As in systemd, the program itself is
+        # started at most START_LIMIT times (the test is over long before those are forgotten),
+        # and its count of restarts outlives a stop: only reset-failed clears the two.
         tool("systemctl", f"""
             echo "$*" >> {self.root}/calls
+            cd {self.state}; touch starts
+            crashes() {{ [[ -n "$CRASHES" && $(cat {self.installed}/VERSION) == new ]]; }}
+            start_program() {{
+              if (($(wc -l < starts) >= {START_LIMIT})); then echo failed > homeradar.service; return 1; fi
+              date +%s >> starts
+              if crashes; then echo activating; else echo active; fi > homeradar.service
+            }}
             action=$1; shift
             for unit in "$@"; do
               case $unit in -*) continue ;; esac
               case $action in
-                show) echo "${{RESTARTS}}"; exit ;;
-                is-active) [[ -e {self.state}/$unit ]]; exit ;;
-                stop) rm -f {self.state}/$unit ;;
-                start | restart) touch {self.state}/$unit ;;
+                show)  # each look finds a crashing program restarted once more
+                  if crashes && start_program; then echo >> restarts; fi
+                  cat restarts 2>/dev/null | wc -l; exit ;;
+                is-active)
+                  state=$(cat $unit 2>/dev/null || echo inactive)
+                  [[ $1 == --quiet ]] || echo $state
+                  [[ $state == active ]]; exit ;;
+                stop) rm -f $unit ;;
+                reset-failed)
+                  if [[ ! -s starts ]]; then echo "Unit $unit not loaded." >&2; exit 1; fi
+                  : > starts; rm -f restarts ;;
+                start | restart)
+                  if [[ $unit != homeradar.service ]]; then echo active > $unit
+                  elif ! start_program; then echo "Job for $unit failed." >&2; exit 1; fi ;;
               esac
             done
             exit 0""")
-        # The old version always answers. The new one needs a finished database, unless broken.
+        # The old version answers after a while. The new one needs a finished database, unless broken.
         tool("curl", f"""
-            [[ "${{@: -1}}" == http://127.0.0.1:${{PORT}}/health && -e {self.state}/homeradar.service ]] || exit 7
+            [[ "${{@: -1}}" == http://127.0.0.1:${{PORT}}/health && $(cat {self.state}/homeradar.service) == active ]] || exit 7
             if [[ $(cat {self.installed}/VERSION) == new ]]; then
               [[ -z "${{BROKEN}}" ]] || exit 22
               if [[ -e {self.database} ]]; then grep -q converted {self.database} || exit 22; fi
+            elif (($(date +%s) < $(tail -n 1 {self.state}/starts) + OLD_NEEDS)); then exit 7
             fi
             echo '{{"dns": {{"enabled": true, "listening": true}}}}' """)
 
@@ -143,7 +164,7 @@ class Installation:
     def start(self, **scenario: str) -> subprocess.Popen[str]:
         env = {
             **os.environ, "PATH": f"{self.tools}:{os.environ['PATH']}", "TMPDIR": str(self.root),
-            "PORT": "8080", "FREE_MB": "50000", "CONVERT": "0", "COPY_FAILS": "", "BROKEN": "", "RESTARTS": "0", **scenario,
+            "PORT": "8080", "FREE_MB": "50000", "CONVERT": "0", "COPY_FAILS": "", "BROKEN": "", "CRASHES": "", "OLD_NEEDS": "0", **scenario,
         }
         return subprocess.Popen(
             ["bash", str(self.repo / "scripts/setup.sh")], env=env, text=True,
@@ -156,7 +177,11 @@ class Installation:
         return process.returncode, output
 
     def active(self, unit: str = "homeradar.service") -> bool:
-        return (self.state / unit).exists()
+        return (self.state / unit).exists() and (self.state / unit).read_text().strip() == "active"
+
+    def takes_time_for_slow_disks(self) -> None:
+        script = self.repo / "scripts/setup.sh"
+        script.write_text(script.read_text().replace(f"health_timeout={START_SECONDS}\n", "health_timeout=300\n"))
 
     def version(self) -> str:
         return (self.installed / "VERSION").read_text()
@@ -246,10 +271,40 @@ def test_a_failed_upgrade_changes_nothing(computer, scenario, reason):
 def test_a_release_that_keeps_crashing_is_given_up_early(computer):
     """The home has no filtered DNS meanwhile, so do not wait out the time for slow disks."""
     computer.has_old_version()
-    script = computer.repo / "scripts/setup.sh"
-    script.write_text(script.read_text().replace(f"health_timeout={START_SECONDS}\n", "health_timeout=300\n"))
-    code, output = computer.upgrade(BROKEN="1", RESTARTS="3")  # upgrade() itself waits 90 seconds at most
+    computer.takes_time_for_slow_disks()
+    code, output = computer.upgrade(CRASHES="1")  # upgrade() itself waits 90 seconds at most
     assert code != 0 and "does not start" in output
+    computer.assert_as_before()
+
+
+def test_the_crashes_of_a_release_do_not_count_against_another_version(computer):
+    """systemd refuses a start after too many, whichever version crashed: the previous one must
+    come back on an old computer, on a second try at once too, and a corrected release must start."""
+    assert f"StartLimitBurst={START_LIMIT}\n" in (ROOT / "deploy/homeradar.service").read_text(encoding="utf-8")
+    computer.has_old_version()
+    computer.takes_time_for_slow_disks()
+    for _ in range(2):
+        code, output = computer.upgrade(CRASHES="1", OLD_NEEDS="2")
+        assert code != 0
+        assert "The previous version is running again, with your data unchanged." in output
+        assert "did not start either" not in output
+        computer.assert_as_before()
+    (computer.state / "starts").write_text("1\n" * START_LIMIT)  # tried by hand meanwhile
+    code, output = computer.upgrade()
+    assert code == 0, output
+    assert computer.version() == "new" and computer.active()
+
+
+@pytest.mark.parametrize("state", ["activating", "failed"])
+def test_a_home_radar_that_was_down_but_not_switched_off_is_started_again(computer, state):
+    """Between two restarts, or given up by systemd: not running, but nobody stopped it."""
+    computer.has_old_version()
+    (computer.state / "homeradar.service").write_text(state)
+    code, output = computer.upgrade(BROKEN="1")
+    assert code != 0
+    # Stopped first, or its next restart comes in the middle of the database upgrade.
+    assert computer.calls().index("stop homeradar.service") < computer.calls().index("daemon-reload")
+    assert "The previous version is running again, with your data unchanged." in output
     computer.assert_as_before()
 
 
