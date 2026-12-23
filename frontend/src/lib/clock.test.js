@@ -15,18 +15,18 @@ describe("one way to write a time", () => {
 
   it("follows the language of the page", () => {
     setLanguage("es");
-    expect(clockTime("20:30")).toBe(`8:30${NB}p.${NB}m.`);
-    expect(clockRange("20:30", "07:00")).toBe(`de 8:30${NB}p.${NB}m. a 7:00${NB}a.${NB}m.`);
-    expect(hourLabel(21)).toBe(`9${NB}p.${NB}m.`);
-    expect(dateTimeLabel(new Date(2026, 11, 22, 20, 30))).toMatch(/22 dic 2026, 8:30\s?p\.\s?m\.$/);
+    expect(clockTime("20:30")).toBe(`8:30${NB}p.m.`);
+    expect(clockRange("20:30", "07:00")).toBe(`de 8:30${NB}p.m. a 7:00${NB}a.m.`);
+    expect(hourLabel(21)).toBe(`9${NB}p.m.`);
+    expect(dateTimeLabel(new Date(2026, 11, 22, 20, 30))).toMatch(/22 dic 2026, 8:30\s?p\.m\.$/);
     expect(formatNumber(12345)).toBe("12,345");
   });
 
-  it("ends a sentence with one full stop, also after \"a. m.\"", () => {
+  it("ends a sentence with one full stop, also after \"a.m.\"", () => {
     const entry = { name: "Tablet", nights: [{ when: "every", start: "20:30", end: "07:00" }] };
     expect(bedtimeSentence(entry)).toMatch(/7:00\sAM\.$/);
     setLanguage("es");
-    expect(bedtimeSentence(entry)).toMatch(/7:00\sa\.\sm\.$/);
+    expect(bedtimeSentence(entry)).toMatch(/7:00\sa\.m\.$/);
   });
 
   it("does not switch to a 24-hour clock or another language with the browser", () => {
@@ -61,7 +61,7 @@ describe("bedtimes in words", () => {
     expect(bedtimeNow({ ...base, schedule_valid: false, block_end: "20:30" })).toMatch(/starts and ends at the same time/);
     expect(bedtimeNow({ ...base, schedule_valid: false, block_end: "99:99" })).toMatch(/check its times/);
     setLanguage("es");
-    expect(plain(bedtimeNow({ ...base, active_now: true, next_change_at: "2026-01-06T07:00:00-05:00" }))).toBe("Sin conexión hasta las 7:00 a. m.");
+    expect(plain(bedtimeNow({ ...base, active_now: true, next_change_at: "2026-01-06T07:00:00-05:00" }))).toBe("Sin conexión hasta las 7:00 a.m.");
     expect(bedtimeSentence({ ...base, internet_enabled: false, active_now: true, nights: [] })).toBe("Tablet: Internet en pausa hasta que lo reanudes.");
   });
 });

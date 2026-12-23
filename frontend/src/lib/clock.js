@@ -2,7 +2,7 @@ import { getLanguage, t } from "./i18n";
 
 // The one place that decides how times, dates and numbers look, so a bedtime reads the
 // same on Home, on a family card, in the device panel and on paper. Times follow the
-// language of the page: "8:30 PM" in English, "8:30 p. m." in Spanish.
+// language of the page: "8:30 PM" in English, "8:30 p.m." in Spanish.
 
 // Locale for dates and numbers. English follows the browser's own English when it has
 // one; a browser set to another language must not put its month names on an English page.
@@ -13,7 +13,7 @@ export function localeFor() {
 }
 
 // Written out here rather than left to the browser: browsers disagree about the space and
-// the dots in "p. m.". The space inside a time never breaks across two lines.
+// the dots in "p.m.". The space inside a time never breaks across two lines.
 const halfDay = (hour) => (hour < 12 ? t("AM") : t("PM"));
 const unbroken = (text) => text.replace(/\s/g, "\u00a0");
 
@@ -40,7 +40,7 @@ export function clockRange(start, end) {
   return from && to ? t("{from} to {to}", { from, to }) : "";
 }
 
-// Ends a sentence once: "… a 7:00 a. m." already ends in a full stop.
+// Ends a sentence once: "… a 7:00 a.m." already ends in a full stop.
 export function endSentence(text) {
   return text.replace(/\.*$/, ".");
 }

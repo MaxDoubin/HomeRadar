@@ -8,7 +8,7 @@ export default {
   "Unknown device joins": "Se conecta un dispositivo desconocido",
   "Malware connection": "Conexión de malware",
   "Wi-Fi attack": "Ataque al wifi",
-  "Camera awake at 3 AM": "Cámara activa a las 3 a. m.",
+  "Camera awake at 3 AM": "Cámara activa a las 3 a.m.",
   "Playing {step} of {total}…": "Reproduciendo {step} de {total}…",
   "Play demo story": "Reproducir historia de demostración",
   "blocked": "bloqueado",
