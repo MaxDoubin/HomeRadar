@@ -76,7 +76,7 @@ async function goTo(page, name, language = "en") {
   await settle(page);
 }
 
-// Opens the closed line with this heading, such as "This week" on Home.
+// Opens the closed line with this heading, such as "This week and in total" on Home.
 async function openLine(page, name) {
   const line = page.locator("details").filter({ has: page.getByRole("heading", { name, exact: true }) }).first();
   if (await line.getAttribute("open") === null) await line.locator("summary").first().click();
@@ -152,7 +152,7 @@ for (const theme of ["light", "dark"]) {
     for (const place of PAGES) {
       const name = placeName(place);
       await goTo(page, name);
-      if (name === "Home") await openLine(page, "This week");
+      if (name === "Home") await openLine(page, "This week and in total");
       if (name === "Settings") await openLine(page, "Advanced");
       expect.soft(await problems(page), name).toEqual([]);
       expect.soft(await page.getByRole("heading", { level: 1 }).count(), `${name}: one h1`).toBe(1);
@@ -213,7 +213,7 @@ test("in Spanish on a 320px phone every page passes axe and fits the screen", as
   for (const place of PAGES) {
     const name = placeName(place, "es");
     await goTo(page, placeName(place), "es");
-    if (name === "Inicio") await openLine(page, "Esta semana");
+    if (name === "Inicio") await openLine(page, "Esta semana y en total");
     if (name === "Configuración") await openLine(page, "Avanzado");
     expect.soft(await problems(page), name).toEqual([]);
     const spill = await page.evaluate(() => document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth);
@@ -319,7 +319,7 @@ test("a page that lost Home Radar says so wherever you have scrolled to", async 
   await expect(note).toHaveCount(0);
   await goTo(page, "Devices");
   await goTo(page, "Home");
-  await openLine(page, "This week");
+  await openLine(page, "This week and in total");
   await expect(page.getByTestId("bedtime-card").getByText("Kids' tablet")).toBeVisible();
   await expect(page.getByText("We couldn't load the security checks right now.")).toHaveCount(0);
 
@@ -364,7 +364,7 @@ test("controls are at least 44px tall on a phone", async ({ page }) => {
   for (const place of PAGES) {
     const name = placeName(place);
     await goTo(page, name);
-    if (name === "Home") await openLine(page, "This week");
+    if (name === "Home") await openLine(page, "This week and in total");
     if (name === "Settings") await openLine(page, "Advanced");
     const small = await page.evaluate(() => [...document.querySelectorAll("button, a[href], select, summary, input")].filter((el) => {
       // A link inside a sentence may be as tall as its line; the "?" has a larger invisible tap area.

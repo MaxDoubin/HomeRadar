@@ -35,6 +35,9 @@ function belongs(only, entry) {
   }
 }
 
+// A component of its own, so that a frame that breaks is caught as well.
+const Framed = ({ wrap, entry, part }) => wrap(entry, part);
+
 // Draws what features have put into one place of a page (lib/slots.js); nothing when nobody did.
 //   only   which entries belong here, such as (entry) => entry.group === "rules"
 //   limit  the most this place may show
@@ -45,6 +48,6 @@ export function Slot({ name, only, limit = Infinity, wrap, ...props }) {
   return useSlot(name).filter((entry) => belongs(only, entry)).slice(0, limit).map((entry) => {
     const Show = entry[Part];
     const part = <Show {...props} />;
-    return <Guard key={entry.id}>{wrap ? wrap(entry, part) : part}</Guard>;
+    return <Guard key={entry.id}>{wrap ? <Framed wrap={wrap} entry={entry} part={part} /> : part}</Guard>;
   });
 }

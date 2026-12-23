@@ -48,7 +48,7 @@ describe("Home is honest when protection is off", () => {
     expect(screen.queryByText(/checking the websites?/)).not.toBeInTheDocument();
 
     // The impact card (lifetime) uses the same split and doesn't say "protected" either.
-    await openLine("This week");
+    await openLine("This week and in total");
     const card = (await screen.findByText("Your impact so far")).closest("section");
     expect(within(card).getByText("threats stopped").closest("div")).toHaveTextContent("0");
     expect(within(card).getByText("trackers blocked").closest("div")).toHaveTextContent("163");
@@ -63,7 +63,7 @@ describe("Home is honest when protection is off", () => {
     home({ status: { ...data.status, dns_enabled: undefined } });
     expect(screen.getByTestId("stat-devices")).toHaveTextContent(/^4\s*devices on your network$/);
     expect(screen.getByText("Home Radar is watching 4 devices.")).toBeInTheDocument();
-    await openLine("This week");
+    await openLine("This week and in total");
     await screen.findByText("Your impact so far");
     expect(screen.getByTestId("stat-devices")).toHaveTextContent(/^4\s*devices on your network$/);
   });
@@ -119,7 +119,7 @@ describe("Home is honest when protection is off", () => {
     expect(screen.getByRole("button", { name: "Revisar la protección" })).toBeInTheDocument();
     expect(screen.getByTestId("stat-devices")).toHaveTextContent(/^0 de 4\s*dispositivos protegidos$/);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home Radar vigila tu red. La protección está desactivada.");
-    await openLine("Esta semana");
+    await openLine("Esta semana y en total");
     expect(await screen.findByText("dispositivos vigilados")).toBeInTheDocument();
   });
 });

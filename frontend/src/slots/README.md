@@ -42,6 +42,10 @@ export default { id: "outage-record", order: 20, Card };
 | `alerts` | `{id, match(alert), Extra}` | `alert, reload, onNavigate` | inside an alert's card, below its advice |
 | `agreement-footer` | `{id, Card}` | `person` | the foot of the family agreement |
 
+`status` is `null` in the parts `check`, `broken`, `block` and `allowed` of Protection when GET /protection/status could not be had: those four stay on the page without it, because a website can still be checked and allowed.
+
+`person.internet_state` of a `person` slot belongs into `internetStateText()` (lib/internetState.js) as it is: the page has added the household's clock to it.
+
 `home` in `live(features, home)` is `{ status, protection }`: the dashboard's status and the answer of GET /protection/status. `features` is `payload.features` of GET /dashboard.
 
 Priorities on Home are fixed, so that two features never argue: address moved 100, filter not answering 95, disk critical 90, a child's request 80, easy mode running 70, computer needs care 60, the check list 40, when you have time 10.

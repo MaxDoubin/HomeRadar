@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
+import { Fold } from "../components/Fold";
 import { RescueCardButton } from "../components/RescueCard";
 import { AllowedWebsites } from "../components/DeviceProtection";
 import { Slot } from "../components/Slot";
@@ -8,6 +9,7 @@ import { WebsiteCheck } from "../components/WebsiteCheck";
 import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
 import { entryName, plural } from "../insights";
+import { openAt } from "../lib/openAt";
 import { addressMoved, addressWaiting, getProtectionStatus, runProtectionSelfTest } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { tServer } from "../lib/backendText";
@@ -27,6 +29,8 @@ const COVERAGE = {
 };
 
 const WAITING_CHECK_MS = 20_000;
+// More devices than this stand behind one line, so the cards below are not a long way down.
+const FEW_DEVICES = 3;
 
 // The answer in a few words: the heading of the page's main panel, also read aloud when it changes.
 export function protectionTitle(status) {
@@ -61,13 +65,15 @@ export function SelfTestResults({ result }) {
   </div>;
 }
 
-// Six cards, always in this order, whatever features add to them (slots/README.md): is it
+// Six parts, always in this order, whatever features add to them (slots/README.md): is it
 // working, is this website all right, a page looks broken, what to block, what always stays
-// open, and setting up devices. A card nobody has filled draws nothing.
+// open, and setting up devices. A part nobody has filled draws nothing. When the first answer
+// can't be had, only what is about it is missing: a website can still be checked and allowed.
 // `openAlerts` is the number of open alerts: when it changes, so may the answer on this page.
 // `section` is the card a link from another page asked for, such as "website-check".
 export function Protection({ openAlerts = 0, section = "", devices: household, onNavigate }) {
   const [status, setStatus] = useState(null);
+  const [answered, setAnswered] = useState(false); // the first answer is there, or won't come
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
@@ -79,7 +85,7 @@ export function Protection({ openAlerts = 0, section = "", devices: household, o
   useEffect(() => { shown.current = status; }, [status]);
   const load = useCallback(() => {
     setError("");
-    return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); });
+    return getProtectionStatus().then(setStatus).catch((err) => { setStatus(null); setError(err.message || "error"); }).finally(() => setAnswered(true));
   }, []);
   useEffect(() => { load(); }, [load]);
   // The page may stay open for days. Look again when an alert came or went, when someone comes
@@ -129,24 +135,18 @@ export function Protection({ openAlerts = 0, section = "", devices: household, o
   const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
 
   const page = useRef(null);
-  // Once the answer is there: the cards above the one that was asked for have their full height.
-  const loaded = Boolean(status);
   useEffect(() => {
-    const heading = section && loaded && document.getElementById(`${section}-title`);
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.scrollIntoView?.({ block: "start" });
-    heading.focus({ preventScroll: true });
-  }, [section, loaded]);
-  const added = (card) => <Slot name="protection" only={(entry) => entry.card === card} status={status} reload={refresh} onNavigate={onNavigate} />;
+    const heading = section && answered && document.getElementById(`${section}-title`);
+    return heading ? openAt(heading) : undefined;
+  }, [section, answered]);
+  // Drawn anew when the answer comes after all, so a part that broke without it gets its chance.
+  const added = (card) => <Slot key={status ? "known" : "unknown"} name="protection" only={(entry) => entry.card === card} status={status} reload={refresh} onNavigate={onNavigate} />;
   const goToSetup = () => {
     const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
     if (!heading) return;
     const folded = heading.closest("details");
     if (folded) folded.open = true;
-    heading.tabIndex = -1;
-    heading.scrollIntoView?.({ block: "start" });
-    heading.focus({ preventScroll: true });
+    openAt(heading);
   };
 
   const level = LEVELS[status?.level] || LEVELS.off;
@@ -196,21 +196,26 @@ export function Protection({ openAlerts = 0, section = "", devices: household, o
         </div>
       </div>
 
-      <div className="panel protection-count">
-        <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
-        <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
-        {devices.length
-          ? <DeviceCoverageList devices={devices} />
-          : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
-      </div>
       {added("status")}
+    </>}
 
-      <WebsiteCheck devices={household} onNavigate={onNavigate} onAllowed={() => setAllowances((count) => count + 1)} />
+    {answered && <>
+      <WebsiteCheck here devices={household} onNavigate={onNavigate} onSetUp={status ? goToSetup : undefined} onAllowed={() => setAllowances((count) => count + 1)} />
       {added("check")}
+    </>}
 
+    {status && <div className="panel protection-count">
+      <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
+      <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
+      {!devices.length ? <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>
+        : devices.length <= FEW_DEVICES ? <DeviceCoverageList devices={devices} />
+        : <Fold as="h3" title={t("See all {count} devices", { count: devices.length })}><DeviceCoverageList devices={devices} /></Fold>}
+    </div>}
+
+    {answered && <>
       {added("broken")}
 
-      <WhatToBlock onSetUp={goToSetup} />
+      <WhatToBlock onSetUp={status ? goToSetup : undefined} />
       {added("block")}
 
       <div className="panel protection-controls">
@@ -218,7 +223,9 @@ export function Protection({ openAlerts = 0, section = "", devices: household, o
         <AllowedWebsites key={allowances} devices={household} />
       </div>
       {added("allowed")}
+    </>}
 
+    {status && <>
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
         : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} />}

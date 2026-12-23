@@ -32,6 +32,14 @@ describe("a place on a page", () => {
     expect(screen.getByRole("region", { name: "Hello" })).toHaveTextContent("a");
   });
 
+  it("hides a part whose frame breaks", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    plantSlots({ health: [{ id: "a", order: 1, Card: () => <i>a</i> }, { id: "b", order: 2, Card: () => <i>b</i> }] });
+    await act(async () => { render(<Slot name="health" wrap={(entry, part) => { if (entry.id === "a") throw new Error("no title"); return part; }} />); });
+    expect(screen.getByText("b")).toBeInTheDocument();
+    expect(screen.queryByText("a")).toBeNull();
+  });
+
   it("hides a part that breaks and leaves the page and its neighbours alone", async () => {
     plantSlots({ health: [card("good", 1), card("bad", 2, { Card: () => { throw new Error("no data"); } }), card("fine", 3)] });
     expect(await show({ name: "health" })).toBe("beforegoodfine");

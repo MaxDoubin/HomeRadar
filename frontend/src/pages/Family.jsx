@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { PersonCategories } from "../components/PersonCategories";
 import { Slot } from "../components/Slot";
+import { usePeople } from "../hooks/usePeople";
 import { friendlyError } from "../lib/format";
 import { t } from "../lib/i18n";
 import { PeopleEmpty } from "./family/PeopleEmpty";
@@ -20,9 +21,7 @@ function HelpLine({ onNavigate }) {
 }
 
 export function Family({ onNavigate }) {
-  const [people, setPeople] = useState([]);
-  const [devices, setDevices] = useState([]);
-  const [status, setStatus] = useState("loading");
+  const { people, devices, status, load, retry, replacePerson, removePerson } = usePeople();
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -41,21 +40,6 @@ export function Family({ onNavigate }) {
     wasOpen.current = formOpen;
   }, [formOpen, draft?.id]);
 
-  const load = useCallback(async () => {
-    try {
-      const [peopleList, deviceList] = await Promise.all([api("/people"), api("/devices").catch(() => [])]);
-      setPeople(Array.isArray(peopleList) ? peopleList : []);
-      setDevices(Array.isArray(deviceList) ? deviceList : deviceList?.devices || []);
-      setStatus("ready");
-    } catch {
-      setStatus("error");
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const replacePerson = (updated) => setPeople((list) => list.map((person) => (person.id === updated.id ? updated : person)));
-
   const act = async (work) => {
     setBusy(true);
     setPageError("");
@@ -72,7 +56,7 @@ export function Family({ onNavigate }) {
   const resume = (person) => act(async () => replacePerson(await api(`/people/${person.id}/pause`, { method: "DELETE" })));
   const remove = (person) => act(async () => {
     await api(`/people/${person.id}`, { method: "DELETE" });
-    setPeople((list) => list.filter((entry) => entry.id !== person.id));
+    removePerson(person.id);
     page.current?.querySelector("h1")?.focus();
   });
 
@@ -120,7 +104,7 @@ export function Family({ onNavigate }) {
     {status === "error" && <div className="panel empty-state" role="alert">
       <h2>{t("Couldn't load your family")}</h2>
       <p className="subtle">{t("Check that Home Radar is running, then try again.")}</p>
-      <button onClick={() => { setStatus("loading"); load(); }}>{t("Try again")}</button>
+      <button onClick={retry}>{t("Try again")}</button>
     </div>}
     {draft && <PersonForm draft={draft} devices={devices} people={people} busy={busy} error={formError} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />}
     {status === "ready" && people.length === 0 && !draft && <PeopleEmpty onAdd={() => startEdit(null)} />}

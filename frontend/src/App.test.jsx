@@ -1007,7 +1007,7 @@ describe("Bedtime", () => {
   it("lists devices with a bedtime on Home", async () => {
     withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Bedtime until 7:00 AM" }] }]]);
     await renderApp();
-    await openLine("This week");
+    await openLine("This week and in total");
     const card = await screen.findByTestId("bedtime-card");
     expect(await within(card).findByText("Kids' tablet")).toBeInTheDocument();
     expect(within(card).getByText("Bedtime until 7:00 AM")).toBeInTheDocument();
@@ -1019,7 +1019,7 @@ describe("Bedtime", () => {
   it("shows an empty state when nothing has a bedtime", async () => {
     withHousehold([["/bedtime", { devices: [] }]]);
     await renderApp();
-    await openLine("This week");
+    await openLine("This week and in total");
     expect(await within(await screen.findByTestId("bedtime-card")).findByText(/no bedtimes yet/i)).toBeInTheDocument();
   });
 
@@ -1066,7 +1066,7 @@ describe("Vulnerability checks", () => {
       ["/threat-intel/cisa-kev/update", () => { updated = true; return Promise.resolve({ records: 1756 }); }],
     ]);
     await renderApp();
-    await openLine("This week");
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/hasn't been downloaded yet/i)).toBeInTheDocument();
     const user = userEvent.setup();
@@ -1080,7 +1080,7 @@ describe("Vulnerability checks", () => {
       [/^\/devices\/\d+\/vulnerabilities$/, { status: "ok", catalog_size: 1756, device: netgearMatch }],
     ]);
     await renderApp();
-    await openLine("This week");
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/2 known exploited vulnerabilities affect products from NETGEAR/i)).toBeInTheDocument();
 

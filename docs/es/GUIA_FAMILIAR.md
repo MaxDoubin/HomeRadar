@@ -164,7 +164,7 @@ dormir":
   abriendo a la hora de dormir.
 - **Sitios web bloqueados**: una lista separada por comas, solo para ese dispositivo.
 
-La página de Inicio reúne tus horas de dormir en un solo lugar: abre "Esta semana".
+La página de Inicio reúne tus horas de dormir en un solo lugar: abre "Esta semana y en total".
 
 **En la página Familia (una persona, todos sus dispositivos)**
 

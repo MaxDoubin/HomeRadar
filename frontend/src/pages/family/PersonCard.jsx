@@ -5,7 +5,7 @@ import { bedtimeNights, pausedUntil } from "../../lib/bedtime";
 import { categoryList, choiceDevice } from "../../lib/categories";
 import { Fold } from "../../components/Fold";
 import { Slot } from "../../components/Slot";
-import { internetStateText } from "../../lib/internetState";
+import { internetStateText, stateOver } from "../../lib/internetState";
 import { t } from "../../lib/i18n";
 import { LIMITS, useSlot } from "../../lib/slots";
 import "../../styles/shorter-menu.css";
@@ -51,7 +51,7 @@ export function differsLine(person) {
 
 // Features add to this card without editing it (slots/README.md): a few things stand beside
 // Pause, the rest is a closed line under "More for Leo".
-const forRole = (role, zone) => (entry) => entry.zone === zone && entry.roles.includes(role);
+const forRole = (role, zone) => (entry) => entry.zone === zone && Boolean(entry.roles?.includes(role));
 
 export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock, onReload, onNavigate }) {
   const [confirming, setConfirming] = useState(false);
@@ -70,6 +70,7 @@ export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, o
   const owned = (person.device_ids || []).map((id) => devices.find((device) => device.id === id)).filter(Boolean);
   const role = ROLES.find((entry) => entry.id === person.role);
   // Older versions of Home Radar don't send what the internet is doing: then only a pause shows.
+  // Nothing is said about a state that has ended until the appliance has said what came next.
   const now = person.internet_state?.code === "no_devices" ? "" : internetStateText(person.internet_state);
   const more = useSlot("person").some(forRole(person.role, "more"));
   const own = { person, devices, reload: onReload, onNavigate };
@@ -86,7 +87,7 @@ export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, o
         <h2>{person.name}</h2>
         <span className="subtle">{role ? t(role.label) : person.role}</span>
       </div>
-      {person.paused && !now && <span className="family-paused-badge" role="status">{pauseLabel(person)}</span>}
+      {person.paused && !now && !stateOver(person.internet_state) && <span className="family-paused-badge" role="status">{pauseLabel(person)}</span>}
     </div>
     {now && <p className="family-now" role="status">{now}</p>}
     {owned.length > 0

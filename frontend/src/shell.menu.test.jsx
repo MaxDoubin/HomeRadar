@@ -145,11 +145,11 @@ describe("tabs", () => {
     act(() => pretendAccess({ role: "viewer", can_change: false }));
     const user = await open("What happened");
     await user.click(screen.getByRole("tab", { name: "Website lookups" }));
-    expect(await screen.findByText("This phone can look, but not at this page. Ask a grown-up at home to open it on theirs.")).toBeInTheDocument();
+    expect(await screen.findByText("This device can look at Home Radar, but not at this page. Open it on a phone or computer that can change things.")).toBeInTheDocument();
     expect(screen.queryByText("ads.example")).toBeNull();
     await user.click(within(menu()).getByRole("button", { name: "Protection" }));
     await user.click(screen.getByRole("tab", { name: "Privacy" }));
-    expect(await screen.findByText(/This phone can look/)).toBeInTheDocument();
+    expect(await screen.findByText(/This device can look/)).toBeInTheDocument();
     expect(mocks.api.mock.calls.some(([path]) => path.startsWith("/privacy"))).toBe(false);
   });
 });
@@ -158,18 +158,19 @@ describe("nothing got lost", () => {
   // Everything that was on Home and on Traffic: which entry, then which tab or line, and what is there.
   it.each([
     ["Home", null, ["Needs your attention", "How to raise your grade", "Devices on your network", "Internet activity today"]],
-    ["Home", "This week", ["Weekly summary", "Security checks", "Bedtime"]],
+    ["Home", "This week and in total", ["Weekly summary", "Your impact so far", "Security checks", "Bedtime"]],
     ["What happened", "Website lookups", ["Requests by hour", "Most looked up"]],
     ["Protection", null, ["Test my protection", "Check a website", "What to block", "Always allowed websites"]],
     ["Protection", "Privacy", ["Your data"]],
   ])("%s, %s", async (page, second, headings) => {
     answers["/protection/status"] = { ...covered, level: "partial", total_devices: 2 };
-    answers["/grade/actions"] = { actions: [] };
-    answers["/blocking/categories"] = { categories: [] };
+    answers["/scores/household"] = { state: "graded", actions: [{ id: "enable-dns", title: "Turn on DNS filtering", detail: "", points_gain: 12, target: { screen: "dns" } }] };
+    answers["/dns/categories"] = { categories: [], people: [], protection_on: true };
+    answers["/impact"] = {};
     const user = await open(page);
     if (page === "Home" && second) await openLine(second);
     else if (second) await user.click(screen.getByRole("tab", { name: second }));
-    for (const name of headings.filter((heading) => !["How to raise your grade", "What to block"].includes(heading))) expect(await screen.findByRole("heading", { name })).toBeInTheDocument();
+    for (const name of headings) expect(await screen.findByRole("heading", { name })).toBeInTheDocument();
   });
 
   it("keeps the Allow button beside a blocked website, and a way to check another one", async () => {
@@ -214,6 +215,41 @@ describe("Home", () => {
     expect(screen.queryByTestId("protection-banner")).toBeNull();
   });
 
+  it("still has the banner when the notice breaks while it is drawn, or can't read its data", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    answers["/protection/status"] = moved;
+    const notice = { id: "address-moved", priority: 100, live: () => ({}), Card: () => { throw new Error("broken"); } };
+    plantSlots({ "home-notices": [notice] });
+    const { unmount } = render(<App />);
+    expect(await screen.findByTestId("protection-banner")).toHaveTextContent("address changed");
+    unmount();
+    plantSlots({ "home-notices": [{ ...notice, live: () => { throw new Error("broken"); }, Card: () => null }] });
+    await open();
+    expect(await screen.findByTestId("protection-banner")).toHaveTextContent("address changed");
+  });
+
+  it("opens the line and goes to the card when a step for the grade is behind it", async () => {
+    answers["/scores/household"] = { state: "graded", actions: [{ id: "update-cisa-catalog", title: "Refresh the CISA catalog", detail: "", points_gain: 2, target: { screen: "vulnerabilities" } }] };
+    answers["/vulnerabilities"] = { status: "catalog_empty", message: "", devices: [] };
+    const user = await open();
+    const step = await screen.findByRole("button", { name: /^Go to Security checks/ });
+    expect(screen.queryByRole("heading", { name: "Security checks" })).toBeNull();
+    await user.click(step);
+    expect(screen.getByRole("heading", { name: "Security checks" })).toHaveFocus();
+    const line = screen.getByRole("heading", { name: "This week and in total" }).closest("details");
+    expect(line.open).toBe(true);
+    line.open = false;
+    await user.click(step);
+    expect(line.open).toBe(true);
+  });
+
+  it("says on the closed line when the security check found something", async () => {
+    answers["/vulnerabilities"] = { status: "ok", catalog_size: 3, devices: [{ device_id: 1, status: "catalog_matches", kev_count: 2 }, { device_id: 2, status: "no_match", kev_count: 0 }] };
+    await open();
+    const line = screen.getByRole("heading", { name: "This week and in total" }).closest("summary");
+    await waitFor(() => expect(line).toHaveTextContent("1 device needs a look"));
+  });
+
   it("still has the banner when the notice can't be loaded", async () => {
     plantSlots({ "home-notices": [] });
     answers["/protection/status"] = moved;
@@ -228,7 +264,7 @@ describe("Home", () => {
     screen.getByTestId("overview").remove();
     document.body.replaceChildren();
     window.localStorage.clear();
-    window.localStorage.setItem("homeradar_token", "saved-sign-in");
+    window.localStorage.setItem("homeradar_token", "saved-sign-in"); // from before versions were remembered
     resetWhatsNewDecision();
     const user = await open();
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Got it" }));
@@ -311,6 +347,15 @@ describe("a person's card", () => {
     const moms = await card("Mom");
     expect(within(moms).getByText("No devices yet")).toBeInTheDocument();
     expect(within(moms).queryByText(/nothing to turn on/)).toBeNull();
+  });
+
+  it("leaves the page alone when a part doesn't say for whom it is, or has no title", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    plantSlots({ person: [{ ...line("nobody", 1), roles: undefined }, { ...line("nameless", 2), title: undefined }, line("fine", 3)] });
+    await open("Family");
+    const leos = await card("Leo");
+    expect(await within(leos).findByRole("heading", { name: "More for Leo" })).toBeInTheDocument();
+    expect(within(leos).getByRole("heading", { name: "Bedtime" })).toBeInTheDocument();
   });
 
   it("has at most four closed lines for this person's role, each drawn when it is opened", async () => {

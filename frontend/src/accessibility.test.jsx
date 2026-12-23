@@ -90,7 +90,7 @@ describe("Home when a part can't be loaded", () => {
       : path === "/setup" ? Promise.resolve({ complete: true })
         : ["/bedtime", "/vulnerabilities"].includes(path) ? Promise.reject(new Error("no")) : Promise.resolve({})));
     render(<App />);
-    await openLine("This week");
+    await openLine("This week and in total");
     expect(await screen.findByText("We couldn't load the bedtimes right now.")).toBeTruthy();
     expect(await screen.findByText("We couldn't load the security checks right now.")).toBeTruthy();
     expect(screen.queryByText("Checking schedules…")).toBeNull();
@@ -99,7 +99,7 @@ describe("Home when a part can't be loaded", () => {
   it("says so when Home is opened while Home Radar is away, and fills in once it is back", async () => {
     mocks.api.mockImplementation(() => Promise.reject(new Error("away")));
     const { rerender } = render(<Overview data={dashboard} onNavigate={() => {}} onSelect={() => {}} offline />);
-    await openLine("This week");
+    await openLine("This week and in total");
     expect(await screen.findByText("We couldn't load the bedtimes right now.")).toBeTruthy();
     expect(screen.getByText("We couldn't load the security checks right now.")).toBeTruthy();
     mocks.api.mockImplementation((path) => Promise.resolve(path === "/bedtime" ? { devices: [] } : {}));

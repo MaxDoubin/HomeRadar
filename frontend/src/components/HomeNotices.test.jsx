@@ -45,9 +45,11 @@ describe("what Home has to say", () => {
   it("lets the next one move up when a card breaks", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     plantSlots({ "home-notices": [...three, notice("bad", 95, { live: () => ({}), Card: () => { throw new Error("no"); } })] });
-    await show({ features });
+    const onBroken = vi.fn();
+    await show({ features, onBroken });
     expect(shown()).toEqual(["moved: elsewhere", "request: a game"]);
     expect(screen.getByRole("button", { name: "and 1 more" })).toBeInTheDocument();
+    expect(onBroken).toHaveBeenCalledExactlyOnceWith("bad");
   });
 
   it("gives a notice what the dashboard knows already", async () => {
@@ -68,7 +70,7 @@ describe("things to check after an update", () => {
   });
 
   it("explains the menu once, with a way to each new place", async () => {
-    markUpdated("2.0");
+    markUpdated("1.0");
     plantSlots({ "check-list": [whatMoved] });
     const onNavigate = vi.fn();
     const { container } = await show({ onNavigate });
@@ -81,8 +83,25 @@ describe("things to check after an update", () => {
     expect((await show()).container).toBeEmptyDOMElement();
   });
 
-  it("shows one task a day and goes away with the last one", async () => {
+  it("does not explain the shorter menu to somebody whose first version already had it", async () => {
     markUpdated("2.0");
+    plantSlots({ "check-list": [whatMoved, task("names", 10)] });
+    await show({ features: { names: {} } });
+    expect(screen.getByRole("heading", { name: "1 thing to check" })).toBeInTheDocument();
+    expect(screen.queryByText(/The menu is shorter now/)).toBeNull();
+  });
+
+  it("names each place so that no two buttons sound the same", async () => {
+    markUpdated("0");
+    plantSlots({ "check-list": [whatMoved] });
+    await show();
+    const names = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(expect.arrayContaining(["Protection, “Check a website”", "Protection, “Always allowed websites”"]));
+  });
+
+  it("shows one task a day and goes away with the last one", async () => {
+    markUpdated("1.0");
     plantSlots({ "check-list": tasks });
     const { container, unmount } = await show({ features });
     expect(screen.getByRole("heading", { name: "What moved, and 2 things to check" })).toBeInTheDocument();
@@ -108,7 +127,7 @@ describe("things to check after an update", () => {
   });
 
   it("can be sent away whole", async () => {
-    markUpdated("2.0");
+    markUpdated("1.0");
     plantSlots({ "check-list": tasks });
     await show({ features });
     fireEvent.click(screen.getByRole("button", { name: "Don't show this list again" }));
@@ -118,7 +137,7 @@ describe("things to check after an update", () => {
   });
 
   it("is one of the two notices, behind what is more urgent", async () => {
-    markUpdated("2.0");
+    markUpdated("1.0");
     plantSlots({ "check-list": [whatMoved], "home-notices": [notice("a", 90), notice("b", 80)] });
     await show({ features: { a: { text: "1" }, b: { text: "2" } } });
     expect(screen.queryByTestId("check-list")).toBeNull();

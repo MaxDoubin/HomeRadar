@@ -11,13 +11,14 @@ de abajo, y **Más** tiene el resto y la boleta de seguridad.
 | Vista en vivo | **Dispositivos**, pestaña "Mapa en vivo" |
 | Privacidad | **Protección**, pestaña "Privacidad" |
 | Tráfico | **Qué pasó**, pestaña "Consultas de sitios web" |
-| Tráfico, "Revisar un sitio web" | **Protección** |
-| Configuración, "Sitios siempre permitidos" | **Protección** |
+| Tráfico, "Revisar un sitio web" | **Protección**, justo debajo de la prueba |
+| Configuración, "Sitios siempre permitidos" | **Protección**, debajo de "Qué bloquear" |
 | Configuración, servidor DNS, tus propios nombres, búsqueda de vulnerabilidades | **Configuración**, Protección, en "Avanzado" |
-| Inicio, las tarjetas semanales, revisiones de seguridad y hora de dormir | **Inicio**, en la línea "Esta semana" |
+| Inicio, las tarjetas semanales, revisiones de seguridad y hora de dormir | **Inicio**, en la línea "Esta semana y en total" |
 
 Después de la actualización, una tarjeta en Inicio muestra estos lugares una vez.
-Desaparece cuando presionas **Entendido**. Si una actualización futura trae algo por
+Desaparece cuando presionas **Entendido**. Un navegador que conoció Home Radar ya con el
+menú corto nunca la ve. Si una actualización futura trae algo por
 revisar, la tarjeta muestra una cosa por día y se va con la última. Cada navegador lo
 recuerda por su cuenta, así que un segundo teléfono vuelve a mostrar la tarjeta.
 
@@ -29,7 +30,8 @@ ese número parecía algo que no era.
 
 Cada persona en la página Familia tiene una línea que dice qué pasa con su internet en este
 momento, en cuanto Home Radar la envía: activo, en pausa hasta una hora u hora de dormir.
-**Pausar internet** sigue al frente.
+**Pausar internet** sigue al frente. Las horas son las del reloj de la casa, también en un
+teléfono que está de viaje, y una página abierta vuelve a mirar cada minuto.
 
 La línea habla de los dispositivos que usan Home Radar para buscar sitios web. No puede
 saber nada de los datos móviles, de una VPN ni del Wi-Fi de un vecino.

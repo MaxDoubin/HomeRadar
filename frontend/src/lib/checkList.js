@@ -1,5 +1,5 @@
 // What this browser remembers for the "What moved, and 3 things to check" card on Home:
-// whether Home Radar was used here before an update, and which tasks are finished. It is
+// which older version it knew before an update, and which tasks are finished. It is
 // about what somebody has read, so it stays in the browser and is never sent anywhere.
 const UPDATED_KEY = "homeradar-updated";
 const DONE_KEY = "homeradar-check-list";
@@ -14,9 +14,26 @@ function write(key, value) {
   try { window.localStorage.setItem(key, value); } catch { /* memory has it */ }
 }
 
-// Called when this browser turns out to have used an older version (components/WhatsNew.jsx).
-export const markUpdated = (version) => write(UPDATED_KEY, version);
-export const wasUpdated = () => read(UPDATED_KEY) !== null;
+// "2.0" before "2.1" before "2.10". Anything that is no version counts as the oldest.
+function isOlder(version, other) {
+  const [a, b] = [version, other].map((text) => String(text).split(".").map((part) => parseInt(part, 10) || 0));
+  const at = [0, 1, 2].find((index) => (a[index] || 0) !== (b[index] || 0));
+  return at !== undefined && (a[at] || 0) < (b[at] || 0);
+}
+
+// Called with the version this browser knew when it turns out to be older than the one that
+// runs now (components/WhatsNew.jsx); "0" when it did not remember one. The oldest is kept:
+// somebody may come back after two updates.
+export function markUpdated(from) {
+  const known = read(UPDATED_KEY);
+  if (known === null || isOlder(from, known)) write(UPDATED_KEY, from);
+}
+// wasUpdated("2.0"): did this browser know a version before 2.0? A card about something that
+// changed in 2.0 asks this way, so it never explains a change to somebody who came later.
+export function wasUpdated(since) {
+  const from = read(UPDATED_KEY);
+  return from !== null && (!since || isOlder(from, since));
+}
 
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`; };
 

@@ -12,11 +12,12 @@ import { useToast } from "./Toast";
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
 // (used by the Allow buttons under Website lookups), compact (no heading), onAllowed,
-// devices (the dashboard's list; fetched when it is needed and not given), onNavigate.
+// devices (the dashboard's list; fetched when it is needed and not given), onNavigate, here
+// (this is the card on the Protection page) with onSetUp (goes to the setup steps below it).
 //
 // Rules differ per device, so without a fixed device the person can choose one, and an
 // answer about the whole home always names the devices it does not hold for.
-export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, devices: given, onNavigate, onAllowed }) {
+export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = false, compact = false, wasBlocked = false, devices: given, here = false, onSetUp, onNavigate, onAllowed }) {
   const toast = useToast();
   const [domain, setDomain] = useState(initialDomain);
   const [result, setResult] = useState(null);
@@ -98,6 +99,7 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
   const openOn = result?.open_on || [];
   const deviceButtons = (list) => <div className="button-row">{list.map((item) => <button key={item.device_id} type="button" className="small-button" disabled={busy} onClick={() => pickDevice(item.device_id)}>{nameOf(item.device_id, item)}</button>)}</div>;
   const off = result?.protection_on === false;
+  const wayOn = here ? onSetUp && { label: t("Go to the setup steps"), go: onSetUp } : onNavigate && { label: t("See Protection"), go: () => onNavigate("Protection") };
 
   const doAllow = async (confirmThreat) => {
     setAllowing(true); setError("");
@@ -139,10 +141,10 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
       <p className={`website-verdict ${off ? "" : result.blocked || elsewhere.length ? "blocked" : "ok"}`} tabIndex={-1} ref={verdictRef}>
         <b>{result.domain}</b>{off ? "" : ` ${verdict(result, checkedDevice, { ruled, closed, openOn })}`}
       </p>
-      {off && <div className="website-off"><p><b>{t("Protection isn't running, so nothing is being blocked right now.")}</b>{onNavigate && <> <button type="button" className="link-button" onClick={() => onNavigate("Protection")}>{t("See Protection")}</button></>}</p>
+      {off && <div className="website-off"><p><b>{t("Protection isn't running, so nothing is being blocked right now.")}</b>{wayOn && <> <button type="button" className="link-button" onClick={wayOn.go}>{wayOn.label}</button></>}</p>
         <p>{onceItIsOn(result, checkedDevice, { elsewhere, openOn })}</p></div>}
       {result.blocked && blockReason(result) && <p>{blockReason(result)}</p>}
-      {result.blocked && changeHint(result) && <p className="subtle">{changeHint(result)}</p>}
+      {result.blocked && changeHint(result, here) && <p className="subtle">{changeHint(result, here)}</p>}
       {!result.blocked && exemptText(result) && <p>{exemptText(result)}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
       {!result.blocked && result.allowed_by && <p className="subtle">{allowedText(result.allowed_by)}</p>}
@@ -202,9 +204,9 @@ function allowedText(by) {
 }
 
 // Where a choice can be changed, for a block that is somebody's choice.
-function changeHint(result) {
+function changeHint(result, here) {
   const scope = result.decided_by?.scope;
-  if (scope === "home") return t("You can change this under \"What to block\" on the Protection page.");
+  if (scope === "home") return here ? t("You can change this under “What to block”, further down on this page.") : t("You can change this under \"What to block\" on the Protection page.");
   if (scope === "person") return t("You can change this under \"What to block\" on the Family page.");
   if (scope === "device") return t("You can change this under \"What to block\" in the device's own page.");
   return "";

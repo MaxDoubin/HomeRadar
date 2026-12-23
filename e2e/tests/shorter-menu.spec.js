@@ -8,7 +8,7 @@ import { test, expect } from "@playwright/test";
 
 const WORDS = {
   en: {
-    more: "More", week: "This week", advanced: "Advanced",
+    more: "More", week: "This week and in total", advanced: "Advanced",
     pages: [
       ["Home", /./],
       ["Family", "Family"],
@@ -21,7 +21,7 @@ const WORDS = {
     ],
   },
   es: {
-    more: "Más", week: "Esta semana", advanced: "Avanzado",
+    more: "Más", week: "Esta semana y en total", advanced: "Avanzado",
     pages: [
       ["Inicio", /./],
       ["Familia", "Familia"],
@@ -118,6 +118,33 @@ test("a home that had the longer menu reads once what moved", async ({ page }) =
   await page.reload();
   await expect(page.getByTestId("overview")).toBeVisible();
   await expect(card).toHaveCount(0);
+});
+
+// Whether the browser really shows what a link promised: the cards above it load later and grow.
+test("a link to a part of a page ends at that part, also when the cards above it are slow", async ({ page }) => {
+  for (const [width, height] of [[360, 740], [1366, 850]]) {
+    await page.setViewportSize({ width, height });
+    await open(page, { saved: { "homeradar-updated": "1.0" } });
+    await page.route("**/dns/categories", async (route) => { await new Promise((done) => { setTimeout(done, 700); }); await route.continue(); });
+    for (const [button, title] of [["Protection, “Always allowed websites”", "Always allowed websites"], ["Protection, “Check a website”", "Check a website"]]) {
+      await page.keyboard.press("g");
+      await page.keyboard.press("h");
+      const categories = page.waitForResponse("**/dns/categories");
+      await page.getByTestId("check-list").getByRole("button", { name: button }).click();
+      const target = page.getByRole("main").getByRole("heading", { level: 2, name: title });
+      await expect(target).toBeFocused();
+      await categories;
+      await expect(page.locator(".category-list li").first()).toBeAttached();
+      await expect(target).toBeInViewport({ ratio: 1 });
+      const [top, bar] = [await target.boundingBox(), await page.locator(".topbar").boundingBox()];
+      expect(top.y, `${title} at ${width} px is under the top bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(top.y, `${title} at ${width} px`).toBeLessThan(height / 2);
+    }
+    // Whoever scrolls on is not pulled back.
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.wheel(0, 600);
+    await page.unroute("**/dns/categories");
+  }
 });
 
 test("a new home sees no card about a menu it never had", async ({ page }) => {

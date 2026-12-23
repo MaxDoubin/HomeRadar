@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../../api";
 import { t } from "../../lib/i18n";
+import { openAt } from "../../lib/openAt";
 import { ALWAYS_REACHABLE, AlwaysReachableSection } from "./AlwaysReachableSection";
 import { HouseholdSection } from "./HouseholdSection";
 import { PhonesSection } from "./PhonesSection";
@@ -22,8 +23,7 @@ const SECTIONS = [
 function showSection(id) {
   const heading = document.getElementById(`settings-${id}-title`);
   const section = document.getElementById(`settings-${id}`);
-  section?.scrollIntoView?.({ block: "start" });
-  heading?.focus({ preventScroll: true });
+  return heading && section ? openAt(heading, section) : undefined;
 }
 
 function jumpTo(event, id) {
@@ -50,9 +50,8 @@ export function Settings({ section = "", onNavigate, onRefreshDashboard, onPlayD
     api("/settings").then(setSettings).catch(() => setSettingsError(t("Couldn't load your saved settings. What you see below may not be up to date.")));
   }, []);
 
-  // Once the settings are there: the sections above it have grown to their full height.
   const loaded = Boolean(settings || settingsError);
-  useEffect(() => { if (section && loaded) showSection(section); }, [section, loaded]);
+  useEffect(() => (section && loaded ? showSection(section) : undefined), [section, loaded]);
 
   return <section className="settings">
     <div className="page-heading"><div><h1>{t("Settings")}</h1><p className="subtle">{t("Your household, protection, and this computer.")}</p></div></div>

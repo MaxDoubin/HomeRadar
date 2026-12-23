@@ -16,6 +16,7 @@ import { t, useLanguage } from "./lib/i18n";
 import { blockedText } from "./lib/dnsApi";
 import { deviceName } from "./insights";
 import { friendlyError } from "./lib/format";
+import { openAt } from "./lib/openAt";
 import { NAV, placeLabel, resolvePlace } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
@@ -81,17 +82,17 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-    if (firstPage.current) { firstPage.current = false; return; }
+    if (firstPage.current) { firstPage.current = false; return undefined; }
     // Move focus to the heading of the new page or tab so keyboard and screen-reader users land on it.
     // A link can also open one section of a page, such as "always reachable" in Settings.
     const section = openSection
       && (document.getElementById(`settings-${openSection}-title`) || document.getElementById(`${openSection}-title`));
-    if (section) section.parentElement.scrollIntoView?.({ block: "start" });
-    const heading = section || mainRef.current?.querySelector(".content h1");
-    const target = heading || mainRef.current;
-    if (!target) return;
+    if (section) return openAt(section, section.parentElement);
+    const target = mainRef.current?.querySelector(".content h1") || mainRef.current;
+    if (!target) return undefined;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
+    return undefined;
   }, [place]);
   // The one place that names the browser tab: whatever covers the page comes first.
   const reportOpen = showReport && loadState === "ready";
@@ -264,7 +265,7 @@ function AppShell() {
       <div className="offline-note" role="status">{offline && loadState === "ready" && <p><Icon name="alerts" />{t("Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.")}</p>}</div>
       <Slot name="shell" features={data.features} onNavigate={navigate} />
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} onReload={load} />}
+        {page === "Overview" && <Overview data={data} asked={openSection ? place : null} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} onReload={load} />}
         {page === "Devices" && <DevicesPage tab={tab} onTab={(next) => navigate(page, next)}
           list={{ devices: data.devices || [], onSelect: setSelected, onScan: scan, busy }}
           map={{ data, event: liveEvent, story: demoStory, demoAvailable, onRunScenario: (kind) => runScenario(kind).catch(() => {}), onPlayStory: playDemoStory, onAct: actOnAlertDevice, onSelect: setSelected }} />}

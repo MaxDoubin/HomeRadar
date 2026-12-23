@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Icon } from "../icons";
 import { explainAlert, overviewHeadline } from "../insights";
 import { translateBackend } from "../lib/backendText";
@@ -16,7 +16,7 @@ import { BedtimeCard } from "../components/BedtimeCard";
 import { DeviceRow } from "../components/DeviceRow";
 import { GradeActions } from "../components/GradeActions";
 import { GradeMark } from "../components/GradeMark";
-import { SecurityChecksCard } from "../components/SecurityChecksCard";
+import { knownFlaws, SecurityChecksCard } from "../components/SecurityChecksCard";
 import { ProtectionBanner } from "../components/ProtectionBanner";
 import { WeeklySummaryCard } from "../components/WeeklySummaryCard";
 import { ImpactCard } from "../components/ImpactCard";
@@ -24,18 +24,22 @@ import { Fold } from "../components/Fold";
 import { HomeNotices } from "../components/HomeNotices";
 import { Slot } from "../components/Slot";
 import { addressMoved } from "../lib/protectionApi";
-import { LIMITS, useSlot } from "../lib/slots";
+import { LIMITS, liveData, useSlot } from "../lib/slots";
 
 // Home shows a taste of the list; the Devices page has all of it.
 const HOME_DEVICES = 4;
 
-export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry, onReload, offline = false }) {
+// `asked` is set when a link leads to a card behind "This week and in total".
+export function Overview({ data, asked = null, onNavigate, onSelect, onOpenReport, freshAlertIds = new Set(), loadState = "ready", onRetry, onReload, offline = false }) {
   const { status = {}, devices = [], traffic = {} } = data;
   const checks = useHouseholdChecks(devices.length, offline);
   // One answer about protection feeds the banner, the headline and the "protected" tile.
   const protection = useProtectionStatus(`${devices.length}:${status.dns_enabled}:${status.open_alert_count}`);
-  // The notice about a new address says the same as the banner and has the way to fix it.
-  const told = useSlot("home-notices").some((notice) => notice.id === "address-moved") && addressMoved(protection);
+  // The notice about a new address says the same as the banner and has the way to fix it. When
+  // it can't be drawn, the banner is back: nothing on this page matters more.
+  const [brokenNotices, setBrokenNotices] = useState([]);
+  const movedNotice = useSlot("home-notices").find((notice) => notice.id === "address-moved");
+  const told = addressMoved(protection) && movedNotice && liveData(movedNotice, data.features, { status, protection }) !== null && !brokenNotices.includes("address-moved");
   if (loadState !== "ready") return loadState === "loading"
     ? <div className="overview-state" data-testid="overview-loading" aria-busy="true"><h1>{t("Checking your home…")}</h1><p>{t("Home Radar is gathering the latest from your network.")}</p><span className="skeleton-line" /><span className="skeleton-line short" /><span className="skeleton-line" /></div>
     : <div className="overview-state" data-testid="overview-unreachable"><h1>{t("Can't reach Home Radar")}</h1><p>{t("This page can't get an answer right now, so it can't tell you how your home is doing. Check that Home Radar is running and that you're on the same network, then try again.")}</p>{onRetry && <button className="primary" onClick={onRetry}>{t("Try again")}</button>}</div>;
@@ -54,6 +58,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
   const lead = !cover.known || cover.level !== "protected" ? watching
     : deviceCount === 1 ? t("Home Radar is watching {count}\u00a0device and checking the websites it looks up.", { count: deviceCount }) : t("Home Radar is watching {count}\u00a0devices and checking the websites they look up.", { count: deviceCount });
   const allCovered = cover.known && cover.level === "protected";
+  const flaws = knownFlaws(checks.vulnerabilities).length;
   // Anything that changes the grade should refresh the steps for raising it.
   const gradeKey = `${score}:${devices.length}:${openAlerts}:${cover.level}`;
   return <div className="overview" data-testid="overview">
@@ -71,7 +76,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
 
     {/* At most three buttons and two notices, whatever Home Radar learns to do (lib/slots.js). */}
     <div className="home-actions"><Slot name="home-actions" limit={LIMITS.homeActions} features={data.features} reload={onReload} onNavigate={onNavigate} /></div>
-    <HomeNotices features={data.features} home={{ status, protection }} reload={onReload} onNavigate={onNavigate} />
+    <HomeNotices features={data.features} home={{ status, protection }} onBroken={(id) => setBrokenNotices((ids) => [...ids, id])} reload={onReload} onNavigate={onNavigate} />
 
     {/* What needs the family comes first; numbers and background follow. */}
     <div className="overview-row">
@@ -111,7 +116,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
     </section>
 
-    <Fold title={t("This week")} hint={t("Weekly summary, bedtimes and security checks")}>
+    <Fold asked={asked} title={t("This week and in total")} hint={flaws ? <span className="warn-text">{flaws === 1 ? t("1 device needs a look") : t("{count} devices need a look", { count: flaws })}</span> : t("Weekly summary, totals, bedtimes and security checks")}>
       <div className="overview-row"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>
       <div className="overview-row">
         <SecurityChecksCard vulnerabilities={checks.vulnerabilities} failed={checks.failed.vulnerabilities} onRefresh={checks.loadVulnerabilities} />

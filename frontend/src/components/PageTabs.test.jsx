@@ -55,7 +55,7 @@ describe("the tabs of a page", () => {
     act(() => pretendAccess({ role: "viewer", can_change: false }));
     render(<Page start="map" />);
     expect(screen.getByRole("heading", { name: "Live map" })).toBeInTheDocument();
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("This phone can look, but not at this page.");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("This device can look at Home Radar, but not at this page.");
     fireEvent.click(screen.getByRole("tab", { name: "List" }));
     expect(screen.getByRole("heading")).toHaveTextContent("page list");
   });
@@ -70,5 +70,16 @@ describe("a closed line", () => {
     line.open = true;
     fireEvent(line, new Event("toggle"));
     expect(screen.getByText("inside")).toBeInTheDocument();
+  });
+
+  it("opens for a link that leads inside, and again after somebody closed it", () => {
+    const { rerender } = render(<Fold title="This week"><p>inside</p></Fold>);
+    const line = document.querySelector("details");
+    rerender(<Fold title="This week" asked={{}}><p>inside</p></Fold>);
+    expect(line.open).toBe(true);
+    expect(screen.getByText("inside")).toBeInTheDocument();
+    line.open = false;
+    rerender(<Fold title="This week" asked={{}}><p>inside</p></Fold>);
+    expect(line.open).toBe(true);
   });
 });

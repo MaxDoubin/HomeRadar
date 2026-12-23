@@ -153,7 +153,7 @@ to block** on the person's card is explained [below](#blocking-kinds-of-websites
   still open at bedtime.
 - **Blocked websites**: a comma-separated list blocked for just that device.
 
-The Home page lists your bedtimes in one place: open "This week".
+The Home page lists your bedtimes in one place: open "This week and in total".
 
 **On the Family page (one person, all of their devices)**
 
@@ -346,7 +346,7 @@ Set it up in **Settings** under "Messages", "Weekly email":
 
 It goes out weekly, on Sunday at 6:00 PM household time unless you change the schedule. If
 a send fails, Home Radar tries again no sooner than an hour later and never sends the same
-week twice. The same summary is on the Home page: open "This week".
+week twice. The same summary is on the Home page: open "This week and in total".
 
 ## "Am I protected?" and DNS setup
 

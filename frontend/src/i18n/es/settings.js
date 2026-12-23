@@ -102,7 +102,7 @@ export default {
   "Simulate Wi-Fi deauth attack": "Simular ataque de desconexión Wi-Fi",
   "Simulate malicious connection": "Simular conexión maliciosa",
   "Load sample household activity": "Cargar actividad de ejemplo del hogar",
-  "The demo story opens the live map: a new device joins, then it tries to open a dangerous website, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.": "La historia de demostración abre la Vista en vivo: se une un dispositivo nuevo, luego intenta abrir un sitio web peligroso y después empieza un ataque al Wi-Fi. La actividad de ejemplo llena la página Privacidad, las horas de dormir y las revisiones de seguridad con datos simulados y etiquetados.",
+  "The demo story opens the live map: a new device joins, then it tries to open a dangerous website, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.": "La historia de demostración abre el mapa en vivo: se une un dispositivo nuevo, luego intenta abrir un sitio web peligroso y después empieza un ataque al Wi-Fi. La actividad de ejemplo llena la página Privacidad, las horas de dormir y las revisiones de seguridad con datos simulados y etiquetados.",
   "Added simulated activity: {parts}. Everything added is labeled as simulated.": "Se agregó actividad simulada: {parts}. Todo lo agregado está marcado como simulado.",
   "{total} device": "{total} dispositivo",
   "{total} devices": "{total} dispositivos",

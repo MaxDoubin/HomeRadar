@@ -1,5 +1,6 @@
 import { clockTime, endSentence, localeFor } from "./clock";
 import { t, tc } from "./i18n";
+import { needsClock, wallTime, weekdayOf } from "./householdClock";
 import { parseTimestamp } from "./time";
 
 // What a person's internet is doing right now, in one sentence. The appliance works it out
@@ -7,24 +8,38 @@ import { parseTimestamp } from "./time";
 //   { code, vars, until, then }
 // `until` is when it changes by itself and `then` the code that follows, so nobody is told
 // "until 8:00 PM" when bedtime starts at that moment. This is the only place with the words.
+// hooks/usePeople.js adds two things to it: `clock`, the household's own (lib/householdClock.js),
+// and `readAt`, when this page was told.
 
-// "until 4:30 PM", or "until Friday, 7:00 AM" when that is another day. A stamp with the
-// household's own offset is read as written, so a phone in another time zone shows the time
-// on the kitchen clock; one in UTC becomes this browser's time.
-function untilWhen(stamp, now) {
-  const exact = parseTimestamp(stamp);
-  if (!exact) return "";
-  const own = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*[+-](?!00:?00$)\d{2}:?\d{2}$/.test(String(stamp));
-  const shown = own ? new Date(String(stamp).slice(0, 16)) : exact;
-  const time = clockTime(shown);
-  if (exact - now >= 18 * 3600 * 1000) return t("until {day}, {time}", { day: shown.toLocaleDateString(localeFor(), { weekday: "long" }), time });
+const endOf = (state) => state?.until || state?.vars?.until;
+
+// True when the end of a state can only be shown right with the household's clock.
+export const stateNeedsClock = (state) => needsClock(endOf(state));
+
+// The moment this state ends by itself, or null.
+export const stateEnd = (state) => parseTimestamp(endOf(state))?.getTime() ?? null;
+
+// True when the end has come since the page was told: what comes now has to be asked. An end
+// that had passed on arrival only means that the clocks of the two computers differ.
+export function stateOver(state, now = Date.now()) {
+  const end = stateEnd(state);
+  return end !== null && Number.isFinite(state.readAt) && end > state.readAt && end <= now;
+}
+
+// "until 4:30 PM", or "until Friday, 7:00 AM" when that is another day.
+function untilWhen(state, now) {
+  const wall = wallTime(endOf(state), state?.clock);
+  if (!wall) return "";
+  const time = clockTime(wall.slice(11));
+  if (stateEnd(state) - now >= 18 * 3600 * 1000) return t("until {day}, {time}", { day: weekdayOf(wall, localeFor()), time });
   // Spanish says "hasta la 1:00" and "hasta las 2:00".
-  return shown.getHours() % 12 === 1 ? tc("one-oclock", "until {time}", { time }) : t("until {time}", { time });
+  return Number(wall.slice(11, 13)) % 12 === 1 ? tc("one-oclock", "until {time}", { time }) : t("until {time}", { time });
 }
 
 export function internetStateText(state, now = Date.now()) {
-  const { code, vars, until: stamp, then } = state || {};
-  const until = untilWhen(stamp || vars?.until, now);
+  if (stateOver(state, now)) return "";
+  const { code, vars, then } = state || {};
+  const until = untilWhen(state, now);
   switch (code) {
     case "open": return t("Internet is on right now.");
     case "paused":

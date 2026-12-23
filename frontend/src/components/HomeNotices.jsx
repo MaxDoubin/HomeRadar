@@ -33,8 +33,9 @@ const CHECK_LIST = { id: "check-list", priority: 40, Card: CheckList };
 
 // What Home has to say right now, the most important first: two notices, then "and 1 more".
 // The check list counts as one of them. `features` is payload.features, `home` is
-// { status, protection } for notices about something the dashboard knows already.
-export function HomeNotices({ features, home, reload, onNavigate }) {
+// { status, protection } for notices about something the dashboard knows already. onBroken(id)
+// tells the page that a notice could not be drawn, when the page relies on it.
+export function HomeNotices({ features, home, reload, onNavigate, onBroken }) {
   const notices = useSlot("home-notices");
   const checks = useSlot("check-list");
   const [broken, setBroken] = useState([]);
@@ -51,7 +52,7 @@ export function HomeNotices({ features, home, reload, onNavigate }) {
     const { Card } = entry;
     // A card that breaks makes room for the next one.
     const failed = entry === CHECK_LIST ? tasks[0].entry.id : entry.id;
-    return <Guard key={`${entry.id}:${failed}`} onBroken={() => setBroken((ids) => [...ids, failed])}>
+    return <Guard key={`${entry.id}:${failed}`} onBroken={() => { setBroken((ids) => [...ids, failed]); onBroken?.(failed); }}>
       <Card data={data} reload={() => { look((n) => n + 1); if (entry !== CHECK_LIST) reload?.(); }} onNavigate={onNavigate} />
     </Guard>;
   };

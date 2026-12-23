@@ -30,7 +30,7 @@ export function PageTabs({ label, tabs, tab, onTab, children }) {
     </div>
     <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${current.tab}`}>
       {current.parentsOnly && access.role === "viewer"
-        ? <div className="panel empty-state"><h1>{t(current.label)}</h1><p className="subtle">{t("This phone can look, but not at this page. Ask a grown-up at home to open it on theirs.")}</p></div>
+        ? <div className="panel empty-state"><h1>{t(current.label)}</h1><p className="subtle">{t("This device can look at Home Radar, but not at this page. Open it on a phone or computer that can change things.")}</p></div>
         : children(current.tab)}
     </div>
   </>;
