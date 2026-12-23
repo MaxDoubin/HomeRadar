@@ -196,6 +196,18 @@ def test_randomized_device_alert_is_info_and_never_uses_magic_label(monkeypatch,
     assert device["mac_randomized"] == 1 and device["vendor"] is None
 
 
+@pytest.mark.parametrize("kind, words", [
+    ("iot_device", "a smart device"), ("access_point", "an access point"), ("smart_tv", "a TV"),
+    ("iot_camera", "a camera"), ("new_kind", "a new kind"),
+])
+def test_alert_says_what_a_device_looks_like_in_plain_words(db_path, kind, words):
+    info = {"ip": "192.168.1.20", "mac": "AA:BB:CC:00:01:20", "device_type": kind, "confidence": 0.62}
+    with models.get_conn(db_path) as conn:
+        device_id = models.upsert_device(conn, info["mac"], info["ip"], None, None, device_type=kind)
+        scan_runner.create_new_device_alert(conn, device_id, info)
+        assert f"and looks like {words} (62% sure)." in models.list_alerts(conn)[0]["description"]
+
+
 def test_friendly_name_persisted_and_legacy_vendor_cleaned(monkeypatch, patched_db, db_path):
     with models.get_conn(db_path) as conn:
         models.upsert_device(conn, "02:AA:AA:AA:AA:AA", "192.168.1.30", None, "Private / randomized MAC")

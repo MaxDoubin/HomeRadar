@@ -33,6 +33,7 @@ from backend.db import models
 from backend.db.blockstats import SIMULATED_REASONS
 from backend.db.timeutil import cutoff_iso
 from backend.dns.policy import timezone_for
+from backend.insights.naming import compute_display_name
 
 WINDOW_HOURS = 7 * 24
 SAMPLES_NEEDED = 48
@@ -403,17 +404,11 @@ def score_hour(conn, device_id: int, bucket_start: datetime, *, seed: int | None
     return HabitResult(bucket_start, round(score, 3), explain(target, history))
 
 
-def device_label(device: dict) -> str:
-    from backend.insights.naming import compute_display_name
-
-    return compute_display_name(device)
-
-
 def describe(device: dict, result: HabitResult) -> str:
     reasons = result.reasons
     joined = reasons[0] if len(reasons) == 1 else f"{reasons[0]}, and {reasons[1]}"
     return (
-        f"{device_label(device)} {joined}. Home Radar's habit model rated this hour "
+        f"{compute_display_name(device)} {joined}. Home Radar's habit model rated this hour "
         f"{result.score:.2f} on a 0-1 unusualness scale (alerts start at {ANOMALY_THRESHOLD:.2f})."
     )
 
@@ -451,7 +446,7 @@ def record_result(conn, device: dict, result: HabitResult, *, note: str = "", de
         "INSERT OR IGNORE INTO habit_flagged_hours (device_id, bucket_start) VALUES (?, ?)",
         (device["id"], result.bucket_start.isoformat()),
     )
-    title = f"{ALERT_TITLE_PREFIX}{device_label(device)}"
+    title = f"{ALERT_TITLE_PREFIX}{compute_display_name(device)}"
     description = f"{explanation} {note}".strip()
     if dedupe:
         return models.create_alert_once(conn, device["id"], "warning", title, description, window_minutes=180)

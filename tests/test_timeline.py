@@ -112,7 +112,8 @@ def test_feed_ordering_kinds_and_item_shape(conn):
     assert stamps == sorted(stamps, reverse=True)
     item = page["items"][0]
     assert set(item) == {"id", "ts", "kind", "severity", "title", "detail",
-                         "device_id", "device_name", "meta"}
+                         "device_id", "device_name", "device", "meta"}
+    assert item["device"]["display_name"] == item["device_name"]
     assert item["id"].startswith("score:")
     assert "dropped to 60" in item["title"] and item["device_name"] == "Emma's iPad"
     by_kind = {i["kind"]: i for i in page["items"]}
@@ -409,7 +410,7 @@ def test_weekly_summary_and_impact_endpoints(client, db_path):
         dev = add_device(c)
         add_threats(c, dev, 2, datetime.now(timezone.utc).isoformat())
     weekly = client.get("/timeline/weekly-summary").json()
-    assert set(weekly) == {"period", "counts", "highlights", "headline"}
+    assert set(weekly) == {"period", "counts", "highlights", "headline", "devices"}
     assert weekly["counts"]["threats_stopped"] == 2
     text = client.get("/timeline/weekly-summary?format=text").json()
     assert "Threats stopped:      2" in text["text"]

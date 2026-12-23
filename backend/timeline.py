@@ -26,7 +26,7 @@ from typing import Any
 
 from backend.db import lifetime
 from backend.dns import categories
-from backend.insights.naming import display_names
+from backend.insights.naming import identities
 
 MAX_LIMIT = 200
 DEFAULT_LIMIT = 50
@@ -148,15 +148,15 @@ def _meta(raw: str | None) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _who(name: str | None) -> str:
-    return name or "A device"
+def _who(device: dict | None) -> str:
+    return device["display_name"] if device else "A device"
 
 
 def _humanize(event_type: str) -> str:
     return event_type.replace("_", " ").capitalize()
 
 
-def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, meta) -> dict[str, Any]:
+def _item(item_id, ts, kind, severity, title, detail, device_id, device, meta) -> dict[str, Any]:
     return {
         "id": item_id,
         "ts": ts,
@@ -165,19 +165,20 @@ def _item(item_id, ts, kind, severity, title, detail, device_id, device_name, me
         "title": title,
         "detail": detail,
         "device_id": device_id,
-        "device_name": device_name,
+        "device_name": device["display_name"] if device else None,
+        "device": device,  # how the name in the sentences came about: see naming.identities()
         "meta": meta,
     }
 
 
-def _names(conn, rows) -> dict[Any, str]:
-    """Display names (the same ones Devices shows) for the devices behind ``rows``."""
-    return display_names(conn, (row["device_id"] for row in rows))
+def _devices(conn, rows) -> dict[int, dict]:
+    """The devices behind ``rows``, named as the Devices page names them."""
+    return identities(conn, (row["device_id"] for row in rows))
 
 
-def _event_item(row, name: str | None) -> dict[str, Any]:
+def _event_item(row, device: dict | None) -> dict[str, Any]:
     kind = row["kind"]
-    who = _who(name)
+    who = _who(device)
     raw = row["detail"] or ""
     severity = "info"
     if kind == "new_device":
@@ -204,7 +205,7 @@ def _event_item(row, name: str | None) -> dict[str, Any]:
         detail = raw or _humanize(row["event_type"])
     return _item(
         f"event:{row['id']}", row["ts"], kind, severity, title, detail,
-        row["device_id"], name, {**_meta(row["meta"]), "event_type": row["event_type"]},
+        row["device_id"], device, {**_meta(row["meta"]), "event_type": row["event_type"]},
     )
 
 
@@ -239,8 +240,8 @@ def _fetch_events(conn, kinds, device_id, person_id, has_person, cursor, directi
     sql += f" ORDER BY e.created_at {order}, e.id {order} LIMIT ?"
     params.append(n)
     rows = conn.execute(sql, params).fetchall()
-    names = _names(conn, rows)
-    return [_event_item(r, names.get(r["device_id"])) for r in rows]
+    devices = _devices(conn, rows)
+    return [_event_item(r, devices.get(r["device_id"])) for r in rows]
 
 
 def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, since, until, n):
@@ -267,14 +268,14 @@ def _fetch_alerts(conn, device_id, person_id, has_person, cursor, direction, sin
     params.append(n)
     items = []
     rows = conn.execute(sql, params).fetchall()
-    names = _names(conn, rows)
+    devices = _devices(conn, rows)
     for r in rows:
-        name = names.get(r["device_id"])
+        device = devices.get(r["device_id"])
         severity = "warning" if r["severity"] in ("warning", "critical") else "info"
         items.append(_item(
             f"alert:{r['id']}", r["ts"], "alert_raised", severity,
             f"New alert: {r['title']}", r["description"] or r["title"],
-            r["device_id"], name,
+            r["device_id"], device,
             {"alert_id": r["id"], "alert_severity": r["severity"], "resolved": bool(r["is_resolved"])},
         ))
     return items
@@ -308,10 +309,10 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
     params.append(n)
     items = []
     rows = conn.execute(sql, params).fetchall()
-    names = _names(conn, rows)
+    devices = _devices(conn, rows)
     for r in rows:
-        name = names.get(r["device_id"])
-        who = _who(name)
+        device = devices.get(r["device_id"])
+        who = _who(device)
         delta = r["score"] - r["prev_score"]
         went = "improved" if delta > 0 else "dropped"
         severity = "notice" if delta <= -15 else "info"
@@ -321,7 +322,7 @@ def _fetch_scores(conn, device_id, person_id, has_person, cursor, direction, sin
         items.append(_item(
             f"score:{r['id']}", r["ts"], "score_change", severity,
             f"{who}'s safety score {went} to {r['score']}", detail,
-            r["device_id"], name,
+            r["device_id"], device,
             {"old_score": r["prev_score"], "new_score": r["score"], "reason": r["reason"]},
         ))
     return items
@@ -381,10 +382,10 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
     params.append(n)
     items = []
     rows = conn.execute(sql, params).fetchall()
-    names = _names(conn, rows)
+    devices = _devices(conn, rows)
     for r in rows:
-        name = names.get(r["device_id"])
-        who = _who(name)
+        device = devices.get(r["device_id"])
+        who = _who(device)
         count = r["n"]
         noun = "dangerous connection" if count == 1 else "dangerous connections"
         detail = (
@@ -395,9 +396,9 @@ def _fetch_threats(conn, device_id, person_id, has_person, cursor, direction, si
             detail += f" Example: {r['example']}."
         items.append(_item(
             f"threat:{r['gid']}", r["ts"], "threat_blocked", "warning",
-            f"Stopped {count} {noun}" + (f" from {who}" if name else ""),
+            f"Stopped {count} {noun}" + (f" from {who}" if device else ""),
             detail + " It was blocked before it could cause harm.",
-            r["device_id"], name,
+            r["device_id"], device,
             {"blocked": count, "distinct_domains": r["domains"], "example_domain": r["example"]},
         ))
     return items
@@ -499,7 +500,7 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
     The period is the half-open interval ``[now - 7 days, now)``: something that
     happened exactly at ``start`` counts, something exactly at ``end`` does not.
     Returns ``{"period": {"start", "end"}, "counts": {...}, "highlights": [<=5 str],
-    "headline": str}``. Cost: one grouped query per source, all index-range scans.
+    "headline": str, "devices": [...]}``. Cost: one grouped query per source, all index-range scans.
     """
     end_dt = now or datetime.now(timezone.utc)
     if end_dt.tzinfo is None:
@@ -552,10 +553,12 @@ def weekly_summary(conn, now: datetime | None = None) -> dict[str, Any]:
         (start, end),
     ).fetchone()[0]
 
+    highlights, devices = _highlights(conn, counts, start, end)
     return {
         "period": {"start": start, "end": end},
         "counts": counts,
-        "highlights": _highlights(conn, counts, start, end),
+        "highlights": highlights,
+        "devices": devices,  # those the highlights name: see naming.identities()
         "headline": _headline(counts),
     }
 
@@ -576,8 +579,9 @@ def _headline(c: dict[str, int]) -> str:
     return "A quiet week: nothing needed your attention."
 
 
-def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
+def _highlights(conn, c: dict[str, int], start: str, end: str) -> tuple[list[str], list[dict]]:
     out: list[str] = []
+    named: list[dict] = []
     if c["threats_stopped"]:
         top = conn.execute(
             """SELECT device_id, COUNT(*) AS n FROM traffic_logs
@@ -586,9 +590,10 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
             (categories.THREAT, start, end),
         ).fetchone()
         line = f"Home Radar stopped {_plural(c['threats_stopped'], 'dangerous connection')}."
-        name = _names(conn, [top]).get(top["device_id"]) if top else None
-        if name and c["threats_stopped"] / 2 < top["n"] < c["threats_stopped"]:
-            line += f" Most came from {name}."
+        device = _devices(conn, [top]).get(top["device_id"]) if top else None
+        if device and c["threats_stopped"] / 2 < top["n"] < c["threats_stopped"]:
+            line += f" Most came from {_who(device)}."
+            named.append(device)
         out.append(line)
     if c["new_devices"]:
         joined = conn.execute(
@@ -598,10 +603,11 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
                GROUP BY device_id ORDER BY MAX(created_at) DESC, MAX(id) DESC LIMIT 3""",
             (start, end),
         ).fetchall()
-        by_id = _names(conn, joined)
-        names = [by_id[row["device_id"]] for row in joined if row["device_id"] in by_id]
+        by_id = _devices(conn, joined)
+        newest = [by_id[row["device_id"]] for row in joined if row["device_id"] in by_id]
+        named += newest
         line = f"{_plural(c['new_devices'], 'new device')} joined your network"
-        out.append(line + (f": {', '.join(names)}." if names else "."))
+        out.append(line + (f": {', '.join(map(_who, newest))}." if newest else "."))
     if c["blocks"]:
         out.append(f"{_plural(c['blocks'], 'device')} blocked from your network.")
     if c["alerts_raised"]:
@@ -619,7 +625,7 @@ def _highlights(conn, c: dict[str, int], start: str, end: str) -> list[str]:
         out.append(f"{_plural(c['score_changes'], 'change')} in device safety scores worth a look.")
     if c["trackers_blocked"]:
         out.append(f"{c['trackers_blocked']:,} ad and tracking requests were blocked.")
-    return out[:5]
+    return out[:5], named
 
 
 def render_weekly_summary_text(summary: dict[str, Any]) -> str:
@@ -684,7 +690,7 @@ def impact_summary(conn, now: datetime | None = None) -> dict[str, Any]:
         },
         "other_blocked": {
             "value": total["other_blocked"],
-            "label": f"{_plural(total['other_blocked'], 'request')} blocked by your own family rules",
+            "label": f"{_plural(total['other_blocked'], 'request')} blocked for other reasons, such as bedtime or a way around protection",
         },
         "lookups_checked": {
             "value": total["lookups"],

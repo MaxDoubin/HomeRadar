@@ -129,10 +129,12 @@ def remind_after_restore(conn) -> bool:
     models.set_settings(conn, {PASSWORD_LOST_KEY: "reminded"})
     if not load(conn).password_needed:  # no login, or the environment supplies the password
         return False
+    paused = models.get_setting(conn, "digest_enabled", "false") == "true"
     models.create_alert(
         conn, None, "info", PASSWORD_ALERT_TITLE,
-        "Backups never contain the email password, so it is missing since a backup was restored. "
-        "Weekly emails are paused until you type it again in Settings.",
+        "Backups never contain your email password, so Home Radar lost it when a backup was restored. "
+        "Type it again in Settings so it can send email."
+        + (" Your weekly email is paused until then." if paused else ""),
     )
     return True
 

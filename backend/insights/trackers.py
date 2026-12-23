@@ -22,7 +22,7 @@ from collections import defaultdict
 
 from backend.db.timeutil import cutoff_iso
 from backend.insights import device_display_name
-from backend.insights.naming import friendly_vendor, identity_fields
+from backend.insights.naming import identity_fields
 
 ADVERTISING = "Advertising"
 ANALYTICS = "Analytics"
@@ -340,11 +340,9 @@ def build_privacy_report(conn, hours: int = 24) -> dict:
         device = devices.get(device_id) if device_id is not None else None
         device_reports.append(
             {
-                **(identity_fields(device) if device else {}),
+                **(identity_fields(device) if device else {"vendor": None, "device_type": None}),
                 "device_id": device_id,
                 "name": device_display_name(device),
-                "vendor": friendly_vendor(device.get("vendor")) if device else None,
-                "device_type": device.get("device_type") if device else None,
                 **summary,
             }
         )

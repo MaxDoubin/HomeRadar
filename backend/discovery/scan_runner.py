@@ -21,7 +21,7 @@ from backend.discovery.neighbor_scanner import scan as neighbor_scan
 from backend.monitor.trust_scoring import refresh_device_trust
 from backend.discovery.oui_lookup import RANDOMIZED_LABEL, is_placeholder_vendor
 from backend.discovery.ssdp_scanner import discover as ssdp_discover
-from backend.insights.naming import compute_display_name
+from backend.insights.naming import compute_display_name, type_words, with_article
 
 logger = logging.getLogger("homeradar.scan_runner")
 
@@ -419,7 +419,7 @@ def create_new_device_alert(
     if kind == "unknown":
         classified = "and could not be identified yet"
     else:
-        classified = f"and looks like a {str(kind).replace('_', ' ')}"
+        classified = f"and looks like {with_article(type_words(kind))}"
         if info.get("confidence"):
             classified += f" ({round(info['confidence'] * 100)}% sure)"
     description = f"{label} joined the network at {info['ip']} ({info['mac']}) {classified}."

@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     if result["email_password_needed"]:
         print(
             "Backups never contain your email password. Type it again in the dashboard "
-            "(Settings, Weekly email); weekly emails stay paused until then."
+            "(Settings, Weekly email) so Home Radar can send email."
         )
     return 0
 

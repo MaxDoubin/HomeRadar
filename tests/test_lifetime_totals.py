@@ -42,6 +42,15 @@ def _clean(db_path):
         return maintenance.cleanup_database(conn)
 
 
+def test_blocks_for_other_reasons_are_not_called_family_rules(db_path):
+    """Stopping a way around protection is on by default: nobody in the family chose it."""
+    with models.get_conn(db_path) as conn:
+        _row(conn, 0, "mask.icloud.com", blocked=True, category=categories.BYPASS)
+        other = timeline.impact_summary(conn)["other_blocked"]
+    assert other["value"] == 1
+    assert other["label"] == "1 request blocked for other reasons, such as bedtime or a way around protection"
+
+
 # ---- totals --------------------------------------------------------------------
 
 def test_pruning_does_not_shrink_the_numbers(db_path):
@@ -216,6 +225,25 @@ def test_start_is_not_held_up_and_the_rest_continues_later(db_path, monkeypatch)
         assert migrations.continue_backfills(conn) is True
         assert migrations.continue_backfills(conn) is True
     assert unlabelled() == []
+
+
+def test_the_hourly_upkeep_finishes_what_the_start_left(db_path, patched_db, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(migrations, "BACKFILL_BATCH_ROWS", 10)
+    monkeypatch.setattr(models, "START_BACKFILL_SECONDS", 0)
+    monkeypatch.setattr(main, "backup_if_due", lambda: None)
+    _as_1x(db_path, repeat=5)
+    models.init_db(db_path)
+
+    def left():
+        with models.get_conn(db_path) as conn:
+            return conn.execute("SELECT COUNT(*) FROM traffic_logs WHERE was_blocked = 1 "
+                                "AND block_category IS NULL").fetchone()[0]
+
+    assert left() > 0
+    main._maintenance_pass()
+    assert left() == 0
 
 
 def test_a_failed_batch_is_repeated_whole_and_does_not_stop_the_start(db_path):

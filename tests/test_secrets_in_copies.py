@@ -179,6 +179,33 @@ def test_restored_home_asks_for_the_password_once_and_then_works(mail_home, tmp_
     assert open_alerts() == []
 
 
+@pytest.mark.parametrize("weekly", [True, False])
+def test_the_app_asks_when_it_starts_and_says_only_what_is_true(mail_home, tmp_path, patched_db, monkeypatch, weekly):
+    from fastapi.testclient import TestClient
+
+    from backend import main
+
+    db_path, _ = mail_home
+    with models.get_conn(db_path) as conn:
+        models.set_settings(conn, {"digest_enabled": "true" if weekly else "false"})
+    maintenance.restore_backup(maintenance.create_backup(db_path, tmp_path / "b"), db_path)
+
+    async def idle():
+        return
+
+    for name in ("discovery", "trust", "blocklist", "maintenance", "kev", "digest", "health"):
+        monkeypatch.setattr(main, f"_{name}_loop", idle)
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
+    for _ in range(2):  # and a restart doesn't ask twice
+        with TestClient(main.app):
+            pass
+    with models.get_conn(db_path) as conn:
+        (alert,) = models.list_alerts(conn, unresolved_only=True)
+    assert alert["title"] == smtp_settings.PASSWORD_ALERT_TITLE
+    assert ("weekly email is paused" in alert["description"]) is weekly
+
+
 def test_no_question_when_nothing_was_lost(db_path, tmp_path, monkeypatch):
     backup = maintenance.create_backup(db_path, tmp_path / "b")
     assert maintenance.restore_backup(backup, db_path)["email_password_needed"] is False

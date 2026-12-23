@@ -53,6 +53,18 @@ TYPE_NOUNS = {
     "wearable": "wearable",
 }
 
+
+def type_words(device_type) -> str:
+    """"iot_device" -> "smart device": what a sentence calls a kind of device."""
+    kind = str(device_type or "unknown").strip().lower()
+    return TYPE_NOUNS.get(kind) or kind.replace("_", " ")
+
+
+def with_article(words: str) -> str:
+    """"access point" -> "an access point"."""
+    return f"{'an' if words[:1].lower() in tuple('aeiou') else 'a'} {words}"
+
+
 _JUNK_HOSTNAMES = {"unknown", "localhost", "none", "null", "n/a", "na", "*", "?", "-", "(unknown)", "unnamed"}
 _HOST_SUFFIX = re.compile(r"\.(local|lan|home|localdomain|internal|home\.arpa|fritz\.box)\.?$", re.I)
 _APPLE_NAME = re.compile(
@@ -68,6 +80,7 @@ _KNOWN_MAKERS = {
     "d link": "D-Link", "fujitsu": "Fujitsu", "giga byte": "Gigabyte", "gigabyte": "Gigabyte",
     "h3c": "H3C", "new h3c": "H3C", "hon hai": "Foxconn", "foxconn": "Foxconn",
     "honor": "Honor", "htc": "HTC", "humax": "Humax", "infinix": "Infinix",
+    "integrated device": "Integrated Device Technology",
     "itel": "itel", "lcfc": "Lenovo", "lite on": "Lite-On", "liteon": "Lite-On",
     "motorola": "Motorola", "nokia": "Nokia", "oneplus": "OnePlus", "oppo": "OPPO",
     "oracle virtualbox": "VirtualBox", "quanta": "Quanta", "realme": "realme",
@@ -86,7 +99,7 @@ _PLACES = {
 # Company forms and filler that end a registry name ("Co., Ltd", "Technologies Inc.").
 _COMPANY_WORDS = {
     "a/s", "ab", "ag", "as", "b.v", "bhd", "bv", "co", "company", "corp", "corporate",
-    "corporation", "electronic", "electronics", "gmbh", "group", "holding", "holdings", "inc",
+    "corporation", "device", "electronic", "electronics", "gmbh", "group", "holding", "holdings", "inc",
     "incorporated", "ind", "international", "kg", "l.l.c", "labs", "limited", "llc", "lt", "ltd",
     "n.v", "nv", "oy", "oyj", "plc", "pte", "pty", "s.a", "s.p.a", "s.r.l", "sa", "sas", "sdn",
     "spa", "srl", "communication", "communications", "systems", "technologies", "technology", "&",
@@ -129,35 +142,48 @@ def _starts_with_words(text: str, words: str) -> bool:
     return text == words or text.startswith(words + " ")
 
 
+def _maker_part(text: str) -> str:
+    """"Motorola Mobility LLC, a Lenovo Company" -> "Motorola Mobility LLC"; "LCFC(HeFei) Ltd" -> "LCFC Ltd"."""
+    core = re.sub(r",\s+an?\s.*$", "", text, flags=re.I)
+    return re.sub(r"\([^)]*\)?", " ", core).strip() or text
+
+
+def _without_places(words: list[str]) -> list[str]:
+    """Drop the city or province a registry name starts with, unless it is the whole name."""
+    while len(words) > 1 and words[0].lower() in _PLACES:
+        words = words[1:]
+    return words
+
+
+def _known_maker(text: str, core: str) -> str | None:
+    """The household name of a maker Home Radar has a rule for."""
+    joined = " ".join(_without_places(re.sub(r"[^a-z0-9]+", " ", core.lower()).split()))
+    for known in _KNOWN_MAKER_ORDER:
+        if _starts_with_words(joined, known):
+            return _KNOWN_MAKERS[known]
+    key = normalize_vendor(text) or normalize_vendor(joined)
+    return VENDOR_INFO[key][0] if key else None
+
+
+def _trim_company_words(core: str) -> str:
+    """Any other maker: its registry name without the place, company form and shouting."""
+    parts = [part for part in re.split(r"[\s,]+", core) if part.strip(".")]
+    while len(parts) > 1 and parts[-1].lower().strip(".") in _COMPANY_WORDS:
+        parts.pop()
+    # "BILIAN" reads as a name in lower case; short names (IBM, 3COM) stay as they are.
+    parts = [p.capitalize() if len(p) > 4 and p.isupper() and p.isalpha() else p for p in _without_places(parts)]
+    while len(parts) > 1 and len(" ".join(parts)) > MAX_VENDOR_NAME:
+        parts.pop()
+    return " ".join(parts).rstrip(".,").strip()[:MAX_VENDOR_NAME].strip()
+
+
 @lru_cache(maxsize=2048)
 def _friendly_vendor(text: str) -> str | None:
     text = clean_custom_name(text.replace("\uff0c", ","))
     if not text or text == PRIVATE_VENDOR or text.lower() in _JUNK_HOSTNAMES | _NOT_A_MAKER:
         return None
-    key = normalize_vendor(text)
-    # "Motorola Mobility LLC, a Lenovo Company" is Motorola; "LCFC(HeFei) ..." is LCFC.
-    core = re.sub(r",\s+an?\s.*$", "", text, flags=re.I)
-    core = re.sub(r"\([^)]*\)?", " ", core).strip() or text
-    words = re.sub(r"[^a-z0-9]+", " ", core.lower()).split()
-    while len(words) > 1 and words[0] in _PLACES:
-        words.pop(0)
-    joined = " ".join(words)
-    for known in _KNOWN_MAKER_ORDER:
-        if _starts_with_words(joined, known):
-            return _KNOWN_MAKERS[known]
-    key = key or normalize_vendor(joined)
-    if key:
-        return VENDOR_INFO[key][0]
-    parts = [part for part in re.split(r"[\s,]+", core) if part.strip(".")]
-    while len(parts) > 1 and parts[-1].lower().strip(".") in _COMPANY_WORDS:
-        parts.pop()
-    while len(parts) > 1 and parts[0].lower() in _PLACES:
-        parts.pop(0)
-    # Registry shouting ("BILIAN") reads as a name; short names (IBM, 3COM) stay as they are.
-    parts = [p.capitalize() if len(p) > 4 and p.isupper() and p.isalpha() else p for p in parts]
-    while len(parts) > 1 and len(" ".join(parts)) > MAX_VENDOR_NAME:
-        parts.pop()
-    return " ".join(parts).rstrip(".,").strip()[:MAX_VENDOR_NAME].strip() or None
+    core = _maker_part(text)
+    return _known_maker(text, core) or _trim_company_words(core) or None
 
 
 def friendly_vendor(vendor) -> str | None:
@@ -184,7 +210,8 @@ def _description(device: dict) -> str:
     if maker and noun:
         return maker if noun.lower() in maker.lower() else f"{maker} {noun}"
     if maker and not _is_chip_maker(maker):
-        return f"{maker} device"
+        # "Analog Devices" already says so.
+        return maker if maker.lower().endswith((" device", " devices")) else f"{maker} device"
     if uses_private_address(device):
         kind = noun or "device"
         return PRIVATE_NAME.format(type=kind[0].upper() + kind[1:])
@@ -244,13 +271,23 @@ def identity_fields(device: dict) -> dict:
     return {**{key: device.get(key) for key in _IDENTITY_KEYS}, **device_name_fields(device)}
 
 
-def display_names(conn, device_ids: Iterable[int | None]) -> dict[int, str]:
-    """``{device id: display name}`` for the given ids; unknown ids are left out."""
+def identities(conn, device_ids: Iterable[int | None]) -> dict[int, dict]:
+    """``{device id: naming fields}`` for the given ids; unknown ids are left out.
+
+    Sent beside a sentence that names a device ("Espressif smart device joined your
+    network"), so the dashboard knows whose words the name is: a description of ours it
+    may put in the reader's language, or a name it must leave alone.
+    """
     wanted = sorted({int(i) for i in device_ids if i is not None})
-    found: dict[int, str] = {}
+    found: dict[int, dict] = {}
     for start in range(0, len(wanted), 500):
         chunk = wanted[start:start + 500]
         marks = ",".join("?" * len(chunk))
         for row in conn.execute(f"SELECT * FROM devices WHERE id IN ({marks})", chunk):  # nosec B608 - placeholders only
-            found[row["id"]] = compute_display_name(dict(row))
+            found[row["id"]] = identity_fields(dict(row))
     return found
+
+
+def display_names(conn, device_ids: Iterable[int | None]) -> dict[int, str]:
+    """``{device id: display name}`` for the given ids; unknown ids are left out."""
+    return {device_id: named["display_name"] for device_id, named in identities(conn, device_ids).items()}

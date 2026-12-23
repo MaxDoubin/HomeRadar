@@ -265,7 +265,6 @@ def _device_entry(
         **identity_fields(device),
         "device_id": device["id"],
         "name": device_display_name(device),
-        "vendor": friendly_vendor(vendor),
         "brand": brand,
         "device_category": category,
         "status": status,

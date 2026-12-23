@@ -492,6 +492,39 @@ def test_household_demo_showcases_family_timeline_health_and_allowlist(
         assert allow[0]["note"].startswith("Simulated")
 
 
+def test_household_demo_has_a_past(insights_client, auth_headers, monkeypatch, patched_db, db_path):
+    """"Since Home Radar started" must be more than this week, and the week more than today."""
+    from backend import timeline
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    insights_client.post("/demo/household-activity", headers=auth_headers)
+    with models.get_conn(db_path) as conn:
+        today = models.traffic_summary(conn, hours=24)["trackers_blocked"]
+        week = timeline.weekly_summary(conn)["counts"]["trackers_blocked"]
+        ever = timeline.impact_summary(conn)["trackers_blocked"]["value"]
+        assert 0 < today < week < ever
+        laptop = conn.execute(
+            """SELECT MIN(t.created_at) >= MIN(d.first_seen) FROM traffic_logs t JOIN devices d ON d.id = t.device_id
+               WHERE d.hostname = 'Sofia''s laptop'""").fetchone()[0]
+        assert laptop == 1  # nothing before a device joined
+
+
+@pytest.mark.parametrize("now, evening", [
+    ("2026-06-10T23:00:00", "2026-06-10T20:30:00"),  # Wednesday night
+    ("2026-06-10T12:00:00", "2026-06-09T20:30:00"),  # Wednesday noon: last night
+    ("2026-06-14T12:00:00", "2026-06-11T20:30:00"),  # Sunday noon: Friday and Saturday aren't school nights
+])
+def test_household_demo_bedtime_is_when_bedtime_is(db_path, now, evening):
+    from backend.insights import demo_household
+
+    zone = ZoneInfo("America/New_York")
+    with models.get_conn(db_path) as conn:
+        models.set_settings(conn, {"household_timezone": "America/New_York"})
+        started = demo_household._last_school_night(
+            conn, "20:30", datetime.fromisoformat(now).replace(tzinfo=zone).astimezone(timezone.utc))
+    assert started == datetime.fromisoformat(evening).replace(tzinfo=zone)
+
+
 def test_household_demo_scores_come_from_the_real_scorer(
     insights_client, auth_headers, monkeypatch, patched_db, db_path
 ):

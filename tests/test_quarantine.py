@@ -67,6 +67,7 @@ def test_new_device_quarantined_only_when_on_and_exemptions(db_path):
         # Turning it off releases everyone.
         quarantine.set_mode(conn, "off")
         assert quarantine.is_quarantined(conn, new) is False
+        assert conn.execute("SELECT COUNT(*) FROM device_quarantine WHERE quarantined = 1").fetchone()[0] == 0
         types = [r["event_type"] for r in conn.execute("SELECT event_type FROM events")]
         assert "device_quarantined" in types
 
@@ -173,6 +174,22 @@ def test_turning_quarantine_off_settles_waiting_alerts(qclient, auth_headers, db
     assert len(qclient.get("/alerts?unresolved_only=true").json()) == 1
     qclient.put("/settings/quarantine", json={"mode": "off"}, headers=auth_headers)
     assert qclient.get("/alerts?unresolved_only=true").json() == []
+
+
+def test_devices_let_in_by_turning_it_off_are_not_held_again(qclient, auth_headers, db_path):
+    """Nobody would be asked about them: their alert was settled when the mode went off."""
+    _mode(db_path, "block")
+    released = _waiting_alert(db_path, "AA:00:00:00:00:25", "10.0.0.75")
+    qclient.put("/settings/quarantine", json={"mode": "off"}, headers=auth_headers)
+    with models.get_conn(db_path) as conn:  # as an older version left it: still marked
+        conn.execute("UPDATE device_quarantine SET quarantined = 1 WHERE device_id = ?", (released,))
+    qclient.put("/settings/quarantine", json={"mode": "block"}, headers=auth_headers)
+    later = _waiting_alert(db_path, "AA:00:00:00:00:26", "10.0.0.76")
+    with models.get_conn(db_path) as conn:
+        assert quarantine.is_quarantined(conn, released) is False
+        assert quarantine.is_quarantined(conn, later) is True
+    assert [d["id"] for d in qclient.get("/quarantine/devices").json()] == [later]
+    assert [a["device_id"] for a in qclient.get("/alerts?unresolved_only=true").json()] == [later]
 
 
 def test_stale_alerts_from_an_older_version_lose_their_buttons(qclient, db_path):

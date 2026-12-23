@@ -92,7 +92,11 @@ def set_mode(conn, mode: str, now: datetime | None = None) -> dict:
     if previous == "off" and mode != "off":
         values[ACTIVATED_KEY] = _now(now).isoformat()
     models.set_settings(conn, values)
-    if mode == "off":  # everyone is released, so no alert may keep asking
+    if "off" in (previous, mode):
+        # Off releases everyone for good, as EXPLANATION promises: turning it on again holds
+        # devices that join from then on, never one that was let in meanwhile. Also done when
+        # turning it on, for devices an older version left marked while it was off.
+        conn.execute("UPDATE device_quarantine SET quarantined = 0, guest_pass_until = NULL")
         _settle_alerts(conn, "title = ?", (ALERT_TITLE,))
     if mode != previous:
         record_event(
