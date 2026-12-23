@@ -17,7 +17,7 @@ const unknownAddresses = async (route) => {
       "In a web browser, type your router's address and sign in. The address (often 192.168.0.1 or 192.168.1.1) and the password are usually on a sticker on the router. If the page doesn't open, unplug the router, plug it back in and wait five minutes.",
       "Find the DNS settings, usually under Internet, WAN, LAN or DHCP, where this appliance's IP address was typed in.",
       ...setup.undo_steps.router.slice(2),
-    ] },
+    ], macos: [setup.undo_steps.macos[0], "Choose DNS, select this appliance's IP address, click the minus button, and click OK."] },
   } });
 };
 
@@ -61,6 +61,7 @@ for (const [language, addresses] of [["English", "known"], ["Español", "known"]
       await dialog.getByRole("button", { name: "Print the card" }).click();
       // The undo steps of the router and of all six kinds of device are on it.
       await expect(sheet.locator("[data-device] ol li")).toHaveCount(12);
+      if (language === "Español") await expect(sheet).not.toContainText(/\b(choose|open|click|type|save|the)\b/i);
       await page.emulateMedia({ media: "print" });
       await expect(sheet).toBeVisible();
       await expect(dialog).toBeHidden();
