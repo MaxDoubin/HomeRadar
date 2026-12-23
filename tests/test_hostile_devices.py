@@ -1,17 +1,22 @@
 """What a hostile or broken device on the home network can and cannot do to discovery."""
 from __future__ import annotations
 
+import itertools
 import threading
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from dnslib import DNSRecord, RCODE
 
 from backend import quarantine
 from backend.alerts.email_digest import build_digest
 from backend.db import models
 from backend.discovery import device_fingerprint, scan_runner
 from backend.discovery.naming import clean_name
+from backend.dns import proxy as proxy_mod
+from backend.dns.blocklists import BlocklistManager
+from backend.dns.proxy import DNSProxy
 
 LAPTOP = "AA:BB:CC:00:00:01"
 
@@ -46,7 +51,8 @@ def lan(monkeypatch, patched_db, db_path):
     monkeypatch.setattr(scan_runner, "mdns_discover", lambda: net.mdns)
     monkeypatch.setattr(scan_runner, "ssdp_discover", lambda: net.ssdp)
     monkeypatch.setattr(scan_runner, "_lan_networks", lambda: [])
-    monkeypatch.setattr(scan_runner, "_postponed", set())
+    monkeypatch.setattr(scan_runner, "_waiting", {})
+    monkeypatch.setattr(quarantine, "_unlisted", frozenset())
     monkeypatch.setattr(device_fingerprint, "scan_ports", lambda ip: [])
     monkeypatch.setattr(device_fingerprint, "lookup_hostname", lambda ip: None)
     monkeypatch.setattr(quarantine, "_gateway_ips", lambda: {"192.168.1.1"})
@@ -108,6 +114,122 @@ def test_a_flood_of_invented_devices_is_taken_in_slowly_with_one_alert(lan):
     assert real in {d["mac"] for d in devices}  # still there next time: first in the queue
     floods = [a for a in alerts if a["title"] == scan_runner.FLOOD_TITLE]
     assert len(floods) == 1 and floods[0]["severity"] == "warning"
+
+
+@pytest.fixture
+def answers(lan, tmp_path):
+    """``answers(ip)``: does the DNS filter let the device at this address through?"""
+    server = DNSProxy(BlocklistManager(tmp_path / "list.txt"), upstream=("192.0.2.53", 53), dynamic_upstream=False)
+    server._forward = lambda payload: DNSRecord.parse(payload).reply().pack()
+
+    def ask(number):
+        server.invalidate_snapshot()
+        reply = DNSRecord.parse(server._process(DNSRecord.question("example.com").pack(), f"192.168.1.{number}"))
+        return reply.header.rcode == RCODE.NOERROR
+
+    ask.server = server
+    yield ask
+    server.stop()
+
+
+INTRUDER = "02:FF:00:00:00:FE"
+
+
+@pytest.fixture
+def crowd(lan):
+    """An intruder at .250 keeps an invented device on every lower address, and replaces
+    one only when it was stored, so that its own turn comes as late as possible."""
+    with lan.conn() as conn:
+        quarantine.set_mode(conn, "block")
+    lan.arp = [_host(10, LAPTOP)]
+    lan.scan()
+    with lan.conn() as conn:
+        models.set_device_authorization(conn, 1, 1)
+    fakes = {i: f"02:00:00:00:00:{i:02X}" for i in range(20, 250)}
+
+    def scan(*extra):
+        with lan.conn() as conn:
+            stored = {d["mac"] for d in models.list_devices(conn)}
+        for i, mac in fakes.items():
+            if mac in stored:
+                fakes[i] = f"02:00:00:00:{int(mac[12:14], 16) + 1:02X}:{i:02X}"
+        lan.arp = [_host(10, LAPTOP), *(_host(i, mac) for i, mac in fakes.items()), *extra]
+        lan.scan()
+        with lan.conn() as conn:
+            return {d["mac"] for d in models.list_devices(conn)}
+
+    return scan
+
+
+def test_a_crowd_does_not_hide_a_device_from_approval(lan, crowd, answers, monkeypatch):
+    # The worst luck: among devices that arrive together, the intruder is always the last.
+    monkeypatch.setattr(scan_runner.secrets, "randbits", lambda _bits, order=itertools.count(): next(order))
+    for turn in range(1, 41):
+        stored = crowd(_host(250, INTRUDER))
+        assert not answers(250), f"online without approval after scan {turn}"
+        assert answers(10)
+        if INTRUDER in stored:
+            break
+    assert INTRUDER in stored  # its turn comes: nobody waits for ever
+    assert turn > 1  # it did have to wait, or this test shows nothing
+    with lan.conn() as conn:
+        intruder = next(d for d in quarantine.list_waiting(conn) if d["mac"] == INTRUDER)
+        note = next(a for a in models.list_alerts(conn) if a["title"] == scan_runner.FLOOD_TITLE)
+        assert note["description"].endswith(scan_runner.FLOOD_HOLD_NOTE)
+        # Approved is approved, without waiting for another scan.
+        models.set_device_authorization(conn, intruder["id"], 1)
+    assert answers(250)
+
+
+@pytest.fixture
+def intruder_waits(crowd, monkeypatch):
+    """The crowd, with the intruder at the very end of the queue."""
+    monkeypatch.setattr(scan_runner, "MAX_NEW_PER_SCAN", 0)
+    monkeypatch.setattr(scan_runner, "MAX_NEW_PER_SCAN_IN_FLOOD", 0)
+    return lambda number=250: crowd(_host(number, INTRUDER))
+
+
+def test_a_waiting_device_does_not_get_the_permission_of_who_was_there_before(lan, intruder_waits, answers):
+    with lan.conn() as conn:
+        old = models.upsert_device(conn, "AA:BB:CC:00:00:09", "192.168.1.250", None, None)
+        models.set_device_authorization(conn, old, 1)
+    assert answers(250)
+    intruder_waits()
+    assert not answers(250)
+
+
+def test_waiting_only_counts_while_new_devices_need_approval(lan, intruder_waits, answers):
+    intruder_waits()
+    for mode, allowed in (("block", False), ("guest_limited", True), ("off", True)):
+        with lan.conn() as conn:
+            quarantine.set_mode(conn, mode)
+        assert answers(250) is allowed, mode
+
+
+def test_a_crowd_cannot_take_the_router_or_a_known_device_offline(lan, intruder_waits, answers):
+    for number in (1, 2, 10):  # the router, Home Radar itself and an approved laptop
+        intruder_waits(number)
+        assert answers(number)
+
+
+def test_a_known_device_that_moves_to_a_waiting_address_is_let_through(lan, intruder_waits, answers, monkeypatch):
+    intruder_waits()
+    assert not answers(200)
+    monkeypatch.setattr(proxy_mod.neighbor_scanner, "scan", lambda: [{"ip": "192.168.1.200", "mac": LAPTOP}])
+    proxy = answers.server
+    proxy._stop.set()  # no need to wait for the neighbour table in a test
+    proxy._learn_now("192.168.1.200")
+    assert answers(200)
+
+
+def test_a_waiting_device_may_miss_a_few_scans(lan, intruder_waits, answers):
+    intruder_waits()
+    lan.arp = [_host(10, LAPTOP)]
+    for _ in range(scan_runner.KEEP_WAITING_SCANS):
+        lan.scan()
+        assert not answers(250)
+    lan.scan()
+    assert scan_runner._waiting == {}  # gone for good: nothing is kept about it
 
 
 def test_the_first_scan_of_a_big_home_is_not_limited(lan):

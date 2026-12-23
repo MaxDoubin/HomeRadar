@@ -192,6 +192,31 @@ def is_infrastructure(ip: str | None, device_type: str | None) -> bool:
     return bool(ip) and (ip in gateways or ip in _local_ips())
 
 
+# ---- new devices that are not in the list yet -----------------------------
+
+# Addresses of devices the scanner has seen but not stored: a flood of invented devices
+# makes real ones wait. They live in memory only, so a flood cannot fill the database.
+_unlisted: frozenset[str] = frozenset()
+
+
+def hold_unlisted(addresses: set[str]) -> None:
+    """Replace the addresses of the new devices that still wait to be stored."""
+    global _unlisted
+    # Only read the routing table when somebody is waiting: this runs after every scan.
+    _unlisted = frozenset(addresses - _gateway_ips() - _local_ips()) if addresses else frozenset()
+
+
+def release_unlisted(ip: str) -> None:
+    """A device we already know turned out to be at this address."""
+    global _unlisted
+    _unlisted = _unlisted - {ip}
+
+
+def held_addresses(conn) -> frozenset[str]:
+    """Addresses without internet until their device is stored and somebody approves it."""
+    return _unlisted if get_mode(conn) == "block" else frozenset()
+
+
 # ---- lifecycle ------------------------------------------------------------
 
 def on_new_device(conn, device_id: int, ip: str | None, device_type: str | None = None,
@@ -331,6 +356,10 @@ def dns_decision(conn, device_id: int | None, domain: str, now: datetime | None 
         return None
     if get_mode(conn) == "guest_limited":
         return guest_limited_policy(conn, device_id, domain, now)
+    return waiting_decision()
+
+
+def waiting_decision() -> PolicyDecision:
     return QuarantineDecision(True, WAITING_REASON, QUARANTINE_CATEGORY)
 
 

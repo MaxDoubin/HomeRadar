@@ -424,6 +424,7 @@ class _Snapshot:
     modes: dict
     custom: dict
     quarantined: frozenset = frozenset()  # device ids waiting for approval (Group C)
+    held: frozenset = frozenset()  # addresses of new devices that are not in the list yet
     expires: float = 0.0
     invalidated: bool = False
 
@@ -711,6 +712,7 @@ class DNSProxy:
                 )
             except Exception:
                 waiting = frozenset()
+            held = quarantine.held_addresses(conn)
         # Routers hand addresses out again, so several rows can hold the same one. It
         # belongs to whoever was seen there last; an old owner must not lend its rules.
         by_ip: dict[str, dict] = {}
@@ -719,7 +721,7 @@ class DNSProxy:
                 by_ip[device["ip"]] = device
         return _Snapshot(
             settings=settings, devices_by_ip=by_ip, policies=policies, modes=modes,
-            quarantined=waiting,
+            quarantined=waiting, held=held,
             custom=normalize_custom_records(settings.get("custom_dns_records")),
             expires=time.monotonic() + config.DNS_SNAPSHOT_TTL_SECONDS,
         )
@@ -787,6 +789,7 @@ class DNSProxy:
             logger.debug("Could not read the neighbour table", exc_info=True)
             return
         if moved:
+            quarantine.release_unlisted(client_ip)
             self.invalidate_snapshot()
 
     # --- upstreams ------------------------------------------------------------------
@@ -1070,9 +1073,13 @@ class DNSProxy:
             logger.exception("Could not load DNS policy for %s", client_ip)
             return self._safe_error(payload, RCODE.SERVFAIL)
         device = snapshot.devices_by_ip.get(client_ip)  # unknown IP -> no device, never an error
+        quarantined = None  # Group C: family
+        if client_ip in snapshot.held:
+            # A new device the scanner could not store yet. Whoever had this address
+            # before must not lend it a name or permission.
+            device, quarantined = None, quarantine.waiting_decision()
         if device is None:
             self._learn_address(client_ip)
-        quarantined = None  # Group C: family
         if device and device["id"] in snapshot.quarantined:
             # Only devices that were waiting for approval when the snapshot loaded pay
             # for a database read (guest passes and limited-guest rules depend on the

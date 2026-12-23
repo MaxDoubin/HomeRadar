@@ -21,6 +21,8 @@ export default {
   "New device waiting for approval": "Un dispositivo nuevo espera tu aprobación",
   "Many unknown devices appeared at once": "Aparecieron muchos dispositivos desconocidos a la vez",
   "Home Radar found more new devices in one scan than a home normally gets, so it is adding them a few at a time.": "Home Radar encontró en un solo análisis más dispositivos nuevos de los que suele tener un hogar, así que los va agregando poco a poco.",
+  "A real new device can take an hour or more to appear in your list.": "Un dispositivo nuevo de verdad puede tardar una hora o más en aparecer en tu lista.",
+  "New devices that are not in your list yet have no internet, because you approve new devices first.": "Los dispositivos nuevos que todavía no están en tu lista no tienen internet, porque tú apruebas primero los dispositivos nuevos.",
   "One device pretending to be many can cause this.": "Puede ser un solo dispositivo que se hace pasar por muchos.",
   "If you do not have a lot of visitors, change your Wi-Fi password.": "Si no tienes muchas visitas, cambia la contraseña de tu Wi-Fi.",
   "A scan is already running. Try again in a minute.": "Ya hay un análisis en curso. Inténtalo de nuevo en un minuto.",

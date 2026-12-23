@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import secrets
 import threading
 import time
 from typing import Any
@@ -42,11 +43,16 @@ FLOOD_NEW_PER_DAY = 200
 FLOOD_TITLE = "Many unknown devices appeared at once"
 FLOOD_DESCRIPTION = (
     "Home Radar found more new devices in one scan than a home normally gets, so it is "
-    "adding them a few at a time. One device pretending to be many can cause this. If "
+    "adding them a few at a time. A real new device can take an hour or more to appear in "
+    "your list. One device pretending to be many can cause this. If "
     "you do not have a lot of visitors, change your Wi-Fi password."
 )
-# New devices left for later; one that is still there next time goes to the front.
-_postponed: set[str] = set()
+FLOOD_HOLD_NOTE = "New devices that are not in your list yet have no internet, because you approve new devices first."
+# New devices that are not stored yet, by MAC address: when they joined the queue, a random
+# place among those that joined with them, when they were last seen, and their addresses.
+# Only changed by the one scan that is running.
+_waiting: dict[str, dict[str, Any]] = {}
+KEEP_WAITING_SCANS = 3  # a device can miss a scan without losing its place
 
 
 class ScanBusyError(RuntimeError):
@@ -315,10 +321,26 @@ def _note_new_name(conn, device_id: int, name: str, now_iso: str) -> None:
         record_event(conn, "name_announced", detail, device_id=device_id, created_at=now_iso)
 
 
+def _hold_waiting(listed: set[str]) -> None:
+    """Tell the DNS filter where new devices wait. ``listed``: addresses at which this scan
+    found a stored device; the state of that device counts there."""
+    quarantine.hold_unlisted({ip for entry in _waiting.values() for ip in entry["ips"]} - listed)
+
+
 def _limit_new_devices(conn, hosts: list[dict], known: set[str]) -> tuple[list[dict], bool]:
-    """Drop new devices beyond the per-scan limit. Returns (hosts, limit was hit)."""
-    global _postponed
+    """Leave new devices beyond the per-scan limit for later. Returns (hosts, limit was hit).
+
+    The longest waiting go first, in random order among equals. Sorting by address would let
+    a device hide behind invented ones at lower addresses for ever.
+    """
+    for mac, entry in list(_waiting.items()):
+        if mac in known or _scan_counter - entry["seen"] > KEEP_WAITING_SCANS:
+            del _waiting[mac]
     new = [host for host in hosts if host["mac"] not in known]
+    for host in new:
+        entry = _waiting.setdefault(host["mac"], {"place": (_scan_counter, secrets.randbits(32))})
+        entry.update(seen=_scan_counter, ips={host["ip"], *host.get("ips", ())})
+    _hold_waiting({host["ip"] for host in hosts if host["mac"] in known})
     day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     recent = conn.execute(
         "SELECT COUNT(*) FROM devices WHERE is_authorized = 0 AND custom_name IS NULL AND first_seen > ?",
@@ -326,13 +348,10 @@ def _limit_new_devices(conn, hosts: list[dict], known: set[str]) -> tuple[list[d
     ).fetchone()[0]
     limit = MAX_NEW_PER_SCAN_IN_FLOOD if recent >= FLOOD_NEW_PER_DAY else MAX_NEW_PER_SCAN
     if len(new) <= limit:
-        _postponed = set()
         return hosts, False
-    # A real device is there scan after scan; invented ones usually change every time.
-    new.sort(key=lambda host: host["mac"] not in _postponed)
-    dropped = {host["mac"] for host in new[limit:]}
-    _postponed = dropped
-    return [host for host in hosts if host["mac"] not in dropped], True
+    new.sort(key=lambda host: _waiting[host["mac"]]["place"])
+    later = {host["mac"] for host in new[limit:]}
+    return [host for host in hosts if host["mac"] not in later], True
 
 
 def _store_extras(conn, device_id: int, info: dict, now_iso: str) -> None:
@@ -481,14 +500,20 @@ def run_discovery_scan(conn, *, force_full: bool = False, wait: bool = True) -> 
                 create_new_device_alert(conn, info["id"], info, rotation_hint=lookalike)
 
         if flooded:
+            held = quarantine.get_mode(conn) == "block"
             models.create_alert_once(
-                conn, None, "warning", FLOOD_TITLE, FLOOD_DESCRIPTION, alert_key="new-device-flood"
+                conn, None, "warning", FLOOD_TITLE,
+                f"{FLOOD_DESCRIPTION} {FLOOD_HOLD_NOTE}" if held else FLOOD_DESCRIPTION,
+                alert_key="new-device-flood",
             )
 
         # Commit before the scan lock is released: under WAL a waiting scan on
         # another connection reads the last *committed* state, so without this it
         # would not see the devices stored above and would announce them again.
         conn.commit()
+        for info in created:
+            _waiting.pop(info["mac"], None)  # from here on the stored device decides
+        _hold_waiting({info["ip"] for info in results if "id" in info})
         if _quiet_since is not None:
             _quiet_since = time.monotonic()
 
