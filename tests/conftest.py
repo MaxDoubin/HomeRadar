@@ -158,13 +158,11 @@ def app(patched_db):
     """A test app with the real API, WebSocket, and security middleware."""
     from fastapi import FastAPI
 
-    from backend.api.routes import router as api_router
-    from backend.api.websocket import router as websocket_router
+    from backend.main import register_routes
     from backend.security import ApplianceSecurityMiddleware
 
-    test_app = FastAPI()
-    test_app.include_router(api_router)
-    test_app.include_router(websocket_router)
+    test_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    register_routes(test_app)
     test_app.add_middleware(ApplianceSecurityMiddleware)
     return test_app
 

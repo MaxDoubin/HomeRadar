@@ -8,10 +8,11 @@ These tests drive the real middleware over a stub app as a LAN client.
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from starlette.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
-from backend import config, pairing
+from backend import config, features, pairing
 from backend.db import models
 from backend.security import (
     ApplianceSecurityMiddleware,
@@ -27,17 +28,21 @@ LOOPBACK = ("127.0.0.1", 50000)
 
 
 @pytest.fixture
-def stub_app(patched_db, monkeypatch):
+def stub_app(patched_db, monkeypatch, tmp_path):
+    """Every declared address, answering without doing anything, and the pages behind them."""
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", False)
-    app = FastAPI()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.api_route(
-        "/{full_path:path}",
-        methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    )
-    async def catch_all(full_path: str):
+    async def answer(request: Request):
         return {"ok": True}
 
+    for route in features.roles():
+        method, path = route.split(" ", 1)
+        app.add_api_route(path, answer, methods=[method])
+    (tmp_path / "pages" / "kiosk").mkdir(parents=True)
+    for page in ("index.html", "kiosk/index.html"):
+        (tmp_path / "pages" / page).write_text("a page")
+    app.mount("/", StaticFiles(directory=tmp_path / "pages", html=True))
     app.add_middleware(ApplianceSecurityMiddleware)
     return app
 
@@ -255,7 +260,7 @@ def test_security_headers_on_success_denial_and_options(stub_app):
     _assert_hardened(c.get("/devices"))  # 401 response
     _assert_hardened(c.post("/pair/start"))  # 403 response
     _assert_hardened(c.options("/devices"))  # CORS preflight style
-    assert c.options("/devices").status_code == 200  # OPTIONS is never auth-gated
+    assert c.options("/devices").status_code == 405  # OPTIONS is never auth-gated: the app answers
 
 
 def test_security_headers_do_not_override_existing(patched_db, monkeypatch):

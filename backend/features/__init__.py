@@ -198,8 +198,8 @@ def leaves_policy_alone(route: str | None) -> bool:
 def routers() -> list:
     """The routers of the feature files, in the order of their names."""
     return [
-        importlib.import_module(path).router
-        for _, module in frame().modules for path in getattr(module, "ROUTERS", ())
+        importlib.import_module(named).router if isinstance(named, str) else named
+        for _, module in frame().modules for named in getattr(module, "ROUTERS", ())
     ]
 
 
@@ -275,6 +275,17 @@ def shape_policies(conn, by_device: dict[int, dict]) -> None:
             tell_once(name, "policies", error)
             by_device.clear()
             by_device.update(before)
+
+
+def load_extras(conn) -> dict[str, Any]:
+    """{feature: what its ``DnsHooks.load`` returned}, kept with the rules for every lookup."""
+    extras = {}
+    for name, load in dns_hooks.load:
+        try:
+            extras[name] = load(conn)
+        except Exception as error:
+            tell_once(name, "load", error)
+    return extras
 
 
 # --- the functions of the feature files, one caller each ----------------------------------
