@@ -14,19 +14,20 @@ ads? A pause you forgot about? Home Radar can show you every question it asked.
 You see the questions in the order Home Radar really asks them, each with its answer:
 
 - Is this device blocked? **No**
-- Is its internet paused? **No**
+- Is this device's internet paused? **No**
 - Did you allow this website? **No**
 - Is it bedtime? **No, bedtime starts at 8:30 PM**
 - Is it on the list of ads and trackers? **Yes, so it stops here**
 
-The question that decided says **This settled it**. Everything after it was never asked.
+The question that decided says **This settled it**, and the list ends there. If you allowed a
+website that is also on a list, a line beside your choice says so: your choice comes first.
 
 ## What about at another time?
 
-Below the list you can choose a time of today. Home Radar answers the same questions as if it
-were that time: a bedtime has started, and a website you allowed for an hour is no longer
-allowed. This is a good way to test a new bedtime without waiting for the evening. It changes
-nothing.
+Below the list you can choose a time. Home Radar answers the same questions for the next time it
+is that late, and says whether that is today or tomorrow: a bedtime has started, a pause is over,
+and a website you allowed for an hour is no longer allowed. This is a good way to test a new
+bedtime without waiting for the evening. It changes nothing.
 
 This needs a device, because pauses and bedtimes belong to devices.
 
@@ -37,6 +38,8 @@ This needs a device, because pauses and bedtimes belong to devices.
 - Help stays open. Crisis lines and calls over Wi-Fi come before a pause and before bedtime.
 - A website on the list of dangerous websites stays closed, unless you allowed exactly that one
   after a warning.
+- On the first day the lists may still be on their way. Then the answer is **Not known yet**, and
+  a link takes you to Protection, where you can see them arrive.
 - Home Radar sees the names of websites. It can never see the page itself, what you type, or
   anyone's messages.
 

@@ -60,6 +60,8 @@ Three things to know about functions like `_rests`:
 - They cannot get past what comes earlier: help that is always reachable stays open, and a
   website on the danger list stays closed. A phone may go on testing the Wi-Fi.
 - One that fails is noted in the log once and passed over. The internet keeps working.
+- A website you open with one of them also stays open when it leads to another address, as most
+  do. Only the danger list still counts there.
 
 The places are `before_pause`, `quiet_time` and `before_lists`, in the order of
 [`decide()`](../backend/dns/decision.py), and `skip_match`, which can open a listed website.
@@ -111,7 +113,8 @@ def set_dinner(device_id: RowId, body: Dinner):
 
 An address you forget to list is not open: it needs the key, and
 `tests/test_trust_boundary_review.py` fails until you decide. After a write the filter reads
-the rules again, so the change counts within a second.
+the rules again, so the change counts within a second. A WebSocket needs a role too, as
+`"WEBSOCKET /path"`.
 
 ## 3. Its words
 
@@ -160,15 +163,19 @@ puts a feature there for one test only.
 ## What else a file can say
 
 - `COLUMNS` and `on_upgrade(conn, added)`: a new column in a table that exists, and what to do
-  with it once in a household that has been running for years.
+  with it in a household that has been running for years. It succeeds once: if it fails or the
+  power goes, what it wrote is taken back and the next start calls it again. So it never commits.
 - `JOBS = [Job("name", every=3600, run=function)]`: work in the background, with a database
   connection of its own ([`backend/jobs.py`](../backend/jobs.py)). `enabled=demo_only` and
   `enabled=real_home_only` keep the simulated household and real ones apart.
 - `person_extras`, `live`, `alert_actions`, `rule_facts`: facts for a person's card, the
-  dashboard, an alert, or the list of rules somebody lives with.
-- `log_row(conn, row)`: the last word on what is stored about a lookup. It may take facts out or
-  keep nothing. If it fails, only a row without the website's name is stored.
-- `connections(conn)`: every connection to the outside must be in the list a family can read.
+  dashboard, an alert, or the list of rules somebody lives with. Only values that JSON knows: a
+  date is text. An answer of another shape is passed over like one that failed.
+- `log_row(conn, row)`: what is stored about an ordinary lookup. It may take facts out or keep
+  nothing. If it fails, only a row without the website's name is stored. It is not asked about
+  dangerous websites: those are always kept by name, so that the family can see them.
+- `connections(conn)`: every connection to the outside must be in the list a family can read, with
+  `id name purpose data_sent` and `enabled` or `state`, as in [`backend/privacy.py`](../backend/privacy.py).
 - `seed_demo(conn, home)`: rows for the simulated household of the public demo.
 
 A table must say what it is, or a test fails: `home`, `rules`, `history`, `cache`, or `keys`,

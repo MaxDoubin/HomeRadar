@@ -49,7 +49,7 @@ const WORDS = {
     const opens = own ? t("Yes, for this device, so it opens") : t("Yes, for the whole home, so it opens");
     const yes = own ? t("Yes, for this device") : t("Yes, for the whole home");
     const ends = day(vars.until);
-    return { question: t("Did you allow this website?"), answer: code ? (outcome === "decided" ? opens : yes) : "", notes: ends ? [t("Allowed until {time}", { time: ends })] : [] };
+    return { question: t("Did you allow this website?"), answer: code ? (outcome === "decided" ? opens : yes) : "", note: ends && t("Allowed until {time}", { time: ends }) };
   },
   own_blocks: () => ({ question: t("Is it on the blocked websites list of this device?") }),
   bedtime: ({ outcome, code, vars }) => ({ question: t("Is it bedtime?"), answer: bedtime(outcome, code, vars) }),
@@ -87,7 +87,7 @@ function plainAnswer({ outcome, code }, blocked) {
 function words(step, { blocked, exempt }) {
   const own = WORDS[step.stage] || FEATURES[step.stage] || (() => ({ question: t("Does another rule of your household decide it?") }));
   const said = own({ ...step, vars: step.vars || {}, blocked, exempt });
-  return { ...said, notes: [...(said.notes || []), ...(step.notes || [])], answer: said.answer || plainAnswer(step, blocked) };
+  return { ...said, notes: [said.note, ...(step.notes || [])].filter(Boolean), answer: said.answer || plainAnswer(step, blocked) };
 }
 
 // The steps up to the one that settled it. The appliance also sends what an allowance

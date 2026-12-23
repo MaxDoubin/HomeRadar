@@ -60,7 +60,7 @@ the finding in that record that the change addresses.
 - One ordered decision pipeline (`backend/dns/decision.py`): every lookup returns an
   action, category, reason, source and matched rule.
 - "Show how this was decided" under Check a website: every question Home Radar asked, in
-  the real order, and what it would answer at another time of today.
+  the real order, and what it would answer the next time it is another hour.
 - `block_category` recorded for every blocked lookup (additive migration for existing
   databases), with the category list in `backend/dns/categories.py`.
 - Category block lists (`backend/dns/category_lists.py`): malware & phishing (always on),
@@ -384,8 +384,8 @@ the finding in that record that the change addresses.
 ### Security
 
 - Every address of the API has a declared role, and one that nobody declared needs the
-  token. Names of websites no longer reach the program's log, also not in the address of a
-  request or in an error.
+  token. So does every WebSocket beside the dashboard's own. Names of websites no longer reach
+  the program's log, also not in the address of a request or when a request fails.
 - Desktop shell: origin-exact allow lists for navigation, redirects and opened windows,
   all permission requests denied, a Content Security Policy, URLs carrying credentials
   refused, and only allow-listed environment variables passed on (`SHIP-03`, `SHIP-05`).
