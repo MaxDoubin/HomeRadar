@@ -110,6 +110,12 @@ def check_features(port: int) -> None:
     print("Time zones OK")
     scan(port, token)
     print("Scan OK")
+    # Whether this computer lets the app talk to the devices around it. Any answer may be the
+    # right one on a build machine; only having none is a fault.
+    access = fetch_json(port, "/protection/status", token).get("lan_access", {}).get("state")
+    if access not in ("ok", "held_back", "no_network", "unknown"):
+        raise RuntimeError(f"The app does not say whether it may talk to the local network: {access!r}")
+    print(f"Local network: {access}")
     if fetch_json(port, "/backups", token, "POST", {})["backup"]["size_bytes"] <= 0:
         raise RuntimeError("The backup is empty")
     print("Backup OK")
