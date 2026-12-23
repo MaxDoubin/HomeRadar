@@ -141,6 +141,10 @@ the finding in that record that the change addresses.
   an update, a language choice in the setup wizard, and a printable one-page DNS setup
   sheet.
 - Bilingual kiosk status screen.
+- Every page has its own title, plain names for every kind of device, one way of writing the
+  time in each language, and a layout that still works at 320 pixels wide, at 200% zoom and in
+  high-contrast mode. Home puts what needs attention before the numbers.
+- A note when Home Radar stops answering, so an old page is never mistaken for a current one.
 
 **Companion apps**
 
@@ -172,6 +176,8 @@ the finding in that record that the change addresses.
 - Dependabot for all ecosystems; Python 3.13 added to the test matrix.
 - Root `VERSION` file and `scripts/check_version.py`, which fails when the desktop,
   frontend, backend, Android or iOS version identifiers disagree with it.
+- Browser tests run an accessibility checker on every page, the main dialogs and every setup step in both
+  themes, and on the wall display.
 
 ### Changed
 
