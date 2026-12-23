@@ -276,13 +276,15 @@ def loopback_trusted(headers: Mapping[str, str], client_host: str | None) -> boo
 
 
 class _RedactTokenFilter(logging.Filter):
-    """Keep ``?token=`` secrets and pairing codes, websites (``?domain=``, ``?host=``), the
+    """Keep ``?token=`` secrets and pairing codes, websites (``?domain=``, ``/dns/allow/…``), the
     names of checks (``?probe=``) and very long addresses out of uvicorn's access log.
 
     Anyone on the network can ask for a 60 KB address again and again; in full, those
     lines would fill the disk."""
 
-    _pattern = re.compile(r"([?&](?:token|domain|host|probe|code)=)[^&\s\"]*", re.IGNORECASE)
+    _pattern = re.compile(
+        r"([?&](?:token|domain|host|probe|code)=|/dns/allow/)[^&?\s\"]+", re.IGNORECASE,
+    )
     _max_chars = 300
 
     def _clean(self, value: str) -> str:

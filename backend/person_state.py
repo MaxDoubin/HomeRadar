@@ -8,7 +8,7 @@ and what the devices get cannot differ.
 
 * ``open``, ``paused``, ``bedtime`` {start, end}, ``waiting`` (for approval), ``blocked`` (by the
   household), or the code of a feature's own decision (``dinner``);
-* ``mixed`` {on, off}: how many devices have internet and how many do not;
+* ``mixed`` {on, off}: some devices have internet and some do not, and how many;
 * ``no_devices``; ``filter_off``: Home Radar is not answering lookups, so no rule holds.
 
 ``until`` is the moment this ends, ISO text in UTC, or None when nothing is planned. ``then`` is
@@ -48,10 +48,14 @@ def _one_device(snapshot: Snapshot, device: dict, now: datetime) -> tuple[str, d
 def _together(snapshot: Snapshot, devices: list[dict], now: datetime) -> tuple[str, dict, list[datetime]]:
     found = [_one_device(snapshot, device, now) for device in devices]
     changes = sorted({end for _, _, end in found if end is not None and end > now})
-    if len({code for code, _, _ in found}) == 1:
-        return found[0][0], found[0][1], changes
-    on = sum(code == "open" for code, _, _ in found)
-    return "mixed", {"on": on, "off": len(found) - on}, changes
+    codes = [code for code, _, _ in found]
+    on = codes.count("open")
+    if 0 < on < len(found):
+        return "mixed", {"on": on, "off": len(found) - on}, changes
+    # All alike, or all without internet for different reasons: then the most common one,
+    # and rather one that ends (a bedtime) than one that does not (a blocked old tablet).
+    code, facts, _ = max(found, key=lambda one: (codes.count(one[0]), one[2] is not None))
+    return code, facts, changes
 
 
 def _of(snapshot: Snapshot, devices: list[dict], now: datetime) -> dict:
