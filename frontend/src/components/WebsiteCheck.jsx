@@ -74,10 +74,13 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
 
   const nameOf = (id, fallback) => { const match = (devices || []).find((item) => Number(item.id) === Number(id)); return match ? deviceLabel(match) : fallback; };
   const checkedDevice = result?.device_id != null && deviceId == null ? nameOf(result.device_id, t("One device")) : "";
-  // Asked about the home: devices with a rule about this site, and devices where no site opens.
+  // Asked about the home: devices with a rule about this site, devices where hardly any site
+  // opens, and devices that may open it although the home blocks it.
   const elsewhere = result?.blocked_on || [];
   const ruled = elsewhere.filter((item) => !item.all_websites);
   const closed = elsewhere.filter((item) => item.all_websites);
+  const openOn = result?.open_on || [];
+  const deviceButtons = (list) => <div className="button-row">{list.map((item) => <button key={item.device_id} type="button" className="small-button" disabled={busy} onClick={() => pickDevice(item.device_id)}>{nameOf(item.device_id, item.name)}</button>)}</div>;
   const off = result?.protection_on === false;
 
   const doAllow = async (confirmThreat) => {
@@ -117,18 +120,24 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
     {!autoCheck && input}
     {error && <Notice tone="warn" text={error} />}
     {result && <div className="website-result" role="status">
-      <p className={`website-verdict ${off ? "" : result.blocked || ruled.length ? "blocked" : "ok"}`} tabIndex={-1} ref={verdictRef}>
-        <b>{result.domain}</b>{off ? "" : ` ${verdict(result, checkedDevice, ruled)}`}
+      <p className={`website-verdict ${off ? "" : result.blocked || elsewhere.length ? "blocked" : "ok"}`} tabIndex={-1} ref={verdictRef}>
+        <b>{result.domain}</b>{off ? "" : ` ${verdict(result, checkedDevice, { ruled, closed, openOn })}`}
       </p>
       {off && <div className="website-off"><p><b>{t("Protection isn't running, so nothing is being blocked right now.")}</b>{onNavigate && <> <button type="button" className="link-button" onClick={() => onNavigate("Protection")}>{t("See Protection")}</button></>}</p>
-        <p>{result.blocked ? t("Once it is on, this site would be blocked.") : ruled.length ? t("Once it is on, this site would be blocked on some devices.") : t("Once it is on, this site would open.")}</p></div>}
+        <p>{onceItIsOn(result, checkedDevice, { elsewhere, openOn })}</p></div>}
       {result.blocked && blockReason(result) && <p>{blockReason(result)}</p>}
       {result.blocked && result.matched_rule && <p className="subtle">{t("Matched rule: {rule}", { rule: result.matched_rule })}</p>}
-      {!result.blocked && result.allowed_by && <p className="subtle">{t("It is on your always-allowed list.")}</p>}
+      {!result.blocked && result.allowed_by && <p className="subtle">{result.allowed_by === "device allowlist" ? t("It is on this device's always-allowed list.") : t("It is on your always-allowed list.")}</p>}
       {ruled.length > 0 && <div className="website-devices"><p>{t("No rule for the whole home blocks it, but these devices have their own. Choose one to see why:")}</p>
-        <div className="button-row">{ruled.map((item) => <button key={item.device_id} type="button" className="small-button" disabled={busy} onClick={() => pickDevice(item.device_id)}>{nameOf(item.device_id, item.name)}</button>)}</div></div>}
-      {closed.length > 0 && !off && <p className="subtle">{t("Most websites are closed on these devices right now, this one too, because of a bedtime, a pause or a block: {names}.", { names: closed.map((item) => nameOf(item.device_id, item.name)).join(", ") })}</p>}
-      {!result.blocked && !result.allowed_by && !off && !ruled.length && <p className="subtle">{nothingBlocksIt(result, wasBlocked)}</p>}
+        {deviceButtons(ruled)}</div>}
+      {closed.length > 0 && <div className="website-devices"><p>{off
+        ? t("Almost no website would open on these devices right now, this one included. It can be because of a bedtime, a pause or a block, or because the device is waiting for your approval. Choose one to see which:")
+        : t("Almost no website opens on these devices right now, this one included. It can be because of a bedtime, a pause or a block, or because the device is waiting for your approval. Choose one to see which:")}</p>
+        {deviceButtons(closed)}</div>}
+      {openOn.length > 0 && <div className="website-devices"><p>{t("These devices are an exception: they have a rule of their own that lets it through. Choose one to see why:")}</p>
+        {deviceButtons(openOn)}</div>}
+      {elsewhere.length > 0 && !off && <p className="subtle">{t("On any other device, Home Radar doesn't stop it. If it still won't open there, the problem is probably the website itself or your internet connection.")}</p>}
+      {!result.blocked && !result.allowed_by && !off && !elsewhere.length && <p className="subtle">{nothingBlocksIt(result, wasBlocked)}</p>}
       {result.blocked && result.redirects_to && <p className="subtle">{t("It sends visitors on to {target}, and that address is what gets blocked.", { target: result.redirects_to })}</p>}
       {result.safe_version && <p className="subtle">{result.safe_version === "youtube" ? t("It opens in YouTube Restricted Mode.") : t("It opens with safe search on.")}</p>}
       {result.explanation && <p className="subtle">{tServer(result.explanation)}</p>}
@@ -155,14 +164,25 @@ export function WebsiteCheck({ deviceId = null, initialDomain = "", autoCheck = 
         </div>
       </div>}
       {allowed && <Notice tone="good" text={t("Allowed. It may take a moment for devices to notice.")} />}
+      {autoCheck && deviceId == null && checkFor !== "" && <button type="button" className="link-button website-back" disabled={busy} onClick={() => pickDevice("")}>{t("Back to all devices")}</button>}
     </div>}
   </article>;
 }
 
-function verdict(result, device, ruled) {
+function verdict(result, device, { ruled, closed, openOn }) {
+  if (result.blocked && openOn.length) return t("would be blocked, but not on every device");
   if (result.blocked) return device ? t("would be blocked on {device}", { device }) : t("would be blocked");
   if (ruled.length) return t("is blocked on some devices");
+  if (closed.length) return t("is closed on some devices right now");
   return device ? t("is not blocked on {device}", { device }) : t("is not blocked");
+}
+
+// Protection is off: what would happen with it.
+function onceItIsOn(result, device, { elsewhere, openOn }) {
+  if (result.blocked && openOn.length) return t("Once it is on, this site would be blocked, but not on every device.");
+  if (result.blocked) return device ? t("Once it is on, this site would be blocked on {device}.", { device }) : t("Once it is on, this site would be blocked.");
+  if (elsewhere.length) return t("Once it is on, this site would be blocked on some devices.");
+  return device ? t("Once it is on, this site would open on {device}.", { device }) : t("Once it is on, this site would open.");
 }
 
 function nothingBlocksIt(result, wasBlocked) {

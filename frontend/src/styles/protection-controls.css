@@ -14,6 +14,7 @@
 .website-devices { display: grid; gap: 8px; }
 .website-devices .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .website-devices .button-row button { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.website-back { justify-self: start; padding: 0; }
 .website-verdict { font-size: 17px; }
 .website-verdict.blocked { color: var(--warn); }
 .website-verdict.ok { color: var(--accent); }

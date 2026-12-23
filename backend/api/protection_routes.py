@@ -95,23 +95,24 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
             targets = proxy.redirect_targets(clean)
         return (ctx, *(alias_decision(ctx, decision, targets) or (decision, None)))
 
-    def others() -> list[dict]:
-        """The devices it is blocked on although no rule for the whole home blocks it."""
-        found = []
+    def exceptions(blocked_at_home: bool) -> tuple[list[dict], list[dict]]:
+        """The devices the answer for the home does not hold for: (blocked on, open on)."""
+        blocked_on, open_on = [], []
         for other in household.devices:
             verdict = judge(other)[1]
-            if verdict.blocked:
-                found.append(
-                    {
-                        "device_id": other["id"],
-                        "name": device_display_name(other),
-                        # A pause, a block, a wait or a bedtime: not about this website at all.
-                        "all_websites": _is_held(verdict) or verdict.source == _BEDTIME,
-                    }
-                )
-        return found
+            if verdict.blocked == blocked_at_home:
+                continue
+            entry = {"device_id": other["id"], "name": device_display_name(other)}
+            if blocked_at_home:
+                open_on.append(entry)
+            else:
+                # A pause, a block, a wait or a bedtime: not about this website at all.
+                closed = _is_held(verdict) or verdict.source == _BEDTIME
+                blocked_on.append({**entry, "all_websites": closed})
+        return blocked_on, open_on
 
     ctx, decision, redirects_to = judge(device)
+    blocked_on, open_on = exceptions(decision.blocked) if device is None else ([], [])
     span = active_span(ctx.policy, ctx.now) if ctx.policy and decision.source == _BEDTIME else None
     waiting = decision.blocked and decision.category == categories.QUARANTINE
     held = _is_held(decision)  # nothing about a website changes this
@@ -135,7 +136,9 @@ def check_domain(domain: str = Query(...), device_id: int | None = None):
         "bedtime_until": span[2][1].strftime("%H:%M") if span else None,
         # Asked about the home and not blocked there: the devices whose own rule, bedtime
         # or pause blocks it all the same, so "not blocked" never hides one of them.
-        "blocked_on": others() if device is None and not decision.blocked else [],
+        "blocked_on": blocked_on,
+        # Asked about the home and blocked there: the devices that may open it all the same.
+        "open_on": open_on,
     }
     if not decision.blocked and (decision.reason or "").startswith("allowed by"):
         result["allowed_by"] = decision.source

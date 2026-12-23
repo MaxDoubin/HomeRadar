@@ -228,7 +228,8 @@ the finding in that record that the change addresses.
   block passes, and a site that is gone or blocked by another DNS service proves nothing.
 - "Check a website" can be asked for one device ("Check for"), and an answer about the whole
   home names the devices with their own rule, a bedtime or a pause instead of saying that
-  nothing blocks the site.
+  nothing blocks the site. It also names the devices that may open a site the home blocks,
+  and each named device is a button that shows why.
 - When two devices claim the same address in one scan, the one that really answered keeps
   it. The address change is part of the device's history.
 - The self-test no longer raises an alert about a dangerous website or adds to the

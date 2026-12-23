@@ -8,7 +8,7 @@ import { api } from "../api";
 import { Traffic } from "../pages/Traffic";
 import { blockReason } from "../lib/dnsApi";
 import { setLanguage } from "../lib/i18n";
-import { WebsiteCheck } from "./WebsiteCheck";
+import { AllowButton, WebsiteCheck } from "./WebsiteCheck";
 
 const devices = [{ id: 3, hostname: "Kids tablet" }, { id: 4, hostname: "Laptop" }];
 const open = { domain: "games.example", device_id: null, blocked: false, category: null, reason: null, matched_rule: null, overridable: true, needs_confirm: false, allowed_by: null, blocked_on: [], protection_on: true, explanation: null };
@@ -55,7 +55,8 @@ describe("Check a website for one device", () => {
     await type();
     expect(await screen.findByText("is blocked on some devices")).toBeInTheDocument();
     expect(screen.queryByText(/nothing in Home Radar/i)).toBeNull();
-    expect(screen.getByText(/because of a bedtime, a pause or a block: Laptop\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Almost no website opens on these devices right now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Laptop" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Kids tablet" }));
     expect(await screen.findByText("would be blocked on Kids tablet")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Check for" })).toHaveValue("3");
@@ -72,12 +73,94 @@ describe("Check a website for one device", () => {
     expect(screen.queryByText(/nothing in Home Radar blocks it now/)).toBeNull();
   });
 
+  it("names the devices a block at home does not hold for", async () => {
+    answers[""] = { ...open, blocked: true, category: "ads_trackers", open_on: [{ device_id: 4, name: "Laptop" }] };
+    answers["4"] = { ...open, device_id: 4, allowed_by: "device allowlist", matched_rule: "games.example" };
+    render(<WebsiteCheck devices={devices} />);
+    await type();
+    expect(await screen.findByText("would be blocked, but not on every device")).toBeInTheDocument();
+    expect(screen.getByText(/^These devices are an exception/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Laptop" }));
+    expect(await screen.findByText("is not blocked on Laptop")).toHaveFocus();
+    expect(screen.getByText("It is on this device's always-allowed list.")).toBeInTheDocument();
+    expect(screen.queryByText(/your always-allowed list/)).toBeNull();
+  });
+
   it("names bedtime with its end", async () => {
     answers["3"] = { ...open, device_id: 3, blocked: true, category: "policy", bedtime_until: "07:00", explanation: null };
     render(<WebsiteCheck deviceId={3} />);
     await type();
     expect(await screen.findByText("It's bedtime on this device until 7:00 AM.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Check for" })).toBeNull(); // the device is given
+  });
+});
+
+describe("A website that is only closed by a bedtime, a pause or a block", () => {
+  const words = {
+    en: {
+      box: "Website to check", closed: "is closed on some devices right now", bad: /is not blocked|nothing in Home Radar/i,
+      why: /^Almost no website opens on these devices right now, this one included\./, elsewhere: /^On any other device, Home Radar doesn't stop it\./,
+      chosen: "would be blocked on Kids tablet", bedtime: "It's bedtime on this device until 7:00 AM.", allow: "Allow this website",
+      openInline: "Allow games.example", back: "Back to all devices",
+      offHome: "Once it is on, this site would be blocked on some devices.", offWhy: /^Almost no website would open on these devices/,
+      offOne: "Once it is on, this site would be blocked on Kids tablet.", offBad: "Once it is on, this site would open.",
+    },
+    es: {
+      box: "Sitio web que revisar", closed: "no se abre en algunos dispositivos ahora mismo", bad: /no está bloqueado|Ninguna regla lo detiene|nada en Home Radar/i,
+      why: /^En estos dispositivos casi ningún sitio web se abre ahora, y este tampoco\./, elsewhere: /^En cualquier otro dispositivo, Home Radar no lo bloquea\./,
+      chosen: "sería bloqueado en Kids tablet", bedtime: /^Hasta las 7:00.+ es hora de dormir en este dispositivo\.$/, allow: "Permitir este sitio web",
+      openInline: "Permitir games.example", back: "Volver a todos los dispositivos",
+      offHome: "Al activarla, este sitio se bloquearía en algunos dispositivos.", offWhy: /^En estos dispositivos casi ningún sitio web se abriría ahora/,
+      offOne: "Al activarla, este sitio se bloquearía en Kids tablet.", offBad: "Al activarla, este sitio se abriría.",
+    },
+  };
+  const closedOn = [{ device_id: 3, name: "Kids tablet", all_websites: true }, { device_id: 4, name: "Laptop", all_websites: true }];
+  const atBedtime = { ...open, device_id: 3, blocked: true, category: "policy", bedtime_until: "07:00" };
+
+  describe.each(["en", "es"])("%s", (language) => {
+    const w = words[language];
+    beforeEach(() => { setLanguage(language); answers = { "": { ...open, blocked_on: closedOn }, 3: atBedtime }; });
+
+    it.each([false, true])("says where it is closed and never that nothing blocks it (blocked before: %s)", async (wasBlocked) => {
+      render(<WebsiteCheck devices={devices} wasBlocked={wasBlocked} />);
+      await userEvent.type(screen.getByRole("textbox", { name: w.box }), "games.example{Enter}");
+      const verdict = await screen.findByText(w.closed);
+      expect(verdict).toHaveClass("blocked");
+      expect(verdict).not.toHaveClass("ok");
+      expect(screen.queryByText(w.bad)).toBeNull();
+      expect(screen.getByText(w.why)).toBeInTheDocument();
+      expect(screen.getByText(w.elsewhere)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Laptop" })).toBeInTheDocument();
+    });
+
+    it("opens the site for one closed device from the Allow button in the list", async () => {
+      render(<AllowButton domain="games.example" devices={devices} />);
+      await userEvent.click(screen.getByRole("button", { name: w.openInline }));
+      expect(await screen.findByText(w.closed)).toBeInTheDocument();
+      expect(screen.queryByText(w.bad)).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Kids tablet" }));
+      expect(await screen.findByText(w.chosen)).toHaveFocus();
+      expect(screen.getByText(w.bedtime)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: w.back }));
+      expect(await screen.findByText(w.closed)).toHaveFocus();
+      expect(screen.queryByRole("button", { name: w.back })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Kids tablet" }));
+      await userEvent.click(await screen.findByRole("button", { name: w.allow }));
+      await waitFor(() => expect(api.mock.calls.some(([, o]) => o?.method === "POST")).toBe(true));
+      expect(JSON.parse(api.mock.calls.find(([, o]) => o?.method === "POST")[1].body)).toMatchObject({ domain: "games.example", scope: "device", device_id: 3 });
+    });
+
+    it("does not promise that it would open once protection is on", async () => {
+      answers = { "": { ...open, blocked_on: closedOn, protection_on: false }, 3: { ...atBedtime, protection_on: false } };
+      render(<AllowButton domain="games.example" devices={devices} />);
+      await userEvent.click(screen.getByRole("button", { name: w.openInline }));
+      expect(await screen.findByText(w.offHome)).toBeInTheDocument();
+      expect(screen.getByText(w.offWhy)).toBeInTheDocument();
+      expect(screen.queryByText(w.offBad)).toBeNull();
+      expect(screen.queryByText(w.elsewhere)).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Kids tablet" }));
+      expect(await screen.findByText(w.offOne)).toBeInTheDocument();
+    });
   });
 });
 

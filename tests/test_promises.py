@@ -627,6 +627,37 @@ def test_a_check_for_the_home_names_the_devices_that_block_it(home, client, auth
     assert check("games.example", tablet)["bedtime_until"] is None
 
 
+def test_a_check_for_the_home_names_the_devices_a_block_does_not_hold_for(
+    home, client, auth_headers
+):
+    with models.get_conn(home.db) as conn:
+        laptop = models.upsert_device(conn, "02:00:00:00:04:11", "192.168.1.61", "laptop", None)
+        _policy(conn, laptop, allowed_domains=["ads.example"])
+        paused = models.upsert_device(conn, "02:00:00:00:04:12", "192.168.1.62", "console", None)
+        _policy(conn, paused, allowed_domains=["ads.example"], internet_enabled=False)
+        phone = models.upsert_device(conn, "02:00:00:00:04:13", "192.168.1.63", "phone", None)
+        models.upsert_device(conn, "02:00:00:00:04:14", "192.168.1.64", "tv", None)
+    allowlist.add("ads.example", "device", phone, minutes=60)
+
+    def check(name, device=None):
+        params = {"domain": name} | ({"device_id": device} if device else {})
+        return client.get("/dns/check", params=params).json()
+
+    ads = check("ads.example")
+    assert ads["blocked"] is True and ads["blocked_on"] == []
+    # Not the paused console: its own rule does not help while it is paused.
+    assert {(item["device_id"], item["name"]) for item in ads["open_on"]} == {
+        (laptop, "laptop"),
+        (phone, "phone"),
+    }
+    # The names given are the devices for which the filter really lets it through.
+    for address, opens in (("61", True), ("62", False), ("63", True), ("64", False)):
+        assert (_what_happens(home, f"192.168.1.{address}", "ads.example")[0] == "opens") is opens
+    assert check("malware.example")["open_on"] == []
+    assert check("example.org")["open_on"] == []  # not blocked at home: see blocked_on
+    assert check("ads.example", paused)["open_on"] == []  # asked about one device only
+
+
 def test_an_allowed_site_that_becomes_dangerous_is_blocked_again(home, client, auth_headers):
     """The exception the always-allowed list now names."""
     with models.get_conn(home.db) as conn:
