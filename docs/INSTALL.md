@@ -194,6 +194,32 @@ The script checks `PRAGMA integrity_check`, the core tables and that the backup'
 
 Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413). Error responses keep `detail` and add `error: {code, message}`. Every response carries `X-HomeRadar-API-Version`. `/alerts` and `/findings` accept optional `limit` (max 1000), `offset` and `severity`; without them the full list is returned as before.
 
+## Upgrading from 1.x
+
+Your devices, rules, alerts, history and settings move over by themselves, and paired phones
+stay paired. Download a backup from **Settings** first; it takes a minute and costs nothing.
+How you upgrade depends on how you installed:
+
+- **Native Debian or Ubuntu:** in your download of Home Radar run `git pull`, then
+  `sudo ./scripts/setup.sh`. The new version is built while the old one keeps working. If it
+  does not start, the old version and its database are put back.
+- **Docker Compose:** run `git pull`, then
+  `docker compose --env-file .env -f docker/docker-compose.yml up -d --build`. Without
+  `--build` Docker keeps using the old image.
+- **Published Docker image:** run `docker pull ghcr.io/maxdoubin/homeradar:latest` and
+  `docker rm -f homeradar`, then the same `docker run` command as before. Your data is in the
+  `homeradar-data` volume, not in the container.
+- **Desktop app:** close Home Radar and install the new version over the old one.
+
+What you will notice afterwards: old "Blocked DNS request" notices are filed as resolved,
+because 2.0 raises alerts only for real threats, and scores are worked out in a new way, so
+the numbers change even though your home did not.
+
+To go back, install 1.x again in the same way. It can open a database that 2.0 has used and
+ignores what is new, such as people and weekend bedtimes. On a native installation the
+database from just before each upgrade is also kept as
+`/var/lib/homeradar/backups/pre-upgrade-<date>.db` (the newest three).
+
 ## Live ISO
 
 The live-build configuration is in `iso/`. Build on Debian with `live-build` and `rsync` installed:

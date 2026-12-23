@@ -138,6 +138,31 @@ separately on a synthetic 1,000,000-row database in
 1473 ms to 46 ms. **The load harness has not been re-run against the fixed code**, so the
 capacity figures above describe the old code and there is no after-fix capacity number.
 
+### Installing, upgrading and shipping
+
+Checked on Linux (x86-64). Each line says what was run, not what should work.
+
+| What | How it was checked | Result |
+|---|---|---|
+| Upgrade from 1.x | `tests/test_upgrade_from_1x.py` starts the real program on a 1.x database with rows in every table, asks every page, stops, and starts again. The same upgrade was run by hand on a database written by 1.x itself, natively and in Docker | Nothing lost, pairing kept, second start clean |
+| 1.x backup restored into 2.0 | Same test file, and `restore_backup.py` inside the Docker image | Everything back except pairing, by design; a new code is printed |
+| Going back to 1.x | 1.x started on a database 2.0 had upgraded | Its main pages answered, no errors logged |
+| `scripts/setup.sh` | Run with real systemd in Debian 12 and Ubuntu 24.04 containers: new install, and on Debian also upgrade from 1.x, repeated run, and a release made to fail on purpose | Works; the broken release was replaced by the previous version with its data |
+| Docker image | Built, then the steps of the CI job run against it (read-only, minimal capabilities, API, dashboard, DNS) | Pass; runs as an unprivileged user |
+| Packaged backend | `scripts/package_backend.py`, then `scripts/smoke_packaged_backend.py` | Pass, healthy in 2 to 3 seconds, 31 MB |
+| Desktop app | AppImage and DEB built; the app driven on Linux: start, crash and restart, missing part, data from a newer version. Its decision logic has unit tests in `desktop/test/` | Pass |
+| First start without internet | Fresh data folder in a network whose router never answers, and with no network at all; every page opened in English and Spanish | Answers in about 2 seconds, dashboard usable about 5 seconds after starting, each problem named with a next step |
+| Android app | The commands of both CI jobs: core and app tests, lint, debug build | Pass. Not run on a phone for this check |
+| CI | Each workflow read against the repository; actionlint, ShellCheck, hadolint and the secret scan with the versions CI uses; the test, lint, dashboard, browser, Docker and Android jobs' commands run locally, the backend suite on Python 3.11 and 3.13 | Pass |
+| Dependencies | `pip-audit` on all three requirements files, `npm audit` in all four folders | No known problem in anything that ships. The desktop build tool still brings a `minimatch` with two moderate advisories; it only reads our own file list |
+
+Not checked, because it needs machines that were not available: installing or running the
+Windows and macOS apps (their files were only assembled on Linux, without the Windows
+installer step), the iPhone app, ARM computers such as a Raspberry Pi, and booting the USB
+image. GitHub's workflows build the Windows, macOS and iPhone apps and start the packaged
+backend on each desktop system; the USB image has no automatic check. CodeQL runs only on
+GitHub.
+
 ## What is still open
 
 - The four DNS findings in the table above.
