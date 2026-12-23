@@ -39,7 +39,7 @@ describe("Home is honest when protection is off", () => {
     const strip = screen.getByLabelText("Protection summary");
     expect(within(strip).getByTestId("stat-devices")).toHaveTextContent(/^0 of 4\s*devices protected$/);
     expect(within(strip).getByTestId("stat-threats")).toHaveTextContent(/^0\s*threats stopped today$/);
-    expect(within(strip).getByTestId("stat-trackers")).toHaveTextContent(/^163\s*ads & trackers blocked$/);
+    expect(within(strip).getByTestId("stat-trackers")).toHaveTextContent(/^163\s*ads & trackers blocked today$/);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home Radar is watching your network. Protection is turned off.");
     // The banner has said it; the line under the headline doesn't repeat it, and never claims more.
     expect(screen.getByText("Home Radar is watching 4 devices.")).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe("Home is honest when protection is off", () => {
     expect(await screen.findByTestId("report-impact")).toBeInTheDocument();
     expect(screen.getByTestId("report-stat-devices")).toHaveTextContent(/^0 of 4\s*Devices protected$/);
     expect(screen.getByTestId("report-stat-threats")).toHaveTextContent(/^0\s*Threats stopped today$/);
-    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/^163\s*Ads & trackers blocked$/);
+    expect(screen.getByTestId("report-stat-trackers")).toHaveTextContent(/^163\s*Ads & trackers blocked today$/);
     expect(within(screen.getByTestId("report-week")).getByText("Trackers blocked").closest("div")).toHaveTextContent("163");
     expect(within(screen.getByTestId("report-impact")).getByText("Trackers blocked").closest("div")).toHaveTextContent("163");
     expect(screen.queryByText(/dangerous request/)).not.toBeInTheDocument();

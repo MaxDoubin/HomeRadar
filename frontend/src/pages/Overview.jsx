@@ -93,7 +93,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
         : <div className="fact" data-testid="stat-devices"><b>{allCovered ? cover.total : t("{covered} of {total}", { covered: cover.covered, total: cover.total })}</b><span>{cover.total === 1 ? t("device protected") : t("devices protected")}</span></div>}
       {blocks.split
         ? <><div className="fact" data-testid="stat-threats"><b>{formatNumber(blocks.threats)}</b><span>{blocks.threats === 1 ? t("threat stopped today") : t("threats stopped today")}</span></div>
-          <div className="fact" data-testid="stat-trackers"><b>{formatNumber(blocks.trackers)}</b><span>{t("ads & trackers blocked")}</span></div></>
+          <div className="fact" data-testid="stat-trackers"><b>{formatNumber(blocks.trackers)}</b><span>{t("ads & trackers blocked today")}</span></div></>
         : <div className="fact" data-testid="stat-blocked"><b>{formatNumber(blocks.total)}</b><span>{blocks.total === 1 ? t("blocked lookup today") : t("blocked lookups today")}</span></div>}
       <div className="fact"><b>$0</b><span>{t("a month, no subscription")}</span></div>
       {onOpenReport && <button className="text-button report-inline" onClick={onOpenReport}><Icon name="report" />{t("View report card")}</button>}
@@ -113,7 +113,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
     <div className="overview-row"><WeeklySummaryCard onNavigate={onNavigate} /><ImpactCard /></div>
 
     <article className="panel devices-panel">
-      <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{t("See all {count}", { count: devices.length })}</button></header>
+      <header><h2>{t("Devices on your network")}</h2><button className="text-button" onClick={() => onNavigate("Devices")}>{devices.length > HOME_DEVICES ? t("See all {count}", { count: devices.length }) : t("See all")}</button></header>
       {devices.slice(0, HOME_DEVICES).map((device) => <DeviceRow key={device.id} device={device} onSelect={onSelect} />)}
       {!devices.length && <p className="empty">{t("No devices yet. Run a scan to find everything on your network.")}</p>}
     </article>

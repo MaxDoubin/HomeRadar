@@ -4,7 +4,7 @@ export default {
   "Your home network is in great shape.": "La red de tu hogar está en excelente estado.",
   "Solid, with a few things worth reviewing.": "Va bien, con algunas cosas que vale la pena revisar.",
   "Needs attention: a few risks to fix.": "Necesita atención: hay algunos riesgos por corregir.",
-  "Action needed. Start with the alerts below.": "Hay que actuar. Empieza con las alertas de abajo.",
+  "Action needed. Start with the alerts.": "Hay que actuar. Empieza por las alertas.",
 
   // Alert explanations
   "A device your family hasn't approved just joined your network. It could be a guest's phone or a new gadget, or someone who shouldn't be there.": "Un dispositivo que tu familia no ha aprobado acaba de unirse a tu red. Puede ser el teléfono de una visita o un aparato nuevo, o alguien que no debería estar ahí.",
@@ -99,8 +99,8 @@ export default {
   "Something went wrong. Try again in a moment.": "Algo salió mal. Inténtalo de nuevo en un momento.",
 
   // Clock and vulnerabilities
-  "AM": "a. m.",
-  "PM": "p. m.",
+  "AM": "a.m.",
+  "PM": "p.m.",
   "{count} known exploited vulnerability affects products from {maker}.": "{count} vulnerabilidad conocida y explotada afecta a productos de {maker}.",
   "{count} known exploited vulnerabilities affect products from {maker}.": "{count} vulnerabilidades conocidas y explotadas afectan a productos de {maker}.",
 

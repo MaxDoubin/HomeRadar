@@ -20,7 +20,7 @@ export function gradeVerdict(grade) {
     case "A": return t("Your home network is in great shape.");
     case "B": return t("Solid, with a few things worth reviewing.");
     case "C": return t("Needs attention: a few risks to fix.");
-    default: return t("Action needed. Start with the alerts below.");
+    default: return t("Action needed. Start with the alerts.");
   }
 }
 

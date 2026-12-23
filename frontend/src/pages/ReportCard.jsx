@@ -156,7 +156,7 @@ export function ReportCard({ data, onClose }) {
         <div><strong>{pending}</strong><span>{t("Need review")}</span></div>
         {blocks.split
           ? <><div data-testid="report-stat-threats"><strong>{blocks.threats}</strong><span>{t("Threats stopped today")}</span></div>
-            <div data-testid="report-stat-trackers"><strong>{blocks.trackers}</strong><span>{t("Ads & trackers blocked")}</span></div></>
+            <div data-testid="report-stat-trackers"><strong>{blocks.trackers}</strong><span>{t("Ads & trackers blocked today")}</span></div></>
           : <div data-testid="report-stat-blocked"><strong>{blocks.total}</strong><span>{t("Blocked lookups today")}</span></div>}
         <div><strong>{alerts.length}</strong><span>{t("Open alerts")}</span></div>
       </section>

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ api: vi.fn(), dashboardSocket: vi.fn(), reauth
 vi.mock("./api", () => mocks);
 
 import App, { OFFLINE_NOTE_MS } from "./App";
+import { Overview } from "./pages/Overview";
 import { ReportCard } from "./pages/ReportCard";
 import { SetupWizard } from "./pages/SetupWizard";
 
@@ -50,6 +51,15 @@ describe("Home when a part can't be loaded", () => {
     expect(await screen.findByText("We couldn't load the bedtimes right now.")).toBeTruthy();
     expect(await screen.findByText("We couldn't load the security checks right now.")).toBeTruthy();
     expect(screen.queryByText("Checking schedules…")).toBeNull();
+  });
+
+  it("says so when Home is opened while Home Radar is away, and fills in once it is back", async () => {
+    mocks.api.mockImplementation((path) => (path === "/bedtime" ? Promise.resolve({ devices: [] }) : Promise.resolve({})));
+    const { rerender } = render(<Overview data={dashboard} onNavigate={() => {}} onSelect={() => {}} offline />);
+    expect(await screen.findByText("We couldn't load the bedtimes right now.")).toBeTruthy();
+    expect(screen.getByText("We couldn't load the security checks right now.")).toBeTruthy();
+    rerender(<Overview data={dashboard} onNavigate={() => {}} onSelect={() => {}} />);
+    await vi.waitFor(() => expect(screen.queryByText("We couldn't load the bedtimes right now.")).toBeNull());
   });
 
   it("puts what needs attention before the numbers", async () => {

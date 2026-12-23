@@ -6,7 +6,8 @@
 .overview-row > :only-child { grid-column: 1 / -1; }
 .overview-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .activity { display: flex; flex-direction: column; }
-.activity .legend { margin-top: auto; padding-top: 10px; }
+.activity .activity-chart { flex: 1 1 120px; min-height: 120px; }
+.activity .legend { margin-top: 0; padding-top: 10px; }
 @media (max-width: 1240px) {
   .overview-row.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview-row.three > .activity { grid-column: 1 / -1; }
