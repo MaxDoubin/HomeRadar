@@ -1,5 +1,5 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenReady: async () => "t" }));
 
 import { setLanguage } from "../lib/i18n";
+import { plantSlots } from "../lib/slots";
 import { openLine } from "../test/openLine";
 import { Protection } from "./Protection";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
@@ -40,6 +41,7 @@ function route(map) {
 }
 
 beforeEach(() => { mocks.api.mockReset(); });
+afterEach(() => { plantSlots(); vi.restoreAllMocks(); });
 
 describe("Protection page", () => {
   it("shows a partial hero, the count, and devices with not-yet first", async () => {
@@ -133,6 +135,28 @@ describe("Protection page", () => {
     await userEvent.click(within(screen.getByText("Couldn't check your protection").closest(".panel")).getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Set up protection" })).toBeInTheDocument();
     expect(screen.getByLabelText("Website to check")).toHaveValue("school.example");
+  });
+
+  it("draws each added part once, also when the first answer only comes after Try again", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const part = (id, card, Section = () => <p>{`added ${id}`}</p>) => ({ id, order: 1, card, Section });
+    plantSlots({ protection: [
+      part("one", "check"), part("two", "broken", () => <label>What looks wrong<input /></label>), part("three", "block"), part("four", "allowed"),
+      part("five", "allowed", ({ status: known }) => <p>{`added five at ${known.level}`}</p>), // breaks until the answer is there
+    ] });
+    const rest = { "GET /protection/setup": setup, "GET /dns/allow": { household: [], devices: [] } };
+    route({ "GET /protection/status": new Error("down"), ...rest });
+    render(<Protection />);
+    await screen.findByText("added four");
+    const added = () => screen.getAllByText(/^added /).map((item) => item.textContent);
+    expect(added()).toEqual(["added one", "added three", "added four"]);
+    await userEvent.type(screen.getByLabelText("What looks wrong"), "no pictures");
+    route({ "GET /protection/status": status(), ...rest });
+    await userEvent.click(within(screen.getByText("Couldn't check your protection").closest(".panel")).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("added five at partial")).toBeInTheDocument();
+    expect(added().sort()).toEqual(["added five at partial", "added four", "added one", "added three"]);
+    expect(screen.getByLabelText("What looks wrong")).toHaveValue("no pictures"); // one field, as it was left
+    expect(errors.mock.calls.filter(([text]) => /same key/.test(String(text)))).toEqual([]);
   });
 
   it("checks a website right after the answer and the test, before anything about single devices", async () => {

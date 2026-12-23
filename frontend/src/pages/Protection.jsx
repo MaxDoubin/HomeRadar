@@ -139,8 +139,8 @@ export function Protection({ openAlerts = 0, section = "", devices: household, o
     const heading = section && answered && document.getElementById(`${section}-title`);
     return heading ? openAt(heading) : undefined;
   }, [section, answered]);
-  // Drawn anew when the answer comes after all, so a part that broke without it gets its chance.
-  const added = (card) => <Slot key={status ? "known" : "unknown"} name="protection" only={(entry) => entry.card === card} status={status} reload={refresh} onNavigate={onNavigate} />;
+  // When the answer comes after all, a part that broke without it gets its chance.
+  const added = (card) => <Slot news={Boolean(status)} name="protection" only={(entry) => entry.card === card} status={status} reload={refresh} onNavigate={onNavigate} />;
   const goToSetup = () => {
     const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
     if (!heading) return;

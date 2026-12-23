@@ -22,7 +22,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const says = (state, more) => { answers["/people"] = [{ ...leo, ...more, internet_state: { vars: {}, until: null, then: null, ...state } }]; };
 const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const open = async () => { render(<Family onNavigate={() => {}} />); await pass(0); };
+const open = async () => { const page = render(<Family onNavigate={() => {}} />); await pass(0); return page; };
+// As in the app: every snapshot, a few seconds apart, draws the page again.
+const passInApp = async (ms, { rerender }) => { for (let gone = 0; gone < ms; gone += 3000) { rerender(<Family onNavigate={() => {}} />); await pass(3000); } };
 const card = () => screen.getByRole("listitem", { name: "Leo" });
 const line = () => card().querySelector(".family-now")?.textContent.replace(/\u00a0/g, " ") ?? null;
 const asked = (path) => api.mock.calls.filter(([one]) => one === path).length;
@@ -84,6 +86,28 @@ describe("what a card says right now", () => {
     says({ code: "open" });
     await comeBack();
     expect(line()).toBe("Internet is on right now.");
+  });
+
+  it("looks once a minute in the app too, where every snapshot draws the page again", async () => {
+    says({ code: "open" });
+    const page = await open();
+    says({ code: "paused" }, { paused: true, paused_indefinitely: true }); // from another phone
+    await passInApp(LOOK_AGAIN_MS + 3000, page);
+    expect(line()).toBe("Internet is paused until you resume it.");
+    expect(asked("/people")).toBe(2);
+    await passInApp(3 * LOOK_AGAIN_MS, page);
+    expect(asked("/people")).toBe(5); // and not with every snapshot
+  });
+
+  it("recovers in the app when the one look at the end of a state fails", async () => {
+    says({ code: "open", until: "2026-12-23T20:00:30Z", then: "bedtime" });
+    const page = await open();
+    answers["/people"] = new Error("away");
+    await passInApp(33_000, page);
+    expect(line()).toBeNull();
+    says({ code: "bedtime" });
+    await passInApp(LOOK_AGAIN_MS + 3000, page);
+    expect(line()).toBe("It's bedtime right now.");
   });
 
   it("asks nothing while nobody can see the page", async () => {

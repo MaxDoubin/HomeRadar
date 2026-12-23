@@ -42,7 +42,7 @@ export default { id: "outage-record", order: 20, Card };
 | `alerts` | `{id, match(alert), Extra}` | `alert, reload, onNavigate` | inside an alert's card, below its advice |
 | `agreement-footer` | `{id, Card}` | `person` | the foot of the family agreement |
 
-`status` is `null` in the parts `check`, `broken`, `block` and `allowed` of Protection when GET /protection/status could not be had: those four stay on the page without it, because a website can still be checked and allowed.
+`status` is `null` in the parts `check`, `broken`, `block` and `allowed` of Protection when GET /protection/status could not be had: those four stay on the page without it, because a website can still be checked and allowed. A part that broke without it is drawn again when it arrives after all; one that works keeps what somebody typed.
 
 `person.internet_state` of a `person` slot belongs into `internetStateText()` (lib/internetState.js) as it is: the page has added the household's clock to it.
 

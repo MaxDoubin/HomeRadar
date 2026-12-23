@@ -2,7 +2,7 @@ import React from "react";
 import { SLOTS, useSlot } from "../lib/slots";
 
 // Hides what breaks inside it instead of taking the whole page away. React writes the error
-// to the console by itself.
+// to the console by itself. What broke gets another chance when `news` changes.
 export class Guard extends React.Component {
   constructor(props) {
     super(props);
@@ -15,6 +15,10 @@ export class Guard extends React.Component {
 
   componentDidCatch() {
     this.props.onBroken?.();
+  }
+
+  componentDidUpdate(before, { broken }) {
+    if (broken && this.state.broken && before.news !== this.props.news) this.setState({ broken: false });
   }
 
   render() {
@@ -42,12 +46,13 @@ const Framed = ({ wrap, entry, part }) => wrap(entry, part);
 //   only   which entries belong here, such as (entry) => entry.group === "rules"
 //   limit  the most this place may show
 //   wrap   (entry, part) => a frame around each of them
+//   news   when this changes, a part that broke is drawn again; the others stay as they are
 // Everything else is handed to the parts.
-export function Slot({ name, only, limit = Infinity, wrap, ...props }) {
+export function Slot({ name, only, limit = Infinity, wrap, news, ...props }) {
   const Part = SLOTS[name];
   return useSlot(name).filter((entry) => belongs(only, entry)).slice(0, limit).map((entry) => {
     const Show = entry[Part];
     const part = <Show {...props} />;
-    return <Guard key={entry.id}>{wrap ? <Framed wrap={wrap} entry={entry} part={part} /> : part}</Guard>;
+    return <Guard key={entry.id} news={news}>{wrap ? <Framed wrap={wrap} entry={entry} part={part} /> : part}</Guard>;
   });
 }

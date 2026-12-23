@@ -22,7 +22,7 @@ export function usePeople() {
   const [people, setPeople] = useState([]);
   const [devices, setDevices] = useState([]);
   const [status, setStatus] = useState("loading");
-  const [, setLooks] = useState(0);
+  const [looks, setLooks] = useState(0);
   const clock = useRef(null);
   const changes = useRef(0); // an answer asked for before a change must not undo it on the page
 
@@ -69,12 +69,14 @@ export function usePeople() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [ready, look]);
   const timely = ready && people.some((person) => person.internet_state || person.paused);
+  // A new timer only after news or a look: the app draws this page again every few seconds,
+  // and a timer that started over each time would never end.
   useEffect(() => {
     if (!timely) return undefined;
     const now = Date.now();
     const timer = setTimeout(() => { if (document.visibilityState !== "hidden") look(); }, Math.min(LOOK_AGAIN_MS, nextEnd(people, now) - now + AFTER_THE_END_MS));
     return () => clearTimeout(timer);
-  });
+  }, [timely, people, looks, look]);
 
   const replacePerson = async (updated) => {
     changes.current += 1;
