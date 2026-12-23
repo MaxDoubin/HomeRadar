@@ -106,7 +106,10 @@ for (const [language, words] of Object.entries(WORDS)) {
 
 test("a home that had the longer menu reads once what moved", async ({ page }) => {
   await open(page, { saved: { "homeradar-whats-new": "1.0" } });
-  await page.keyboard.press("Escape"); // the notes about the update
+  const notes = page.getByRole("dialog"); // about the update; they open once the version is known
+  await expect(notes).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
   const card = page.getByTestId("check-list");
   await expect(card.getByRole("heading", { name: "What moved" })).toBeVisible();
   await fits(page, "What moved");
