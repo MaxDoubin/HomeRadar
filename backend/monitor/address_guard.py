@@ -241,8 +241,11 @@ def _in_virtual_machine_of_docker() -> bool:
 def _is_ours(address: str) -> bool:
     """True when this computer holds ``address`` right now (binding sends nothing)."""
     try:
-        with socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.bind((address, 0))
+        wanted = ipaddress.ip_address(address)
+        if wanted.is_unspecified:  # "every address" can always be bound, so it would prove nothing
+            return False
+        with socket.socket(socket.AF_INET6 if wanted.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind((str(wanted), 0))
     except (OSError, ValueError):
         return False
     return True
