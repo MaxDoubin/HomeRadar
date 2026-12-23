@@ -95,6 +95,7 @@ MEANINGS = {
     "HOMERADAR_DEMO_SEED": "With demo mode on, load the sample household at every start, keep it current, skip first-run setup and leave the network alone (no scan, router check, packet capture or announcement). Does nothing without `HOMERADAR_DEMO_MODE`.",
     "HOMERADAR_MDNS_ADVERTISE": "Advertise the appliance over mDNS so phone apps can find it. The desktop app turns this off.",
     "HOMERADAR_HOUSEHOLD_NAME": "Household name shown in the dashboard and digest emails.",
+    "HOMERADAR_TRUST_PROXY": "Take the client address from forwarded headers. Set it only behind a reverse proxy that overwrites `X-Forwarded-For`.",
     "HOMERADAR_PUBLIC_URL": "Address used for the link in the weekly email. Unset: `http://homeradar.local` with the port from `HOMERADAR_API_PORT`.",
     "HOMERADAR_SMTP_HOST": "SMTP server for the weekly digest. Empty disables email.",
     "HOMERADAR_SMTP_PORT": "SMTP port.",
@@ -122,13 +123,6 @@ EXTRA = [
         "Extra host names the dashboard and API answer to, besides `localhost`, `homeradar.local`, the machine's "
         "hostname and addresses, and the host in `HOMERADAR_PUBLIC_URL`. Other `Host` headers get HTTP 421. "
         "Read in `backend/security.py`.",
-    ),
-    (
-        "HOMERADAR_TRUST_PROXY",
-        "(unset)",
-        "any non-empty value",
-        "Let the web server take the client address from forwarded headers. Set it only behind a reverse proxy "
-        "that overwrites `X-Forwarded-For`. Read in `backend/main.py`.",
     ),
 ]
 

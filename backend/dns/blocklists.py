@@ -363,6 +363,11 @@ def summarize_update(results: list[UpdateResult], domain_count: int) -> dict:
     failed = [result for result in results if result.status != "ok"]
     if not failed:
         message = f"Blocklists updated. Blocking {domain_count:,} known bad domains."
+    elif len(failed) == len(results) and domain_count == 0:
+        message = (
+            "The blocklists couldn't be downloaded. Check that this computer is online. "
+            "Home Radar keeps trying by itself."
+        )
     elif len(failed) == len(results):
         message = (
             "Couldn't update the blocklists just now, so the previous list "

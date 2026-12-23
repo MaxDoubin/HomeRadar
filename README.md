@@ -181,7 +181,7 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-Debian 13 works as it comes; elsewhere Node.js 20 or newer has to be installed first. The installer builds the dashboard, stores data in `/var/lib/homeradar`, installs systemd services, and creates `/etc/homeradar/homeradar.env` for optional settings. Run it again after `git pull` to upgrade.
+For Debian 12 and 13, Ubuntu 24.04 and newer. The installer brings what it needs, builds the dashboard, stores data in `/var/lib/homeradar`, installs systemd services, and creates `/etc/homeradar/homeradar.env` for optional settings. Run it again after `git pull` to upgrade. **Coming from 1.x?** [Upgrading from 1.x](docs/INSTALL.md#upgrading-from-1x) says what moves over, what you will notice, and how to go back.
 
 See the complete [installation and rollback guide](docs/INSTALL.md) and the beginner-friendly [old laptop guide](docs/OLD_LAPTOP_GUIDE.md).
 

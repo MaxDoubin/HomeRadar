@@ -78,6 +78,12 @@ jobs:
         run: mypy
       - name: Bandit
         run: bandit -q -c pyproject.toml -r backend -ll
+      - name: Version numbers agree
+        run: python scripts/check_version.py
+      - name: Generated reference pages are current
+        run: |
+          python scripts/gen_api_docs.py --check
+          python scripts/gen_config_docs.py --check
       - name: Install ESLint
         run: npm ci
       - name: ESLint (frontend and desktop)

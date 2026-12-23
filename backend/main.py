@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import os
 import socket
 import threading
 from datetime import datetime, timedelta, timezone
@@ -301,20 +300,27 @@ async def _demo_loop():
 
 
 def _prepare_first_run_pairing() -> None:
-    """Create a temporary code for headless first-run installations.
+    """Create a temporary code when nobody is paired yet.
+
+    That is a first run, or a restored backup: backups carry no pairing token, and a
+    box without a screen would otherwise have no way to let its family back in.
 
     A desktop or kiosk browser can bootstrap through loopback. Docker and
     headless Debian users instead read this code from the local service logs and
     enter it into the remote browser pairing screen. The code is replaced on
-    each pre-setup restart and expires after thirty minutes.
+    each such restart and expires after thirty minutes.
     """
     with get_conn() as conn:
         setup_complete = models.get_setting(conn, "setup_complete", "false") == "true"
-        if setup_complete:
+        if setup_complete and pairing.anyone_paired(conn):
             return
         result = pairing.issue_pairing_code(conn, ttl_seconds=1800)
     logger.warning("=" * 72)
-    logger.warning("HOME RADAR FIRST-RUN PAIRING CODE: %s", result["code"])
+    logger.warning(
+        "HOME RADAR %sPAIRING CODE: %s", "" if setup_complete else "FIRST-RUN ", result["code"]
+    )
+    if setup_complete:
+        logger.warning("No device is paired (this happens after a backup is restored).")
     logger.warning("Enter this code in the dashboard within 30 minutes.")
     address = dashboard_address()
     if address:
@@ -461,12 +467,16 @@ async def lifespan(app: FastAPI):
             name="homeradar-traffic",
         )
         traffic_thread.start()
+    announcing: asyncio.Task | None = None
     if config.MDNS_ADVERTISE and not config.simulated_home():
-        await asyncio.to_thread(_begin_announcing)
+        # Announcing takes a second or two; the dashboard does not wait for it.
+        announcing = asyncio.create_task(asyncio.to_thread(_begin_announcing))
     try:
         yield
     finally:
-        await asyncio.to_thread(_stop_announcing)
+        if announcing:  # finished first, or stopping would miss what is still being announced
+            await asyncio.gather(announcing, return_exceptions=True)
+            await asyncio.to_thread(_stop_announcing)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -552,6 +562,6 @@ if __name__ == "__main__":
         host=config.API_HOST,
         port=config.API_PORT,
         reload=False,
-        proxy_headers=bool(os.environ.get("HOMERADAR_TRUST_PROXY")),
         server_header=False,
+        proxy_headers=config.TRUST_PROXY,
     )

@@ -26,10 +26,12 @@ body.modal-open { overflow: hidden; }
 .whats-new-text { flex: 1; min-width: 0; }
 .whats-new-text p { margin: 2px 0 0; font-size: 14px; color: var(--text-2); }
 .whats-new-go { flex: none; min-height: 44px; white-space: nowrap; }
+.whats-new-note { margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .whats-new-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
 @media (max-width: 560px) {
   .whats-new { padding: 20px; }
   .whats-new-list li { flex-wrap: wrap; }
+  /* A whole row for the text, or it would shrink beside the button instead of wrapping. */
   .whats-new-text { flex-basis: calc(100% - 54px); }
   .whats-new-go { margin-left: 54px; }
 }
