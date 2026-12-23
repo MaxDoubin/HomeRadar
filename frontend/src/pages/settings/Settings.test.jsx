@@ -10,6 +10,7 @@ import { Settings } from "./Settings";
 import { InfoTip } from "../../components/InfoTip";
 import { GLOSSARY } from "../../lib/glossary";
 import { isIpAddress, validateRows, newRow } from "./customDns";
+import { openLine } from "../../test/openLine";
 
 let settingsFixture;
 let overrides;
@@ -82,7 +83,7 @@ describe("InfoTip", () => {
 describe("Settings layout", () => {
   it("has titled groups with descriptions and a section index that jumps to them", async () => {
     const user = await openSettings();
-    for (const name of ["Household", "Protection", "Weekly email", "Phones & tablets", "This computer", "Presentation mode"]) {
+    for (const name of ["Household", "Protection", "Messages", "Phones & tablets", "This computer", "Presentation mode"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
     const index = screen.getByRole("group", { name: /jump to a section/i });
@@ -93,6 +94,7 @@ describe("Settings layout", () => {
 
   it("labels the upstream DNS field in plain English and offers presets", async () => {
     await openSettings();
+    await openLine("Advanced");
     expect(screen.getByText(/internet address book \(upstream dns\)/i)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /internet address book/i })).toHaveValue("1.1.1.1");
   });
@@ -193,6 +195,7 @@ describe("Weekly email", () => {
 describe("Custom DNS names editor", () => {
   it("shows existing records as rows, not JSON, and saves the same JSON object format", async () => {
     const user = await openSettings();
+    await openLine("Advanced");
     expect(screen.queryByRole("textbox", { name: /json/i })).toBeNull();
     expect(screen.getByDisplayValue("printer.lan")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /add a name/i }));
@@ -209,6 +212,7 @@ describe("Custom DNS names editor", () => {
 
   it("shows inline errors and does not save invalid rows", async () => {
     const user = await openSettings();
+    await openLine("Advanced");
     await user.click(screen.getByRole("button", { name: /add a name/i }));
     await user.type(screen.getAllByLabelText("Name")[1], "tv");
     await user.type(screen.getAllByLabelText("IP address")[1], "999.1.1.1");
@@ -220,6 +224,7 @@ describe("Custom DNS names editor", () => {
 
   it("removes a row", async () => {
     const user = await openSettings();
+    await openLine("Advanced");
     await user.click(screen.getByRole("button", { name: /remove name printer\.lan/i }));
     await user.click(screen.getByRole("button", { name: /save dns settings/i }));
     await screen.findByText(/dns changes apply/i);
@@ -253,6 +258,7 @@ describe("Protection", () => {
   it("tells the user when the vulnerability search fails", async () => {
     overrides.push([/^\/threat-intel\/cisa-kev\?/, failure("down")]);
     const user = await openSettings();
+    await openLine("Advanced");
     await user.click(screen.getByRole("button", { name: /^search$/i }));
     expect(await screen.findByText(/couldn't search the list/i)).toBeInTheDocument();
   });
@@ -376,6 +382,7 @@ describe("Review fixes", () => {
 
   it("names the upstream DNS select without the help buttons' text", async () => {
     await openSettings();
+    await openLine("Advanced");
     expect(screen.getByRole("combobox", { name: "Internet address book (upstream DNS)" })).toBeInTheDocument();
   });
 });

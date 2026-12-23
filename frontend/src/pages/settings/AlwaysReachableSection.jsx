@@ -67,8 +67,8 @@ function StoppedNotice({ names, onNavigate }) {
     <Notice tone="warn" text={names.length === 1
       ? t("This help site is blocked right now: {domain}. It is on the list of known malware and phishing sites. The phone numbers still work.", { domain: names[0] })
       : t("These help sites are blocked right now: {domains}. They are on the list of known malware and phishing sites. The phone numbers still work.", { domains: names.join(", ") })} />
-    <p className="subtle">{t("If you are sure a site is safe, you can check it and allow it on the Traffic page.")}</p>
-    {onNavigate && <button type="button" onClick={() => onNavigate("Traffic", "website-check")}>{t("Check a website")}</button>}
+    <p className="subtle">{t("If you are sure a site is safe, you can check it and allow it on the Protection page.")}</p>
+    {onNavigate && <button type="button" onClick={() => onNavigate("Protection", "website-check")}>{t("Check a website")}</button>}
   </div>;
 }
 
@@ -100,7 +100,7 @@ export function AlwaysReachableSection({ onNavigate }) {
   return <SettingsGroup id={ALWAYS_REACHABLE} title={t("Always reachable")} intro={t("Crisis lines, abuse and runaway help, poison control and Wi-Fi calling work on every device you haven't blocked, even when it is paused, in bedtime or filtered.")}>
     <div className="panel always-reachable">
       <p>{t("Someone in trouble must be able to reach help from their own phone. That is why this list is built in, and why nobody can remove an entry.")}</p>
-      <p>{t("Home Radar never writes these visits down: not in Traffic, not in alerts, not in the weekly email. For someone who is not safe at home, being seen looking for help can be the danger.")}</p>
+      <p>{t("Home Radar never writes these visits down: not in Website lookups, not in alerts, not in the weekly email. For someone who is not safe at home, being seen looking for help can be the danger.")}</p>
       <p>{t("Tell everyone at home that this works. It only helps people who know about it.")}</p>
       {stopped.length > 0 && <StoppedNotice names={stopped} onNavigate={onNavigate} />}
       {!list && !failed && <p className="subtle" role="status">{t("Loading the list…")}</p>}

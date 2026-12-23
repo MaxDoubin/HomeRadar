@@ -63,7 +63,7 @@ describe("Live view in Spanish", () => {
 
   it("translates the heading, scenario buttons, map and timeline", () => {
     renderLive();
-    expect(screen.getByRole("heading", { level: 1, name: "Vista en vivo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Mapa en vivo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Reproducir historia de demostración/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ataque al Wi-Fi/ })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Mapa de la red de tu casa" })).toBeInTheDocument();

@@ -11,7 +11,7 @@ export default {
   "Review {count} alert": "Revisar {count} alerta",
   "Review {count} alerts": "Revisar {count} alertas",
   "See your devices": "Ver tus dispositivos",
-  "Open live view": "Abrir Vista en vivo",
+  "Open live map": "Abrir el mapa en vivo",
   "Protection summary": "Resumen de protección",
   "Security grade": "Calificación de seguridad",
   "Score {score} of 100": "Puntaje {score} de 100",

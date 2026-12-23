@@ -17,6 +17,7 @@ import { ReportCard } from "./ReportCard";
 import { SetupWizard } from "./SetupWizard";
 import { ActivityChart } from "../components/ActivityChart";
 import { BedtimeCard } from "../components/BedtimeCard";
+import { openLine } from "../test/openLine";
 
 const data = {
   status: { security_score: 92, device_count: 2, open_alert_count: 1 },
@@ -32,11 +33,11 @@ describe("Spanish: Home, report card and setup", () => {
   beforeEach(() => setLanguage("es"));
   afterEach(() => setLanguage("en"));
 
-  it("translates the Home page", () => {
+  it("translates the Home page", async () => {
     render(<Overview data={data} onNavigate={() => {}} onSelect={() => {}} onOpenReport={() => {}} />);
     expect(screen.getByText("Calificación de seguridad")).toBeInTheDocument();
     expect(screen.getByText("Revisar 1 alerta")).toBeInTheDocument();
-    expect(screen.getByText("Abrir Vista en vivo")).toBeInTheDocument();
+    expect(screen.getByText("Abrir el mapa en vivo")).toBeInTheDocument();
     expect(screen.getByText("Necesita tu atención")).toBeInTheDocument();
     expect(screen.getByText("Dispositivos en tu red")).toBeInTheDocument();
     expect(screen.getByText("consultas bloqueadas hoy")).toBeInTheDocument();
@@ -45,12 +46,14 @@ describe("Spanish: Home, report card and setup", () => {
     expect(screen.getByText("Bloqueadas")).toBeInTheDocument();
     expect(screen.getByText("Ver boleta de seguridad")).toBeInTheDocument();
     expect(screen.getByLabelText("Solicitudes por hora, con las solicitudes bloqueadas resaltadas")).toBeInTheDocument();
+    expect(await openLine("Esta semana")).toHaveTextContent("Resumen de la semana, horas de dormir y revisiones de seguridad");
   });
 
   it("translates what the server wrote on Home: alerts, the week and bedtimes", async () => {
     week = { headline: "2 lookups of dangerous websites stopped this week, and 1 new device joined.", highlights: ["You blocked 1 device."], counts: {} };
     render(<Overview data={{ ...data, alerts: [{ ...data.alerts[0], title: "New device connected" }] }} onNavigate={() => {}} onSelect={() => {}} onOpenReport={() => {}} />);
     expect(screen.getByText("Se conectó un dispositivo nuevo")).toBeInTheDocument();
+    await openLine("Esta semana");
     expect(await screen.findByText("Esta semana se detuvieron 2 consultas de sitios web peligrosos y se conectó 1 dispositivo nuevo.")).toBeInTheDocument();
     expect(screen.getByText("Bloqueaste 1 dispositivo.")).toBeInTheDocument();
     week = null;

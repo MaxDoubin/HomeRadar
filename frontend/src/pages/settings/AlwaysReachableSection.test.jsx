@@ -98,7 +98,7 @@ describe("Always reachable, in Settings", () => {
     expect(linesOf("National Center for Missing & Exploited Children")[0]).toBe("missingkids.org, ncmec.org are blocked right now. Call instead.");
     expect(entry("National Runaway Safeline")).not.toHaveTextContent("blocked");
     await userEvent.click(screen.getByRole("button", { name: "Check a website" }));
-    expect(onNavigate).toHaveBeenCalledExactlyOnceWith("Traffic", "website-check");
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith("Protection", "website-check");
   });
 
   it("speaks of one site when there is one, in Spanish too", async () => {

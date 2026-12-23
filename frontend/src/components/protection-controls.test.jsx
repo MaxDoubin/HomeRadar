@@ -129,7 +129,7 @@ describe("WebsiteCheck", () => {
   });
 });
 
-describe("Traffic page", () => {
+describe("Website lookups", () => {
   it("shows Allow only beside blocked domains and checks first", async () => {
     routes["GET /dns/check"] = blockedAds;
     routes["GET /devices"] = [];

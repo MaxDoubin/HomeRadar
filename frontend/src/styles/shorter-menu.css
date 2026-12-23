@@ -19,6 +19,14 @@
 .home-notices .protection-hero { margin-bottom: 0; }
 .home-notices-more { justify-self: start; }
 .home-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.home-actions:empty { display: none; }
+.timeline-page > article.panel, .privacy > article.panel { margin-bottom: 1.25rem; }
+.family-now { font-weight: 600; }
+.family-more { padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.family-more > h3 { margin: 0; color: var(--muted); font-size: 0.95rem; font-weight: 600; }
+.family-more .fold + .fold { border-top: 1px solid var(--line); }
+.family-more .fold > summary h4 { font-size: 1rem; font-weight: 550; }
+.settings-group > .fold { margin-top: 0.9rem; border-block: 1px solid var(--line); }
 .check-list-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--line); font-size: 0.95rem; }
 .moved-list { display: grid; margin: 0.6rem 0 0.8rem; padding: 0; list-style: none; }
 .moved-list li { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); align-items: baseline; gap: 0.1rem 1rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
@@ -26,6 +34,9 @@
 .moved-list b { font-weight: 600; }
 .moved-list button { justify-self: start; text-align: left; white-space: normal; }
 
+@media (min-width: 561px) {
+  .summary.compact.two-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 560px) {
   .moved-list li { grid-template-columns: minmax(0, 1fr); }
   .page-tabs [role="tab"] { flex: 1 1 auto; padding-inline: 0.5rem; }

@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AddressChoice, AddressConfirmed, AddressMoved, AddressNotFound } from "../components/AddressMoved";
 import { DnsSetupGuide } from "../components/DnsSetupGuide";
 import { RescueCardButton } from "../components/RescueCard";
+import { AllowedWebsites } from "../components/DeviceProtection";
+import { Slot } from "../components/Slot";
+import { WebsiteCheck } from "../components/WebsiteCheck";
 import { WhatToBlock } from "../components/WhatToBlock";
 import { Icon } from "../icons";
 import { entryName, plural } from "../insights";
@@ -58,14 +61,19 @@ export function SelfTestResults({ result }) {
   </div>;
 }
 
+// Six cards, always in this order, whatever features add to them (slots/README.md): is it
+// working, is this website all right, a page looks broken, what to block, what always stays
+// open, and setting up devices. A card nobody has filled draws nothing.
 // `openAlerts` is the number of open alerts: when it changes, so may the answer on this page.
-export function Protection({ openAlerts = 0 }) {
+// `section` is the card a link from another page asked for, such as "website-check".
+export function Protection({ openAlerts = 0, section = "", devices: household, onNavigate }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState(null);
   const [testError, setTestError] = useState("");
   const [confirmed, setConfirmed] = useState(null); // { address, reprint } once the family said so
+  const [allowances, setAllowances] = useState(0); // a website was allowed on this page: read the list again
   const [news, setNews] = useState("");
   const shown = useRef(null);
   useEffect(() => { shown.current = status; }, [status]);
@@ -121,6 +129,16 @@ export function Protection({ openAlerts = 0 }) {
   const onChosen = async (address) => { await load(); setConfirmed({ address: address.address, reprint: address.address !== status.address.choices[0] }); };
 
   const page = useRef(null);
+  // Once the answer is there: the cards above the one that was asked for have their full height.
+  const loaded = Boolean(status);
+  useEffect(() => {
+    const heading = section && loaded && document.getElementById(`${section}-title`);
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.scrollIntoView?.({ block: "start" });
+    heading.focus({ preventScroll: true });
+  }, [section, loaded]);
+  const added = (card) => <Slot name="protection" only={(entry) => entry.card === card} status={status} reload={refresh} onNavigate={onNavigate} />;
   const goToSetup = () => {
     const heading = page.current?.querySelector(".dns-guide h2, .dns-guide h3");
     if (!heading) return;
@@ -161,20 +179,11 @@ export function Protection({ openAlerts = 0 }) {
           {status.level !== "off" && dns && !dns.listening && <p className="subtle">{t("Home Radar's lookup service isn't running, so it can't protect anyone right now.")}</p>}
           {status.level !== "off" && dns?.listening && dns.answering === null && <p className="subtle">{t("Home Radar's lookup service is running. We haven't confirmed it answers yet; use the test below.")}</p>}
           {status.level === "protected" && <><p className="rescue-hint">{t("If the internet ever stops, this card says what to do.")}</p><div className="hero-actions"><RescueCardButton /></div></>}
+          {["partial", "unprotected"].includes(status.level) && <div className="hero-actions"><button type="button" className="primary" onClick={goToSetup}>{t("Go to the setup steps")}</button></div>}
         </div>
       </div>}
 
       {choices.length > 1 && <AddressChoice choices={choices} onChosen={onChosen} />}
-
-      <WhatToBlock onSetUp={goToSetup} />
-
-      <div className="panel protection-count">
-        <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
-        <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
-        {devices.length
-          ? <DeviceCoverageList devices={devices} />
-          : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
-      </div>
 
       <div className="panel selftest">
         <header><h2>{t("Test my protection")}</h2></header>
@@ -187,9 +196,33 @@ export function Protection({ openAlerts = 0 }) {
         </div>
       </div>
 
+      <div className="panel protection-count">
+        <header><h2>{t("{covered} of {devices} protected", { covered, devices: plural(total, "device") })}</h2></header>
+        <div className="coverage-bar" role="progressbar" aria-label={t("Devices protected")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }} /></div>
+        {devices.length
+          ? <DeviceCoverageList devices={devices} />
+          : <p className="subtle">{t("No devices found yet. Run a scan from the top of the page and they'll appear here.")}</p>}
+      </div>
+      {added("status")}
+
+      <WebsiteCheck devices={household} onNavigate={onNavigate} onAllowed={() => setAllowances((count) => count + 1)} />
+      {added("check")}
+
+      {added("broken")}
+
+      <WhatToBlock onSetUp={goToSetup} />
+      {added("block")}
+
+      <div className="panel protection-controls">
+        <header><h2 id="always-allowed-title">{t("Always allowed websites")}</h2></header>
+        <AllowedWebsites key={allowances} devices={household} />
+      </div>
+      {added("allowed")}
+
       {status.level === "protected"
         ? <details className="panel setup-collapsed"><summary>{t("Add more devices or review the setup steps")}</summary><DnsSetupGuide key={guideKey} headingLevel={3} onAddressChange={load} /></details>
         : <DnsSetupGuide key={guideKey} onAddressChange={load} notRunning={status.level === "off" || dns?.listening === false} />}
+      {added("setup")}
     </>}
   </section>;
 }

@@ -7,6 +7,7 @@ import { useShortcuts } from "./hooks/useShortcuts";
 import { DeviceIcon, Icon } from "./icons";
 import { MoreMenu } from "./components/MoreMenu";
 import { BlocklistStatus } from "./components/BlocklistStatus";
+import { Slot } from "./components/Slot";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { LanguagePicker } from "./components/LanguagePicker";
@@ -15,7 +16,7 @@ import { t, useLanguage } from "./lib/i18n";
 import { blockedText } from "./lib/dnsApi";
 import { deviceName } from "./insights";
 import { friendlyError } from "./lib/format";
-import { NAV } from "./lib/nav";
+import { NAV, placeLabel, resolvePlace } from "./lib/nav";
 import { Alerts } from "./pages/Alerts";
 import { DeviceDrawer } from "./pages/DeviceDrawer";
 import { DevicesPage } from "./pages/DevicesPage";
@@ -47,8 +48,9 @@ export default function App() {
 function AppShell() {
   const [language] = useLanguage(); // re-render the whole dashboard when the interface language changes
   const toast = useToast();
-  const [page, setPage] = useState("Overview");
-  const [openSection, setOpenSection] = useState(""); // the part of the page a link asked for
+  // The page, which of its tabs, and the part of it a link asked for (lib/nav.js).
+  const [place, setPlace] = useState(() => resolvePlace("Overview"));
+  const { page, tab, section: openSection } = place;
   const [data, setData] = useState({ status: {}, devices: [], alerts: undefined, traffic: {} });
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +82,7 @@ function AppShell() {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     if (firstPage.current) { firstPage.current = false; return; }
-    // Move focus to the new page's heading so keyboard and screen-reader users land on it.
+    // Move focus to the heading of the new page or tab so keyboard and screen-reader users land on it.
     // A link can also open one section of a page, such as "always reachable" in Settings.
     const section = openSection
       && (document.getElementById(`settings-${openSection}-title`) || document.getElementById(`${openSection}-title`));
@@ -90,13 +92,13 @@ function AppShell() {
     if (!target) return;
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
     target.focus({ preventScroll: true });
-  }, [page]);
+  }, [place]);
   // The one place that names the browser tab: whatever covers the page comes first.
   const reportOpen = showReport && loadState === "ready";
   useEffect(() => {
-    const label = !setupComplete ? "Setup" : reportOpen ? "Report card" : NAV.find((item) => item.id === page)?.label || page;
+    const label = !setupComplete ? "Setup" : reportOpen ? "Report card" : placeLabel(place);
     document.title = `${t(label)} · Home Radar`;
-  }, [page, language, setupComplete, reportOpen]);
+  }, [place, language, setupComplete, reportOpen]);
   const markLoaded = () => setLoadState("ready");
   const load = () => api("/dashboard").then((result) => { setData(result); markLoaded(); }).catch(() => {
     setLoadState((state) => (state === "ready" ? state : "unreachable"));
@@ -208,7 +210,7 @@ function AppShell() {
   };
   const playDemoStory = async () => {
     if (demoStory.running) return;
-    setPage("Live");
+    navigate("Live");
     setDemoStory({ running: true, step: 0, message: "" });
     try {
       for (let index = 0; index < DEMO_STORY.length; index += 1) {
@@ -231,12 +233,13 @@ function AppShell() {
   const demoAvailable = typeof data.status?.demo_mode === "boolean" ? data.status.demo_mode : !demoKnownOff;
   const topbarMessage = demoStory.message || scanMessage;
   const alertCount = data.alerts?.length || 0;
-  // `section` is the part of the next page to open it at, such as "email" in Settings.
+  // `section` is a tab of the next page or the part to open it at, such as "email" in
+  // Settings. Names of the longer menu, such as "Live", still lead to the right place.
   const navigate = (next, section = "") => {
-    if (page === "Settings" && next !== "Settings") refreshSettings(); // picks up a changed notifications toggle
-    setOpenSection(section);
-    setPage(next);
-    if (next !== "Live") setLiveEvent(null);
+    const to = resolvePlace(next, section);
+    if (page === "Settings" && to.page !== "Settings") refreshSettings(); // picks up a changed notifications toggle
+    setPlace(to);
+    if (to.tab !== "map") setLiveEvent(null);
   };
   const openDevice = (id) => { const match = (data.devices || []).find((device) => device.id === id); if (match) setSelected(match); };
   useShortcuts({ page, onNavigate: navigate, onScan: () => { if (!busy) scan(); }, onHelp: () => setShowShortcuts(true) });
@@ -259,20 +262,21 @@ function AppShell() {
       </div>
     </header>
       <div className="offline-note" role="status">{offline && loadState === "ready" && <p><Icon name="alerts" />{t("Home Radar isn't answering right now, so this page may be out of date. It reconnects by itself.")}</p>}</div>
+      <Slot name="shell" features={data.features} onNavigate={navigate} />
       <div className="content">
-        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} />}
-        {["Devices", "Live"].includes(page) && <DevicesPage tab={page === "Live" ? "map" : "list"}
+        {page === "Overview" && <Overview data={data} onNavigate={navigate} onSelect={setSelected} onOpenReport={() => loadState === "ready" && setShowReport(true)} freshAlertIds={freshAlertIds} loadState={loadState} onRetry={retryLoad} offline={offline} onReload={load} />}
+        {page === "Devices" && <DevicesPage tab={tab} onTab={(next) => navigate(page, next)}
           list={{ devices: data.devices || [], onSelect: setSelected, onScan: scan, busy }}
           map={{ data, event: liveEvent, story: demoStory, demoAvailable, onRunScenario: (kind) => runScenario(kind).catch(() => {}), onPlayStory: playDemoStory, onAct: actOnAlertDevice, onSelect: setSelected }} />}
         {page === "Family" && <Family onNavigate={navigate} />}
-        {["Protection", "Privacy"].includes(page) && <ProtectionPage tab={page === "Privacy" ? "privacy" : "protection"}
-          protection={{ openAlerts: data.status?.open_alert_count ?? alertCount }}
+        {page === "Protection" && <ProtectionPage tab={tab} onTab={(next) => navigate(page, next)}
+          protection={{ openAlerts: data.status?.open_alert_count ?? alertCount, section: openSection, devices: data.devices || [], onNavigate: navigate }}
           privacy={{ onNavigate: navigate, onOpenDevice: openDevice }} />}
-        {page === "Health" && <InternetHealth />}
-        {["Timeline", "Traffic"].includes(page) && <WhatHappened tab={page === "Traffic" ? "lookups" : "events"}
-          events={{ onOpenDevice: openDevice }}
+        {page === "Health" && <InternetHealth onNavigate={navigate} />}
+        {page === "Timeline" && <WhatHappened tab={tab} onTab={(next) => navigate(page, next)}
+          events={{ onOpenDevice: openDevice, onNavigate: navigate }}
           lookups={{ traffic: data.traffic || {}, devices: data.devices || [], onNavigate: navigate }} />}
-        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} freshAlertIds={freshAlertIds} />}
+        {page === "Alerts" && <Alerts alerts={data.alerts || []} onResolve={resolve} onAlertAction={actOnAlertDevice} onNavigate={navigate} onReload={load} freshAlertIds={freshAlertIds} />}
         {page === "Settings" && <Settings section={openSection} onNavigate={navigate} onRefreshDashboard={load} onPlayDemoStory={playDemoStory} demoStory={demoStory} />}
       </div>
     </main>

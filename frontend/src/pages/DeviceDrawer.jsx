@@ -12,6 +12,7 @@ import { DevicePrivacy } from "../components/DevicePrivacy";
 import { DeviceVulnerabilities } from "../components/DeviceVulnerabilities";
 import { HabitProfile } from "../components/HabitProfile";
 import { Modal } from "../components/Modal";
+import { Slot } from "../components/Slot";
 import { TrustBand } from "../components/TrustBand";
 import { DeviceCategories } from "../components/DeviceCategories";
 import { DeviceProtection } from "../components/DeviceProtection";
@@ -187,6 +188,8 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
       setPolicyError(err.message || t("Couldn't save. Try again."));
     }
   };
+  // What features add to the end of a group (slots/README.md).
+  const added = (group) => <Slot name="drawer" only={(entry) => entry.group === group} device={device} onNavigate={onNavigate && ((...to) => { onClose(); onNavigate(...to); })} />;
   const loadError = (message) => <p className="subtle">{message}</p>;
   return <>
     <header className="drawer-top">
@@ -229,6 +232,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
       <h4>{t("Why this trust score")}</h4>
       {trustStatus === "error" && !trustFactors(scored) ? loadError(t("Couldn't load the trust details right now."))
         : <TrustBreakdown device={scored} reasons={trust?.reasons} loading={trustStatus === "loading"} />}
+      {added("overview")}
     </Group>
 
     <Group id="activity" title={t("Activity & habits")}>
@@ -244,6 +248,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
         {(traffic || []).slice(0, 8).map((item) => <p className="traffic-line" key={item.id}><span className="mono">{item.domain || item.dest_ip}</span><b className={item.was_blocked ? "danger-text" : "subtle"}>{item.was_blocked ? t("Blocked") : t("Allowed")}</b></p>)}
         {!traffic?.length && <p className="subtle">{t("No activity recorded yet.")}</p>}
       </>}
+      {added("activity")}
     </Group>
 
     <Group id="rules" title={t("Rules & bedtime")}>
@@ -258,6 +263,7 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
           <div className="row-end"><span className="good-text">{saved}</span><button onClick={savePolicy}>{t("Save")}</button></div>
         </section>
       </>}
+      {added("rules")}
     </Group>
 
     <Group id="security" title={t("Security checks")}>
@@ -270,10 +276,12 @@ function DrawerBody({ device, devices, onClose, onUpdate, onForget, onNavigate }
           {!findings?.length && <p className="subtle">{t("Nothing risky found on this device.")}</p>}
         </>}
       </section>
+      {added("security")}
     </Group>
 
     <Group id="privacy" title={t("Privacy")}>
       <DevicePrivacy deviceId={device.id} />
+      {added("privacy")}
     </Group>
     {onForget && <ForgetDevice device={device} onForget={onForget} />}
   </>;

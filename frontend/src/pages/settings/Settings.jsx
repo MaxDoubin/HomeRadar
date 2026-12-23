@@ -13,7 +13,7 @@ const SECTIONS = [
   { id: "household", label: "Household" },
   { id: "protection", label: "Protection" },
   { id: ALWAYS_REACHABLE, label: "Always reachable" },
-  { id: "email", label: "Weekly email" },
+  { id: "email", label: "Messages" },
   { id: "phones", label: "Phones & tablets" },
   { id: "computer", label: "This computer" },
   { id: "presentation", label: "Presentation mode" },

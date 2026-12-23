@@ -42,7 +42,7 @@ export default {
   "{n} days left": "Faltan {n} días",
   "Couldn't load your allowed websites.": "No se pudieron cargar tus sitios permitidos.",
   "{domain} will always be allowed.": "{domain} siempre estará permitido.",
-  "That website is on a list of known dangerous sites. Use \"Check a website\" in Traffic to review it and confirm.": "Ese sitio está en una lista de sitios peligrosos conocidos. Usa «Revisar un sitio web» en Tráfico para revisarlo y confirmarlo.",
+  "That website is on a list of known dangerous sites. Use \"Check a website\" on the Protection page to review it and confirm.": "Ese sitio está en una lista de sitios peligrosos conocidos. Usa «Revisar un sitio web» en la página Protección para revisarlo y confirmarlo.",
   "{domain} is no longer on the allowed list.": "{domain} ya no está en la lista de permitidos.",
   "Couldn't remove that website. Try again.": "No se pudo quitar ese sitio. Inténtalo de nuevo.",
   "Whole household": "Todo el hogar",

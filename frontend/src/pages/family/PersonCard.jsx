@@ -3,7 +3,12 @@ import { DeviceIcon, Icon } from "../../icons";
 import { deviceName } from "../../insights";
 import { bedtimeNights, pausedUntil } from "../../lib/bedtime";
 import { categoryList, choiceDevice } from "../../lib/categories";
+import { Fold } from "../../components/Fold";
+import { Slot } from "../../components/Slot";
+import { internetStateText } from "../../lib/internetState";
 import { t } from "../../lib/i18n";
+import { LIMITS, useSlot } from "../../lib/slots";
+import "../../styles/shorter-menu.css";
 
 export const ROLES = [
   { id: "kid", label: "Kid" },
@@ -44,7 +49,11 @@ export function differsLine(person) {
     : different.length === 1 ? t("1 device is different.") : t("{count} devices are different.", { count: different.length });
 }
 
-export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock }) {
+// Features add to this card without editing it (slots/README.md): a few things stand beside
+// Pause, the rest is a closed line under "More for Leo".
+const forRole = (role, zone) => (entry) => entry.zone === zone && entry.roles.includes(role);
+
+export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, onResume, onBlock, onReload, onNavigate }) {
   const [confirming, setConfirming] = useState(false);
   const [pausing, setPausing] = useState(false);
   const pauseButton = useRef(null);
@@ -60,6 +69,10 @@ export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, o
   };
   const owned = (person.device_ids || []).map((id) => devices.find((device) => device.id === id)).filter(Boolean);
   const role = ROLES.find((entry) => entry.id === person.role);
+  // Older versions of Home Radar don't send what the internet is doing: then only a pause shows.
+  const now = person.internet_state?.code === "no_devices" ? "" : internetStateText(person.internet_state);
+  const more = useSlot("person").some(forRole(person.role, "more"));
+  const own = { person, devices, reload: onReload, onNavigate };
   const schedule = person.schedule || {};
   const bedtimes = bedtimeNights({ nights: [
     { when: "school", start: schedule.school_start, end: schedule.school_end },
@@ -73,8 +86,9 @@ export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, o
         <h2>{person.name}</h2>
         <span className="subtle">{role ? t(role.label) : person.role}</span>
       </div>
-      {person.paused && <span className="family-paused-badge" role="status">{pauseLabel(person)}</span>}
+      {person.paused && !now && <span className="family-paused-badge" role="status">{pauseLabel(person)}</span>}
     </div>
+    {now && <p className="family-now" role="status">{now}</p>}
     {owned.length > 0
       ? <ul className="family-devices" aria-label={t("Their devices")}>{owned.map((device) => <li key={device.id}><DeviceIcon type={device.device_type} /><span>{deviceName(device)}</span></li>)}</ul>
       : <p className="subtle family-note">{(person.device_ids || []).length === 0 ? t("No devices yet") : person.device_ids.length === 1 ? t("1 device assigned") : t("{count} devices assigned", { count: person.device_ids.length })}</p>}
@@ -93,6 +107,12 @@ export function PersonCard({ person, devices, busy, onEdit, onDelete, onPause, o
     </div>
     {pausing && !person.paused && <div className="chips family-pause-options" role="group" aria-label={t("Pause internet for {name}", { name: person.name })}>
       {PAUSE_OPTIONS.map((option) => <button key={option.id} className="chip" disabled={busy} onClick={() => { closePausing(); onPause(person, option.id); }}>{t(option.label)}</button>)}
+    </div>}
+    <Slot name="person" only={forRole(person.role, "front")} {...own} />
+    {more && <div className="family-more">
+      <h3>{t("More for {name}", { name: person.name })}</h3>
+      <Slot name="person" only={forRole(person.role, "more")} limit={LIMITS.personMore} {...own}
+        wrap={(entry, part) => <Fold as="h4" title={t(entry.title, { name: person.name })}>{part}</Fold>} />
     </div>}
     {confirming && <div className="family-confirm" role="alertdialog" aria-label={t("Remove {name}?", { name: person.name })}>
       <p>{t("Remove {name}? Their devices stay on your network but won't belong to anyone.", { name: person.name })}</p>

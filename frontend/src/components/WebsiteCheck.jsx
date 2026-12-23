@@ -11,7 +11,7 @@ import { useToast } from "./Toast";
 
 // "Check a website": would Home Radar block this, why, and can it be allowed?
 // Props: deviceId (check as this device and allow only for it), initialDomain + autoCheck
-// (used by the Allow buttons on the Traffic page), compact (no heading), onAllowed,
+// (used by the Allow buttons under Website lookups), compact (no heading), onAllowed,
 // devices (the dashboard's list; fetched when it is needed and not given), onNavigate.
 //
 // Rules differ per device, so without a fixed device the person can choose one, and an

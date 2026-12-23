@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { PersonCategories } from "../components/PersonCategories";
+import { Slot } from "../components/Slot";
 import { friendlyError } from "../lib/format";
 import { t } from "../lib/i18n";
 import { PeopleEmpty } from "./family/PeopleEmpty";
@@ -124,8 +125,9 @@ export function Family({ onNavigate }) {
     {draft && <PersonForm draft={draft} devices={devices} people={people} busy={busy} error={formError} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} />}
     {status === "ready" && people.length === 0 && !draft && <PeopleEmpty onAdd={() => startEdit(null)} />}
     {status === "ready" && people.length > 0 && <ul className="family-list">
-      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
+      {people.map((person) => <PersonCard key={person.id} person={person} devices={devices} busy={busy} onReload={load} onNavigate={onNavigate} onEdit={startEdit} onDelete={remove} onPause={pause} onResume={resume} onBlock={setBlocking} />)}
     </ul>}
+    {status === "ready" && !draft && <Slot name="family" people={people} devices={devices} reload={load} onNavigate={onNavigate} />}
     {blocking && <PersonCategories person={blocking} onSaved={(updated) => updated && replacePerson(updated)} onClose={() => setBlocking(null)} onSetUp={onNavigate && (() => { setBlocking(null); onNavigate("Protection"); })} />}
   </section>;
 }

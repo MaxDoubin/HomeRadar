@@ -8,10 +8,11 @@ import { setLanguage, t } from "../lib/i18n";
 import { ToastProvider } from "../components/Toast";
 import { Traffic } from "./Traffic";
 import { ProtectionSection } from "./settings/ProtectionSection";
+import { openLine } from "../test/openLine";
 
 afterEach(() => setLanguage("en"));
 
-describe("Traffic in Spanish", () => {
+describe("Website lookups in Spanish", () => {
   beforeEach(() => setLanguage("es"));
 
   it("counts lookups, not every connection the traffic monitor saw", () => {
@@ -22,9 +23,9 @@ describe("Traffic in Spanish", () => {
 
   it("translates the heading, summary, panels and empty state", () => {
     render(<ToastProvider><Traffic traffic={{ queries: 12, blocked: 3, timeline: [], top_domains: [] }} /></ToastProvider>);
-    expect(screen.getByRole("heading", { level: 1, name: "Tráfico" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Consultas de sitios web" })).toBeInTheDocument();
     expect(screen.getByText("Qué sitios web consultan tus dispositivos y qué detuvo Home Radar.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Resumen del tráfico")).toBeInTheDocument();
+    expect(screen.getByLabelText("Resumen de consultas")).toBeInTheDocument();
     expect(screen.getByText("consultas en las últimas 24 horas")).toBeInTheDocument();
     expect(screen.getByText("amenazas y rastreadores bloqueados")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Solicitudes por hora" })).toBeInTheDocument();
@@ -38,6 +39,7 @@ describe("Traffic in Spanish", () => {
     expect(screen.getByText("Qué bloquea Home Radar y de qué servicios externos depende.")).toBeInTheDocument();
     expect(screen.getByText(/^1.?500 sitios web conocidos de malware, phishing y rastreo en las listas, de 2\sfuentes\. Se bloquean en los dispositivos que usan Home Radar\.$/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualizar ahora" })).toBeInTheDocument();
+    await openLine("Avanzado");
     expect(screen.getByRole("button", { name: "Buscar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualizar lista" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Busca una marca, un producto o un CVE")).toBeInTheDocument();

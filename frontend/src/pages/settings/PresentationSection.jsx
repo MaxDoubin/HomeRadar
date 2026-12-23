@@ -57,7 +57,7 @@ export function PresentationSection({ onRefreshDashboard, onPlayDemoStory, demoS
           <button onClick={() => simulateAttack("malicious_dns")} disabled={!!demoBusy}>{demoBusy === "malicious_dns" ? t("Triggering…") : t("Simulate malicious connection")}</button>
           <button onClick={loadHouseholdActivity} disabled={!!demoBusy}>{demoBusy === "household" ? t("Loading…") : t("Load sample household activity")}</button>
         </div>
-        <p className="subtle small-note">{t("The demo story opens Live view: a new device joins, then it tries to open a dangerous website, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.")}</p>
+        <p className="subtle small-note">{t("The demo story opens the live map: a new device joins, then it tries to open a dangerous website, then a Wi-Fi attack starts. Sample household activity fills the Privacy page, bedtimes, and security checks with labeled simulated data.")}</p>
         {demoMsg && <Notice tone={demoTone} text={demoMsg} />}
         {demoStory.message && <Notice tone="warn" text={demoStory.message} />}
       </div>

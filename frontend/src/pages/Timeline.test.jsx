@@ -132,7 +132,7 @@ describe("WeeklySummaryCard", () => {
     api.mockResolvedValue({ headline: "Busy week", counts: { threats_stopped: 1, trackers_blocked: 42, new_devices: 0, alerts_raised: 2 }, highlights: ["Maya's phone was your busiest device"] });
     render(<WeeklySummaryCard onNavigate={onNavigate} />);
     expect(await screen.findByText("Busy week")).toBeInTheDocument();
-    const region = screen.getByRole("region", { name: "This week" });
+    const region = screen.getByRole("region", { name: "Weekly summary" });
     expect(within(region).getByText("1 threat stopped")).toBeInTheDocument();
     expect(within(region).getByText("42 trackers blocked")).toBeInTheDocument();
     expect(within(region).queryByText(/new device/)).not.toBeInTheDocument();
