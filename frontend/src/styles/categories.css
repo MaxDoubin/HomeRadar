@@ -60,7 +60,6 @@
 .category-exceptions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .category-exceptions span { min-width: 0; overflow-wrap: anywhere; }
 
-.device-categories h3 { margin: 16px 0 4px; font-size: 16px; }
 .device-categories .category-row { padding: 12px 0; }
 /* "Set up protection" jumps here: stay clear of the sticky top bar and the demo line above it. */
 .protection-page .dns-guide :is(h2, h3) { scroll-margin-top: 106px; }

@@ -74,9 +74,22 @@ async function goTo(page, index, language = "en") {
   await settle(page);
 }
 
+// The questions each page has not had an answer to yet. ("networkidle" is no help here: once
+// a page has been idle it stays so, whatever a panel opened later asks for.)
+const unanswered = new WeakMap();
+test.beforeEach(({ page }) => {
+  const asking = new Set();
+  unanswered.set(page, asking);
+  page.on("request", (request) => asking.add(request));
+  for (const event of ["requestfinished", "requestfailed"]) page.on(event, (request) => asking.delete(request));
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) asking.clear(); });
+});
+
 // Waits until the page has stopped asking the appliance for things and drawn the answers.
 async function settle(page) {
-  await page.waitForLoadState("networkidle").catch(() => {});
+  const asking = unanswered.get(page);
+  let quiet = 0;
+  await expect.poll(() => { quiet = asking.size ? 0 : quiet + 1; return quiet; }, { intervals: [60], timeout: 20_000, message: "the page is still loading" }).toBeGreaterThan(4);
   await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
   await page.waitForTimeout(250);
 }
@@ -360,13 +373,10 @@ for (const crowded of [false, true]) {
     test.setTimeout(120_000);
     if (crowded) {
       await withoutLiveConnection(page); // it would bring the real, shorter list back
-      await page.route("**/dashboard", async (route) => {
-        const reply = await route.fetch();
-        const data = await reply.json();
-        const others = data.devices.filter((device) => device.device_type !== "router");
-        data.devices = [...data.devices, ...Array.from({ length: 13 - others.length }, (_, i) => ({ ...others[i % others.length], id: 900 + i, is_authorized: i % 3 }))];
-        await route.fulfill({ response: reply, json: data });
-      });
+      const data = await appliance(page, "GET", "/dashboard");
+      const others = data.devices.filter((device) => device.device_type !== "router");
+      data.devices = [...data.devices, ...Array.from({ length: 13 - others.length }, (_, i) => ({ ...others[i % others.length], id: 900 + i, is_authorized: i % 3 }))];
+      await page.route("**/dashboard", (route) => route.fulfill({ json: data }));
     }
     for (const language of ["en", "es"]) {
       await open(page, { language });
