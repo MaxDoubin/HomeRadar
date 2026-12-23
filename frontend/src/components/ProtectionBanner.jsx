@@ -1,10 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { t } from "../lib/i18n";
-import { addressMoved, getProtectionStatus } from "../lib/protectionApi";
+import { addressMoved, addressWaiting, getProtectionStatus } from "../lib/protectionApi";
+import { tServer } from "../lib/serverText";
+
+// Something is wrong with Home Radar itself, so the count of devices would miss the point:
+// the filter isn't running, the network is gone, or no device has found the new address yet.
+const broken = (status) => status.level !== "off" && Boolean(status.headline)
+  && (status.dns?.listening === false || status.address?.state === "no_network" || Boolean(addressWaiting(status)));
 
 export function bannerMessage(status) {
-  if (addressMoved(status)) return t("Home Radar's address changed, so websites may not open at home.");
+  if (addressMoved(status)) return status.address.other_network
+    ? t("Home Radar is on a different network than before.")
+    : t("Home Radar's address changed, so websites may not open at home.");
+  if (broken(status)) return tServer(status.headline);
   const total = status.total_devices || 0;
   const covered = status.protected_devices || 0;
   if (status.level === "off") return t("Protection is turned off, so Home Radar isn't blocking anything.");
@@ -33,9 +42,10 @@ export function ProtectionBanner({ onNavigate, status: provided, controlled = pr
   const status = controlled ? provided : fetched;
   if (!status || !["off", "unprotected", "partial"].includes(status.level)) return null;
   const moved = addressMoved(status);
-  return <aside className={`protection-banner ${moved ? "moved" : status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
+  const fix = moved || addressWaiting(status)?.overdue;
+  return <aside className={`protection-banner ${moved && !status.address.other_network ? "moved" : status.level}`} aria-label={t("Protection status")} data-testid="protection-banner">
     <Icon name="shield" />
     <p>{bannerMessage(status)}</p>
-    <button className="primary" onClick={() => onNavigate?.("Protection")}>{moved ? t("See how to fix it") : status.level === "off" ? t("Review protection") : t("Finish setup")}</button>
+    <button className="primary" onClick={() => onNavigate?.("Protection")}>{fix ? t("See how to fix it") : status.level === "off" || broken(status) ? t("Review protection") : t("Finish setup")}</button>
   </aside>;
 }

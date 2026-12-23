@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { explainAlert } from "../insights";
-import { severityInfo } from "../lib/status";
+import { alertInfo } from "../lib/status";
 import { AlertGuide, SimulatedTag } from "../components/AlertGuide";
 import { translateBackend } from "../lib/backendText";
 import { getLanguage, t } from "../lib/i18n";
@@ -9,9 +9,9 @@ import { serverText } from "../lib/serverText";
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
-  { id: "attention", label: "Needs attention", test: (alert) => severityInfo(alert.severity).tone !== "info" },
-  { id: "threats", label: "Threats", test: (alert) => severityInfo(alert.severity).tone === "danger" },
-  { id: "info", label: "For your information", test: (alert) => severityInfo(alert.severity).tone === "info" },
+  { id: "attention", label: "Needs attention", test: (alert) => alertInfo(alert).tone !== "info" },
+  { id: "threats", label: "Threats", test: (alert) => alertInfo(alert).tone === "danger" },
+  { id: "info", label: "For your information", test: (alert) => alertInfo(alert).tone === "info" },
   { id: "simulated", label: "Simulated", test: (alert) => explainAlert(alert).simulated },
 ];
 
@@ -29,7 +29,7 @@ export function groupAlerts(alerts) {
   }
   return [...groups.entries()].map(([key, items]) => {
     const sorted = [...items].sort((a, b) => time(b) - time(a));
-    const severity = sorted.map((alert) => severityInfo(alert.severity)).sort((a, b) => RANK[b.tone] - RANK[a.tone])[0];
+    const severity = sorted.map((alert) => alertInfo(alert)).sort((a, b) => RANK[b.tone] - RANK[a.tone])[0];
     return { key, items: sorted, lead: sorted[0], severity };
   });
 }

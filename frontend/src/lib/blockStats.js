@@ -32,7 +32,7 @@ export function coverage(protection, status = {}, deviceCount = 0) {
   const off = protection.level === "off" || protection.dns_filtering_enabled === false;
   const covered = off ? 0 : Math.min(count(protection.protected_devices), total);
   // After an address change nobody is safe yet, even if every device asked recently.
-  const moved = protection.address?.state === "moved";
+  const moved = Boolean(protection.address?.moved_at);
   const level = off ? "off" : covered === 0 ? "unprotected" : covered < total || moved ? "partial" : "protected";
   return { known: true, level, covered, total };
 }

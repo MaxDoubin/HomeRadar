@@ -128,7 +128,10 @@ the old address, the new one and what to do:
 2. Find the DNS server with the old address and change it to the new one. If you set the
    DNS on single devices instead, change it on each of them.
 3. Save, then turn Wi-Fi off and back on, on all your devices.
-4. On the Protection page, press **Yes, I moved it**. The alert closes.
+4. On the Protection page, press **Yes, I moved it**. The alert closes, and the page says
+   **Waiting for your devices** until the first one asks at the new address. If none has
+   after ten minutes, it shows the router steps again.
+5. Print the rescue card again: the one on the fridge has the old address.
 
 If the computer goes back to the old address, the alert closes by itself. **Test my
 protection** does not close it: the test runs inside the computer, so it can pass while the
@@ -151,13 +154,20 @@ this address**:
 **When there is no alert, and why.** A VPN, or a cable plugged in next to the Wi-Fi, is not
 a change as long as the computer still has its old address. Sleeping, no network, or a
 router that is restarting is not one either. If the computer is on another network, for
-example a laptop away from home, the message says to change nothing.
+example a laptop away from home, the message says to change nothing and keeps the router
+steps closed. A friend's home can use the same range of addresses as yours, and then Home
+Radar can't tell the difference. If the laptop is away, change nothing there either.
+
+**Cable and Wi-Fi at the same time.** The computer then has two addresses, and Home Radar
+can't see which one your router has. The Protection page asks. Look at the DNS server in
+your router and choose the same one, and the check watches that address.
 
 **Where the check is limited.**
 
 - *Docker in bridge mode* (also Docker Desktop on Mac and Windows): the container can't see
   the computer's address, and the page says so. Reserve the address of the computer that
-  runs Docker. With host networking the check works normally.
+  runs Docker. With host networking on Linux the check works normally. Docker Desktop runs
+  containers in a virtual machine of its own, so there host networking doesn't help.
 - *Windows and Mac*: Home Radar can see the address, but not whether it is fixed or what
   the hardware address is, so it always suggests a reservation.
 - *Demo mode*: nothing is checked, and the addresses shown are made up.

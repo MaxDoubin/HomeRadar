@@ -18,12 +18,19 @@ What must not raise a false alarm
 ---------------------------------
 * A cable and Wi-Fi at once, or a VPN: as long as this computer still *holds* the
   expected address on a working connection, devices reach it, so nothing moved,
-  whatever the default route says.
+  whatever the default route says. Which of two addresses the router has can't be seen
+  from here, so with two of them the family is asked instead of guessing.
 * Sleep, wake and a restarting router: no address (or only a self-assigned 169.254 one)
   is "no network", never "moved", and a new address counts only after two readings in a
   row agree.
 * A plain ``docker run`` (bridge mode): the container only sees Docker's private
-  network, so the check is not possible and the state is ``unknown``.
+  network, so the check is not possible and the state is ``unknown``. The same goes for
+  Docker Desktop, where even host networking means the network of its virtual machine.
+
+After "Yes, I moved it"
+-----------------------
+The family's word closes the alert, but only lookups made since the move prove that a
+device found the new address. Until one does, the answer is "waiting", never "protected".
 
 What is remembered lives in one row of the settings table, written only when it changes.
 """
@@ -32,6 +39,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import platform
 import re
 import socket
 import subprocess  # nosec B404 - fixed argv, no shell
@@ -62,7 +70,9 @@ CHANGE_WINDOW = timedelta(days=90)
 KEEPS_CHANGING_AT = 2  # this many changes inside the window is a pattern, not an accident
 MAX_CHANGES_KEPT = 10
 IN_USE_WINDOW = timedelta(minutes=10)
+WAIT_AFTER_CONFIRM = timedelta(minutes=10)  # no device asked by then: show the router steps again
 MAX_IPV6_SERVERS = 3
+MAX_OTHER_ADDRESSES = 3
 
 STEADY, MAY_CHANGE, MOVED, NO_NETWORK, UNKNOWN = "steady", "may_change", "moved", "no_network", "unknown"
 
@@ -71,6 +81,7 @@ _TUNNEL_KINDS = frozenset({"wireguard", "tun", "ppp", "ipip", "gre", "gretap", "
 _TUNNEL_NAMES = ("tun", "tap", "wg", "ppp", "tailscale", "zt", "utun")
 _PRIVATE_NETWORK_KINDS = frozenset({"veth", "dummy"})  # what a container sees in bridge mode
 _LOCAL_BRIDGE_KINDS = frozenset({"bridge", "veth", "dummy"})  # docker0, virbr0: not the home network
+_VM_KERNELS = ("linuxkit", "microsoft", "orbstack")  # Docker Desktop and the like, by kernel name
 _RESOLVER_FILES = (
     "/run/systemd/resolve/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf", "/etc/resolv.conf",
 )
@@ -93,6 +104,7 @@ class Reading:
     router: str | None = None
     prefix: int | None = None
     ipv6_name_servers: tuple[str, ...] = ()
+    others: tuple[str, ...] = ()  # further addresses this computer holds: cable and Wi-Fi at once
 
 
 @dataclass(frozen=True)
@@ -198,6 +210,9 @@ def reading_from_ip(links: list, routes: list, prefer: Iterable[str] = (), *, co
         temporary=chosen.dynamic or any(r.get("protocol") == "dhcp" for r in mine),
         router=next((gateway for r in mine if (gateway := _usable_ipv4(r.get("gateway")))), None),
         prefix=chosen.prefix,
+        others=tuple(dict.fromkeys(
+            c.address for c in candidates if c.address != chosen.address and c.kind not in _LOCAL_BRIDGE_KINDS
+        ))[:MAX_OTHER_ADDRESSES],
     )
 
 
@@ -219,6 +234,10 @@ def _in_container() -> bool:
     return any(Path(marker).exists() for marker in _CONTAINER_MARKERS)
 
 
+def _in_virtual_machine_of_docker() -> bool:
+    return any(name in platform.release().lower() for name in _VM_KERNELS)
+
+
 def _is_ours(address: str) -> bool:
     """True when this computer holds ``address`` right now (binding sends nothing)."""
     try:
@@ -229,22 +248,31 @@ def _is_ours(address: str) -> bool:
     return True
 
 
+def _others_nearby(address: str) -> tuple[str, ...]:
+    """Further addresses of this computer in the same range, where ``ip`` can't list them."""
+    nearby = (str(host) for host in ipaddress.ip_network(f"{address}/24", strict=False).hosts())
+    return tuple(host for host in nearby if host != address and _is_ours(host))[:MAX_OTHER_ADDRESSES]
+
+
 def read_network(prefer: Iterable[str] = ()) -> Reading:
     prefer = [p for p in prefer if p]
     if config.DEMO_MODE_ENABLED:
         return Reading("ok", DEMO_ADDRESS, DEMO_MAC, "demo", True, DEMO_ROUTER, 24)
+    container = _in_container()
+    if container and _in_virtual_machine_of_docker():
+        return Reading("hidden")
     links = _ip_json("-d", "-4", "addr", "show")
     if links is not None:
         routes = _ip_json("-4", "route", "show", "default") or []
-        reading = reading_from_ip(links, routes, prefer, container=_in_container())
+        reading = reading_from_ip(links, routes, prefer, container=container)
         return replace(reading, ipv6_name_servers=tuple(ipv6_name_servers())) if reading.status == "ok" else reading
-    if _in_container():
+    if container:
         return Reading("hidden")
     from backend import protection
 
     # A VPN can answer the route lookup, so first ask whether a known address is still held.
     address = next((p for p in prefer if _is_ours(p)), None) or _usable_ipv4(protection.lan_ipv4())
-    return Reading("ok", address=address) if address else Reading("no_network")
+    return Reading("ok", address=address, others=_others_nearby(address)) if address else Reading("no_network")
 
 
 def ipv6_name_servers() -> list[str]:
@@ -335,41 +363,68 @@ def _serves_the_home() -> bool:
 def _expect(state: dict, reading: Reading, how: str, now: datetime) -> None:
     state["expected"] = reading.address
     state["expected_mac"] = reading.mac
+    state["expected_prefix"] = reading.prefix
     state["expected_at"] = now.isoformat()
     state["expected_by"] = how
     state.setdefault("address", reading.address)
+    state.pop("alone", None)
 
 
-def _used_by_another_device(conn, address: str, now: datetime) -> bool:
+def _used_by_another_device(conn, address: str, now: datetime, since: str = "") -> bool:
+    """Has a device other than this computer asked for a website lately, and not before ``since``?"""
     row = conn.execute(
         """SELECT 1 FROM traffic_logs t JOIN devices d ON d.id = t.device_id
            WHERE t.domain IS NOT NULL AND t.created_at >= ? AND COALESCE(d.ip, '') != ? LIMIT 1""",
-        ((now - IN_USE_WINDOW).isoformat(), address),
+        (max((now - IN_USE_WINDOW).isoformat(), since), address),
+    ).fetchone()
+    return row is not None
+
+
+def _ever_used(conn, *own: str) -> bool:
+    """Has any other device asked for a website, as far back as the history goes?"""
+    row = conn.execute(
+        """SELECT 1 FROM traffic_logs t JOIN devices d ON d.id = t.device_id
+           WHERE t.domain IS NOT NULL AND COALESCE(d.ip, '') NOT IN (?, ?) LIMIT 1""",
+        own,
     ).fetchone()
     return row is not None
 
 
 # ---------------------------------------------------------------- the check
 
-def _same_network(old: str, new: str) -> bool:
-    return ipaddress.ip_address(new) in ipaddress.ip_network(f"{old}/24", strict=False)
+def _same_network(old: str, new: str, prefix: int | None = None) -> bool:
+    return ipaddress.ip_address(new) in ipaddress.ip_network(f"{old}/{prefix or 24}", strict=False)
 
 
-def alert_text(old: str, new: str, *, other_connection: bool = False) -> str:
-    parts = [
-        f"This computer was at {old} and is now at {new}.",
-        f"Any router or device still set to {old} can't look up websites, so the internet may seem down at home.",
-        f"To fix it, open your router's settings, find the DNS server {old} and change it to {new}.",
+def _at_home(state: dict, address: str) -> bool:
+    """Is ``address`` on the network of the address the family uses?"""
+    return _same_network(str(state["expected"]), address, state.get("expected_prefix"))
+
+
+def alert_text(
+    old: str, new: str, *, other_connection: bool = False, other_network: bool = False, used: bool = True,
+) -> str:
+    parts = [f"This computer was at {old} and is now at {new}."]
+    if other_network:
+        parts += [
+            "This is a different network than before.",
+            "If this computer is away from home or using a VPN, change nothing: bring it back home or turn the VPN off.",
+            f"If it is at home and you have a new router, set the DNS server in the router's settings to {new}.",
+        ]
+    else:
+        parts += [
+            f"Any router or device still set to {old} can't look up websites, so the internet may seem down at home."
+            if used else
+            f"No other device has used Home Radar yet, so this only matters if your router or a device is set to {old}.",
+            "If this computer is away from home right now, change nothing.",
+            f"To fix it, open your router's settings, find the DNS server {old} and change it to {new}.",
+        ]
+    parts += [
         "Then turn Wi-Fi off and back on, on all your devices.",
         "When that is done, open Protection in Home Radar and choose \"Yes, I moved it\".",
     ]
     if other_connection:
         parts.append("It is also using a different connection than before (cable or Wi-Fi). Going back to that one fixes it too.")
-    if not _same_network(old, new):
-        parts.append(
-            "This is a different network than before. If this computer is away from home or using a VPN, "
-            "change nothing: bring it back home or turn the VPN off."
-        )
     return " ".join(parts)
 
 
@@ -384,16 +439,20 @@ def _resolve_alerts(conn) -> None:
         models.resolve_alert(conn, alert_id)
 
 
-def _mark_moved(conn, state: dict, reading: Reading, since: str) -> None:
+def _mark_moved(conn, state: dict, reading: Reading, since: str, now: datetime) -> None:
     old, new = state["expected"], str(reading.address)
-    text = alert_text(old, new, other_connection=_other_connection(state, reading))
+    at_home = _at_home(state, new)
+    used = _ever_used(conn, old, new)
+    text = alert_text(old, new, other_connection=_other_connection(state, reading), other_network=not at_home, used=used)
     still_open = _open_alerts(conn)
     if still_open:  # it moved again before anyone fixed it: one problem, one alert
         conn.execute("UPDATE alerts SET description = ?, last_seen = ? WHERE id = ?",
-                     (text, _now().isoformat(), still_open[-1]))
+                     (text, now.isoformat(), still_open[-1]))
     else:
         models.create_alert(conn, None, "critical", ALERT_TITLE, text, alert_key=ALERT_KEY)
-    state["moved"] = {"to": new, "at": since}
+    if at_home:  # a trip to another network and back is not the router giving out a new address
+        state["changes"] = [*_recent_changes(state, now), now.isoformat()][-MAX_CHANGES_KEPT:]
+    state["moved"] = {"to": new, "at": since, "used": used}
     logger.warning("This computer's address changed; the router still needs the new one")
 
 
@@ -402,13 +461,12 @@ def _other_connection(state: dict, reading: Reading) -> bool:
     return bool(before and reading.mac and before != reading.mac)
 
 
-def _change_to(state: dict, reading: Reading, now: datetime) -> None:
-    if state.get("address"):
-        recent = [*_recent_changes(state, now), now.isoformat()]
-        state["changes"] = recent[-MAX_CHANGES_KEPT:]
-    reserved = state.get("reserved") or {}
-    if reserved and reserved.get("mac") == reading.mac and reserved.get("address") != reading.address:
-        state.pop("reserved")  # the same connection got another address, so the router did not keep it
+def _change_to(state: dict, reading: Reading) -> None:
+    kept, new = state.get("reserved") or {}, str(reading.address)
+    if kept and kept.get("mac") == reading.mac and kept.get("address") != new and _same_network(
+        kept["address"], new, kept.get("prefix")
+    ):
+        state.pop("reserved")  # the same connection got another address at home, so the router did not keep it
     state["address"] = reading.address
     state.pop("pending", None)
 
@@ -433,7 +491,7 @@ def check(conn, now: datetime | None = None, reading: Reading | None = None) -> 
         state.pop("pending", None)  # a gap in the network starts the counting again
     elif reading.address in (state.get("address"), state.get("expected")) or not state.get("address"):
         if reading.address != state.get("address"):
-            _change_to(state, reading, now)
+            _change_to(state, reading)
         state.pop("pending", None)
     else:
         pending = state.get("pending") or {}
@@ -446,7 +504,7 @@ def check(conn, now: datetime | None = None, reading: Reading | None = None) -> 
     if certain:
         since = pending.get("since") or now.isoformat()
         if pending:
-            _change_to(state, reading, now)
+            _change_to(state, reading)
         if _serves_the_home():
             _follow_expected(conn, state, reading, since, now)
     if state != before:
@@ -455,19 +513,37 @@ def check(conn, now: datetime | None = None, reading: Reading | None = None) -> 
 
 
 def _follow_expected(conn, state: dict, reading: Reading, since: str, now: datetime) -> None:
-    expected = state.get("expected")
+    expected, address = state.get("expected"), str(reading.address)
     if not expected:
-        # Homes set up before this check existed: a device asking us for websites proves it uses this address.
-        if _used_by_another_device(conn, str(reading.address), now):
-            _expect(state, reading, "in_use", now)
-    elif reading.address == expected:
+        _learn_expected(conn, state, reading, now)
+    elif address == expected:
         if state.pop("moved", None):
             logger.info("This computer is back at the address the router uses")
             _resolve_alerts(conn)
-        if reading.mac and state.get("expected_mac") != reading.mac:
+        if reading.mac:
             state["expected_mac"] = reading.mac
-    elif (state.get("moved") or {}).get("to") != reading.address:
-        _mark_moved(conn, state, reading, since)
+        if reading.prefix:
+            state["expected_prefix"] = reading.prefix
+        accepted = state.get("accepted") or {}
+        if accepted and not accepted["seen"]:
+            accepted["seen"] = _used_by_another_device(conn, address, now, accepted["moved_at"])
+    elif (state.get("moved") or {}).get("to") != address:
+        _mark_moved(conn, state, reading, since, now)
+
+
+def _learn_expected(conn, state: dict, reading: Reading, now: datetime) -> None:
+    """Homes set up before this check existed: a device asking us for websites proves it uses this address.
+
+    A lookup doesn't say which address it was sent to. So it only counts while this computer
+    holds a single one, and has held just that one since before the lookup.
+    """
+    if reading.others:
+        state.pop("alone", None)
+        return
+    if (state.get("alone") or {}).get("address") != reading.address:
+        state["alone"] = {"address": reading.address, "since": now.isoformat()}
+    if _used_by_another_device(conn, str(reading.address), now, state["alone"]["since"]):
+        _expect(state, reading, "in_use", now)
 
 
 # ---------------------------------------------------------------- what the family tells us
@@ -477,8 +553,8 @@ class CannotConfirm(ValueError):
 
 
 def _confirmable(conn, address: str | None) -> tuple[dict, Reading]:
-    forget_reading()
-    reading = _recent_reading(_load(conn))
+    # The address the person saw comes first: with a cable and Wi-Fi this computer holds two.
+    reading = _remember_reading(read_network([address or "", *_preferred(_load(conn))]))
     if reading.status == "hidden":
         raise CannotConfirm("Home Radar runs inside a container here, so it can't see this computer's address.")
     if reading.status != "ok":
@@ -492,15 +568,19 @@ def confirm(conn, address: str | None = None, now: datetime | None = None) -> No
     """The family says their router and devices use the address this computer has now."""
     now = _now(now)
     state, reading = _confirmable(conn, address)
-    news = state.get("expected") != reading.address or state.get("moved")
+    old, moved = state.get("expected"), state.get("moved")
     _expect(state, reading, "confirmed", now)
     if state.get("address") != reading.address:
-        _change_to(state, reading, now)
+        _change_to(state, reading)
     state.pop("pending", None)
     state.pop("moved", None)
+    if old and old != reading.address:
+        since = moved["at"] if moved else now.isoformat()
+        nobody_asks = bool(moved) and not moved.get("used", True)
+        state["accepted"] = {"old": old, "moved_at": since, "at": now.isoformat(), "seen": nobody_asks}
     _resolve_alerts(conn)
     _save(conn, state)
-    if news:
+    if moved or old != reading.address:
         record_event(conn, "protection_changed", f"Home Radar's address was confirmed as {reading.address}",
                      meta={"setting": "address", "value": reading.address})
 
@@ -509,7 +589,7 @@ def set_reserved(conn, reserved: bool, address: str | None = None) -> None:
     """The family says whether the router keeps this address for this computer."""
     state, reading = _confirmable(conn, address)
     if reserved:
-        state["reserved"] = {"address": reading.address, "mac": reading.mac}
+        state["reserved"] = {"address": reading.address, "mac": reading.mac, "prefix": reading.prefix}
     else:
         state.pop("reserved", None)
     _save(conn, state)
@@ -520,7 +600,8 @@ def note_self_test_passed(conn, now: datetime | None = None) -> None:
 
     The self-test runs inside this computer, so it passes just as well after a move. It
     therefore never replaces an address that is already remembered: only the family (or
-    the old address coming back) can settle a move.
+    the old address coming back) can settle a move. With a cable and Wi-Fi at once it says
+    nothing about which of the two addresses the router has, so the family is asked.
     """
     if config.DEMO_MODE_ENABLED or not _serves_the_home():
         return
@@ -528,7 +609,7 @@ def note_self_test_passed(conn, now: datetime | None = None) -> None:
     if reading.status != "ok":
         return
     state = _locked_state(conn)
-    if state.get("expected") in (None, reading.address):
+    if state.get("expected") == reading.address or (not state.get("expected") and not reading.others):
         _expect(state, reading, "self_test", _now(now))
         _save(conn, state)
 
@@ -541,13 +622,24 @@ def _netmask(prefix: int | None) -> str | None:
     return str(ipaddress.ip_network(f"0.0.0.0/{prefix}").netmask)
 
 
+def _waiting(accepted: dict, now: datetime) -> dict | None:
+    """The family said they moved it, and no device has asked at the new address yet."""
+    if accepted["seen"]:
+        return None
+    overdue = accepted["at"] < (now - WAIT_AFTER_CONFIRM).isoformat()
+    return {"old": accepted["old"], "since": accepted["at"], "overdue": overdue}
+
+
 def describe(conn, now: datetime | None = None) -> dict:
     """The ``address`` block of /protection/status and /protection/setup."""
     now = _now(now)
     state = _load(conn)
     reading = _recent_reading(state)
     ok = reading.status == "ok"
-    moved = state.get("moved") if ok and reading.address != state.get("expected") else None
+    expected = state.get("expected")
+    # A move stays unsettled while the network is gone: that proves nothing about the router.
+    moved = state.get("moved") if reading.status != "hidden" and reading.address != expected else None
+    accepted = state.get("accepted") if not moved else None
     reserved = state.get("reserved") or {}
     kept = ok and reserved.get("address") == reading.address and reserved.get("mac") == reading.mac
     if reading.status == "hidden":
@@ -562,7 +654,9 @@ def describe(conn, now: datetime | None = None) -> dict:
     return {
         "state": name,
         "address": reading.address,
-        "expected": state.get("expected"),
+        "expected": expected,
+        # Two addresses and nobody said which one the router has: the page asks.
+        "choices": [reading.address, *reading.others] if ok and not expected and reading.others else [],
         "mac": reading.mac,
         "temporary": reading.temporary,
         "reserved": bool(kept),
@@ -570,8 +664,12 @@ def describe(conn, now: datetime | None = None) -> dict:
         "netmask": _netmask(reading.prefix),
         "reason": "container" if reading.status == "hidden" else None,
         "moved_at": moved["at"] if moved else None,
-        "other_connection": bool(moved) and _other_connection(state, reading),
-        "other_network": bool(moved) and not _same_network(str(state["expected"]), str(reading.address)),
+        # Lookups made before this moment went to an address that is no longer the right one.
+        "count_from": moved["at"] if moved else accepted["moved_at"] if accepted else None,
+        "waiting": _waiting(accepted, now) if ok and accepted else None,
+        "in_use": bool(moved.get("used", True)) if moved else None,
+        "other_connection": bool(moved and ok) and _other_connection(state, reading),
+        "other_network": bool(moved and ok) and not _at_home(state, str(reading.address)),
         "changes": changes,
         "keeps_changing": changes >= KEEPS_CHANGING_AT,
         "ipv6_name_servers": list(reading.ipv6_name_servers),

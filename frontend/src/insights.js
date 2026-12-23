@@ -1,4 +1,5 @@
 import { t } from "./lib/i18n";
+import { isAddressAlert } from "./lib/status";
 
 const GRADE_CUTOFFS = [
   [97, "A+"], [93, "A"], [90, "A-"],
@@ -24,13 +25,15 @@ export function gradeVerdict(grade) {
   }
 }
 
+// Not in the list below: that one goes by title, and this advice names an address to type
+// into the router, so nothing a device says about itself may lead to it.
+const ADDRESS_GUIDE = {
+  kind: "address",
+  meaning: "This computer's address changed. If your router sends devices to Home Radar, it needs the new address, and until then websites may not open at home.",
+  action: "Open your router's settings and change the DNS server to the new address. The Protection page shows both addresses and every step.",
+};
+
 const ALERT_GUIDES = [
-  {
-    kind: "address",
-    match: /address changed/i,
-    meaning: "Your router sends every device to this computer, and this computer's address changed. Until the router has the new one, websites may not open at home.",
-    action: "Open your router's settings and change the DNS server to the new address. The Protection page shows both addresses and every step.",
-  },
   {
     kind: "new_device",
     match: /new device/i,
@@ -75,15 +78,19 @@ const FALLBACK_GUIDE = {
   action: "Check the details, then mark it resolved once you're comfortable.",
 };
 
-// The appliance writes "This computer was at {old} and is now at {new}." in the description.
+// True when the changed address is on another network: a laptop out of the house, a VPN or a new router.
+const onOtherNetwork = (alert) => isAddressAlert(alert) && / This is a different network than before\. /.test(alert.description || "");
+
+// The appliance starts this alert with "This computer was at {old} and is now at {new}."
 function addressAction(alert, guide) {
-  const [, old, next] = /was at ([\d.]+) and is now at ([\d.]+)\./.exec(alert?.description || "") || [];
+  if (onOtherNetwork(alert)) return t("If this computer is away from home or using a VPN, change nothing. If it's at home and you have a new router, open Protection to see the steps.");
+  const [, old, next] = /^This computer was at (\d+(?:\.\d+){3}) and is now at (\d+(?:\.\d+){3})\. /.exec(alert.description || "") || [];
   return next ? t("Open your router's settings, find the DNS server {old} and change it to {new}. Then open Protection and choose “Yes, I moved it”.", { old, new: next }) : t(guide.action);
 }
 
 export function explainAlert(alert) {
   const title = alert?.title || "";
-  const guide = ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
+  const guide = isAddressAlert(alert) ? ADDRESS_GUIDE : ALERT_GUIDES.find((entry) => entry.match.test(title)) || FALLBACK_GUIDE;
   return {
     kind: guide.kind,
     meaning: t(guide.meaning),
@@ -231,7 +238,8 @@ export function vendorHint(vendor) {
 // "unprotected", "partial", "protected", or null while it is unknown. The headline only
 // says the home "is protected" when devices really are; otherwise it says what is true.
 export function overviewHeadline({ alerts = [], devices = [], score = 100, openAlerts, protection = null } = {}) {
-  const threats = alerts.some((alert) => alert.severity === "critical");
+  const threats = alerts.some((alert) => alert.severity === "critical" && !isAddressAlert(alert));
+  const moved = alerts.find(isAddressAlert);
   const pending = devices.filter((device) => device.is_authorized === 0).length;
   // The status count covers every open alert; fall back to the list we were given.
   const open = Number.isFinite(openAlerts) ? Math.max(openAlerts, alerts.length) : alerts.length;
@@ -243,6 +251,7 @@ export function overviewHeadline({ alerts = [], devices = [], score = 100, openA
       ? t("Home Radar caught something. {count}\u00a0alert needs you.", { count: open })
       : t("Home Radar caught something. {count}\u00a0alerts need you.", { count: open }) };
   }
+  if (moved) return { tone: "warn", text: onOtherNetwork(moved) ? t("Home Radar is on a different network.") : t("Home Radar needs a quick fix.") };
   if (open) {
     return { tone: "warn", text: `${lead} ${open === 1 ? t("{count}\u00a0alert needs your review.", { count: open }) : t("{count}\u00a0alerts need your review.", { count: open })}` };
   }

@@ -76,6 +76,15 @@
 .address-change > div:first-child dd { font-weight: 450; }
 .address-steady { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; font-weight: 600; }
 .address-steady .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.address-confirmed { margin: 0 0 20px; }
+.address-confirmed > p { margin: 0; }
+.address-reprint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; color: var(--text); }
+.address-reprint p { margin: 0; font-size: 15px; }
+.address-choice-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.address-choice-buttons button { min-height: 44px; font-family: var(--mono); font-size: 17px; }
+.address-moved .isp-note { margin: 0; background: var(--surface); }
+.address-moved-help { margin-top: 12px; }
+.protection-hero .rescue-hint { margin: 10px 0 0; }
 .keep-address > p, .rescue-offer > p { margin: 0 0 12px; }
 .keep-address .step-list { margin-bottom: 12px; }
 .keep-address .sim-tag { margin: 0 4px 0 0; }
@@ -124,7 +133,7 @@
   .rescue-preview { padding: 14px; }
   .rescue-tools .primary { width: 100%; }
   .dns-address.small button { width: auto; min-height: 44px; }
-  .address-moved .hero-actions button, .rescue-offer button, .keep-address > p button { min-height: 44px; }
+  .address-moved .hero-actions button, .address-reprint button, .rescue-offer button, .keep-address > p button { min-height: 44px; }
   .isp-note summary { min-height: 44px; display: list-item; padding: 10px 0; }
   .protection-hero { padding: 18px; gap: 14px; }
   .protection-hero h2 { font-size: 22px; }

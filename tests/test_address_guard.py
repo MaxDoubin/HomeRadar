@@ -6,6 +6,8 @@ printed (iproute2 6.1) in throwaway network namespaces set up as each file's "ab
 from __future__ import annotations
 
 import json
+import re
+import sqlite3
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -85,6 +87,15 @@ def home(conn):
     return home
 
 
+def device(home: Home, mac: str, ip: str) -> int:
+    return models.upsert_device(home.conn, mac, ip, mac, "V")
+
+
+def asks(home: Home, device_id: int) -> None:
+    home.conn.execute("INSERT INTO traffic_logs (device_id, domain, created_at) VALUES (?, 'a.com', ?)",
+                      (device_id, home.now.isoformat()))
+
+
 # ---- reading recorded `ip` output -----------------------------------------------------
 
 def test_a_fixed_address_is_not_temporary():
@@ -114,9 +125,23 @@ def test_an_address_left_on_an_unplugged_cable_does_not_count():
     assert read("unplugged_cable", OLD).address == NEW
 
 
-def test_a_vpn_is_never_taken_for_the_home_address():
+@pytest.mark.parametrize("name", ["vpn", "vpn_live"])  # the tunnel down, and connected
+def test_a_vpn_is_never_taken_for_the_home_address(name):
     for prefer in ((), (OLD,), ("10.8.0.2",)):
-        assert read("vpn", *prefer).address == OLD
+        found = read(name, *prefer)
+        assert found.address == OLD and found.others == ()
+
+
+def test_a_second_connection_is_noticed_but_docker_networks_are_not():
+    assert read("cable_and_wifi").others == (OLD,)
+    assert read("cable_and_wifi", OLD).others == (NEW,)
+    assert read("dhcp").others == read("vpn").others == ()
+
+
+def test_an_address_that_runs_out_is_temporary_even_without_the_dynamic_mark():
+    links, routes = recorded("static")
+    links[1]["addr_info"][0]["valid_life_time"] = 3600
+    assert ag.reading_from_ip(links, routes).temporary is True
 
 
 @pytest.mark.parametrize("name", ["no_network", "self_assigned"])
@@ -173,6 +198,33 @@ def test_without_a_working_ip_command_the_plain_lookup_is_used(monkeypatch, fail
     assert (r.status, r.address, r.mac, r.temporary) == ("ok", OLD, None, None)
 
 
+def test_a_container_without_the_ip_command_does_not_offer_dockers_address(monkeypatch):
+    monkeypatch.setattr(ag, "_in_container", lambda: True)
+    monkeypatch.setattr(protection, "lan_ipv4", lambda: "172.17.0.2")
+    assert ag.read_network() == ag.Reading("hidden")
+
+
+@pytest.mark.parametrize("kernel, status", [
+    ("6.10.14-linuxkit", "hidden"), ("5.15.167.4-microsoft-standard-WSL2", "hidden"), ("6.1.0-28-amd64", "ok"),
+])
+def test_docker_desktop_shows_its_virtual_machine_so_the_check_is_off_there(monkeypatch, kernel, status):
+    links, routes = recorded("dhcp")
+    monkeypatch.setattr(ag, "_ip_json", lambda *args: links if "addr" in args else routes)
+    monkeypatch.setattr(ag.platform, "release", lambda: kernel)
+    monkeypatch.setattr(ag, "_in_container", lambda: True)
+    assert ag.read_network().status == status
+    monkeypatch.setattr(ag, "_in_container", lambda: False)
+    assert ag.read_network().status == "ok"
+
+
+def test_without_ip_a_second_address_in_the_same_range_is_still_noticed(monkeypatch):
+    monkeypatch.setattr(protection, "lan_ipv4", lambda: NEW)
+    monkeypatch.setattr(ag, "_is_ours", lambda address: address in (OLD, NEW))
+    assert ag.read_network().others == (OLD,)
+    monkeypatch.setattr(ag, "_is_ours", lambda address: address == NEW)
+    assert ag.read_network().others == ()
+
+
 def test_mac_and_windows_never_run_ip_and_a_vpn_there_does_not_look_like_a_move(monkeypatch):
     monkeypatch.setattr(ag.sys, "platform", "darwin")
     monkeypatch.setattr(ag, "_ip_json", REAL_IP_JSON)
@@ -213,6 +265,8 @@ def test_two_matching_readings_make_one_critical_alert_with_the_fix(home):
     assert f"at {OLD} and is now at {NEW}" in alert["description"]
     assert f"find the DNS server {OLD} and change it to {NEW}" in alert["description"]
     assert "different network" not in alert["description"] and "different connection" not in alert["description"]
+    # A friend's home often uses the same range, so the way out for a laptop is always there.
+    assert "If this computer is away from home right now, change nothing." in alert["description"]
 
 
 def test_the_grade_does_not_call_it_a_threat(home):
@@ -265,7 +319,7 @@ def test_hiccups_never_raise_an_alert(home, readings):
     assert home.alerts() == []
 
 
-@pytest.mark.parametrize("name", ["cable_and_wifi", "vpn"])
+@pytest.mark.parametrize("name", ["cable_and_wifi", "vpn", "vpn_live"])
 def test_a_cable_next_to_wifi_or_a_vpn_never_raises_an_alert(home, name):
     prefer = ag._preferred(ag._load(home.conn))
     home.pass_with(*[read(name, *prefer)] * 4)
@@ -280,8 +334,72 @@ def test_switching_from_wifi_to_cable_alone_says_going_back_works_too(home):
 
 def test_another_network_says_to_change_nothing_when_away(home):
     home.pass_with(at("10.0.0.9"), at("10.0.0.9"))
-    assert "away from home or using a VPN" in home.alerts()[0]["description"]
+    text = home.alerts()[0]["description"]
+    assert text.index("away from home or using a VPN, change nothing") < text.index("you have a new router")
     assert ag.describe(home.conn)["other_network"] is True
+
+
+def test_a_wide_home_network_is_one_network(conn):
+    def wide(address):
+        return ag.Reading("ok", address, MAC, "eth0", True, "192.168.4.1", 22)
+
+    home = Home(conn)
+    home.pass_with(wide("192.168.4.20"))
+    ag.note_self_test_passed(conn, home.now)
+    home.pass_with(wide("192.168.5.31"), wide("192.168.5.31"))
+    assert ag.describe(conn)["other_network"] is False
+    assert "different network" not in home.alerts()[0]["description"]
+    home.pass_with(wide("192.168.8.9"), wide("192.168.8.9"))
+    assert ag.describe(conn)["other_network"] is True
+
+
+def test_the_alert_does_not_claim_trouble_when_no_device_ever_used_it(home):
+    home.pass_with(at(NEW), at(NEW))
+    assert "No other device has used Home Radar yet" in home.alerts()[0]["description"]
+    assert ag.describe(home.conn)["in_use"] is False
+
+
+def test_the_alert_says_the_internet_may_seem_down_when_devices_use_it(home):
+    asks(home, device(home, "AA:00:00:00:00:01", "192.168.1.20"))
+    home.minute += 60 * 24 * 3  # days ago still counts
+    home.pass_with(at(NEW), at(NEW))
+    assert "the internet may seem down at home" in home.alerts()[0]["description"]
+    assert ag.describe(home.conn)["in_use"] is True
+
+
+def test_a_move_stays_unsettled_while_the_network_is_gone(home):
+    home.pass_with(at(NEW), at(NEW), at(None))
+    block = ag.describe(home.conn, home.now)
+    assert block["state"] == "no_network" and block["moved_at"] == block["count_from"] != None  # noqa: E711
+    assert block["other_network"] is False
+
+
+def test_only_a_device_that_asks_after_the_move_ends_the_waiting(home, monkeypatch):
+    phone = device(home, "AA:00:00:00:00:01", "192.168.1.20")
+    asks(home, phone)
+    home.minute += 1
+    home.pass_with(at(NEW), at(NEW))
+    monkeypatch.setattr(ag, "read_network", lambda prefer=(): at(NEW))
+    ag.confirm(home.conn, NEW, home.now)
+    confirmed = home.now
+    home.pass_with(at(NEW))
+    waiting = ag.describe(home.conn, home.now)["waiting"]
+    assert waiting == {"old": OLD, "since": confirmed.isoformat(), "overdue": False}
+    home.minute += 10
+    assert ag.describe(home.conn, home.now)["waiting"]["overdue"] is True
+    asks(home, phone)
+    home.pass_with(at(NEW))
+    assert ag.describe(home.conn, home.now)["waiting"] is None
+    home.minute += 60 * 9
+    home.pass_with(at(NEW))  # everyone asleep: that is not "waiting" again
+    assert ag.describe(home.conn, home.now)["waiting"] is None
+
+
+def test_nobody_waits_for_devices_that_never_used_it(home, monkeypatch):
+    home.pass_with(at(NEW), at(NEW))
+    monkeypatch.setattr(ag, "read_network", lambda prefer=(): at(NEW))
+    ag.confirm(home.conn, NEW, home.now)
+    assert ag.describe(home.conn, home.now)["waiting"] is None
 
 
 def test_the_self_test_does_not_settle_a_move(home):
@@ -310,19 +428,57 @@ def test_nothing_is_remembered_or_alerted_until_the_home_uses_it(conn, monkeypat
 
 def test_a_home_already_using_it_is_guarded_without_a_new_self_test(conn):
     home = Home(conn)
-    device = models.upsert_device(conn, "AA:00:00:00:00:01", "192.168.1.20", "phone", "V")
-    own = models.upsert_device(conn, MAC, OLD, "appliance", "V")
-
-    def lookup(device_id):
-        conn.execute("INSERT INTO traffic_logs (device_id, domain, created_at) VALUES (?, 'a.com', ?)",
-                     (device_id, home.now.isoformat()))
-
-    lookup(own)
+    asks(home, device(home, MAC, OLD))
     home.pass_with(at(OLD))
     assert ag.describe(conn)["expected"] is None  # its own lookups prove nothing
-    lookup(device)
+    asks(home, device(home, "AA:00:00:00:00:01", "192.168.1.20"))
     home.pass_with(at(OLD))
     assert ag.describe(conn)["expected"] == OLD
+
+
+def test_a_lookup_from_before_the_address_changed_does_not_vouch_for_the_new_one(conn):
+    """The computer restarted into this version and came back with another address."""
+    home = Home(conn)
+    phone = device(home, "AA:00:00:00:00:01", "192.168.1.20")
+    asks(home, phone)
+    home.minute += 4
+    home.pass_with(at(NEW))
+    assert ag.describe(conn)["expected"] is None
+    asks(home, phone)
+    home.pass_with(at(NEW))
+    assert ag.describe(conn)["expected"] == NEW
+
+
+def test_with_cable_and_wifi_the_family_is_asked_and_unplugging_the_cable_is_no_alarm(conn, monkeypatch):
+    """A lookup, or a passed self-test, doesn't show which of the two addresses the router has."""
+    home = Home(conn)
+    asks(home, device(home, "AA:00:00:00:00:01", "192.168.1.20"))
+    monkeypatch.setattr(ag, "read_network", lambda prefer=(): read("cable_and_wifi", *[p for p in prefer if p]))
+    home.pass_with(read("cable_and_wifi"))
+    ag.note_self_test_passed(conn, home.now)
+    block = ag.describe(conn, home.now)
+    assert block["expected"] is None and block["choices"] == [NEW, OLD]
+    with pytest.raises(ag.CannotConfirm):
+        ag.confirm(conn, "192.168.1.99", home.now)
+
+    ag.confirm(conn, OLD, home.now)
+    block = ag.describe(conn, home.now)
+    assert (block["expected"], block["address"], block["mac"], block["choices"]) == (OLD, OLD, WIFI_MAC, [])
+    assert block["waiting"] is None and block["count_from"] is None  # nothing moved
+    links, routes = recorded("cable_and_wifi")
+    links = [link for link in links if link["ifname"] != "eth0"]
+    routes = [route for route in routes if route["dev"] != "eth0"]
+    for _ in range(3):
+        home.pass_with(ag.reading_from_ip(links, routes, ag._preferred(ag._load(conn))))
+    assert home.alerts() == [] and home.state() == "may_change"
+
+
+def test_losing_the_address_the_family_picked_is_noticed(conn, monkeypatch):
+    home = Home(conn)
+    monkeypatch.setattr(ag, "read_network", lambda prefer=(): read("cable_and_wifi", *[p for p in prefer if p]))
+    ag.confirm(conn, OLD, home.now)
+    home.pass_with(at(NEW), at(NEW))
+    assert f"was at {OLD} and is now at {NEW}" in home.alerts()[0]["description"]
 
 
 def test_no_alert_while_filtering_is_switched_off(home, monkeypatch):
@@ -338,6 +494,8 @@ def test_a_reservation_makes_it_steady_until_the_router_breaks_it(home, monkeypa
     ag.set_reserved(home.conn, False)
     assert home.state() == "may_change"
     ag.set_reserved(home.conn, True)
+    home.pass_with(at("10.0.0.9"), at("10.0.0.9"), at(OLD))
+    assert home.state() == "steady"  # a trip away says nothing about the router at home
     home.pass_with(at(NEW), at(NEW), at(OLD))
     assert home.state() == "may_change"  # it moved anyway, so the tick is gone
 
@@ -348,6 +506,22 @@ def test_a_home_that_keeps_losing_the_address_is_told_so_for_a_while(home):
     home.pass_with(at(OLD), at(NEW), at(NEW))
     assert ag.describe(home.conn, home.now)["keeps_changing"] is True
     assert ag.describe(home.conn, home.now + timedelta(days=120))["keeps_changing"] is False
+
+
+def test_a_laptop_that_travels_is_not_told_its_address_keeps_changing(home):
+    for _ in range(3):
+        home.pass_with(at("10.0.0.9"), at("10.0.0.9"), at(OLD))
+    block = ag.describe(home.conn, home.now)
+    assert block["changes"] == 0 and block["keeps_changing"] is False
+
+
+def test_the_stored_state_is_locked_before_it_is_read(patched_db):
+    """The health loop and a person pressing a button must not overwrite each other."""
+    with models.get_conn(patched_db) as first, models.get_conn(patched_db) as second:
+        second.execute("PRAGMA busy_timeout = 0")
+        ag._locked_state(first)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            ag._locked_state(second)
 
 
 def test_unchanged_readings_write_nothing(home):
@@ -414,8 +588,9 @@ def test_status_says_protection_is_not_working_after_a_move(client, auth_headers
 
     monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": None})())
     now = datetime.now(timezone.utc)
+    _loop(patched_db, at(OLD), start=now - timedelta(minutes=10))
     _device(patched_db, "AA:00:00:00:00:01", "192.168.1.20", now - timedelta(minutes=9))
-    _loop(patched_db, at(OLD))  # a device is asking, so the address is remembered
+    _loop(patched_db, at(OLD), start=now - timedelta(minutes=8))  # a device is asking, so the address is remembered
     body = client.get("/protection/status").json()
     assert body["level"] == "protected" and body["address"]["state"] == "may_change"
 
@@ -434,15 +609,100 @@ def test_status_says_protection_is_not_working_after_a_move(client, auth_headers
 
     setup = client.get("/protection/setup").json()
     assert setup["recommended_dns"] == NEW and setup["address"]["state"] == "moved"
+    # The rescue card undoes what is still typed into the router: the old address.
+    undo = json.dumps(setup["undo_steps"])
+    assert setup["undo_address"] == OLD and OLD in undo and NEW not in undo
 
     assert client.post("/protection/address/confirm", json={"address": NEW}).status_code == 401
     assert client.post("/protection/address/confirm", json={"address": OLD}, headers=auth_headers).status_code == 409
     done = client.post("/protection/address/confirm", json={"address": NEW}, headers=auth_headers)
     assert done.status_code == 200 and done.json()["state"] == "may_change"
-    assert client.get("/protection/status").json()["level"] == "protected"
+    assert client.get("/protection/status").json()["level"] == "protected"  # it asked after the move
     assert client.get("/alerts?unresolved_only=true").json() == []
     details = [e["title"] + str(e.get("detail") or "") for e in client.get("/timeline").json()["items"]]
     assert any(f"address was confirmed as {NEW}" in d for d in details)
+
+
+@pytest.fixture
+def moved_home(client, patched_db, network, monkeypatch):
+    """Two devices asked at the old address 20 minutes ago; it changed 10 minutes ago."""
+    from backend import services
+
+    monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": None})())
+    now = datetime.now(timezone.utc)
+    _loop(patched_db, at(OLD), start=now - timedelta(minutes=21))
+    for last in ("1", "2"):
+        _device(patched_db, f"AA:00:00:00:00:0{last}", f"192.168.1.2{last}", now - timedelta(minutes=20))
+    _loop(patched_db, at(OLD), start=now - timedelta(minutes=19))
+    network["reading"] = at(NEW)
+    _loop(patched_db, at(NEW), 2, start=now - timedelta(minutes=10))
+    ag.forget_reading()
+    assert client.get("/protection/status").json()["address"]["state"] == "moved"
+    return network
+
+
+def test_the_familys_word_alone_never_turns_protection_green(client, auth_headers, patched_db, moved_home):
+    client.post("/protection/address/confirm", json={"address": NEW}, headers=auth_headers)
+    body = client.get("/protection/status").json()
+    assert (body["level"], body["protected_devices"]) == ("unprotected", 0)
+    assert body["headline"] == protection.WAITING_HEADLINE and body["address"]["waiting"]["overdue"] is False
+
+    with models.get_conn(patched_db) as conn:  # ten minutes later still nobody
+        later = datetime.now(timezone.utc) + timedelta(minutes=11)
+        from backend import services
+        body = protection.protection_status(conn, services.dns_proxy, later)
+    assert body["headline"] == protection.OVERDUE_HEADLINE and body["address"]["waiting"]["overdue"] is True
+
+    _device(patched_db, "AA:00:00:00:00:01", "192.168.1.21", datetime.now(timezone.utc))
+    body = client.get("/protection/status").json()
+    assert (body["level"], body["protected_devices"], body["address"]["waiting"]) == ("partial", 1, None)
+    _device(patched_db, "AA:00:00:00:00:02", "192.168.1.22", datetime.now(timezone.utc))
+    assert client.get("/protection/status").json()["level"] == "protected"
+
+
+def test_nothing_is_protected_while_the_network_is_gone(client, patched_db, moved_home):
+    moved_home["reading"] = at(None)
+    _loop(patched_db, at(None))
+    ag.forget_reading()
+    body = client.get("/protection/status").json()
+    assert body["address"]["state"] == "no_network"
+    assert (body["level"], body["protected_devices"], body["headline"]) == ("unprotected", 0, protection.NO_NETWORK_HEADLINE)
+    moved_home["reading"] = at(NEW)  # back, and the move is still not fixed
+    ag.forget_reading()
+    body = client.get("/protection/status").json()
+    assert body["level"] == "unprotected" and OLD in body["headline"]
+
+
+def test_a_healthy_home_is_not_protected_either_while_the_network_is_gone(client, patched_db, network, monkeypatch):
+    from backend import services
+
+    monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": None})())
+    _device(patched_db, "AA:00:00:00:00:01", "192.168.1.20", datetime.now(timezone.utc))
+    assert client.get("/protection/status").json()["level"] == "protected"
+    network["reading"] = at(None)
+    ag.forget_reading()
+    assert client.get("/protection/status").json()["level"] == "unprotected"
+
+
+def test_a_filter_that_is_not_running_is_said_before_the_address(client, moved_home, monkeypatch):
+    from backend import services
+
+    monkeypatch.setattr(services, "dns_proxy", type("P", (), {"failure": "Address already in use"})())
+    body = client.get("/protection/status").json()
+    assert "isn't running right now" in body["headline"] and body["level"] == "unprotected"
+    assert body["protected_devices"] == 0  # the old lookups don't come back either
+
+
+@pytest.mark.parametrize("host, on_network", [("0.0.0.0", True), ("192.168.1.50", True), ("127.0.0.1", False), ("localhost", False)])
+def test_the_rescue_card_knows_whether_a_phone_can_open_the_dashboard(client, network, monkeypatch, host, on_network):
+    monkeypatch.setattr(config, "API_HOST", host)
+    assert client.get("/protection/setup").json()["dashboard_on_network"] is on_network
+
+
+def test_the_docker_image_says_that_its_dashboard_is_on_the_network():
+    dockerfile = (Path(__file__).parents[1] / "docker/Dockerfile").read_text(encoding="utf-8")
+    assert "--host 0.0.0.0" in dockerfile
+    assert re.search(r"^\s+HOMERADAR_API_HOST=0\.0\.0\.0 \\$", dockerfile, re.M)
 
 
 @pytest.mark.parametrize("body", [{"address": "x"}, {"address": "1" * 40}, {"address": 7}])
@@ -506,6 +766,29 @@ def announcements(monkeypatch):
     monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad[0])))
     yield calls
     main._stop_announcing()
+
+
+def test_the_phone_apps_are_told_the_address_that_was_found(monkeypatch):
+    import zeroconf
+
+    told = []
+
+    class FakeZeroconf:
+        def register_service(self, info, allow_name_change):
+            told.append(info.parsed_addresses())
+
+        def unregister_service(self, info):
+            told.append("gone")
+
+        def close(self):
+            told.append("closed")
+
+    monkeypatch.setattr(zeroconf, "Zeroconf", FakeZeroconf)
+    monkeypatch.setattr(main, "_lan_ipv4", lambda: OLD)
+    first = main._start_mdns_advertisement(NEW)
+    main._start_mdns_advertisement()
+    main._stop_mdns_advertisement(first)
+    assert told == [[NEW], [OLD], "gone", "closed"]
 
 
 def test_the_new_address_is_announced_again_once(patched_db, announcements, network):

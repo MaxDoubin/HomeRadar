@@ -13,13 +13,20 @@ Si tienes la **tarjeta de rescate** en el refrigerador, sigue sus pasos. Si no l
    enciéndela y espera cinco minutos.
 2. Abre Home Radar con la dirección de siempre, por ejemplo `http://192.168.1.50:8000`.
    - **No se abre:** probablemente la causa sea Home Radar. Sigue con el paso 3.
+   - **Te pide un código de seis dígitos:** Home Radar está encendido, pero ese teléfono
+     nunca se vinculó. Usa uno que ya tenga Home Radar, o reinicia el router, espera cinco
+     minutos y sigue con el paso 3 si los sitios web siguen sin abrirse.
    - **Se abre, y Salud del internet dice que tu internet está caído:** no es Home Radar.
      Reinicia el router y, si no se arregla, llama a tu compañía de internet.
    - **Se abre y dice que tu internet funciona:** si los sitios web siguen sin abrirse,
      sigue con el paso 3.
-3. Deja el router como estaba: abre su página de configuración, ve a la configuración de
-   DNS y vuelve a poner el valor que tenías antes. Si no lo anotaste, elige **Automático** o
-   deja las casillas vacías. La página del router se abre aunque no haya internet.
+3. Deja el router como estaba. En un navegador, escribe la dirección del router (muchas
+   veces `192.168.0.1` o `192.168.1.1`) e inicia sesión. La dirección y la contraseña suelen
+   estar en una etiqueta del router. Busca la configuración de DNS, que suele estar en
+   Internet, WAN, LAN o DHCP, y vuelve a poner el valor que tenías antes. Si no lo anotaste,
+   elige **Automático** o deja las casillas vacías. La página del router se abre aunque no
+   haya internet. Si no se abre, desenchufa el router, vuelve a enchufarlo y espera cinco
+   minutos.
 4. Guarda y luego apaga y enciende el Wi-Fi en cada dispositivo.
 
 Si cambiaste el DNS en dispositivos sueltos y no en el router, vuelve a ponerlo en
@@ -48,7 +55,10 @@ dirección anterior, la nueva y qué hacer:
 2. Busca el servidor DNS con la dirección anterior y cámbialo por la nueva. Si lo
    configuraste dispositivo por dispositivo, cámbialo en cada uno.
 3. Guarda y luego apaga y enciende el Wi-Fi en todos tus dispositivos.
-4. En la página Protección, presiona **Sí, ya lo cambié**. La alerta se cierra.
+4. En la página Protección, presiona **Sí, ya lo cambié**. La alerta se cierra, y la página
+   dice **Esperando a tus dispositivos** hasta que el primero consulte en la dirección nueva.
+   Si ninguno lo hace en diez minutos, vuelve a mostrar los pasos del router.
+5. Imprime de nuevo la tarjeta de rescate: la del refrigerador tiene la dirección anterior.
 
 Si la computadora vuelve a su dirección anterior, la alerta se cierra sola. **Probar mi
 protección** no la cierra: esa prueba se hace dentro de la computadora, así que puede salir
@@ -76,13 +86,24 @@ Abre Protección, luego **Configura la protección** y busca **Conserva esta dir
 Una VPN, o un cable conectado además del Wi-Fi, no cuenta como cambio mientras la
 computadora conserve su dirección. Tampoco cuenta que la computadora duerma, que no haya
 red o que el router se esté reiniciando. Si la computadora está en otra red, por ejemplo una
-laptop fuera de casa, el mensaje dice que no cambies nada.
+laptop fuera de casa, el mensaje dice que no cambies nada y deja cerrados los pasos del
+router. La casa de un amigo puede usar el mismo rango de direcciones que la tuya, y entonces
+Home Radar no puede notar la diferencia. Si la laptop está fuera de casa, tampoco cambies
+nada.
+
+### Cable y Wi-Fi a la vez
+
+En ese caso la computadora tiene dos direcciones, y Home Radar no puede ver cuál tiene tu
+router. La página Protección te lo pregunta. Mira el servidor DNS en tu router y elige el
+mismo, y la revisión vigilará esa dirección.
 
 ### Dónde la revisión tiene límites
 
 - **Docker en modo puente** (también Docker Desktop en Mac y Windows): el contenedor no
   puede ver la dirección de la computadora, y la página lo dice. Reserva la dirección de la
-  computadora que ejecuta Docker. Con la red del host, la revisión funciona normalmente.
+  computadora que ejecuta Docker. En Linux, con la red del host, la revisión funciona
+  normalmente. Docker Desktop ejecuta los contenedores en su propia máquina virtual, así que
+  ahí la red del host no ayuda.
 - **Windows y Mac:** Home Radar ve la dirección, pero no sabe si es fija ni cuál es la
   dirección física, así que siempre sugiere una reserva.
 - **Modo de demostración:** no se revisa nada y las direcciones que ves son inventadas.

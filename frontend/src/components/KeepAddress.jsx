@@ -1,16 +1,16 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { Icon } from "../icons";
 import { CopyValue } from "./CopyValue";
 import { setAddressReserved } from "../lib/protectionApi";
+import { useSaving } from "../hooks/useSaving";
 import { t } from "../lib/i18n";
-import { tServer } from "../lib/serverText";
 
 // Phones and computers can invent a Wi-Fi hardware address; the second digit gives it away.
 const looksPrivate = (mac) => /^.[26AE]/i.test(mac || "");
 
 function FixedAddress({ address }) {
   return <details className="isp-note" open={address.keeps_changing || undefined}>
-    <summary>{t("If the address keeps changing")}</summary>
+    <summary>{t("If your router can't do this, or the address keeps changing")}</summary>
     {address.keeps_changing && <p><b>{t("It has changed {count} times in the last three months.", { count: address.changes })}</b></p>}
     <p>{t("Try the reservation above first. If your router can't do that, give this computer a fixed address yourself. Home Radar can't change its own address, so this happens in the computer's own settings:")}</p>
     <ol className="step-list">
@@ -44,21 +44,21 @@ function Ipv6Hint({ servers }) {
 // "Keep this address": why it matters, how to reserve it in the router, and a green tick once
 // it is steady. `address` is the `address` block of GET /protection/setup.
 export function KeepAddress({ address, as: Heading = "h3", onChange }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, save, button } = useSaving();
+  const answer = useRef(null); // the green line, or the button that is there without it
+  const pressed = useRef(false);
+  const reserved = Boolean(address?.reserved);
+  // The button that was pressed disappears, so focus moves to what took its place.
+  useEffect(() => {
+    if (pressed.current) answer.current?.focus();
+    pressed.current = false;
+  }, [reserved]);
   if (!address || address.state === "no_network") return null;
-  const save = async (reserved) => {
-    setBusy(true);
-    setError("");
-    try {
-      const next = await setAddressReserved(address.address, reserved);
-      onChange?.(next);
-    } catch (err) {
-      setError(tServer(err.message) || t("That didn't work. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const setReserved = (value) => save(async () => {
+    const next = await setAddressReserved(address.address, value);
+    pressed.current = true;
+    onChange?.(next);
+  });
   const title = <Heading>{t("Keep this address")}</Heading>;
   if (address.state === "unknown") return <div className="dns-guide-step keep-address" data-testid="keep-address">
     {title}
@@ -70,12 +70,12 @@ export function KeepAddress({ address, as: Heading = "h3", onChange }) {
   return <div className="dns-guide-step keep-address" data-testid="keep-address">
     {title}
     {address.simulated && <p><em className="sim-tag">{t("Simulated")}</em> {t("This is a demo, so these addresses are made up.")}</p>}
-    <div role="status">{steady && <p className="notice good address-steady"><Icon name="check" /><span>{address.reserved
-      ? t("Done. Your router keeps {address} for this computer.", { address: address.address })
+    <div role="status">{steady && <p className="notice good address-steady" ref={reserved ? answer : undefined} tabIndex={-1}><Icon name="check" /><span>{address.reserved
+      ? t("Done. You told us your router keeps {address} for this computer.", { address: address.address })
       : t("Good: this computer has a fixed address, so {address} stays the same.", { address: address.address })}</span></p>}</div>
     {steady
       ? address.reserved
-        ? <p><button type="button" className="text-button" onClick={() => save(false)} disabled={busy}>{t("It's not reserved any more")}</button></p>
+        ? <p><button type="button" className="text-button" onClick={() => setReserved(false)} {...button}>{t("Undo: I haven't reserved it")}</button></p>
         : <p className="subtle">{t("If you can, reserve it in your router too, so no other device gets the same number.")}</p>
       : <>
         <p>{address.temporary === null
@@ -85,12 +85,12 @@ export function KeepAddress({ address, as: Heading = "h3", onChange }) {
           <li>{t("Open your router's settings page and sign in.")}{address.router && <> {t("It's usually at {address}.", { address: address.router })}</>}</li>
           <li>{t("Look for “Address reservation”, “DHCP reservation” or “Static lease”. It's often under LAN or DHCP.")}</li>
           <li>{address.mac
-            ? <>{t("Pick this computer from the list, or type its hardware address (MAC):")}<CopyValue small value={address.mac} label={t("Hardware address {address}", { address: address.mac })} /></>
+            ? <>{t("Pick this computer from the list, or type its hardware address (MAC):")}<CopyValue small hardware value={address.mac} label={t("Hardware address {address}", { address: address.mac })} /></>
             : t("Pick this computer from the list. It's the device with the address {address}.", { address: address.address })}</li>
           <li>{t("Enter {address} as the address to keep, and save.", { address: address.address })}</li>
         </ol>
         {looksPrivate(address.mac) && <p className="notice warn">{t("This hardware address may be a private one that changes by itself. If this computer uses Wi-Fi, turn off private or random addresses for your network first, then reload this page.")}</p>}
-        <p><button type="button" className="primary" onClick={() => save(true)} disabled={busy || address.simulated}>{busy ? t("Saving…") : t("I've reserved it")}</button></p>
+        <p><button type="button" className="primary" ref={answer} onClick={() => setReserved(true)} disabled={address.simulated} {...button}>{busy ? t("Saving…") : t("I've reserved it")}</button></p>
       </>}
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!steady && <FixedAddress key={String(address.keeps_changing)} address={address} />}

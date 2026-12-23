@@ -8,6 +8,7 @@ button, .button {
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 button:hover:not(:disabled), .button:hover { background: var(--surface-2); border-color: var(--control-border); }
+button[aria-disabled="true"] { opacity: 0.7; cursor: progress; }
 button .icon { width: 17px; height: 17px; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--accent-shadow); }
 .primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }

@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn() }));
@@ -9,6 +9,8 @@ vi.mock("../api", () => ({ api: mocks.api, getStoredToken: () => null, tokenRead
 import { DnsSetupGuide } from "./DnsSetupGuide";
 import { KeepAddress } from "./KeepAddress";
 import { RescueCardButton, RescueSheet, dashboardUrl } from "./RescueCard";
+import { overviewHeadline } from "../insights";
+import { Alerts } from "../pages/Alerts";
 import { ProtectionBanner } from "./ProtectionBanner";
 import { AlertGuide } from "./AlertGuide";
 import { Protection } from "../pages/Protection";
@@ -34,12 +36,19 @@ const status = (over = {}) => ({
   level: "unprotected", protected_devices: 0, total_devices: 3, dns_filtering_enabled: true, dns: { listening: true, answering: true },
   headline: "x", devices: [], lan_ip: "192.168.1.73", address: moved, ...over,
 });
-const ALERT = { id: 1, severity: "critical", device_id: null, created_at: "2026-01-01T12:00:00Z", title: "Home Radar's address changed",
-  // Word for word what backend/monitor/address_guard.py alert_text() writes.
-  description: "This computer was at 192.168.1.50 and is now at 192.168.1.73. Any router or device still set to 192.168.1.50 can't look up websites, so the internet may seem down at home. To fix it, open your router's settings, find the DNS server 192.168.1.50 and change it to 192.168.1.73. Then turn Wi-Fi off and back on, on all your devices. When that is done, open Protection in Home Radar and choose \"Yes, I moved it\". It is also using a different connection than before (cable or Wi-Fi). Going back to that one fixes it too. This is a different network than before. If this computer is away from home or using a VPN, change nothing: bring it back home or turn the VPN off." };
+// Word for word what backend/monitor/address_guard.py alert_text() writes: tests/test_protection_copy.py compares them.
+const DESCRIPTIONS = {
+  moved: "This computer was at 192.168.1.50 and is now at 192.168.1.73. Any router or device still set to 192.168.1.50 can't look up websites, so the internet may seem down at home. If this computer is away from home right now, change nothing. To fix it, open your router's settings, find the DNS server 192.168.1.50 and change it to 192.168.1.73. Then turn Wi-Fi off and back on, on all your devices. When that is done, open Protection in Home Radar and choose \"Yes, I moved it\". It is also using a different connection than before (cable or Wi-Fi). Going back to that one fixes it too.",
+  unused: "This computer was at 192.168.1.50 and is now at 192.168.1.73. No other device has used Home Radar yet, so this only matters if your router or a device is set to 192.168.1.50. If this computer is away from home right now, change nothing. To fix it, open your router's settings, find the DNS server 192.168.1.50 and change it to 192.168.1.73. Then turn Wi-Fi off and back on, on all your devices. When that is done, open Protection in Home Radar and choose \"Yes, I moved it\".",
+  away: "This computer was at 192.168.1.50 and is now at 10.0.0.9. This is a different network than before. If this computer is away from home or using a VPN, change nothing: bring it back home or turn the VPN off. If it is at home and you have a new router, set the DNS server in the router's settings to 10.0.0.9. Then turn Wi-Fi off and back on, on all your devices. When that is done, open Protection in Home Radar and choose \"Yes, I moved it\".",
+};
+const ALERT = { id: 1, severity: "critical", device_id: null, alert_key: "address-moved", created_at: "2026-01-01T12:00:00Z", title: "Home Radar's address changed", description: DESCRIPTIONS.moved };
+
 
 beforeEach(() => { mocks.api.mockReset(); });
 afterEach(() => { setLanguage("en"); document.body.className = ""; vi.unstubAllGlobals(); });
+
+const FIXED = "If your router can't do this, or the address keeps changing";
 
 describe("Keep this address", () => {
   it("explains why, shows the MAC to type and turns green once reserved", async () => {
@@ -53,16 +62,53 @@ describe("Keep this address", () => {
     await userEvent.click(screen.getByRole("button", { name: "I've reserved it" }));
     expect(mocks.api).toHaveBeenCalledWith("/protection/address/reserved", { method: "POST", body: JSON.stringify({ address: "192.168.1.50", reserved: true }) });
     rerender(<KeepAddress address={onChange.mock.calls[0][0]} onChange={onChange} />);
-    expect(screen.getByText("Done. Your router keeps 192.168.1.50 for this computer.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "It's not reserved any more" }));
+    const done = screen.getByText("Done. You told us your router keeps 192.168.1.50 for this computer.");
+    expect(done.closest("p")).toHaveFocus();
+    mocks.api.mockResolvedValue(address());
+    await userEvent.click(screen.getByRole("button", { name: "Undo: I haven't reserved it" }));
     expect(mocks.api).toHaveBeenLastCalledWith("/protection/address/reserved", { method: "POST", body: JSON.stringify({ address: "192.168.1.50", reserved: false }) });
+    rerender(<KeepAddress address={onChange.mock.calls[1][0]} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: "I've reserved it" })).toHaveFocus();
+  });
+
+  it("keeps the keyboard on the button while it saves and after an error, and saves once", async () => {
+    let fail;
+    mocks.api.mockReturnValue(new Promise((resolve, reject) => { fail = reject; }));
+    render(<KeepAddress address={address()} />);
+    const button = screen.getByRole("button", { name: "I've reserved it" });
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(button).toHaveFocus();
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.api).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new Error("offline")));
+    expect(screen.getByRole("alert")).toHaveTextContent("offline");
+    expect(button).toHaveFocus();
+    expect(button).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("does not take the focus when the answer changes by itself", () => {
+    const { rerender } = render(<KeepAddress address={address()} />);
+    rerender(<KeepAddress address={address({ reserved: true, state: "steady" })} />);
+    expect(document.body).toHaveFocus();
+  });
+
+  it("gives the two copy buttons in the guide their own names", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: async () => {} } });
+    render(<DnsSetupGuide setup={setup()} />);
+    expect(screen.getByRole("button", { name: "Copy address" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy hardware address" }));
+    expect(await screen.findByText("Hardware address copied.")).toBeInTheDocument();
+    expect(screen.queryByText("Address copied.")).toBeNull();
   });
 
   it("is green for a fixed address without asking for anything", () => {
     render(<KeepAddress address={address({ state: "steady", temporary: false })} />);
     expect(screen.getByText(/has a fixed address, so 192\.168\.1\.50 stays the same/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "I've reserved it" })).toBeNull();
-    expect(screen.queryByText("If the address keeps changing")).toBeNull();
+    expect(screen.queryByText(FIXED)).toBeNull();
   });
 
   it("says when it cannot tell, and works without a MAC", () => {
@@ -74,9 +120,9 @@ describe("Keep this address", () => {
 
   it("opens the fixed address steps when the address keeps changing, and never offers to do it", () => {
     const { rerender } = render(<KeepAddress address={address()} />);
-    expect(screen.getByText("If the address keeps changing").closest("details").open).toBe(false);
+    expect(screen.getByText(FIXED).closest("details").open).toBe(false);
     rerender(<KeepAddress address={address({ keeps_changing: true, changes: 3 })} />);
-    const details = screen.getByText("If the address keeps changing").closest("details");
+    const details = screen.getByText(FIXED).closest("details");
     expect(details.open).toBe(true);
     expect(within(details).getByText("It has changed 3 times in the last three months.")).toBeInTheDocument();
     expect(within(details).getByText(/Home Radar can't change its own address/)).toBeInTheDocument();
@@ -143,8 +189,12 @@ describe("when the address moved", () => {
     expect(screen.queryByText("Your devices aren't protected yet")).toBeNull();
     await userEvent.click(within(notice).getByRole("button", { name: "Yes, I moved it" }));
     expect(mocks.api).toHaveBeenCalledWith("/protection/address/confirm", { method: "POST", body: JSON.stringify({ address: "192.168.1.73" }) });
-    const thanks = await screen.findByText(/now expects your devices at 192\.168\.1\.73/);
-    await waitFor(() => expect(thanks.closest("p")).toHaveFocus());
+    const thanks = await screen.findByTestId("address-confirmed");
+    expect(thanks).toHaveTextContent("now expects your devices at 192.168.1.73");
+    await waitFor(() => expect(thanks).toHaveFocus());
+    // The card on the fridge has the old address now.
+    expect(thanks).toHaveTextContent("Your printed rescue card has the old address. Print a new one.");
+    expect(within(thanks).getByRole("button", { name: "Open the rescue card" })).toBeInTheDocument();
     expect(screen.queryByTestId("address-moved")).toBeNull();
     expect(screen.getByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
   });
@@ -154,15 +204,117 @@ describe("when the address moved", () => {
     render(<Protection />);
     await userEvent.click(await screen.findByRole("button", { name: "Yes, I moved it" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("isn't connected to your network");
-    expect(screen.getByRole("button", { name: "Yes, I moved it" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Yes, I moved it" })).toHaveFocus();
   });
 
-  it("tells someone away from home to change nothing", async () => {
-    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : status({ address: { ...moved, other_network: true, other_connection: true } })));
+  it("on another network asks first, and keeps the router steps closed", async () => {
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : status({ address: { ...moved, address: "10.0.0.9", other_network: true } })));
     render(<Protection />);
     const notice = await screen.findByTestId("address-moved");
-    expect(within(notice).getByText(/away from home or using a VPN, change nothing/)).toBeInTheDocument();
+    expect(within(notice).getByRole("heading", { name: "Home Radar is on a different network" })).toBeInTheDocument();
+    expect(within(notice).getByText(/away from home or using a VPN\? Then change nothing\./)).toBeInTheDocument();
+    expect(notice).not.toHaveTextContent("You can fix it in a few minutes");
+    const steps = within(notice).getByText("It's at home and I have a new router").closest("details");
+    expect(steps.open).toBe(false);
+    expect(within(steps).getByText(/^Set the DNS server to 10\.0\.0\.9\./)).toBeInTheDocument();
+    expect(within(steps).getByText("Yes, I moved it")).toBeInTheDocument();
+    expect(within(notice).getAllByText("Yes, I moved it")).toHaveLength(1);
+  });
+
+  it("says what it knows: the router may still have the old address, or nobody used Home Radar yet", async () => {
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : status({ address: { ...moved, in_use: true, other_connection: true } })));
+    const { unmount } = render(<Protection />);
+    let notice = await screen.findByTestId("address-moved");
+    expect(notice).toHaveTextContent("it may still send devices to the old address");
+    expect(notice).toHaveTextContent("Is this computer away from home right now? Then change nothing.");
     expect(within(notice).getByText(/from cable to Wi-Fi/)).toBeInTheDocument();
+    unmount();
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : status({ address: { ...moved, in_use: false } })));
+    render(<Protection />);
+    notice = await screen.findByTestId("address-moved");
+    expect(notice).toHaveTextContent("No other device has used Home Radar yet");
+    expect(notice).not.toHaveTextContent("websites don't open at home");
+  });
+
+  it("puts a filter that isn't running before the address, on Home too", async () => {
+    const stopped = status({ dns: { listening: false, answering: null }, headline: "Web filtering is switched on but isn't running right now, so your devices are not protected." });
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : stopped));
+    const { unmount } = render(<Protection />);
+    expect(await screen.findByText(/isn't running right now/)).toBeInTheDocument();
+    expect(screen.queryByTestId("address-moved")).toBeNull();
+    unmount();
+    render(<ProtectionBanner status={stopped} />);
+    expect(screen.getByTestId("protection-banner")).toHaveTextContent("isn't running right now");
+  });
+
+  const waitingStatus = (overdue, over = {}) => status({
+    headline: "Waiting for your devices to find the new address. This can take a few minutes.",
+    address: address({ address: "192.168.1.73", expected: "192.168.1.73", waiting: { old: "192.168.1.50", since: "2026-01-01T12:00:00+00:00", overdue } }), ...over,
+  });
+
+  it("waits for the devices after the family's word, then turns green by itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval"] });
+    try {
+      let answer = waitingStatus(false);
+      mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : answer));
+      render(<Protection />);
+      expect(await screen.findByRole("heading", { name: "Waiting for your devices" })).toBeInTheDocument();
+      expect(screen.getByText(/^Waiting for your devices to find the new address/)).toBeInTheDocument();
+      expect(screen.getByTestId("address-confirmed")).toHaveTextContent("Print a new one."); // also after a reload
+      expect(screen.queryByRole("heading", { name: "Your devices are protected" })).toBeNull();
+      answer = status({ level: "protected", protected_devices: 3, address: address({ address: "192.168.1.73", expected: "192.168.1.73" }) });
+      act(() => { vi.advanceTimersByTime(21_000); });
+      expect(await screen.findByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+      expect(screen.getByTestId("protection-news")).toHaveTextContent("Your devices are protected");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the router steps again when no device came", async () => {
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : waitingStatus(true)));
+    const { unmount } = render(<Protection />);
+    const notice = await screen.findByTestId("address-not-found");
+    expect(within(notice).getByText(/^Make sure the DNS server is 192\.168\.1\.73, not 192\.168\.1\.50\./)).toBeInTheDocument();
+    expect(within(notice).getByRole("button", { name: "Open the rescue card" })).toBeInTheDocument();
+    unmount();
+    render(<ProtectionBanner status={waitingStatus(true)} />);
+    expect(screen.getByRole("button", { name: "See how to fix it" })).toBeInTheDocument();
+  });
+
+  it("notices a move while the page is open: a new alert, or coming back to the tab", async () => {
+    let answer = status({ level: "protected", protected_devices: 3, address: address() });
+    mocks.api.mockImplementation(async (path) => (path === "/protection/setup" ? setup() : answer));
+    const { rerender } = render(<Protection openAlerts={1} />);
+    expect(await screen.findByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+    expect(screen.getByTestId("protection-news")).toBeEmptyDOMElement();
+    answer = status();
+    rerender(<Protection openAlerts={2} />);
+    expect(await screen.findByTestId("address-moved")).toBeInTheDocument();
+    expect(screen.getByTestId("protection-news")).toHaveTextContent("Home Radar's address changed");
+    answer = status({ level: "protected", protected_devices: 3, address: address() });
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(await screen.findByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+    mocks.api.mockRejectedValue(new Error("offline")); // a look that fails changes nothing
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.getByRole("heading", { name: "Your devices are protected" })).toBeInTheDocument();
+  });
+
+  it("asks which address the router has when this computer has two", async () => {
+    let answer = status({ level: "protected", protected_devices: 3, address: address({ address: "192.168.1.73", expected: null, choices: ["192.168.1.73", "192.168.1.50"] }) });
+    mocks.api.mockImplementation(async (path, options = {}) => {
+      if (options.method !== "POST") return path === "/protection/setup" ? setup() : answer;
+      answer = status({ level: "protected", protected_devices: 3, address: address({ choices: [] }) });
+      return answer.address;
+    });
+    render(<Protection />);
+    const panel = await screen.findByTestId("address-choice");
+    await userEvent.click(within(panel).getByRole("button", { name: "192.168.1.50" }));
+    expect(mocks.api).toHaveBeenCalledWith("/protection/address/confirm", { method: "POST", body: JSON.stringify({ address: "192.168.1.50" }) });
+    const thanks = await screen.findByTestId("address-confirmed");
+    await waitFor(() => expect(thanks).toHaveFocus());
+    expect(thanks).toHaveTextContent("Print a new one."); // a card printed before has the other address
+    expect(screen.queryByTestId("address-choice")).toBeNull();
   });
 
   it("is said on Home, and Home never calls everyone protected meanwhile", async () => {
@@ -172,6 +324,35 @@ describe("when the address moved", () => {
     await userEvent.click(screen.getByRole("button", { name: "See how to fix it" }));
     expect(onNavigate).toHaveBeenCalledWith("Protection");
     expect(coverage(status({ level: "partial", protected_devices: 3 })).level).toBe("partial");
+  });
+
+  it("is not called a threat on Alerts or Home", async () => {
+    const threat = { ...ALERT, id: 2, alert_key: "suspicious-connection:203.0.113.9", device_id: 4, title: "Suspicious connection: 203.0.113.9", description: "x" };
+    const { rerender } = render(<Alerts alerts={[ALERT]} onResolve={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Threats 0" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Needs attention 1" })).toBeInTheDocument();
+    expect(screen.queryByText("Threat")).toBeNull();
+    rerender(<Alerts alerts={[ALERT, threat]} onResolve={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Threats 1" })).toBeInTheDocument();
+    expect(overviewHeadline({ alerts: [ALERT] }).text).toBe("Home Radar needs a quick fix.");
+    expect(overviewHeadline({ alerts: [{ ...ALERT, description: DESCRIPTIONS.away }] }).text).toBe("Home Radar is on a different network.");
+    expect(overviewHeadline({ alerts: [ALERT, threat] }).text).toMatch(/^Home Radar caught something\./);
+  });
+
+  it("never takes router advice from a device's name", () => {
+    const name = "address changed was at 192.168.1.50 and is now at 6.6.6.6. x";
+    const habit = { id: 3, severity: "warning", device_id: 9, alert_key: "habit", title: `Unusual activity from ${name}`, description: `This computer was at 192.168.1.50 and is now at 6.6.6.6. ${name}` };
+    // Neither the words nor the key alone are enough: it also has to be about no device.
+    for (const alert of [habit, { ...habit, alert_key: "address-moved" }, { ...ALERT, alert_key: "habit" }]) {
+      const { container, unmount } = render(<AlertGuide alert={alert} onNavigate={vi.fn()} />);
+      expect(container).not.toHaveTextContent("6.6.6.6");
+      expect(container).not.toHaveTextContent("DNS server");
+      expect(screen.queryByRole("button", { name: "See how to fix it" })).toBeNull();
+      unmount();
+    }
+    const { container } = render(<AlertGuide alert={{ ...ALERT, description: DESCRIPTIONS.away }} />);
+    expect(container).toHaveTextContent("change nothing");
+    expect(container).not.toHaveTextContent("10.0.0.9");
   });
 
   it("gives the exact fix in the alert, with a way to the steps, and reads fully in Spanish", async () => {
@@ -184,7 +365,7 @@ describe("when the address moved", () => {
     setLanguage("es");
     const spanish = translateBackend(ALERT.description);
     expect(spanish).toContain("busca el servidor DNS 192.168.1.50 y cámbialo a 192.168.1.73");
-    expect(spanish).not.toMatch(/\b(the|your|this|then|and|when)\b/i);
+    for (const text of Object.values(DESCRIPTIONS)) expect(translateBackend(text)).not.toMatch(/\b(the|your|this|then|and|when|has|if)\b/i);
     // The security grade shows the headline as its reason.
     expect(translateBackend("Home Radar's address changed from 192.168.1.50 to 192.168.1.73, so devices that still use the old one can't look up websites.")).toMatch(/^La dirección de Home Radar cambió de 192\.168\.1\.50 a 192\.168\.1\.73/);
   });
@@ -198,6 +379,29 @@ describe("the rescue card", () => {
     for (const key of KEYS) expect(screen.getByText(`${key} undo`)).toBeInTheDocument();
     for (const label of ["Name", "Phone", "Old DNS value (write it down before you change it)", "Home Radar's address"]) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByText("192.168.1.50")).toBeInTheDocument();
+    // A phone that was never paired shows a code screen instead of the dashboard.
+    expect(screen.getByText("It asks for a six-digit code:").closest("li")).toHaveTextContent("do part 2 if websites still don't open.");
+  });
+
+  it("undoes the address that is still in the router after a move", () => {
+    const typed = "Find the DNS settings, usually under Internet, WAN, LAN or DHCP, where 192.168.1.50 was typed in.";
+    render(<RescueSheet setup={setup({ recommended_dns: "192.168.1.73", undo_address: "192.168.1.50", undo_steps: { router: [typed] }, address: moved })} language="es" />);
+    expect(screen.getByText(/donde se escribió 192\.168\.1\.50\.$/)).toBeInTheDocument();
+    expect(screen.getByText("192.168.1.73")).toBeInTheDocument(); // where Home Radar opens now
+  });
+
+  it("asks for the addresses a container can't see, and uses the one the page was opened at", () => {
+    const docker = setup({ recommended_dns: null, undo_address: null, undo_steps: { router: ["Find the DNS settings, usually under Internet, WAN, LAN or DHCP, where this appliance's IP address was typed in."] }, address: address({ state: "unknown", address: null, router: null }) });
+    const { unmount } = render(<RescueSheet setup={docker} language="en" />);
+    expect(screen.getByText("Home Radar's address (write it here)")).toBeInTheDocument();
+    expect(screen.getByText("Your router's address (write it here)")).toBeInTheDocument();
+    expect(screen.getByText(/type Home Radar's address from the box above/)).toBeInTheDocument();
+    unmount();
+    vi.stubGlobal("location", { ...window.location, hostname: "192.168.1.60", port: "8000", protocol: "http:" });
+    render(<RescueSheet setup={docker} language="en" />);
+    expect(screen.getByText("192.168.1.60")).toBeInTheDocument();
+    expect(screen.getByText(/open http:\/\/192\.168\.1\.60:8000/)).toBeInTheDocument();
+    expect(screen.getByText(/where 192\.168\.1\.60 was typed in\.$/)).toBeInTheDocument();
   });
 
   it("offers the other language without changing the dashboard's, and prints that one", async () => {

@@ -5,7 +5,7 @@ import { blockStats, coverage } from "../lib/blockStats";
 import { householdGrade } from "../lib/grade";
 import { t, tc } from "../lib/i18n";
 import { serverText } from "../lib/serverText";
-import { severityInfo } from "../lib/status";
+import { alertInfo } from "../lib/status";
 import { timeAgo } from "../lib/time";
 import { useHouseholdChecks } from "../hooks/useHouseholdChecks";
 import { useProtectionStatus } from "../hooks/useProtectionStatus";
@@ -86,7 +86,7 @@ export function Overview({ data, onNavigate, onSelect, onOpenReport, freshAlertI
       <article className="panel attention">
         <header><h2>{t("Needs your attention")}</h2>{alerts.length > 0 && <button className="text-button" onClick={() => onNavigate("Alerts")}>{t("See all")}</button>}</header>
         {alerts.slice(0, 3).map((alert) => {
-          const severity = severityInfo(alert.severity);
+          const severity = alertInfo(alert);
           return <button key={alert.id} className={`attention-row${freshAlertIds.has(alert.id) ? " alert-new" : ""}`} onClick={() => onNavigate("Alerts")}>
             <i className={`sev ${severity.tone}`} aria-hidden="true" />
             <span><strong>{serverText(alert.title)}</strong><SimulatedTag alert={alert} /><small>{explainAlert(alert).meaning}</small></span>

@@ -14,6 +14,18 @@ export function severityInfo(severity) {
   return { tone: "info", label: t("For your information") };
 }
 
+// The one alert about Home Radar itself: this computer's address changed. It is recognised by
+// what the server sets, never by its words, because a device can choose its own name and
+// names appear in the titles and descriptions of other alerts.
+export function isAddressAlert(alert) {
+  return alert?.alert_key === "address-moved" && alert.device_id == null;
+}
+
+// The same for a whole alert. A changed address needs attention, but nobody attacked anything.
+export function alertInfo(alert) {
+  return isAddressAlert(alert) ? { tone: "warn", label: t("Needs attention") } : severityInfo(alert?.severity);
+}
+
 export function stateLabel(device) {
   if (device.is_authorized === 1) return { key: "trusted", label: t("Trusted") };
   if (device.is_authorized === 2) return { key: "blocked", label: t("Blocked") };

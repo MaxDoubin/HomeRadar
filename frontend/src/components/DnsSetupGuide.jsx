@@ -4,6 +4,7 @@ import { CopyValue } from "./CopyValue";
 import { KeepAddress } from "./KeepAddress";
 import { RescueCardButton } from "./RescueCard";
 import { DEVICE_TABS } from "../lib/deviceTabs";
+import { NO_ADDRESS, openedAt } from "../lib/homeAddress";
 import { getProtectionSetup } from "../lib/protectionApi";
 import { t } from "../lib/i18n";
 import { usePrintSheet } from "../hooks/usePrintSheet";
@@ -12,11 +13,7 @@ import { tServer } from "../lib/serverText";
 const PRINT_CLASS = "printing-dns-setup";
 
 // The values the server bakes into its setup sentences, so they can be translated.
-// With no known address the server writes this phrase where the address would go.
-const NO_ADDRESS = "this appliance's IP address";
 const stepVars = (address) => ({ address: address || NO_ADDRESS });
-
-const PRIVATE_IPV4 = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/;
 
 // The one-page sheet that "Print setup instructions" prints. While printing it is mounted
 // directly under <body> so the print stylesheet can hide every other top-level element,
@@ -68,7 +65,7 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChan
 
   const address = setup.recommended_dns || setup.lan_ip;
   const container = setup.address?.state === "unknown";
-  const openedAt = PRIVATE_IPV4.test(window.location.hostname) ? window.location.hostname : null;
+  const opened = openedAt();
   const steps = setup.router_steps || [];
   const osSteps = setup.os_steps || {};
   const notes = setup.isp_notes || [];
@@ -92,7 +89,7 @@ export function DnsSetupGuide({ setup: provided, headingLevel = 2, onAddressChan
       <Sub>{t("The address to use")}</Sub>
       {address
         ? <><p>{t("Type this as the DNS server:")}</p><CopyValue value={address} label={t("DNS address {address}", { address })} /></>
-        : container ? <p>{t("Home Radar runs inside a container (Docker), so it can't see this computer's address. Use the address of the computer that runs Docker. Your router's list of devices shows it.")}{openedAt && <> {t("You opened this page at {address}, so it's probably that one.", { address: openedAt })}</>}</p>
+        : container ? <p>{t("Home Radar runs inside a container (Docker), so it can't see this computer's address. Use the address of the computer that runs Docker. Your router's list of devices shows it.")}{opened && <> {t("You opened this page at {address}, so it's probably that one.", { address: opened })}</>}</p>
         : <p className="subtle">{t("Home Radar couldn't work out its own address on your network. Check that this computer is connected to your home Wi-Fi or Ethernet, then reload.")}</p>}
       {setup.port_note && <div className="notice warn" role="note"><p>{tServer(setup.port_note, { port: setup.dns_port })}</p></div>}
     </div>
