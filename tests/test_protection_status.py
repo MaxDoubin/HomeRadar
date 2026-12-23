@@ -236,6 +236,27 @@ def test_self_test_timeout(client, auth_headers, monkeypatch, tmp_path):
     assert "in time" in body["allowed_test"]["detail"] and "in time" in body["blocked_test"]["detail"]
 
 
+def test_self_test_on_a_new_install_without_internet_names_the_internet(client, auth_headers, monkeypatch, tmp_path):
+    _load(monkeypatch, tmp_path, set())
+
+    def no_answer(name):
+        raise TimeoutError
+
+    _patch_dns(monkeypatch, no_answer)
+    monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": None})())
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "running" in summary and "Check your internet connection" in summary
+    # A website Home Radar itself stopped says nothing about the internet connection.
+    _patch_dns(monkeypatch, _own_block)
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "internet connection" not in summary
+    _patch_dns(monkeypatch, no_answer)
+    # A filter that is not running is still called that.
+    monkeypatch.setattr(services, "dns_proxy", type("Proxy", (), {"failure": "port taken"})())
+    summary = client.post("/protection/self-test", headers=auth_headers).json()["summary"]
+    assert "isn't answering as expected" in summary
+
+
 def test_self_test_garbage_reply(client, auth_headers, monkeypatch, tmp_path):
     _load(monkeypatch, tmp_path, {"bad.example.net"})
     _patch_dns(monkeypatch, lambda n: b"junk")

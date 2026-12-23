@@ -142,9 +142,9 @@ host networking on Linux for a full appliance.
 
 ## Native Debian service
 
-Debian 13 (trixie) works as it comes. The dashboard is built with Node.js 20 or newer; Debian
-12 (bookworm) ships Node.js 18, so there the script stops and asks you to install a current
-[Node.js](https://nodejs.org/en/download) first. Ubuntu works too if its Node.js is 20 or newer.
+For Debian 12 and 13, Ubuntu 24.04 and newer versions of both, on a 64-bit PC or a Raspberry
+Pi. The script brings what it needs. Building the dashboard takes a recent Node.js; where the
+system has none, the official one is downloaded, checked, used for the build and deleted again.
 
 ```bash
 git clone https://github.com/MaxDoubin/HomeRadar.git
@@ -152,7 +152,7 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`. To upgrade, `git pull` and run it again: it backs up the database first and keeps your settings.
+The installer builds the dashboard, creates `/opt/homeradar`, stores runtime data in `/var/lib/homeradar`, installs the systemd service and blocklist timer, and creates `/etc/homeradar/homeradar.env`. To upgrade, `git pull` and run it again: it copies the database first, keeps your settings, and puts the previous version back if the new one does not start.
 
 Edit the environment file for your time zone (`HOMERADAR_TIMEZONE`), another port (`HOMERADAR_API_PORT`) or an AbuseIPDB key, then restart. Email is easier to set up in the dashboard, under **Settings → Messages**.
 
@@ -201,38 +201,115 @@ Further retention (override with `HOMERADAR_*` environment variables): events 90
 
 ### Restoring a backup
 
-Restore is an offline, command-line operation. The backups are in the `backups` folder of the data directory, named after the moment they were made. Stop Home Radar, restore one, start it again.
+A restore replaces everything Home Radar knows with what the backup holds. The database from
+just before is kept too, in the folder `pre-restore`. `FILE` below is a backup you downloaded
+from **Settings**, or one of the daily ones, which are named after the moment they were made.
 
-Native Debian service:
+**Native Debian or Ubuntu:**
 
 ```bash
 sudo ls /var/lib/homeradar/backups
 sudo systemctl stop homeradar
-sudo -u homeradar /opt/homeradar/.venv/bin/python /opt/homeradar/scripts/restore_backup.py \
-  /var/lib/homeradar/backups/homeradar-YYYYMMDDTHHMMSS...Z.db --db /var/lib/homeradar/homeradar.db
+sudo /opt/homeradar/.venv/bin/python /opt/homeradar/scripts/restore_backup.py FILE
+sudo systemctl reset-failed homeradar
 sudo systemctl start homeradar
 ```
 
-Docker, however the container was started:
+`reset-failed` makes the system forget earlier crashes. Without it, a Home Radar that kept
+crashing a moment ago may not be allowed to start.
+
+**Docker**, however the container was started. The daily backups:
 
 ```bash
-docker exec homeradar ls /data/backups
+docker exec --user homeradar homeradar ls /data/backups
 docker stop homeradar
-docker run --rm -it --user homeradar --volumes-from homeradar --entrypoint python3 \
-  ghcr.io/maxdoubin/homeradar:latest \
-  scripts/restore_backup.py /data/backups/homeradar-YYYYMMDDTHHMMSS...Z.db
+docker run --rm -it --volumes-from homeradar --entrypoint python3 \
+  "$(docker inspect -f '{{.Config.Image}}' homeradar)" scripts/restore_backup.py /data/backups/FILE
 docker start homeradar
 ```
 
-Add `--dry-run` to check a backup without restoring it. A backup you downloaded has to be copied to the appliance first, for example with `docker cp`.
+For a backup you downloaded, go to its folder first, add `-v "$PWD":/from:ro` after
+`--volumes-from homeradar`, and write `/from/FILE` at the end.
 
-The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Pairing tokens and the email password are not stored in backups and are removed from any file you restore, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`.
+**Desktop app:** quit Home Radar. In its data folder, rename `homeradar.db` to keep it, delete
+`homeradar.db-wal` and `homeradar.db-shm` if they are there, and copy the backup in under the
+name `homeradar.db`. Then open Home Radar again. The folder is `%APPDATA%\desktop` on Windows,
+`~/Library/Application Support/desktop` on a Mac and `~/.config/desktop` on Linux; the daily
+backups are in `backups` inside it.
+
+Afterwards every phone and browser pairs once more, because backups hold no pairing keys. (The
+desktop app pairs with itself.) They do not hold your email password either: type it again under
+**Settings → Weekly email**; Home Radar reminds you. The start-up log shows the code:
+`sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE:"` or
+`docker logs homeradar 2>&1 | grep "PAIRING CODE:"`. It works for 30 minutes; restarting Home
+Radar makes a new one.
+
+Add `--dry-run` to the restore command to check a backup without restoring it.
+
+The script checks `PRAGMA integrity_check`, the core tables and that the backup's schema version is not newer than this release, copies the current database to `pre-restore/` next to it, and atomically swaps in the backup. Started with `sudo`, it works as the owner of the data folder rather than as root. Pairing tokens and the email password are not stored in backups and are removed from any file you restore, so after a restore devices must pair again and you type the email password again under **Settings, Weekly email** (Home Radar reminds you). Backups are written to a hidden temporary name and renamed only after they pass the integrity check; a database upgrade that could lose anything first saves `homeradar.db.pre-v<N>.bak`.
 
 The setup script saves the whole database as `backups/pre-upgrade-<date>.db` before an upgrade. You can restore that file the same way. It is complete for its first day; after that Home Radar takes the passwords and the access token out. The copies in `pre-restore/` and the `.bak` files stay complete, so do not share them. The appliance deletes all of these after 30 days, except the newest of each kind.
 
 ### API limits
 
 Request bodies are limited to 256 KB (`HOMERADAR_MAX_BODY_BYTES`; HTTP 413). Error responses keep `detail` and add `error: {code, message}`. Every response carries `X-HomeRadar-API-Version`. `/alerts` and `/findings` accept optional `limit` (max 1000), `offset` and `severity`; without them the full list is returned as before.
+
+## Upgrading from 1.x
+
+Your devices, rules, alerts, history and settings move over by themselves, and paired phones
+stay paired. Download a backup from **Settings** first; it takes a minute and costs nothing.
+([Restoring a backup](#restoring-a-backup) shows how to use it.)
+How you upgrade depends on how you installed:
+
+- **Native Debian or Ubuntu:** in your download of Home Radar run `git pull`, then
+  `sudo ./scripts/setup.sh`. The new version is built while the old one keeps working. Then the
+  database is converted, which takes seconds in most homes and some minutes with a very long
+  history on an old disk. If anything goes wrong, the old version and its database are put
+  back. The upgrade needs free disk space of about two and a half times the size of the
+  database, and says so before it changes anything.
+- **Docker Compose:** run `git pull`, then
+  `docker compose --env-file .env -f docker/docker-compose.yml up -d --build`. Without
+  `--build` Docker keeps using the old image.
+- **Published Docker image:** first give the image you have a name of its own, as your way
+  back: `docker tag ghcr.io/maxdoubin/homeradar:latest homeradar:before-2.0`. Then run
+  `docker pull ghcr.io/maxdoubin/homeradar:latest` and `docker rm -f homeradar`, and the same
+  `docker run` command as before. Your data is in the `homeradar-data` volume, not in the
+  container.
+- **Desktop app:** close Home Radar and install the new version over the old one. If you still
+  have the old installer, keep it: it is the only way back.
+
+What you will notice afterwards: old "Blocked DNS request" notices are filed as resolved,
+because 2.0 raises alerts only for real threats, and scores are worked out in a new way, so
+the numbers change even though your home did not.
+
+### Going back to 1.x
+
+1.x can open a database that 2.0 has used. It ignores what is new, such as people and weekend
+bedtimes. The download links always give the newest version, so how to go back depends on what
+you have:
+
+- **Native Debian or Ubuntu:** `f79f4ce` is the last 1.x version. In your download of Home Radar:
+
+  ```bash
+  git fetch origin
+  git checkout f79f4ce
+  sudo systemctl stop homeradar
+  sudo systemctl reset-failed homeradar
+  sudo ./scripts/setup.sh
+  ```
+
+  To return to 2.0 later: `git checkout main`, `git pull`, and `sudo ./scripts/setup.sh`.
+- **Docker Compose:** `git checkout f79f4ce`, then the same `up -d --build` command.
+- **Published Docker image:** `docker rm -f homeradar`, then your `docker run` command with
+  `homeradar:before-2.0` as the image, if you named it before upgrading. No 1.x image is
+  published under a name of its own; without yours, use Docker Compose as above.
+- **Desktop app:** install the old version from the installer you kept. There is no 1.x
+  download any more.
+
+To also undo what happened to the data since then, restore the backup you downloaded before
+upgrading ([Restoring a backup](#restoring-a-backup)), while 2.0 is still installed. On a
+native installation the database from just before each upgrade is kept as well, as
+`/var/lib/homeradar/backups/pre-upgrade-<date>.db` (the newest three).
 
 ## Live ISO
 

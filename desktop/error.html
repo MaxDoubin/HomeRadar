@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Home Radar couldn't start</title>
+  <title data-t="errorTitle">Home Radar couldn't start</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -28,37 +28,48 @@
     pre { margin: 10px 0 8px; max-height: 320px; overflow: auto; padding: 14px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); white-space: pre-wrap; word-break: break-word; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
     .log { font-size: 13px; color: var(--muted); }
     .actions { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
-    .button { padding: 8px 16px; border-radius: 10px; background: var(--text); color: var(--bg); text-decoration: none; font-weight: 600; }
-    .button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+    .button { padding: 8px 16px; border: 1px solid transparent; border-radius: 10px; background: var(--text); color: var(--bg); text-decoration: none; font-weight: 600; }
+    .button.secondary { background: var(--surface-2); color: var(--text); border-color: var(--line); }
+    [hidden] { display: none !important; }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Home Radar couldn't start</h1>
-    <p>The app opened, but the part that watches your network stopped before it was ready.</p>
-    <div id="message" class="message"></div>
-    <h2>Things to try</h2>
-    <ol>
-      <li>Quit Home Radar and open it again.</li>
-      <li>Restart your computer, then try once more.</li>
-      <li>If it keeps happening, share the details below when you ask for help.</li>
-    </ol>
+    <h1 id="title" data-t="errorTitle">Home Radar couldn't start</h1>
+    <div id="message" class="message" role="alert"></div>
+    <h2 data-t="thingsToTry">Things to try</h2>
+    <ol id="steps"></ol>
     <p class="actions">
-      <a class="button" href="homeradar-action://retry">Try again</a>
-      <a class="button secondary" href="homeradar-action://open-log">Open log folder</a>
+      <a class="button" href="homeradar-action://retry" id="retry" data-t="retry">Try again</a>
+      <a class="button" href="https://github.com/MaxDoubin/HomeRadar/releases/tag/latest" target="_blank" id="download" data-t="download" hidden>Download Home Radar</a>
+      <a class="button secondary" href="homeradar-action://open-log" id="open-log" data-t="openLog">Open log folder</a>
     </p>
     <details>
-      <summary>Technical details</summary>
+      <summary data-t="details">Technical details</summary>
       <pre id="details"></pre>
-      <p class="log">Full log: <code id="log-path"></code></p>
+      <p class="log"><span data-t="fullLog">Full log:</span> <code id="log-path"></code></p>
     </details>
   </main>
+  <script src="page-text.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
-    document.getElementById("message").textContent = params.get("message") || "Unknown startup error.";
-    document.getElementById("details").textContent = params.get("details") || "No diagnostic output was captured.";
-    document.getElementById("log-path").textContent = params.get("logPath") || "No log path is available.";
+    const text = fillPage(document, navigator.language);
+    const problem = Object.hasOwn(text.problems, params.get("problem")) ? params.get("problem") : "stopped";
+    if (problem === "crashed") {
+      document.title = document.getElementById("title").textContent = text.crashedTitle;
+    }
+    const { message, steps = text.steps, needsDownload = false } = text.problems[problem];
+    document.getElementById("message").textContent = message;
+    // Trying again cannot bring back a missing part or open newer data; installing can.
+    document.getElementById("retry").hidden = needsDownload;
+    document.getElementById("download").hidden = !needsDownload;
+    for (const step of steps) {
+      document.getElementById("steps").appendChild(document.createElement("li")).textContent = step;
+    }
+    document.getElementById("details").textContent = params.get("details") || text.noDetails;
+    document.getElementById("log-path").textContent = params.get("logPath") || text.noLog;
+    document.getElementById("open-log").hidden = !params.get("logPath");
   </script>
 </body>
 </html>

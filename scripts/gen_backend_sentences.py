@@ -267,8 +267,10 @@ def _internet_health(conn) -> Iterator[str]:
     from backend.monitor import internet_health as health
 
     yield health.current_status(conn)["headline"]
-    conn.execute("INSERT INTO health_samples (created_at, gateway_ok, dns_ok, https_ok) VALUES (?, 1, 1, 1)",
+    conn.execute("INSERT INTO health_samples (created_at, gateway_ok, dns_ok, https_ok) VALUES (?, 1, 0, 0)",
                  (NOW.isoformat(),))
+    yield health.current_status(conn)["headline"]  # a new home without internet
+    conn.execute("UPDATE health_samples SET dns_ok = 1, https_ok = 1")
     yield health.current_status(conn)["headline"]
     # Local time, so the sentence reads the same whatever zone this runs in.
     for start_hour, minutes in ((9, 0), (13, 1), (15, 12), (0, 60), (12, 65), (21, 121)):
@@ -315,7 +317,7 @@ def _checks(conn) -> Iterator[str]:
         evidence = [line for line in found["evidence"] if "->" not in line]
         yield from (found["title"], found["description"], found["recommendation"], *evidence)
     calm = [found for found in findings if found["severity"] != "critical"]
-    yield router_checkup.DEMO_SUMMARY
+    yield from (router_checkup.DEMO_SUMMARY, router_checkup.SILENT_SUMMARY)
     yield router_checkup._summary([], None, quiet)
     several = {"enabled": True, "mappings": [mapping, mapping]}
     for some in (calm[:1], findings[:1]):
@@ -426,6 +428,11 @@ def _protection(_conn) -> Iterator[str]:
                     mock.patch.object(protection, "query_dns", side_effect=[normal, listed]):
                 result = protection._run_self_test(Lists([] if picked is None else [SITE]), None)
             yield from (result["summary"], result["allowed_test"]["detail"], result["blocked_test"]["detail"])
+    # A new home without internet: the filter runs, but has no lists and nobody to ask.
+    with mock.patch.object(config, "DNS_ENABLED", True), \
+            mock.patch.object(protection, "query_dns", side_effect=TimeoutError()), \
+            mock.patch.object(protection, "_filter_is_running", return_value=True):
+        yield protection._run_self_test(Lists([]), None)["summary"]
 
 
 def _address(_conn) -> Iterator[str]:

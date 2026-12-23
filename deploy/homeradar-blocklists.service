@@ -9,6 +9,7 @@ Type=oneshot
 User=homeradar
 Group=homeradar
 WorkingDirectory=/opt/homeradar
+Environment=HOMERADAR_DATA_DIR=/var/lib/homeradar HOMERADAR_DB_PATH=/var/lib/homeradar/homeradar.db
 EnvironmentFile=-/etc/homeradar/homeradar.env
 ExecStart=/opt/homeradar/.venv/bin/python scripts/update_blocklists.py
 UMask=0077

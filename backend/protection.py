@@ -410,6 +410,12 @@ def query_dns(name: str) -> SelfTestReply:
     return SelfTestReply(reply.header.rcode, addresses, is_own_block(reply))
 
 
+def _filter_is_running() -> bool:
+    from backend import services
+
+    return services.dns_proxy is not None and not getattr(services.dns_proxy, "failure", None)
+
+
 BLOCKED_CANDIDATES = 3
 _SAMPLE_SIZE = 25  # listed names looked at to find ones the settings really block
 _self_test_lock = threading.Lock()
@@ -443,6 +449,8 @@ def pick_blocked_names(names: list[str]) -> list[str]:
     return picked
 
 
+_TOO_LATE = "No answer came back in time."
+_NOT_RESOLVED = "A normal website didn't resolve. Check the appliance's internet connection."
 _NOT_ANSWERING = "The filter isn't answering on this computer. Restart Home Radar, then try again."
 
 
@@ -451,7 +459,7 @@ def _ask(name: str) -> tuple[SelfTestReply | None, str]:
     try:
         return query_dns(name), ""
     except (socket.timeout, TimeoutError):
-        return None, "No answer came back in time."
+        return None, _TOO_LATE
     except ConnectionRefusedError:
         return None, _NOT_ANSWERING
     except Exception:  # any failure is a failed test
@@ -479,7 +487,7 @@ def _test_allowed(name: str) -> dict:
     elif reply.rcode == RCODE.NOERROR and reply.addresses:
         return {"name": name, "passed": True, "detail": "A normal website looked up fine."}
     else:
-        detail = "A normal website didn't resolve. Check the appliance's internet connection."
+        detail = _NOT_RESOLVED
     return {"name": name, "passed": False, "detail": detail}
 
 
@@ -527,6 +535,11 @@ def _run_self_test(blocklist, categories) -> dict:
     ok = allowed["passed"] and blocked["passed"]
     if ok:
         summary = "Filtering works: normal sites load and known bad sites are blocked."
+    elif allowed["detail"] in (_TOO_LATE, _NOT_RESOLVED) and blocked["name"] is None and _filter_is_running():
+        summary = (
+            "Home Radar is running, but it can't look up websites right now. "
+            "Check your internet connection, then test again."
+        )
     elif not allowed["passed"] and not blocked["passed"]:
         summary = "Home Radar's filter isn't answering as expected. Make sure it is running and listening."
     elif not allowed["passed"]:

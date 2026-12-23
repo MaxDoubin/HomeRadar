@@ -64,6 +64,7 @@ def net(monkeypatch):
 
     monkeypatch.setattr(rc, "http_request", fake_request)
     monkeypatch.setattr(rc, "find_gateway_ip", lambda: GW)
+    monkeypatch.setattr(rc, "probe_gateway", lambda _ip: (True, 1.0))
     monkeypatch.setattr(
         rc, "discover_igd_location", lambda gw, devices: state["location"]
     )
@@ -209,6 +210,41 @@ def test_gateway_from_proc_malformed(tmp_path):
     p.write_text("Iface\tDestination\tGateway\tFlags\neth0\t00000000\tZZ\n"
                  "eth0\t00000000\tXYZ\t0003\n")
     assert rc._gateway_from_proc(str(p)) is None
+
+
+def test_a_router_that_does_not_answer_is_not_called_fine(patched_db, net, monkeypatch):
+    answering = {"ok": False}
+    monkeypatch.setattr(rc, "probe_gateway", lambda ip: (answering["ok"], None))
+    with models.get_conn(patched_db) as conn:
+        add_device(conn, "AA:BB:CC:00:00:01", GW)
+        net["https"] = DOWN  # sign-in page without encryption: one finding
+        before = rc.run_checkup(conn)
+        assert before["findings"]
+        net["http"] = DOWN
+        report = rc.run_checkup(conn)
+        assert report["all_clear"] is False and "didn't answer" in report["summary"]
+        # What was found earlier is not marked as repaired.
+        assert conn.execute(
+            "SELECT COUNT(*) FROM exposure_findings WHERE is_resolved = 0 AND finding_key LIKE 'router-%'"
+        ).fetchone()[0] == len(before["findings"])
+        # A router without a web page that is there after all.
+        answering["ok"] = True
+        assert rc.run_checkup(conn)["all_clear"] is True
+
+
+def test_a_silent_router_is_waited_for_once_not_three_times(patched_db, monkeypatch):
+    waiting = threading.Barrier(4)  # breaks, and fails the checkup, unless all four wait together
+
+    def silent(*_args, **_kwargs):
+        waiting.wait(10)
+        return DOWN
+
+    monkeypatch.setattr(rc, "find_gateway_ip", lambda: GW)
+    monkeypatch.setattr(rc, "http_request", silent)
+    monkeypatch.setattr(rc, "discover_igd_location", lambda *_a: silent() and None)
+    monkeypatch.setattr(rc, "probe_gateway", lambda _ip: (False, silent() and None))
+    with models.get_conn(patched_db) as conn:
+        assert "didn't answer" in rc.run_checkup(conn)["summary"]
 
 
 @pytest.mark.parametrize("current_first", [True, False])

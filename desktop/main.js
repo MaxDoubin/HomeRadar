@@ -12,21 +12,21 @@ let backendLogPath = null;
 let backendLogStream = null;
 let backendOutput = [];
 let backendExitDescription = "";
+let backendReady = false;
+let backendStopping = Promise.resolve();
+let opening = null;
 let quitting = false;
 let backendStopped = false;
-let startupErrorShown = false;
+
+const restarts = lib.createRestartLimiter();
 
 const LOCAL_PAGES = [path.join(__dirname, "loading.html"), path.join(__dirname, "error.html")];
-
-function delay(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
 
 function recordBackendOutput(prefix, data) {
   const text = `${prefix}${String(data)}`;
   backendOutput.push(text);
   if (backendOutput.length > 120) backendOutput = backendOutput.slice(-120);
-  backendLogStream?.write(text);
+  if (backendLogStream?.writable) backendLogStream.write(text);
 }
 
 function getBackendDiagnosticText(error) {
@@ -35,47 +35,33 @@ function getBackendDiagnosticText(error) {
   return pieces.join("\n\n").slice(-12000) || "The backend exited without producing diagnostic output.";
 }
 
-async function showStartupError(error) {
-  // Fire once: the backend 'exit' handler and the startup catch can both land
-  // here, and the error page already explains the failure (no modal dialog).
-  if (startupErrorShown) return;
-  startupErrorShown = true;
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const query = {
-    message: error?.message || "The Home Radar backend could not start.",
-    details: getBackendDiagnosticText(error),
-    logPath: backendLogPath || "No log file was created.",
-  };
-  await mainWindow.loadFile(path.join(__dirname, "error.html"), { query });
-  mainWindow.show();
+function windowIsOpen() {
+  return mainWindow !== null && !mainWindow.isDestroyed();
 }
 
-async function waitForBackend(port, timeoutMilliseconds = 120000) {
-  const deadline = Date.now() + timeoutMilliseconds;
-  while (Date.now() < deadline) {
-    const available = await new Promise((resolve) => {
-      const request = http.get(
-        { hostname: "127.0.0.1", port, path: "/health", timeout: 1500 },
-        (response) => {
-          response.resume();
-          resolve(response.statusCode >= 200 && response.statusCode < 500);
-        },
-      );
-      request.on("timeout", () => {
-        request.destroy();
-        resolve(false);
-      });
-      request.on("error", () => resolve(false));
+async function showStartupError(error) {
+  if (!windowIsOpen()) return;
+  const query = {
+    problem: lib.problemFromOutput(backendOutput.join(""), error?.problem || "stopped"),
+    details: getBackendDiagnosticText(error),
+    logPath: backendLogPath || "",
+  };
+  await mainWindow.loadFile(LOCAL_PAGES[1], { query });
+  mainWindow?.show();
+}
+
+function probeBackend(port) {
+  return new Promise((resolve) => {
+    const request = http.get({ hostname: "127.0.0.1", port, path: "/health", timeout: 1500 }, (response) => {
+      response.resume();
+      resolve(lib.isReadyResponse(response.statusCode, response.headers));
     });
-    if (available) return;
-    if (backendProcess === null) {
-      throw new Error(backendExitDescription || "The Home Radar backend exited during startup.");
-    }
-    await delay(250);
-  }
-  throw new Error(
-    `The Home Radar backend did not become ready within ${Math.round(timeoutMilliseconds / 1000)} seconds.`,
-  );
+    request.on("timeout", () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.on("error", () => resolve(false));
+  });
 }
 
 function getBackendExecutablePath() {
@@ -85,11 +71,9 @@ function getBackendExecutablePath() {
     : path.join(__dirname, "resources", executable);
 }
 
-function closeBackendLog() {
-  if (backendLogStream) {
-    backendLogStream.end();
-    backendLogStream = null;
-  }
+function closeBackendLog(stream = backendLogStream) {
+  stream?.end();
+  if (stream === backendLogStream) backendLogStream = null;
 }
 
 // Stop the backend and resolve once it is gone (or after a bounded wait).
@@ -97,18 +81,20 @@ function closeBackendLog() {
 // child, so the whole tree must be killed with taskkill /T.
 function stopBackend() {
   const child = backendProcess;
+  const log = backendLogStream;
   backendProcess = null;
   backendPort = null;
+  backendReady = false;
   if (!child || child.exitCode !== null || child.signalCode !== null) {
-    closeBackendLog();
-    return Promise.resolve();
+    closeBackendLog(log);
+    return backendStopping;
   }
-  return new Promise((resolve) => {
+  backendStopping = new Promise((resolve) => {
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
-      closeBackendLog();
+      closeBackendLog(log);
       resolve();
     };
     child.once("exit", finish);
@@ -135,6 +121,7 @@ function stopBackend() {
       finish();
     }
   });
+  return backendStopping;
 }
 
 // Last-resort synchronous cleanup for process 'exit' (cannot await there).
@@ -153,14 +140,17 @@ function stopBackendSync() {
 }
 
 async function startBackend() {
-  if (backendProcess && backendPort) {
-    await waitForBackend(backendPort, 5000);
-    return;
-  }
+  if (backendProcess && backendReady) return;
+  // Reopening the window right after closing it (macOS): let the old backend release its
+  // port and the database first.
+  await backendStopping;
+  // An earlier attempt must not explain this one.
+  backendOutput = [];
+  backendExitDescription = "";
 
   const backendPath = getBackendExecutablePath();
   if (!fs.existsSync(backendPath)) {
-    throw new Error(`The bundled Home Radar backend is missing: ${backendPath}`);
+    throw lib.startupError("missing", `The bundled Home Radar backend is missing: ${backendPath}`);
   }
 
   const dataDirectory = app.getPath("userData");
@@ -172,9 +162,9 @@ async function startBackend() {
   backendLogPath = path.join(dataDirectory, "backend.log");
   lib.rotateLog(backendLogPath);
   backendLogStream = fs.createWriteStream(backendLogPath, { flags: "a" });
+  // A full disk must not take the whole app down with an unhandled stream error.
+  backendLogStream.on("error", (error) => console.error("Could not write the backend log", error.message));
   backendLogStream.write(`\n\n=== Home Radar startup ${new Date().toISOString()} ===\n`);
-  backendOutput = [];
-  backendExitDescription = "";
 
   const environment = lib.buildBackendEnv(process.env, {
     HOMERADAR_PARENT_PID: String(process.pid),
@@ -208,28 +198,77 @@ async function startBackend() {
     console.error(`[backend] ${data}`);
   });
   spawnedProcess.on("error", (error) => {
+    // Never started (blocked by antivirus, wrong architecture): no 'exit' event follows.
     backendExitDescription = `Backend process failed: ${error.message}`;
     recordBackendOutput("[process error] ", `${error.stack || error.message}\n`);
+    if (backendProcess === spawnedProcess && spawnedProcess.pid === undefined) backendProcess = null;
   });
+  const processLog = backendLogStream;
+  spawnedProcess.on("close", () => closeBackendLog(processLog));
   spawnedProcess.on("exit", (code, signal) => {
     backendExitDescription = `Backend exited with code ${code ?? "unknown"} and signal ${signal ?? "none"}.`;
     recordBackendOutput("[process] ", `${backendExitDescription}\n`);
-    if (backendProcess === spawnedProcess) {
-      backendProcess = null;
-      backendPort = null;
-    }
-    if (!quitting && mainWindow && !mainWindow.isDestroyed()) {
-      showStartupError(new Error(backendExitDescription)).catch(console.error);
-    }
+    if (backendProcess !== spawnedProcess) return; // we stopped it ourselves
+    const wasInUse = backendReady;
+    backendProcess = null;
+    backendReady = false;
+    if (wasInUse && !quitting) recoverFromCrash().catch(console.error);
   });
 
   try {
-    await waitForBackend(selectedPort);
+    await lib.waitUntilReady({
+      probe: () => probeBackend(selectedPort),
+      exited: () => backendProcess !== spawnedProcess,
+      timeoutMs: 120000,
+    });
+    backendReady = true;
   } catch (error) {
     // Don't leave a hung or half-started backend running behind the error page.
     if (backendProcess === spawnedProcess) await stopBackend();
     throw error;
   }
+}
+
+async function startBackendOnAFreePort() {
+  try {
+    await startBackend();
+  } catch (error) {
+    // Another program took the port between our check and the backend's bind.
+    if (!lib.isPortConflict(backendOutput.join(""))) throw error;
+    await startBackend();
+  }
+}
+
+// Show the loading page, start the backend if it is not running, then open the dashboard.
+// `returnTo` is the page to go back to after a crash; the loading page then says what happened.
+function openDashboard(returnTo = "") {
+  opening ??= (async () => {
+    try {
+      await mainWindow.loadFile(LOCAL_PAGES[0], { query: returnTo ? { restarting: "1" } : {} });
+      mainWindow?.show();
+      await startBackendOnAFreePort();
+      if (!windowIsOpen()) return;
+      const home = `http://127.0.0.1:${backendPort}`;
+      await mainWindow.loadURL(lib.isBackendOrigin(returnTo, backendPort) ? returnTo : home);
+    } catch (error) {
+      console.error("Home Radar startup failed", error);
+      await showStartupError(error);
+    }
+  })().finally(() => {
+    opening = null;
+  });
+  return opening;
+}
+
+async function recoverFromCrash() {
+  if (!windowIsOpen()) return;
+  if (!restarts.allow()) {
+    await showStartupError(lib.startupError("crashed", backendExitDescription));
+    return;
+  }
+  const returnTo = mainWindow.webContents.getURL();
+  await opening;
+  await openDashboard(returnTo);
 }
 
 function handleNavigation(event, url) {
@@ -245,13 +284,8 @@ function handleNavigation(event, url) {
   event.preventDefault();
   if (typeof verdict === "object") {
     if (verdict.action === "retry") {
-      // AppImages must relaunch the .AppImage itself, not the binary in the temp mount.
-      app.relaunch(
-        process.env.APPIMAGE
-          ? { execPath: process.env.APPIMAGE, args: process.argv.slice(1) }
-          : undefined,
-      );
-      app.quit();
+      restarts.reset();
+      openDashboard().catch(console.error);
     } else if (verdict.action === "open-log" && backendLogPath && fs.existsSync(backendLogPath)) {
       shell.showItemInFolder(backendLogPath);
     }
@@ -310,21 +344,10 @@ async function createWindow() {
     if (!quitting) stopBackend().catch(console.error);
   });
 
-  // Show a loading screen immediately rather than leaving the window hidden for
-  // the whole backend cold-start. A frozen PyInstaller backend can genuinely take
-  // tens of seconds to unpack and boot -- especially on the older/slower repurposed
-  // hardware this project targets -- and a fully invisible window for that whole
-  // stretch reads as "the app didn't open" rather than "it's starting."
-  await mainWindow.loadFile(path.join(__dirname, "loading.html"));
-  mainWindow.show();
-
-  try {
-    await startBackend();
-    await mainWindow.loadURL(`http://127.0.0.1:${backendPort}`);
-  } catch (error) {
-    console.error("Home Radar startup failed", error);
-    await showStartupError(error);
-  }
+  // The loading page shows at once rather than leaving the window hidden for the whole
+  // backend cold start. A frozen backend can take tens of seconds to unpack on the older
+  // hardware this project is for, and an invisible window reads as "it didn't open".
+  await openDashboard();
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();

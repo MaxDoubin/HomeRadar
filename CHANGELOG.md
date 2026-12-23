@@ -242,8 +242,22 @@ the finding in that record that the change addresses.
 - Docker, systemd and Render: time zone settings, `PORT` support and a data-directory
   writability check (`SHIP-16`, `SHIP-17`, `SHIP-18`, `SHIP-26`).
 - `setup.sh` runs from the repository root, backs up first, merges existing environment
-  settings, pre-fetches blocklists and restarts the previous service if an upgrade fails
-  (`SHIP-07`, `SHIP-08`).
+  settings and pre-fetches blocklists (`SHIP-07`, `SHIP-08`). It builds the new version
+  beside the running one, so filtering stops only for the switch, and puts the previous
+  version and its database back if anything goes wrong. A long history is converted as a step
+  of its own, however slow the disk, and too little free space is noticed before anything stops.
+- Upgrading from 1.x keeps devices, rules, history, settings and paired phones, files old
+  "Blocked DNS request" notices as resolved, and can be undone. See
+  [Upgrading from 1.x](docs/INSTALL.md#upgrading-from-1x).
+- systemd, Docker and `python -m backend.main` all read the same settings, and Compose passes
+  every documented setting on.
+- The desktop app starts Home Radar again if it stops, and its loading and error pages name
+  the cause, give the steps that fit it, and follow the computer's language, English or Spanish.
+- `HOMERADAR_TRUST_PROXY` is on only for `1`, `true` or `yes`, like every other setting; any
+  other word used to switch it on.
+- One script, `scripts/package_backend.py`, packages the desktop backend for local and
+  published builds. It adds the wall display and the time zone database, which bedtimes on
+  Windows need.
 
 ### Removed
 
@@ -294,6 +308,16 @@ the finding in that record that the change addresses.
 - Desktop startup failures show one error page with retry and open-log actions instead of
   hanging (`SHIP-04`); the app keeps a stable port between launches (`SHIP-05`).
 - The Linux desktop launcher works with or without the Chromium sandbox (`SHIP-21`).
+- The dashboard no longer freezes for ten seconds at a time when the router's name service is
+  down, and "Check now" on the internet page answers in about 8 seconds instead of 18. A router
+  checkup says within about 3 seconds that the router doesn't answer; it took 10.
+- A new home without internet is told what is really wrong, instead of blaming Home Radar's
+  own filter or speaking of an outage, and its first connection is not reported as the end of
+  one. The internet page claims a share of the day only when the checks cover the day.
+- The daily list download never ran on native installations; it does now.
+- Restoring a backup works when the current database is damaged, keeps the restored files
+  private, and prints a new pairing code on the next start. The script always checks that Home
+  Radar is stopped, and with `sudo` it works as the owner of the data folder, not as root.
 - Packaged builds resolve device vendors again and the smoke test checks for it
   (`SHIP-06`, `SHIP-19`).
 - The systemd unit no longer hides `/proc/net`, which the network scanner reads.

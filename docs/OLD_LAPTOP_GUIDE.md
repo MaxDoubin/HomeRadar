@@ -35,9 +35,9 @@ cd HomeRadar
 sudo ./scripts/setup.sh
 ```
 
-The script installs the dependencies, builds the dashboard, installs the systemd services, starts Home Radar and downloads the block lists. On an old laptop, expect the building part to take a while. If the lists cannot be downloaded at that moment, the script says so and Home Radar tries again later. Building needs Node.js 20 or newer: Debian 13 has it; on Debian 12 the script stops and asks for a current [Node.js](https://nodejs.org/en/download) first.
+The script installs everything it needs, builds the dashboard, downloads the block lists and starts Home Radar. On an old laptop, expect the building part to take a while. If the lists cannot be downloaded at that moment, the script says so and Home Radar tries again later.
 
-To upgrade later, run `git pull` and the script again. It backs up the database first and keeps your settings.
+To upgrade later, run `git pull` and the script again. It copies the database first, keeps your settings, and puts the previous version back if the new one does not start.
 
 **Check the time zone.** Bedtimes follow it, and a fresh server often runs on UTC. Once the dashboard is open, choose yours under **Settings → Household clock**.
 
