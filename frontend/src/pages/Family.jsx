@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { DeviceIcon, Icon } from "../icons";
-import { deviceName as baseName } from "../insights";
+import { deviceName } from "../insights";
 import { friendlyError } from "../lib/format";
 import { bedtimeNights } from "../lib/bedtime";
 import { clockTime } from "../lib/clock";
@@ -25,7 +25,6 @@ const EMOJI = ["🙂", "👧", "👦", "🧒", "👩", "👨", "👵", "👴", "
 const DEFAULT_EMOJI = { kid: "🧒", teen: "🙂", adult: "👤", guest: "👋" };
 const SCHEDULE_KEYS = ["school_start", "school_end", "weekend_start", "weekend_end"];
 
-const deviceName = (device) => device?.display_name || baseName(device);
 // What a time input needs: "20:30". On screen times go through lib/clock.js.
 const inputTime = (value) => (value ? String(value).slice(0, 5) : "");
 const blankDraft = () => ({ id: null, name: "", emoji: "", role: "kid", device_ids: [], school_start: "", school_end: "", weekend_start: "", weekend_end: "" });

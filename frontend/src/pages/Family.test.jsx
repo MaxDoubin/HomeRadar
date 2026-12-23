@@ -211,4 +211,14 @@ describe("Family page", () => {
     expect(within(mia).getByRole("button", { name: "Reanudar internet" })).toBeInTheDocument();
     expect(within(mia).getByRole("status")).toHaveTextContent("Internet en pausa hasta que lo reanudes");
   });
+
+  it("names a device nobody has named the way the other pages do, in the reader's language", async () => {
+    setLanguage("es");
+    const unnamed = { id: 9, display_name: "Unknown device", custom_name: null, hostname: null, mac_randomized: true, device_type: "unknown", ip: "192.168.1.19" };
+    mockApi([person({ device_ids: [9] })], { "GET /devices": () => [unnamed] });
+    render(<Family />);
+    const mia = await screen.findByRole("listitem", { name: "Mia" });
+    expect(within(mia).getByText("Dispositivo (dirección privada)")).toBeInTheDocument();
+    expect(screen.queryByText("Unknown device")).toBeNull();
+  });
 });

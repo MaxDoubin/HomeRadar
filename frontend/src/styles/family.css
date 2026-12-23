@@ -49,5 +49,5 @@
 @media (max-width: 640px) {
   .family-form-row { grid-template-columns: 1fr; }
   .family-steps { grid-template-columns: 1fr; gap: 16px; }
-  .family-actions button { flex: 1; }
+  .family-actions button { flex: 1 1 auto; }
 }
