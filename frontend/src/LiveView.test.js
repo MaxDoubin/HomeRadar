@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapLabel } from "./LiveView";
+import { mapLabel } from "./pages/LiveView";
 
 describe("mapLabel", () => {
   it("turns hostname dashes into spaces", () => {

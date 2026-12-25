@@ -1,0 +1,7 @@
+per-query conn+commit,  1 threads:      428 inserts/s  p50    1.9 ms  p99     5.3 ms
+per-query conn+commit,  4 threads:     2504 inserts/s  p50    1.1 ms  p99     9.4 ms
+per-query conn+commit, 16 threads:     2472 inserts/s  p50    4.7 ms  p99    40.2 ms
+per-query conn+commit, 32 threads:     2256 inserts/s  p50    8.4 ms  p99   113.3 ms
+single writer, batch   1:     14079 inserts/s
+single writer, batch  50:    121456 inserts/s
+single writer, batch 500:    204000 inserts/s

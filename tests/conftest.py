@@ -11,7 +11,42 @@ import functools
 
 import pytest
 
+from backend import db as db_mod
 from backend.db import models as models_mod
+
+
+@functools.cache
+def _backend_modules():
+    """Every module of the program, imported.
+
+    Modules import names such as ``get_conn`` themselves, so fixtures patch a name in every
+    module that has it instead of keeping a list each new module must be added to. All of
+    them are imported first: one that is imported while a name is patched would keep the
+    patched one after the test.
+    """
+    import importlib
+    import pkgutil
+
+    import backend
+
+    return [
+        importlib.import_module(info.name)
+        for info in pkgutil.walk_packages(backend.__path__, "backend.")
+    ]
+
+
+def _patch_everywhere(monkeypatch, name, value, among="backend."):
+    """Patch ``name`` in each module below ``among`` that looks it up at call time.
+
+    ``backend.db`` itself is left alone: its functions take the path of a database.
+    """
+    for module in _backend_modules():
+        if hasattr(module, name) and module.__name__.startswith(among) and not module.__name__.startswith("backend.db"):
+            monkeypatch.setattr(module, name, value)
+
+
+def _patch_api_modules(monkeypatch, name, value):
+    _patch_everywhere(monkeypatch, name, value, among="backend.api.")
 
 
 @pytest.fixture(autouse=True)
@@ -22,30 +57,79 @@ def _no_mdns_advertisement(monkeypatch):
     monkeypatch.setattr(config, "MDNS_ADVERTISE", False)
 
 
+@pytest.fixture(autouse=True)
+def _nothing_known_about_this_mac():
+    """What one test's made-up Mac allowed is forgotten before the next one."""
+    from backend.monitor import lan_access
+
+    lan_access.forget()
+    yield
+    lan_access.forget()
+
+
+@pytest.fixture(autouse=True)
+def _address_check_ignores_this_machine(monkeypatch):
+    """The address check never looks at the machine running the tests: no `ip`, no Docker
+    marker, no resolver files. It then uses ``protection.lan_ipv4()``, which tests replace."""
+    from backend.monitor import address_guard
+
+    monkeypatch.setattr(address_guard, "_ip_json", lambda *args: None)
+    monkeypatch.setattr(address_guard, "_in_container", lambda: False)
+    monkeypatch.setattr(address_guard, "_RESOLVER_FILES", ())
+    address_guard.forget_reading()
+    yield
+    address_guard.forget_reading()
+
+
+_REAL_DB = None
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_real_database(monkeypatch):
+    """Fail loudly if a test opens the appliance's real data/homeradar.db."""
+    import sqlite3
+    from pathlib import Path
+
+    from backend import config
+
+    global _REAL_DB
+    if _REAL_DB is None:
+        _REAL_DB = Path(config.DB_PATH).resolve()
+    real_connect = sqlite3.connect
+
+    def guarded(database, *args, **kwargs):
+        try:
+            if not str(database).startswith("file:") and Path(database).resolve() == _REAL_DB:
+                raise AssertionError(f"test opened the real database {_REAL_DB}")
+        except (TypeError, OSError):
+            pass
+        return real_connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", guarded)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     path = str(tmp_path / "homeradar-test.db")
-    models_mod.init_db(path)
+    db_mod.init_db(path)  # production init: schema + WAL
     return path
 
 
 @pytest.fixture
 def patched_db(monkeypatch, db_path):
     """Point every module's get_conn at a throwaway temp-file database."""
-    conn_factory = functools.partial(models_mod.get_conn, db_path)
-    for target in [
-        "backend.api.routes.get_conn",
-        "backend.api.websocket.get_conn",
-        "backend.pairing.get_conn",
-        "backend.security.get_conn",
-        "backend.dns.proxy.get_conn",
-        "backend.monitor.traffic_analyzer.get_conn",
-        "backend.main.get_conn",
-    ]:
-        monkeypatch.setattr(target, conn_factory, raising=False)
+    # Production get_conn: busy_timeout, foreign_keys, rollback on error.
+    conn_factory = functools.partial(db_mod.get_conn, db_path)
+    _patch_everywhere(monkeypatch, "get_conn", conn_factory)
+    monkeypatch.setattr(db_mod, "get_conn", conn_factory)  # `from backend.db import get_conn` at call time
     from backend import config
 
+    # main.lifespan calls init_db() whose default path was bound at import time.
+    monkeypatch.setattr("backend.main.init_db", functools.partial(db_mod.init_db, db_path), raising=False)
     monkeypatch.setattr(config, "DB_PATH", db_path)
+    from backend.dns import allowlist
+
+    allowlist.invalidate()
     return db_path
 
 
@@ -59,12 +143,12 @@ def patched_backups(monkeypatch, tmp_path, db_path):
         original = getattr(maintenance, name)
         patched = functools.partial(original, backup_dir=backups_dir)
         monkeypatch.setattr(maintenance, name, patched)
-        monkeypatch.setattr(f"backend.api.routes.{name}", patched, raising=False)
+        _patch_api_modules(monkeypatch, name, patched)
     patched_create = functools.partial(
         maintenance.create_backup, source_path=db_path, backup_dir=backups_dir
     )
     monkeypatch.setattr(maintenance, "create_backup", patched_create)
-    monkeypatch.setattr("backend.api.routes.create_backup", patched_create, raising=False)
+    _patch_api_modules(monkeypatch, "create_backup", patched_create)
     return backups_dir
 
 
@@ -74,7 +158,7 @@ def patched_blocklists(monkeypatch, tmp_path):
     from backend.dns.blocklists import BlocklistManager
 
     fresh = BlocklistManager(tmp_path / "blocklist.txt")
-    monkeypatch.setattr("backend.api.routes.blocklists", fresh, raising=False)
+    _patch_api_modules(monkeypatch, "blocklists", fresh)
     monkeypatch.setattr("backend.services.blocklists", fresh, raising=False)
     return fresh
 
@@ -84,13 +168,11 @@ def app(patched_db):
     """A test app with the real API, WebSocket, and security middleware."""
     from fastapi import FastAPI
 
-    from backend.api.routes import router as api_router
-    from backend.api.websocket import router as websocket_router
+    from backend.main import register_routes
     from backend.security import ApplianceSecurityMiddleware
 
-    test_app = FastAPI()
-    test_app.include_router(api_router)
-    test_app.include_router(websocket_router)
+    test_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    register_routes(test_app)
     test_app.add_middleware(ApplianceSecurityMiddleware)
     return test_app
 
@@ -187,3 +269,62 @@ def smtp_mock():
     instance.__exit__.return_value = False
     factory = MagicMock(return_value=instance)
     return factory, instance
+
+
+@pytest.fixture(autouse=True)
+def _synchronous_dns_proxy(monkeypatch):
+    """Keep DNS tests deterministic: policy is re-read on every lookup and the
+    (normally asynchronous) traffic log is flushed before ``_process`` returns.
+    Tests of the real behaviour set ``proxy.async_logs = True`` and a snapshot TTL."""
+    from backend import config
+    from backend.dns import proxy as proxy_mod
+
+    monkeypatch.setattr(config, "DNS_SNAPSHOT_TTL_SECONDS", 0.0)
+    original = proxy_mod.DNSProxy._process
+
+    def _process(self, *args, **kwargs):
+        response = original(self, *args, **kwargs)
+        if not getattr(self, "async_logs", False):
+            self.flush_logs()
+        return response
+
+    monkeypatch.setattr(proxy_mod.DNSProxy, "_process", _process)
+
+
+@pytest.fixture(autouse=True)
+def _stop_dns_proxies_after_test(monkeypatch):
+    """Shut down the worker pools of every DNSProxy a test creates.
+
+    Each proxy starts a few dozen worker threads that poll their queues. Tests build
+    proxies freely and rarely stop them, so without this the suite ends up with over a
+    thousand idle threads waking twice a second, which slows the timing-sensitive DNS
+    server tests enough to fail them. Logs are not flushed here: the test's database
+    patch may already be gone.
+    """
+    from backend.dns import proxy as proxy_mod
+
+    created = []
+    original_init = proxy_mod.DNSProxy.__init__
+
+    def tracking_init(self, *args, **kwargs):
+        created.append(self)
+        original_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(proxy_mod.DNSProxy, "__init__", tracking_init)
+    yield
+    for proxy in created:
+        stop = getattr(proxy, "_stop", None)
+        if stop is None:  # the constructor failed before the pools existed
+            continue
+        stop.set()
+        for name in ("_socket", "_tcp_socket"):
+            sock = getattr(proxy, name, None)
+            if sock is not None and hasattr(sock, "close"):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+        for name in ("_pool", "_upstream_pool", "_tcp_pool"):
+            pool = getattr(proxy, name, None)
+            if pool is not None:
+                pool.shutdown()

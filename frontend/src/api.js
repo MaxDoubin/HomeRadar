@@ -1,4 +1,5 @@
-import { handleDemoApi, demoDashboardSocket } from "./demo.js";
+import { t } from "./lib/i18n";
+import { translateBackend } from "./lib/backendText";
 
 const API_ROOT = import.meta.env.VITE_API_ROOT || "";
 const TOKEN_KEY = "homeradar_token";
@@ -6,6 +7,14 @@ const TOKEN_KEY = "homeradar_token";
 let inMemoryToken = null;
 let authPromise = null;
 let pairingOverlay = null;
+
+// Older versions also kept the token in a cookie. Browsers send cookies to every port
+// of the same computer, so other programs could read it: remove what is left of it.
+try {
+  document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict`;
+} catch {
+  // Cookies can be unavailable in restricted webviews.
+}
 
 try {
   inMemoryToken = localStorage.getItem(TOKEN_KEY) || null;
@@ -20,17 +29,14 @@ export function getStoredToken() {
 export function setStoredToken(token) {
   inMemoryToken = token || null;
   try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-      document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; SameSite=Strict`;
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-      document.cookie = `${TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Strict`;
-    }
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
   } catch {
     // Storage can be unavailable in private browsing or restricted webviews.
   }
 }
+
+const esc = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 function pairingScreen() {
   if (pairingOverlay) return pairingOverlay.promise;
@@ -42,20 +48,20 @@ function pairingScreen() {
 
   const style = document.createElement("style");
   style.dataset.homeradarPairing = "true";
+  // Same colours as the dashboard behind it (styles/tokens.css), in light and in dark.
   style.textContent = `
-    .hr-pairing-gate{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 15%,rgba(57,230,162,.12),transparent 34%),#020806;color:#edf9f4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
-    .hr-pairing-card{width:min(440px,100%);padding:34px;border:1px solid rgba(95,255,190,.2);border-radius:24px;background:linear-gradient(180deg,rgba(12,31,25,.97),rgba(5,17,13,.99));box-shadow:0 32px 90px rgba(0,0,0,.55)}
-    .hr-pairing-radar{width:64px;height:64px;margin-bottom:22px;border:1px solid rgba(57,230,162,.45);border-radius:50%;background:radial-gradient(circle,#39e6a2 0 3px,transparent 4px),repeating-radial-gradient(circle,transparent 0 12px,rgba(57,230,162,.16) 13px 14px);box-shadow:0 0 35px rgba(57,230,162,.18)}
-    .hr-pairing-card small{display:block;margin-bottom:8px;color:#39e6a2;font-size:11px;font-weight:800;letter-spacing:.18em}
-    .hr-pairing-card h1{margin:0 0 10px;font-size:30px;letter-spacing:-.04em}
-    .hr-pairing-card p{margin:0 0 24px;color:#92a99f;line-height:1.6}
+    .hr-pairing-gate{position:fixed;inset:0;z-index:99999;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:20px;overflow:auto;background:var(--bg);color:var(--text)}
+    .hr-pairing-card{width:min(440px,100%);padding:32px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+    .hr-pairing-radar{width:56px;height:56px;margin-bottom:20px;border:2px solid var(--accent);border-radius:50%;background:radial-gradient(circle,var(--accent) 0 4px,transparent 5px),repeating-radial-gradient(circle,transparent 0 11px,var(--accent-soft) 12px 14px)}
+    .hr-pairing-card small{display:block;margin-bottom:6px;color:var(--accent);font-size:13px;font-weight:650}
+    .hr-pairing-card h1{margin:0 0 10px;font-size:26px}
+    .hr-pairing-card p{margin:0 0 20px;color:var(--text-2);line-height:1.6}
     .hr-pairing-card form{display:grid;gap:12px}
-    .hr-pairing-card input{width:100%;box-sizing:border-box;padding:17px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:#06110d;color:#fff;font:700 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.28em;text-align:center;outline:none}
-    .hr-pairing-card input:focus{border-color:#39e6a2;box-shadow:0 0 0 4px rgba(57,230,162,.1)}
-    .hr-pairing-card button{padding:15px;border:0;border-radius:14px;background:#39e6a2;color:#042116;font-weight:900;cursor:pointer}
-    .hr-pairing-card button:disabled{opacity:.6;cursor:wait}
-    .hr-pairing-error{min-height:20px;margin:2px 0 0!important;color:#ff8c8c!important;font-size:13px}
-    .hr-pairing-help{margin-top:20px!important;padding-top:18px;border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+    .hr-pairing-card input{min-height:60px;padding:12px;font:650 26px/1 var(--mono);letter-spacing:.28em;text-align:center}
+    .hr-pairing-card button{min-height:48px;font-size:16px}
+    .hr-pairing-card .hr-pairing-error{min-height:20px;margin:0;color:var(--danger);font-size:14px;font-weight:550}
+    .hr-pairing-card .hr-pairing-help{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+    @media (max-width:560px){.hr-pairing-card{padding:24px 20px}}
   `;
 
   const gate = document.createElement("div");
@@ -63,19 +69,24 @@ function pairingScreen() {
   gate.innerHTML = `
     <section class="hr-pairing-card" role="dialog" aria-modal="true" aria-labelledby="hr-pairing-title">
       <div class="hr-pairing-radar" aria-hidden="true"></div>
-      <small>SECURE DEVICE PAIRING</small>
-      <h1 id="hr-pairing-title">Connect to Home Radar</h1>
-      <p>Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device.</p>
+      <small>${esc(t("Secure device pairing"))}</small>
+      <h1 id="hr-pairing-title">${esc(t("Connect to Home Radar"))}</h1>
+      <p>${esc(t("Enter the six-digit code shown on the Home Radar appliance or generated from Settings on an already paired device."))}</p>
       <form>
-        <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-label="Six-digit pairing code" placeholder="000000" required />
-        <button type="submit">Pair this device</button>
+        <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-label="${esc(t("Six-digit pairing code"))}" placeholder="000000" required />
+        <button type="submit" class="primary">${esc(t("Pair this device"))}</button>
         <p class="hr-pairing-error" role="alert"></p>
       </form>
-      <p class="hr-pairing-help">The code expires after ten minutes and can be used only once. Home Radar never sends your network history to a cloud account.</p>
+      <p class="hr-pairing-help">${esc(t("The code can be used only once and expires 10 minutes after it is made, or 30 minutes for the first one. Home Radar never sends your network history to a cloud account."))}</p>
     </section>`;
 
+  // The dashboard behind the gate has nothing to show yet: keep the keyboard and screen readers here.
+  const behind = [...document.body.children].filter((el) => !el.inert && el.tagName !== "SCRIPT");
+  behind.forEach((el) => { el.inert = true; el.setAttribute("inert", ""); });
   document.head.appendChild(style);
   document.body.appendChild(gate);
+  const previousTitle = document.title;
+  document.title = t("Connect to Home Radar");
   const form = gate.querySelector("form");
   const input = gate.querySelector("input");
   const button = gate.querySelector("button");
@@ -84,6 +95,8 @@ function pairingScreen() {
   const cleanup = () => {
     gate.remove();
     style.remove();
+    behind.forEach((el) => { el.inert = false; el.removeAttribute("inert"); });
+    if (previousTitle) document.title = previousTitle;
     pairingOverlay = null;
   };
 
@@ -91,7 +104,7 @@ function pairingScreen() {
     event.preventDefault();
     const code = input.value.replace(/\D/g, "").slice(0, 6);
     if (code.length !== 6) {
-      error.textContent = "Enter all six digits.";
+      error.textContent = t("Enter all six digits.");
       return;
     }
     button.disabled = true;
@@ -105,13 +118,13 @@ function pairingScreen() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.token) {
-        throw new Error(payload.detail || "That code is invalid or expired.");
+        throw new Error(translateBackend(describeDetail(payload.detail).message) || t("That code is invalid or expired."));
       }
       setStoredToken(payload.token);
       cleanup();
       resolvePairing(payload.token);
     } catch (err) {
-      error.textContent = err.message || "Pairing failed. Try again.";
+      error.textContent = err.message || t("Pairing failed. Try again.");
       button.disabled = false;
       input.select();
     }
@@ -129,13 +142,21 @@ function pairingScreen() {
 async function bootstrapToken() {
   if (inMemoryToken) return inMemoryToken;
   try {
-    const response = await fetch(`${API_ROOT}/pair/local-token`, { cache: "no-store" });
+    const response = await fetch(`${API_ROOT}/pair/local-token`, {
+      cache: "no-store",
+      headers: { "X-HomeRadar-Local": "1" },
+    });
     if (response.ok) {
       const payload = await response.json();
       if (payload?.token) {
         setStoredToken(payload.token);
         return payload.token;
       }
+    } else if ((await response.json().catch(() => null))?.demo === true) {
+      // A visitor of a public demo: everything they may do works without a token, and
+      // a token kept from an earlier visit would only be refused.
+      setStoredToken(null);
+      return null;
     }
   } catch {
     // A remote browser cannot use the local bootstrap endpoint. Show pairing UI.
@@ -144,8 +165,15 @@ async function bootstrapToken() {
 }
 
 function ensureToken() {
-  if (import.meta.env.VITE_DEMO_MODE === "true") return Promise.resolve("demo");
   if (!authPromise) authPromise = bootstrapToken();
+  return authPromise;
+}
+
+// The server rejected our token (revoked or expired): forget it and pair again.
+// Tries the appliance's own local bootstrap first, then shows the pairing screen.
+export function reauthenticate() {
+  setStoredToken(null);
+  authPromise = bootstrapToken();
   return authPromise;
 }
 
@@ -154,32 +182,49 @@ export async function tokenReady() {
 }
 
 // FastAPI validation errors (422) arrive as a list of {loc, msg}. Turn them
-// into one readable sentence plus a per-field map for inline messages.
-export function describeDetail(detail) {
+// into one readable sentence plus a per-field map for inline messages, each run
+// through `say`.
+export function describeDetail(detail, say = (text) => text) {
   if (!Array.isArray(detail)) {
-    return { message: typeof detail === "string" ? detail : "", fields: {} };
+    return { message: typeof detail === "string" ? say(detail) : "", fields: {} };
   }
   const fields = {};
   const messages = detail.map((item) => {
     const text = String(item?.msg || "").replace(/^Value error, /, "");
+    const shown = say(text);
     const loc = Array.isArray(item?.loc) ? item.loc : [];
     const field = loc[loc.length - 1];
-    if (typeof field === "string" && field !== "body") fields[field] = text;
-    return text;
+    if (typeof field === "string" && field !== "body") fields[field] = shown;
+    return shown;
   }).filter(Boolean);
   return { message: [...new Set(messages)].join(" "), fields };
 }
 
-export async function api(path, options = {}) {
-  if (import.meta.env.VITE_DEMO_MODE === "true") {
-    return handleDemoApi(path, options);
-  }
+export const UNREACHABLE_MESSAGE = "Can't reach Home Radar. Check that it is running and that you're on the same network.";
 
+// What the server said no to, ready to show. `message` and `fields` are in the interface
+// language; `raw` and `rawFields` keep the server's own words for code that has to
+// recognise a particular refusal (see rawMessage() in lib/format.js).
+function refusal(status, detail) {
+  const fallback = `Request failed (${status})`;
+  const server = describeDetail(detail);
+  const shown = describeDetail(detail, translateBackend);
+  const error = new Error(shown.message || t("Request failed ({status})", { status }));
+  return Object.assign(error, { status, fields: shown.fields, raw: server.message || fallback, rawFields: server.fields });
+}
+
+export async function api(path, options = {}) {
   await ensureToken();
   const request = async () => {
     const headers = { "Content-Type": "application/json", ...options.headers };
     if (inMemoryToken) headers["X-HomeRadar-Token"] = inMemoryToken;
-    return fetch(`${API_ROOT}${path}`, { ...options, headers, cache: "no-store" });
+    try {
+      return await fetch(`${API_ROOT}${path}`, { ...options, headers, cache: "no-store" });
+    } catch {
+      const error = new Error(t(UNREACHABLE_MESSAGE));
+      error.status = 0;
+      throw error;
+    }
   };
 
   let response = await request();
@@ -191,21 +236,13 @@ export async function api(path, options = {}) {
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    const { message, fields } = describeDetail(payload.detail);
-    const error = new Error(message || `Request failed (${response.status})`);
-    error.status = response.status;
-    error.fields = fields;
-    throw error;
+    throw refusal(response.status, payload.detail);
   }
   if (response.status === 204) return null;
   return response.json();
 }
 
 export function dashboardSocket(onSnapshot) {
-  if (import.meta.env.VITE_DEMO_MODE === "true") {
-    return demoDashboardSocket(onSnapshot);
-  }
-
   const wrapper = {
     socket: null,
     closed: false,
@@ -221,13 +258,18 @@ export function dashboardSocket(onSnapshot) {
     if (wrapper.closed) return;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const root = import.meta.env.VITE_WS_ROOT || `${protocol}//${window.location.host}`;
-    // Browser WebSocket APIs cannot set custom headers. Authentication is sent
-    // through the strict same-site cookie, keeping the token out of URLs/logs.
-    const socket = new WebSocket(`${root}/ws`);
+    // Browser WebSocket APIs cannot set custom headers. The token travels as a second
+    // protocol name, which keeps it out of URLs, logs and cookies.
+    const socket = inMemoryToken ? new WebSocket(`${root}/ws`, ["homeradar", inMemoryToken]) : new WebSocket(`${root}/ws`);
     wrapper.socket = socket;
     socket.onmessage = (event) => {
-      const payload = JSON.parse(event.data);
-      if (payload.type === "snapshot") onSnapshot(payload);
+      let payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch {
+        return; // one malformed frame must not take the live connection down
+      }
+      if (payload?.type === "snapshot") onSnapshot(payload);
     };
     socket.onclose = (event) => wrapper.onclose?.(event);
     socket.onerror = (event) => wrapper.onerror?.(event);

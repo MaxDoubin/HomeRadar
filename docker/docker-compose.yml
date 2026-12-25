@@ -11,6 +11,12 @@ services:
     image: ghcr.io/maxdoubin/homeradar:latest
     container_name: homeradar
     restart: unless-stopped
+    # Docker keeps container logs for ever by default; this caps them at 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     network_mode: host
     cap_drop:
@@ -31,8 +37,11 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
     environment:
-      # Quiet hours ("bedtime") are wall-clock times; set this to your IANA timezone.
-      TZ: "${TZ:-America/Los_Angeles}"
+      # Quiet hours ("bedtime") are wall-clock times; set TZ in .env to your IANA
+      # timezone. The default is UTC, matching a plain `docker run`, so a missing
+      # setting is the same everywhere.
+      TZ: "${TZ:-UTC}"
+      HOMERADAR_TIMEZONE: "${HOMERADAR_TIMEZONE:-}"
       HOMERADAR_DNS_ENABLED: "true"
       HOMERADAR_DNS_HOST: "0.0.0.0"
       HOMERADAR_DNS_PORT: "53"
@@ -44,6 +53,7 @@ services:
       HOMERADAR_CORS_ORIGINS: "${HOMERADAR_CORS_ORIGINS:-}"
       HOMERADAR_DEMO_MODE: "${HOMERADAR_DEMO_MODE:-false}"
       HOMERADAR_BLOCKLIST_AUTO_UPDATE: "true"
+      HOMERADAR_LIST_DOWNLOADS: "${HOMERADAR_LIST_DOWNLOADS:-true}"
       HOMERADAR_TRAFFIC_MONITOR_ENABLED: "${HOMERADAR_TRAFFIC_MONITOR_ENABLED:-false}"
       HOMERADAR_TRAFFIC_INTERFACE: "${HOMERADAR_TRAFFIC_INTERFACE:-}"
       HOMERADAR_TRAFFIC_RETENTION_DAYS: "${HOMERADAR_TRAFFIC_RETENTION_DAYS:-30}"
@@ -57,6 +67,66 @@ services:
       HOMERADAR_SMTP_PASSWORD: "${HOMERADAR_SMTP_PASSWORD:-}"
       HOMERADAR_SMTP_FROM: "${HOMERADAR_SMTP_FROM:-}"
       HOMERADAR_SMTP_TO: "${HOMERADAR_SMTP_TO:-}"
+      # Every other setting in docs/CONFIGURATION.md: used when .env sets it, else the
+      # built-in default applies. Host networking cannot remap the port, so the web server
+      # itself moves to HOMERADAR_API_PORT.
+      HOMERADAR_ABUSEIPDB_MIN_CONFIDENCE:
+      HOMERADAR_ALLOWED_HOSTS:
+      HOMERADAR_API_PORT:
+      HOMERADAR_ARP_SCAN_INTERVAL:
+      HOMERADAR_BACKUP_UPLOAD_MAX_BYTES:
+      HOMERADAR_BLOCKLIST_UPDATE_HOURS:
+      HOMERADAR_BLOCKLIST_URLS:
+      HOMERADAR_CISA_KEV_URL:
+      HOMERADAR_DEMO_SEED:
+      HOMERADAR_DNS_ALLOWED_NETWORKS:
+      HOMERADAR_DNS_CACHE_MIN_TTL:
+      HOMERADAR_DNS_LOG_QUEUE_SIZE:
+      HOMERADAR_DNS_NEGATIVE_MAX_TTL:
+      HOMERADAR_DNS_QUEUE_SIZE:
+      HOMERADAR_DNS_RATE_LIMIT_BURST:
+      HOMERADAR_DNS_RATE_LIMIT_QPS:
+      HOMERADAR_DNS_SNAPSHOT_TTL:
+      HOMERADAR_DNS_STALE_SECONDS:
+      HOMERADAR_DNS_TCP_CONNECTION_SECONDS:
+      HOMERADAR_DNS_TCP_IDLE_SECONDS:
+      HOMERADAR_DNS_TCP_MAX_PER_IP:
+      HOMERADAR_DNS_TCP_WORKERS:
+      HOMERADAR_DNS_TIMEOUT:
+      HOMERADAR_DNS_UPSTREAM_PORT:
+      HOMERADAR_DNS_UPSTREAM_WORKERS:
+      HOMERADAR_DNS_WORKERS:
+      HOMERADAR_EVENT_RETENTION_DAYS:
+      HOMERADAR_FINDING_RETENTION_DAYS:
+      HOMERADAR_FINGERPRINT_INTERVAL_HOURS:
+      HOMERADAR_FINGERPRINT_WORKERS:
+      HOMERADAR_FULL_SWEEP_EVERY:
+      HOMERADAR_HEALTH_CHECK_ENABLED:
+      HOMERADAR_HEALTH_CHECK_INTERVAL:
+      HOMERADAR_HEALTH_PROBE_ENABLED:
+      HOMERADAR_HEALTH_PROBE_URL:
+      HOMERADAR_HEALTH_RETENTION_DAYS:
+      HOMERADAR_HEALTH_SLOW_DNS_MS:
+      HOMERADAR_HEALTH_SLOW_HTTPS_MS:
+      HOMERADAR_INFO_ALERT_EXPIRE_DAYS:
+      HOMERADAR_LAN_SUBNET:
+      HOMERADAR_MAINTENANCE_INTERVAL:
+      HOMERADAR_MAX_BODY_BYTES:
+      HOMERADAR_MAX_OPEN_ALERTS:
+      HOMERADAR_MAX_PORT_SCAN_SOCKETS:
+      HOMERADAR_MDNS_ADVERTISE:
+      HOMERADAR_MDNS_TIMEOUT:
+      HOMERADAR_PORT_SCAN:
+      HOMERADAR_PORT_SCAN_TIMEOUT:
+      HOMERADAR_PUBLIC_URL:
+      HOMERADAR_SMTP_USE_TLS:
+      HOMERADAR_SSDP_TIMEOUT:
+      HOMERADAR_THREAT_CACHE_HOURS:
+      HOMERADAR_TRAFFIC_FLUSH_SECONDS:
+      HOMERADAR_TRUST_HISTORY_KEEP:
+      HOMERADAR_TRUST_PROXY:
+      HOMERADAR_TRUST_SCORE_INTERVAL:
+      HOMERADAR_WARNING_ALERT_EXPIRE_DAYS:
     volumes:
       - homeradar-data:/data
 

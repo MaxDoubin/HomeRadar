@@ -1,0 +1,101 @@
+module: backend/dns/policy.py
+    137 killed
+     32 survived
+---- survivors
+### backend.dns.policy.x__domain_matches__mutmut_4
+-        return False
++        return True
+### backend.dns.policy.x__domain_matches__mutmut_12
+-    parents = {".".join(labels[index:]) for index in range(len(labels) - 1)}
++    parents = {".".join(labels[index:]) for index in range(len(labels) + 1)}
+### backend.dns.policy.x_in_window__mutmut_1
+-    if start < end:
++    if start <= end:
+### backend.dns.policy.x_in_window__mutmut_2
+-        return start <= current < end
++        return start < current < end
+### backend.dns.policy.x_in_window__mutmut_3
+-        return start <= current < end
++        return start <= current <= end
+### backend.dns.policy.x_in_window__mutmut_5
+-    return current >= start or current < end
++    return current > start or current < end
+### backend.dns.policy.x_resolve_timezone__mutmut_4
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning("Unknown household timezone %r; using the system clock", None)
+### backend.dns.policy.x_resolve_timezone__mutmut_5
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning(name)
+### backend.dns.policy.x_resolve_timezone__mutmut_6
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning("Unknown household timezone %r; using the system clock", )
+### backend.dns.policy.x_resolve_timezone__mutmut_7
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning("XXUnknown household timezone %r; using the system clockXX", name)
+### backend.dns.policy.x_resolve_timezone__mutmut_8
+-        logger.warning("Unknown household timezone %r; using the system clock", name)
++        logger.warning("unknown household timezone %r; using the system clock", name)
+### backend.dns.policy.x_household_now__mutmut_5
+-    return datetime.now(zone) if zone else datetime.now().astimezone()
++    return datetime.now(zone) if (zone) or True else datetime.now().astimezone()
+### backend.dns.policy.x_timezone_for__mutmut_7
+-        (os.environ.get("HOMERADAR_TIMEZONE"), "environment"),
++        (os.environ.get("HOMERADAR_TIMEZONE"), "XXenvironmentXX"),
+### backend.dns.policy.x_timezone_for__mutmut_8
+-        (os.environ.get("HOMERADAR_TIMEZONE"), "environment"),
++        (os.environ.get("HOMERADAR_TIMEZONE"), "ENVIRONMENT"),
+### backend.dns.policy.x_timezone_for__mutmut_16
+-        zone = resolve_timezone(name) if name else None
++        zone = resolve_timezone(name) if (name) or True else None
+### backend.dns.policy.x_timezone_for__mutmut_20
+-    return None, str(datetime.now().astimezone().tzname()), "system"
++    return None, str(None), "system"
+### backend.dns.policy.x_next_schedule_change__mutmut_18
+-        hour=boundary.hour, minute=boundary.minute, second=boundary.second, microsecond=0
++        hour=boundary.hour, minute=boundary.minute, microsecond=0
+### backend.dns.policy.x_next_schedule_change__mutmut_19
+-        hour=boundary.hour, minute=boundary.minute, second=boundary.second, microsecond=0
+-    )
++        hour=boundary.hour, minute=boundary.minute, second=boundary.second, )
+### backend.dns.policy.x_next_schedule_change__mutmut_21
+-    if candidate <= now:
++    if candidate < now:
+### backend.dns.policy.x_evaluate_policy__mutmut_6
+-    if not policy.get("internet_enabled", True):
++    if not policy.get("internet_enabled", None):
+### backend.dns.policy.x_evaluate_policy__mutmut_8
+-    if not policy.get("internet_enabled", True):
++    if not policy.get("internet_enabled", ):
+### backend.dns.policy.x_evaluate_policy__mutmut_11
+-    if not policy.get("internet_enabled", True):
++    if not policy.get("internet_enabled", False):
+### backend.dns.policy.x_evaluate_policy__mutmut_13
+-        return PolicyDecision(True, "internet paused for device")
++        return PolicyDecision(True, None)
+### backend.dns.policy.x_evaluate_policy__mutmut_14
+-        return PolicyDecision(True, "internet paused for device")
++        return PolicyDecision("internet paused for device")
+### backend.dns.policy.x_evaluate_policy__mutmut_15
+-        return PolicyDecision(True, "internet paused for device")
++        return PolicyDecision(True, )
+### backend.dns.policy.x_evaluate_policy__mutmut_17
+-        return PolicyDecision(True, "internet paused for device")
++        return PolicyDecision(True, "XXinternet paused for deviceXX")
+### backend.dns.policy.x_evaluate_policy__mutmut_18
+-        return PolicyDecision(True, "internet paused for device")
++        return PolicyDecision(True, "INTERNET PAUSED FOR DEVICE")
+### backend.dns.policy.x_evaluate_policy__mutmut_29
+-        return PolicyDecision(False)
++        return PolicyDecision(None)
+### backend.dns.policy.x_evaluate_policy__mutmut_60
+-            return PolicyDecision(True, f"scheduled pause {start.isoformat()}-{end.isoformat()}")
++            return PolicyDecision(True, None)
+### backend.dns.policy.x_evaluate_policy__mutmut_61
+-            return PolicyDecision(True, f"scheduled pause {start.isoformat()}-{end.isoformat()}")
++            return PolicyDecision(f"scheduled pause {start.isoformat()}-{end.isoformat()}")
+### backend.dns.policy.x_evaluate_policy__mutmut_62
+-            return PolicyDecision(True, f"scheduled pause {start.isoformat()}-{end.isoformat()}")
++            return PolicyDecision(True, )
+### backend.dns.policy.x_evaluate_policy__mutmut_64
+-    return PolicyDecision(False)
++    return PolicyDecision(None)

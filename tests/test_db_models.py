@@ -120,3 +120,52 @@ def test_init_db_migrates_original_phase_one_database():
             "discovery_sources",
             "fingerprint",
         } <= columns
+
+
+def test_group_c_record_event_writes_meta(tmp_path):
+    import json
+    import sqlite3
+
+    from backend.activity import record_event
+    from backend.db import models as m
+
+    db = str(tmp_path / "a.db")
+    m.init_db(db)
+    m.init_db(db)  # idempotent migration
+    with sqlite3.connect(db) as conn:
+        eid = record_event(conn, "person_paused", "Sam's internet paused", meta={"person_id": 3})
+        row = conn.execute("SELECT event_type, detail, meta FROM events WHERE id=?", (eid,)).fetchone()
+    assert row[0] == "person_paused"
+    assert json.loads(row[2]) == {"person_id": 3}
+
+
+def test_log_traffic_records_block_category(tmp_path):
+    db_path = str(tmp_path / "categories.db")
+    models.init_db(db_path)
+    with models.get_conn(db_path) as conn:
+        allowed = models.log_traffic(conn, device_id=None, domain="example.com")
+        blocked = models.log_traffic(
+            conn, device_id=None, domain="ads.example", was_blocked=True, block_category="ads_trackers"
+        )
+        rows = {
+            row["id"]: row["block_category"]
+            for row in conn.execute("SELECT id, block_category FROM traffic_logs").fetchall()
+        }
+    assert rows == {allowed: None, blocked: "ads_trackers"}
+
+
+def test_init_db_adds_block_category_to_existing_databases(tmp_path):
+    import sqlite3
+
+    db_path = str(tmp_path / "old.db")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """CREATE TABLE traffic_logs (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER, domain TEXT,
+                   dest_ip TEXT, bytes_sent INTEGER DEFAULT 0, bytes_received INTEGER DEFAULT 0,
+                   was_blocked INTEGER DEFAULT 0, created_at TEXT NOT NULL)"""
+        )
+    models.init_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(traffic_logs)")}
+    assert {"block_category", "threat_level", "query_type"} <= columns

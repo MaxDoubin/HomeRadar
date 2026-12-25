@@ -1,0 +1,10 @@
+// Spanish for the sidebar blocklist status line.
+export default {
+  "Blocklists not downloaded yet": "Las listas de bloqueo aún no se han descargado",
+  "Updating blocklists…": "Actualizando listas de bloqueo…",
+  "Blocklist update failed": "No se pudieron actualizar las listas de bloqueo",
+  "Open Settings": "Abrir Configuración",
+  "Protection is off. Nothing is being blocked.": "La protección está desactivada. No se está bloqueando nada.",
+  "See Protection": "Ver Protección",
+  "The list hasn't been refreshed in a while.": "La lista lleva un tiempo sin actualizarse.",
+};

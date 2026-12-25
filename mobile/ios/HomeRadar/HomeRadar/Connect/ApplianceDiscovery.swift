@@ -79,8 +79,18 @@ final class ApplianceDiscovery: ObservableObject {
     private func resolveIfLikelyHomeRadar(_ result: NWBrowser.Result) {
         guard case let .service(name, _, _, _) = result.endpoint else { return }
         guard name.lowercased().contains("homeradar") else { return }
+        resolve(result.endpoint, name: name, preferIPv4: true)
+    }
 
-        let connection = NWConnection(to: result.endpoint, using: .tcp)
+    /// Resolves with an IPv4-only connection first; if that fails (an
+    /// IPv6-only appliance), retries once without the restriction.
+    private func resolve(_ endpoint: NWEndpoint, name: String, preferIPv4: Bool) {
+        let parameters = NWParameters.tcp
+        if preferIPv4,
+           let ipOptions = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
+            ipOptions.version = .v4
+        }
+        let connection = NWConnection(to: endpoint, using: parameters)
         resolvers.append(connection)
 
         connection.stateUpdateHandler = { [weak self, weak connection] state in
@@ -110,6 +120,9 @@ final class ApplianceDiscovery: ObservableObject {
                     if let connection {
                         self.resolvers.removeAll { $0 === connection }
                     }
+                    if case .failed = state, preferIPv4 {
+                        self.resolve(endpoint, name: name, preferIPv4: false)
+                    }
                 default:
                     break
                 }
@@ -121,13 +134,13 @@ final class ApplianceDiscovery: ObservableObject {
     nonisolated private static func hostString(from host: NWEndpoint.Host) -> String {
         switch host {
         case .name(let name, _):
-            return name
+            return HostFormatting.normalized(name)
         case .ipv4(let address):
-            return "\(address)"
+            return HostFormatting.normalized("\(address)")
         case .ipv6(let address):
-            return "\(address)"
+            return HostFormatting.normalized("\(address)")
         @unknown default:
-            return "\(host)"
+            return HostFormatting.normalized("\(host)")
         }
     }
 }

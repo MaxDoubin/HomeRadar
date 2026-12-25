@@ -20,7 +20,13 @@ def test_scan_uses_primary_command_and_skips_fallback(monkeypatch):
     monkeypatch.setattr(neighbor_scanner.subprocess, "run", fake_run)
     devices = neighbor_scanner.scan()
     assert devices == [
-        {"ip": "192.168.1.2", "mac": "AA:BB:CC:DD:EE:FF", "source": "neighbor_cache"}
+        {
+            "ip": "192.168.1.2",
+            "mac": "AA:BB:CC:DD:EE:FF",
+            "source": "neighbor_cache",
+            "state": "REACHABLE",
+            "iface": "eth0",
+        }
     ]
     assert len(calls) == 1
     assert calls[0] == ("ip", "-4", "neigh", "show")

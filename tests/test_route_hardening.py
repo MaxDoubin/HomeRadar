@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import threading
+import time
 
 import pytest
 
 import backend.main as main
-from backend import config, services
+from backend import config, mdns_advert, security, services
 from backend.db import models
 from backend.dns.blocklists import UpdateResult
 
@@ -51,10 +54,86 @@ def test_first_run_setup_defaults_to_every_failover_server(client, monkeypatch):
         {"dns_upstream": " , "},
         {"custom_dns_records": "not json {"},
         {"custom_dns_records": "[1, 2]"},
+        {"household_timezone": "Mars/Base"},
+        {"household_timezone": ""},
+        {"household_timezone": "   "},
+        {"household_timezone": "../../etc/passwd"},
+        {"household_timezone": "/usr/share/zoneinfo/UTC"},
+        {"household_timezone": "america/los_angeles\n"},
+        {"household_timezone": "America/Los_Angeles\x00"},
+        {"household_timezone": "America/Los_Angeles\u2028X"},
+        {"household_timezone": "localtime"},
+        {"household_timezone": "A" * 65},
+        {"household_timezone": 7},
+        {"wake_time": ""},
+        {"wake_time": "24:00"},
+        {"wake_time": "07:60"},
+        {"wake_time": "+7:00"},
+        {"wake_time": "07:00:00"},
+        {"wake_time": "\u0660\u0667:\u0660\u0660"},
+        {"wake_time": "25:00"},
+        {"wake_time": "7am"},
+        {"wake_time": "7:00"},
     ],
 )
 def test_invalid_settings_are_rejected(client, auth_headers, payload):
     assert client.patch("/settings", json=payload, headers=auth_headers).status_code == 422
+
+
+def test_household_clock_settings_default_then_save(client, auth_headers, patched_db):
+    from backend import family
+
+    first = client.get("/settings").json()
+    assert first["household_timezone"] == "" and first["wake_time"] == "07:00"
+    assert client.patch("/settings", json={"wake_time": "06:30"}).status_code == 401
+    response = client.patch(
+        "/settings",
+        json={"household_timezone": " America/Los_Angeles ", "wake_time": "06:30"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["household_timezone"] == "America/Los_Angeles" and body["wake_time"] == "06:30"
+    with models.get_conn(patched_db) as conn:
+        # The same keys the pause and bedtime code read.
+        assert models.get_setting(conn, "household_timezone") == "America/Los_Angeles"
+        assert family.wake_time(conn).isoformat(timespec="minutes") == "06:30"
+
+
+def test_unknown_timezone_is_refused_with_a_plain_message_and_nothing_is_saved(client, auth_headers, patched_db):
+    response = client.patch(
+        "/settings",
+        json={"household_timezone": "Mars/Base", "household_name": "Should not save"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail[0]["loc"][-1] == "household_timezone"
+    assert "Pick a timezone from the list." in detail[0]["msg"]
+    with models.get_conn(patched_db) as conn:
+        assert models.get_setting(conn, "household_timezone") is None
+        assert models.get_setting(conn, "household_name") != "Should not save"
+
+
+def test_every_saved_timezone_is_one_zoneinfo_can_load(client, auth_headers):
+    from zoneinfo import ZoneInfo
+
+    for name in ("America/Phoenix", "Pacific/Honolulu", "Europe/Madrid", "UTC"):
+        response = client.patch("/settings", json={"household_timezone": name}, headers=auth_headers)
+        assert response.status_code == 200, name
+        assert ZoneInfo(response.json()["household_timezone"]).key == name
+
+
+def test_household_clock_drives_the_weekly_email_schedule(client, auth_headers):
+    client.patch("/settings", json={"household_timezone": "Pacific/Honolulu"}, headers=auth_headers)
+    assert client.get("/settings/digest-schedule").json()["timezone"] == "Pacific/Honolulu"
+
+
+def test_summary_address_is_the_one_the_mail_settings_use(client, auth_headers):
+    """An address saved earlier through the mail settings must not shadow the one in Settings."""
+    client.put("/settings/email", json={"to": "old@example.com"}, headers=auth_headers)
+    client.patch("/settings", json={"digest_email": "family@example.com"}, headers=auth_headers)
+    assert client.get("/settings/email").json()["to"] == "family@example.com"
 
 
 def test_valid_settings_are_normalized(client, auth_headers):
@@ -173,7 +252,7 @@ def test_cisa_update_failure_is_friendly(client, auth_headers, monkeypatch):
     def boom(conn):
         raise OSError("<urlopen error Tunnel connection failed: 502 Bad Gateway>")
 
-    monkeypatch.setattr("backend.api.routes.update_catalog", boom)
+    monkeypatch.setattr("backend.api.threat_intel_routes.update_catalog", boom)
     response = client.post("/threat-intel/cisa-kev/update", headers=auth_headers)
     assert response.status_code == 502
     body = response.json()
@@ -268,14 +347,25 @@ def fake_zeroconf(monkeypatch):
     FakeZeroconf.fail_register = False
     monkeypatch.setattr("zeroconf.Zeroconf", FakeZeroconf)
     monkeypatch.setattr("zeroconf.ServiceInfo", FakeServiceInfo)
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: "192.168.1.20")
-    monkeypatch.setattr(main.socket, "gethostname", lambda: "old-laptop.lan")
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr(mdns_advert.socket, "gethostname", lambda: "old-laptop.lan")
     monkeypatch.setattr(config, "API_PORT", 8000)
     return FakeZeroconf
 
 
+def test_mdns_says_so_when_another_device_took_the_name(fake_zeroconf, monkeypatch, caplog):
+    def renamed(self, info, allow_name_change=False):
+        info.name = "HomeRadar on old-laptop-2._http._tcp.local."
+
+    with caplog.at_level(logging.WARNING, logger="homeradar.mdns"):
+        assert mdns_advert._start_mdns_advertisement() and "already uses the name" not in caplog.text
+        monkeypatch.setattr(fake_zeroconf, "register_service", renamed)
+        mdns_advert._start_mdns_advertisement()
+    assert "already uses the name" in caplog.text and "192.168.1.20:8000" in caplog.text
+
+
 def test_mdns_advertises_homeradar_http_service(fake_zeroconf):
-    zeroconf, info = main._start_mdns_advertisement()
+    zeroconf, info = mdns_advert._start_mdns_advertisement()
     assert info.type == "_http._tcp.local."
     assert info.name == "HomeRadar on old-laptop._http._tcp.local."
     assert "homeradar" in info.name.lower()
@@ -283,20 +373,20 @@ def test_mdns_advertises_homeradar_http_service(fake_zeroconf):
     assert info.addresses == [bytes([192, 168, 1, 20])]
     assert zeroconf.registered and zeroconf.registered[0][1] is True
 
-    main._stop_mdns_advertisement((zeroconf, info))
+    mdns_advert._stop_mdns_advertisement((zeroconf, info))
     assert zeroconf.unregistered == [info]
     assert zeroconf.closed
 
 
 def test_mdns_failure_never_breaks_startup(fake_zeroconf):
     fake_zeroconf.fail_register = True
-    assert main._start_mdns_advertisement() is None
+    assert mdns_advert._start_mdns_advertisement() is None
     assert fake_zeroconf.instances[-1].closed
 
 
 def test_mdns_skipped_without_lan_address(fake_zeroconf, monkeypatch):
-    monkeypatch.setattr(main, "_lan_ipv4", lambda: None)
-    assert main._start_mdns_advertisement() is None
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: None)
+    assert mdns_advert._start_mdns_advertisement() is None
     assert fake_zeroconf.instances == []
 
 
@@ -310,15 +400,87 @@ def test_lifespan_advertises_and_withdraws_mdns(monkeypatch, patched_db):
     monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
     monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
     calls = []
-    monkeypatch.setattr(main, "_start_mdns_advertisement", lambda: calls.append("start") or ("zc", "info"))
-    monkeypatch.setattr(main, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad)))
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", lambda: calls.append("start") or ("zc", "info"))
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", lambda ad: calls.append(("stop", ad)))
+
+    monkeypatch.setattr(mdns_advert, "_lan_ipv4", lambda: "192.168.1.20")
 
     async def run():
         async with main.lifespan(main.app):
+            # In the background: the dashboard does not wait for the announcement.
+            for _ in range(500):
+                if calls:
+                    break
+                await asyncio.sleep(0.01)
             assert calls == ["start"]
 
     asyncio.run(run())
     assert calls == ["start", ("stop", ("zc", "info"))]
+
+
+def test_starting_does_not_wait_for_mdns_and_stopping_still_withdraws_it(monkeypatch, patched_db):
+    announcing, started, calls = threading.Event(), threading.Event(), []
+
+    def start():
+        announcing.set()
+        assert started.wait(10), "the program waited for the announcement"
+        time.sleep(0.2)
+        return "ad", None
+
+    monkeypatch.setattr(config, "DNS_ENABLED", False)
+    monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
+    monkeypatch.setattr(config, "MDNS_ADVERTISE", True)
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", start)
+    monkeypatch.setattr(mdns_advert, "_stop_mdns_advertisement", calls.append)
+
+    async def run():
+        async with main.lifespan(main.app):
+            assert await asyncio.to_thread(announcing.wait, 5)
+            started.set()
+
+    asyncio.run(run())
+    assert calls == [("ad", None)]
+
+
+def test_a_dead_name_service_never_holds_a_request(monkeypatch):
+    """With the router's DNS down, resolving our own name takes ten seconds and more."""
+    router_answers, asked = threading.Event(), []
+
+    def slow_lookup(name, port):
+        asked.append(name)
+        router_answers.wait(20)
+        return [(None, None, None, "", ("100.64.0.77", 0))]
+
+    monkeypatch.setattr(security.socket, "getaddrinfo", slow_lookup)
+    monkeypatch.setattr(security, "_name_lookup", None)
+    monkeypatch.setattr(security, "_named_addresses", set())
+    monkeypatch.setattr(security, "_host_cache", None)
+    started = time.monotonic()
+    assert security.host_allowed("localhost:8000")
+    assert not security.host_allowed("100.64.0.77")
+    monkeypatch.setattr(security, "_host_cache", None)  # what happens a minute later
+    assert security.host_allowed("192.168.1.5")
+    assert time.monotonic() - started < 5
+    assert len(asked) == 1  # and lookups do not pile up
+    # Once the router answers again, the address it gives this computer works.
+    router_answers.set()
+    security._name_lookup.join(5)
+    assert security.host_allowed("100.64.0.77")
+
+
+def test_lan_address_without_a_network_is_none(monkeypatch):
+    class Unreachable:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def connect(self, _address):
+            raise OSError(101, "Network is unreachable")
+
+    monkeypatch.setattr(mdns_advert.socket, "socket", lambda *_a: Unreachable())
+    assert mdns_advert._lan_ipv4() is None
 
 
 def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):
@@ -329,7 +491,7 @@ def test_lifespan_skips_mdns_when_disabled(monkeypatch, patched_db):
         monkeypatch.setattr(main, loop, _noop)
     monkeypatch.setattr(config, "DNS_ENABLED", False)
     monkeypatch.setattr(config, "TRAFFIC_MONITOR_ENABLED", False)
-    monkeypatch.setattr(main, "_start_mdns_advertisement", lambda: pytest.fail("should not advertise"))
+    monkeypatch.setattr(mdns_advert, "_start_mdns_advertisement", lambda: pytest.fail("should not advertise"))
 
     async def run():
         async with main.lifespan(main.app):

@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Home Radar Status</title>
+  <meta name="description" content="Home Radar status screen: security grade, devices and open alerts at a glance.">
+  <title>Home Radar Status</title><link rel="icon" href="data:,">
   <style>
     *{box-sizing:border-box}body{margin:0;background:#06100e;color:#eaf4f0;font:16px system-ui;min-height:100vh;display:grid;place-items:center}
     main{text-align:center;width:min(900px,90vw)}.radar{width:150px;height:150px;border:2px solid #2b765e;border-radius:50%;margin:auto;display:grid;place-items:center;box-shadow:0 0 70px #0a5039 inset;position:relative}
@@ -10,13 +11,22 @@
     @keyframes pulse { 50% { box-shadow: 0 0 50px #39e6a2; } }
     .radar:before,.radar:after{content:"";position:absolute;border:1px solid #1e5c48;border-radius:50%;inset:25px}.radar:before{background: conic-gradient(from 0deg, transparent 70%, rgba(57, 230, 162, 0.4) 100%); animation: spin 4s linear infinite;}.radar:after{inset:53px;background:#39e6a2;box-shadow:0 0 25px #39e6a2; animation: pulse 2s ease-in-out infinite;}
     h1{font-size:52px;margin:30px 0 6px}h1 span{color:#39e6a2}.subtitle{color:#829d94}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:55px}
-    article{border:1px solid #1c332d;border-radius:15px;padding:28px;background:#0b1916}article span{display:block;color:#829d94;font-size:12px;letter-spacing:2px}article strong{font-size:56px;font-family:monospace}
-    #state{display:inline-flex;align-items:center;gap:10px;margin-top:24px;color:#86a49a}#state i{width:9px;height:9px;border-radius:50%;background:#39e6a2;box-shadow:0 0 10px #39e6a2}
-    @media(max-width:650px){.grid{grid-template-columns:1fr}h1{font-size:38px}.radar{width:110px;height:110px}}
+    article{border:1px solid #1c332d;border-radius:15px;padding:28px;background:#0b1916}article span{display:block;color:#829d94;font-size:12px;letter-spacing:2px}article strong{font-size:56px;font-family:monospace}article strong.words{font-size:26px;font-family:inherit;display:block;padding:19px 0}#note{margin-top:28px;color:#9db5ad;font-size:17px}
+    .wide{grid-template-columns:repeat(2,1fr);margin-top:16px}.wide strong{font-size:28px;font-family:inherit;display:block;margin-top:8px}.wide small{display:block;margin-top:6px;color:#9db5ad;font-size:14px}
+    .ok{color:#39e6a2}.warn-t{color:#f5b942}.bad-t{color:#ff6b69}[hidden]{display:none!important}
+    #state{display:inline-flex;align-items:center;gap:10px;margin-top:24px;padding:6px 16px;border-radius:999px;color:#86a49a}#state i{width:9px;height:9px;border-radius:50%;background:#39e6a2;box-shadow:0 0 10px #39e6a2}
+    #state.warn{color:#f5b942;background:#2a2108}#state.warn i{background:#f5b942;box-shadow:0 0 10px #f5b942}
+    #state.bad{color:#ff6b69;background:#2a0f0f}#state.bad i{background:#ff6b69;box-shadow:0 0 10px #ff6b69}
+    #lan{margin-top:34px;color:#829d94;font-size:18px;line-height:1.6}#lan code{color:#eaf4f0;font-size:22px}
+    @media(prefers-reduced-motion:reduce){.radar:before,.radar:after{animation:none}}
+    #lan code{overflow-wrap:anywhere}
+    /* Small wall screens can't be scrolled: everything has to fit. */
+    @media(min-width:651px) and (max-height:860px){.radar{width:96px;height:96px}.radar:before{inset:14px}.radar:after{inset:34px}h1{font-size:40px;margin:16px 0 4px}.subtitle{margin:0}#state{margin-top:14px}.grid{margin-top:24px}.wide{margin-top:12px}article{padding:16px}article strong{font-size:44px}article strong.words{padding:12px 0}.wide strong{font-size:24px;margin-top:4px}#note{margin:14px 0 0}#lan{margin:16px 0 0;font-size:16px}#lan code{font-size:19px}}
+    @media(min-width:651px) and (max-height:560px){.radar{display:none}h1{font-size:26px;margin:0}.subtitle{font-size:14px}#state{margin-top:8px;padding:3px 14px}.grid{margin-top:12px;gap:10px}.wide{margin-top:10px}article{padding:9px}article strong{font-size:32px}article strong.words{font-size:20px;padding:7px 0}.wide strong{font-size:20px}#lan{margin-top:10px;font-size:14px}#lan code{font-size:16px}}
+    @media(forced-colors:active){.radar,.radar:before,.radar:after,#state{border:1px solid CanvasText}#state i{forced-color-adjust:none;background:CanvasText;box-shadow:none}}
+    @media(max-width:650px){.grid,.wide{grid-template-columns:1fr}main{padding:24px 0}article{padding:20px 12px}h1{font-size:38px}.radar{width:110px;height:110px}.radar:before{inset:18px}.radar:after{inset:38px}}
   </style>
 </head>
-<body><main><div class="radar"></div><h1>Home<span>Radar</span></h1><p class="subtitle">Your household network is being watched over.</p><div id="state"><i></i><span>LIVE PROTECTION</span></div><section class="grid"><article><span>SECURITY SCORE</span><strong id="score">--</strong></article><article><span>DEVICES</span><strong id="devices">--</strong></article><article><span>OPEN ALERTS</span><strong id="alerts">--</strong></article></section></main>
-<script>
-async function refresh(){try{const r=await fetch("/status");if(!r.ok)throw Error();const s=await r.json();score.textContent=s.security_score;devices.textContent=s.device_count;alerts.textContent=s.open_alert_count;state.innerHTML="<i></i><span>LIVE PROTECTION</span>"}catch{state.innerHTML="<i style='background:#ff6b69'></i><span>RECONNECTING</span>"}}
-refresh();setInterval(refresh,3000);
-</script></body></html>
+<body><main><div class="radar" aria-hidden="true"></div><h1>Home <span>Radar</span></h1><p class="subtitle" data-i18n="subtitle">Your household network is being watched over.</p><div id="state" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="state-text" data-i18n="connecting">CONNECTING</span></div><section class="grid" id="summary" aria-label="Network summary"><article><span data-i18n="grade">SECURITY GRADE</span><strong id="score">--</strong></article><article><span data-i18n="devices">DEVICES</span><strong id="devices">--</strong></article><article><span data-i18n="alerts">OPEN ALERTS</span><strong id="alerts">--</strong></article></section><section class="grid wide" id="extras" aria-label="Protection and internet" hidden><article id="protection-card" hidden><span data-i18n="protection">PROTECTION</span><strong id="protection">--</strong><small id="protection-detail"></small></article><article id="internet-card" hidden><span data-i18n="internet">INTERNET</span><strong id="internet">--</strong></article></section><p id="note" hidden></p><p id="lan"></p></main>
+<noscript><p>Home Radar status needs JavaScript. / El estado de Home Radar necesita JavaScript.</p></noscript>
+<script src="status-display.js"></script></body></html>

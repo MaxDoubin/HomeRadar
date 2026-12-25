@@ -49,3 +49,12 @@ desktop/resources/
 
 # Local run logs
 *.log
+.build-venv/
+
+# DNS fuzz harness output
+tests/fuzz/findings/
+
+# Mutation testing output
+mutants/
+frontend/.stryker-tmp/
+frontend/reports/

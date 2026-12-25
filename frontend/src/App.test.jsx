@@ -10,15 +10,18 @@ const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   dashboardSocket: vi.fn(),
   setStoredToken: vi.fn(),
+  reauthenticate: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
   api: mocks.api,
   dashboardSocket: mocks.dashboardSocket,
   setStoredToken: mocks.setStoredToken,
+  reauthenticate: mocks.reauthenticate,
 }));
 
 import App from "./App";
+import { openLine } from "./test/openLine";
 
 // ---- fixtures -------------------------------------------------------------
 
@@ -130,6 +133,8 @@ function defaultApiImpl(path, options = {}) {
     return Promise.resolve({ ...clone(original), is_authorized: state });
   }
   if (path === "/settings") return Promise.resolve(clone(settingsFixture));
+  // Home only calls devices "protected" when the appliance says their lookups go through it.
+  if (path === "/protection/status") return Promise.resolve({ level: "protected", protected_devices: 2, total_devices: 2, dns_filtering_enabled: true });
   if (path === "/health") return Promise.resolve(clone(healthFixture));
   if (path === "/backups") return Promise.resolve({ backups: [] });
   if (path === "/pair/start") return Promise.resolve({ code: "123456", expires_in: 600 });
@@ -179,8 +184,9 @@ describe("App navigation", () => {
     await screen.findByRole("button", { name: /^scan network$/i });
     expect(screen.queryByTestId("overview")).not.toBeInTheDocument();
 
-    await user.click(within(nav).getByRole("button", { name: /traffic/i }));
-    await screen.findByRole("heading", { name: /^traffic$/i });
+    await user.click(within(nav).getByRole("button", { name: "What happened" }));
+    await user.click(screen.getByRole("tab", { name: "Website lookups" }));
+    await screen.findByRole("heading", { level: 1, name: "Website lookups" });
     expect(screen.queryByRole("button", { name: /^scan network$/i })).not.toBeInTheDocument();
 
     await user.click(within(nav).getByRole("button", { name: /alerts/i }));
@@ -191,6 +197,27 @@ describe("App navigation", () => {
     await user.click(within(nav).getByRole("button", { name: /settings/i }));
     await screen.findByRole("button", { name: /save settings/i });
     expect(screen.queryByText(alertOpen1.title)).not.toBeInTheDocument();
+  });
+});
+
+describe("Demo label", () => {
+  const withStatus = (extra) => mocks.api.mockImplementation((path, options) => (path === "/dashboard"
+    ? Promise.resolve({ ...clone(dashboardFixture), status: { ...statusFixture, ...extra } })
+    : defaultApiImpl(path, options)));
+
+  it("stays on every page while the household is simulated", async () => {
+    withStatus({ demo_mode: true, simulated_household: true });
+    await renderApp();
+    expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
+    await userEvent.setup().click(within(screen.getByRole("navigation")).getByRole("button", { name: "What happened" }));
+    await screen.findByRole("heading", { level: 1, name: "What happened" });
+    expect(screen.getByText("Demo household · simulated data")).toBeInTheDocument();
+  });
+
+  it("never appears over a real home, not even with the demo buttons on", async () => {
+    withStatus({ demo_mode: true, simulated_household: false });
+    await renderApp();
+    expect(screen.queryByText(/simulated data/)).toBeNull();
   });
 });
 
@@ -225,6 +252,63 @@ describe("Run scan feedback", () => {
     await user.click(screen.getByRole("button", { name: /^run scan$/i }));
 
     await screen.findByText(/scan complete.*no devices responded/i);
+  });
+
+  it.each([0, 1])("doesn't pass %i devices off as the home while a Mac holds Home Radar back", async (found) => {
+    let lanAccess = "held_back";
+    mocks.api.mockImplementation(async (path, options = {}) => {
+      if (path === "/scan") return { devices_found: found, devices: [], lan_access: "held_back" };
+      const result = await defaultApiImpl(path, options);
+      return path === "/dashboard" ? { ...result, status: { ...result.status, lan_access: lanAccess } } : result;
+    });
+    await renderApp();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^run scan$/i }));
+
+    const text = "Your Mac is holding Home Radar back, so this scan couldn't find most of your devices.";
+    const toast = (await screen.findByRole("button", { name: "Dismiss notification" })).closest(".toast");
+    expect(toast).toHaveTextContent(text);
+    expect(toast).not.toHaveClass("toast-success");
+    await waitFor(() => expect(document.querySelector(".scan-result")).toHaveTextContent("Your Mac is holding Home Radar back"));
+    expect(screen.queryByText(/scan complete|scan finished/i)).toBeNull();
+
+    await user.click(within(toast).getByRole("button", { name: "See how to fix it" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Am I protected?" })).toBeInTheDocument();
+    // The Mac lets it through: the old result is no longer true.
+    lanAccess = "ok";
+    act(() => mocks.dashboardSocket.mock.calls.at(-1)[0]({ status: { lan_access: "ok" } }));
+    await waitFor(() => expect(document.querySelector(".scan-result")).toBeNull());
+  });
+
+  it("shows the way to the steps for the Mac from the Privacy tab too, and only leaves it out beside them", async () => {
+    mocks.api.mockImplementation(async (path, options = {}) => {
+      if (path === "/scan") return { devices_found: 0, devices: [], lan_access: "held_back" };
+      const result = await defaultApiImpl(path, options);
+      return path === "/dashboard" ? { ...result, status: { ...result.status, lan_access: "held_back" } } : result;
+    });
+    await renderApp();
+    const user = userEvent.setup();
+    const scan = async () => {
+      await user.click(screen.getByRole("button", { name: /^run scan$/i }));
+      return (await screen.findByRole("button", { name: "Dismiss notification" })).closest(".toast");
+    };
+    await user.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Protection" }));
+    await user.click(screen.getByRole("tab", { name: "Privacy" }));
+    const toast = await scan();
+    await user.click(within(toast).getByRole("button", { name: "See how to fix it" }));
+    expect(await screen.findByRole("tab", { name: "Protection" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(document.querySelector(".toast")).toBeNull());
+    expect(within(await scan()).queryByRole("button", { name: "See how to fix it" })).toBeNull();
+  });
+
+  it("says a demo does not scan, instead of blaming the Wi-Fi", async () => {
+    mocks.api.mockImplementation((path, options) => (path === "/scan"
+      ? Promise.resolve({ devices_found: 0, devices: [], simulated: true })
+      : defaultApiImpl(path, options)));
+    await renderApp();
+    await userEvent.setup().click(screen.getByRole("button", { name: /^run scan$/i }));
+    expect((await screen.findAllByText("This demo doesn't scan. The network around it is left alone.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no devices/i)).toBeNull();
   });
 
   it("surfaces a scan failure instead of swallowing it silently", async () => {
@@ -264,6 +348,24 @@ describe("Devices search filter", () => {
 
 // ---- alert resolve action ------------------------------------------------
 
+describe("the alert about a lost email password", () => {
+  it("opens Settings at Messages, where the weekly email is", async () => {
+    mocks.api.mockImplementation((path, options) => (path === "/dashboard"
+      ? Promise.resolve({ ...clone(dashboardFixture), alerts: [{ id: 77, device_id: null, severity: "info", title: "Type your email password again", description: "", created_at: "2026-01-04T10:00:00+00:00" }] })
+      : defaultApiImpl(path, options)));
+    await renderApp();
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole("navigation"));
+    await user.click(nav.getByRole("button", { name: /alerts/i }));
+    await user.click(await screen.findByRole("button", { name: "Go to Weekly email" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Messages" })).toHaveFocus());
+    // The menu opens Settings at the top again.
+    await user.click(nav.getByRole("button", { name: /alerts/i }));
+    await user.click(nav.getByRole("button", { name: /settings/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toHaveFocus());
+  });
+});
+
 describe("Alerts resolve action", () => {
   it("PATCHes /alerts/{id} with {resolved:true} and reloads the dashboard", async () => {
     await renderApp();
@@ -293,6 +395,18 @@ describe("Alerts resolve action", () => {
 // ---- device authorize / block actions -----------------------------------
 
 describe("Device drawer authorize/block/reset actions", () => {
+  it("closes the drawer and names the device that was forgotten", async () => {
+    const { container } = await renderApp();
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /devices/i }));
+    await screen.findByRole("button", { name: /^scan network$/i });
+    await user.click(within(container.querySelector(".devices-panel.full")).getByText("unknown-iot"));
+    await user.click(await screen.findByRole("button", { name: "Forget this device" }));
+    await user.click(screen.getByRole("button", { name: "Forget it" }));
+    expect(await screen.findByText("unknown-iot was forgotten.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens the drawer and PATCHes /devices/{id}/authorization with the right state", async () => {
     const { container } = await renderApp();
     const user = userEvent.setup();
@@ -302,9 +416,9 @@ describe("Device drawer authorize/block/reset actions", () => {
     const panel = container.querySelector(".devices-panel.full");
     await user.click(within(panel).getByText("unknown-iot"));
 
-    await screen.findByRole("button", { name: /^authorize$/i });
+    await screen.findByRole("button", { name: /^trust this device$/i });
 
-    await user.click(screen.getByRole("button", { name: /^authorize$/i }));
+    await user.click(screen.getByRole("button", { name: /^trust this device$/i }));
     await waitFor(() => {
       const call = mocks.api.mock.calls.find((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(call).toBeTruthy();
@@ -312,13 +426,13 @@ describe("Device drawer authorize/block/reset actions", () => {
       expect(JSON.parse(call[1].body)).toEqual({ state: 1 });
     });
 
-    await user.click(screen.getByRole("button", { name: /^block$/i }));
+    await user.click(screen.getByRole("button", { name: /^block this device$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 2)).toBe(true);
     });
 
-    await user.click(screen.getByRole("button", { name: /^reset$/i }));
+    await user.click(screen.getByRole("button", { name: /^reset decision$/i }));
     await waitFor(() => {
       const calls = mocks.api.mock.calls.filter((c) => c[0] === `/devices/${devicePending.id}/authorization`);
       expect(calls.some((c) => JSON.parse(c[1].body).state === 0)).toBe(true);
@@ -352,10 +466,10 @@ describe("SetupWizard gating", () => {
     expect(screen.getByRole("button", { name: /continue/i })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await screen.findByText(/choose safe network defaults/i);
+    await screen.findByText("Two quick choices");
 
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await screen.findByText(/start with visibility, then activate dns/i);
+    await screen.findByText("See your devices first, then turn on protection.");
 
     await user.click(screen.getByRole("button", { name: /open home radar/i }));
 
@@ -395,6 +509,7 @@ describe("Alert browser-notification diffing", () => {
     // is unambiguously "genuinely new", not pre-existing data from the initial load.
     mocks.api.mockImplementation((path, options = {}) => {
       if (path === "/dashboard") return Promise.resolve({ status: {}, devices: [], alerts: [], traffic: {} });
+      if (path === "/settings") return Promise.resolve({ ...clone(settingsFixture), notifications_enabled: true });
       return defaultApiImpl(path, options);
     });
 
@@ -456,13 +571,15 @@ describe("Settings pairing panel", () => {
     expect(await screen.findByText("123456")).toBeInTheDocument();
   });
 
-  it("regenerates the token via POST /pair/regenerate and stores the new token", async () => {
+  it("signs out every phone after a confirmation, via POST /pair/regenerate and stores the new token", async () => {
     await renderApp();
     const user = userEvent.setup();
     await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /settings/i }));
     await screen.findByRole("button", { name: /save settings/i });
 
-    await user.click(screen.getByRole("button", { name: /regenerate token/i }));
+    await user.click(screen.getByRole("button", { name: /^sign out every phone$/i }));
+    expect(mocks.api.mock.calls.some((c) => c[0] === "/pair/regenerate")).toBe(false);
+    await user.click(screen.getByRole("button", { name: /yes, sign them all out/i }));
 
     await waitFor(() => {
       const call = mocks.api.mock.calls.find((c) => c[0] === "/pair/regenerate");
@@ -559,7 +676,7 @@ describe("Household letter grade", () => {
     expect(screen.getByText(/solid, with a few things worth reviewing/i)).toBeInTheDocument();
     const strip = screen.getByLabelText(/protection summary/i);
     expect(strip).toHaveTextContent(/2\s*devices protected/i);
-    expect(strip).toHaveTextContent(/5\s*threats blocked today/i);
+    expect(strip).toHaveTextContent(/5\s*blocked lookups today/i);
     expect(strip).toHaveTextContent(/\$0\s*a month/i);
   });
 });
@@ -652,7 +769,7 @@ describe("Demo story", () => {
     .filter((c) => c[0] === "/demo/simulate-attack")
     .map((c) => JSON.parse(c[1].body).kind);
 
-  it("opens Live view and fires new_device, malicious_dns, then deauth a few seconds apart", async () => {
+  it("opens the live map and fires new_device, malicious_dns, then deauth a few seconds apart", async () => {
     const button = await openDemoPanel();
     vi.useFakeTimers();
     fireEvent.click(button);
@@ -729,7 +846,7 @@ describe("Devices bandwidth sparkline", () => {
 
 // ---- Live view: staged "watch it catch an intruder" demo -------------------
 
-describe("Live view", () => {
+describe("Live map", () => {
   const intruder = {
     id: 9,
     hostname: null,
@@ -776,7 +893,8 @@ describe("Live view", () => {
   async function openLive() {
     await renderApp();
     const user = userEvent.setup();
-    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /live view/i }));
+    await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /devices/i }));
+    await user.click(screen.getByRole("tab", { name: "Live map" }));
     await screen.findByTestId("live-view");
     return user;
   }
@@ -812,10 +930,27 @@ describe("Live view", () => {
     });
   });
 
+  it("says a block waits for protection, and leads there, while protection is off", async () => {
+    mockLive();
+    const base = mocks.api.getMockImplementation();
+    mocks.api.mockImplementation(async (path, options) => {
+      const reply = await base(path, options);
+      return path === "/devices/9/authorization" ? { ...reply, protection_on: false } : reply;
+    });
+    const user = await openLive();
+    await user.click(screen.getByRole("button", { name: /unknown device joins/i }));
+    await user.click(await screen.findByRole("button", { name: /block this device/i }, { timeout: 6000 }));
+    expect(await screen.findByText(/^Marked as blocked\. This takes effect once protection is on\./)).toBeInTheDocument();
+    expect(screen.queryByText("Device blocked and alert resolved.")).not.toBeInTheDocument();
+    const region = screen.getByRole("region", { name: "Notifications" });
+    await user.click(within(region).getByRole("button", { name: "See Protection" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Am I protected?" })).toBeInTheDocument();
+  });
+
   it("shows the blocked destination from the real alert for the malware scenario", async () => {
     mockLive();
     const user = await openLive();
-    await user.click(screen.getByRole("button", { name: /malware connection/i }));
+    await user.click(screen.getByRole("button", { name: /dangerous website/i }));
     expect(kinds()).toEqual(["malicious_dns"]);
     expect(await screen.findByRole("heading", { name: /blocked 203\.0\.113\.9/i })).toBeInTheDocument();
   });
@@ -863,7 +998,8 @@ function withHousehold(routes) {
 }
 
 async function openPrivacy(user) {
-  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /privacy/i }));
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: "Protection" }));
+  await user.click(screen.getByRole("tab", { name: "Privacy" }));
   return screen.findByTestId("privacy-page");
 }
 
@@ -916,18 +1052,21 @@ describe("Bedtime", () => {
   }
 
   it("lists devices with a bedtime on Home", async () => {
-    withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Offline until 7:00 AM" }] }]]);
+    withHousehold([["/bedtime", { timezone: "America/Los_Angeles", devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: true, next_change_at: null, schedule_valid: true, summary: "Bedtime until 7:00 AM" }] }]]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("bedtime-card");
     expect(await within(card).findByText("Kids' tablet")).toBeInTheDocument();
-    expect(within(card).getByText("Offline until 7:00 AM")).toBeInTheDocument();
+    expect(within(card).getByText("Bedtime until 7:00 AM")).toBeInTheDocument();
     expect(within(card).getByText(/every night, 9:00 PM to 7:00 AM/i)).toBeInTheDocument();
-    expect(within(card).getByText(/offline now/i)).toBeInTheDocument();
+    // Said once, not in a line and again in a chip.
+    expect(within(card).getAllByText(/bedtime (until|now)/i)).toHaveLength(1);
   });
 
   it("shows an empty state when nothing has a bedtime", async () => {
     withHousehold([["/bedtime", { devices: [] }]]);
     await renderApp();
+    await openLine("This week and in total");
     expect(await within(await screen.findByTestId("bedtime-card")).findByText(/no bedtimes yet/i)).toBeInTheDocument();
   });
 
@@ -974,6 +1113,7 @@ describe("Vulnerability checks", () => {
       ["/threat-intel/cisa-kev/update", () => { updated = true; return Promise.resolve({ records: 1756 }); }],
     ]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/hasn't been downloaded yet/i)).toBeInTheDocument();
     const user = userEvent.setup();
@@ -987,6 +1127,7 @@ describe("Vulnerability checks", () => {
       [/^\/devices\/\d+\/vulnerabilities$/, { status: "ok", catalog_size: 1756, device: netgearMatch }],
     ]);
     await renderApp();
+    await openLine("This week and in total");
     const card = await screen.findByTestId("security-checks");
     expect(await within(card).findByText(/2 known exploited vulnerabilities affect products from NETGEAR/i)).toBeInTheDocument();
 
@@ -1010,9 +1151,9 @@ describe("Settings validation and demo household", () => {
   it("shows the server's message next to the field it applies to", async () => {
     withHousehold([["/settings", (path, options) => {
       if (options.method === "PATCH") {
-        const error = new Error("Enter a valid email address.");
+        const error = new Error("Household name can't be empty.");
         error.status = 422;
-        error.fields = { digest_email: "Enter a valid email address." };
+        error.fields = { household_name: "Household name can't be empty." };
         return Promise.reject(error);
       }
       return Promise.resolve(clone(settingsFixture));
@@ -1021,7 +1162,7 @@ describe("Settings validation and demo household", () => {
     const user = userEvent.setup();
     await openSettings(user);
     await user.click(screen.getByRole("button", { name: /save settings/i }));
-    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(await screen.findByText("Household name can't be empty.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(/fix the highlighted fields/i);
   });
 
@@ -1044,7 +1185,7 @@ describe("Report card household insights", () => {
     withHousehold([
       [/^\/privacy\/report/, privacyReport],
       ["/vulnerabilities", { status: "ok", catalog_size: 1756, catalog_is_sample: false, devices_with_matches: 1, devices: [netgearMatch] }],
-      ["/bedtime", { devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: false, schedule_valid: true, summary: "Goes offline at 9:00 PM" }] }],
+      ["/bedtime", { devices: [{ device_id: 2, name: "Kids' tablet", block_start: "21:00", block_end: "07:00", internet_enabled: true, active_now: false, schedule_valid: true, summary: "Bedtime starts at 9:00 PM" }] }],
     ]);
     await renderApp();
     const user = userEvent.setup();

@@ -24,7 +24,7 @@ function listFiles(dir, urlPrefix) {
 
 const assetPaths = listFiles(join(distDir, "assets"), "/assets");
 const iconPaths = listFiles(join(distDir, "icons"), "/icons");
-const precacheManifest = ["/", "/manifest.webmanifest", ...assetPaths, ...iconPaths];
+const precacheManifest = ["/", "/manifest.webmanifest", "/theme-init.js", ...assetPaths, ...iconPaths];
 
 if (assetPaths.length === 0) {
   throw new Error(

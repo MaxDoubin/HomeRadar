@@ -1,0 +1,4 @@
+stage,target_qps,sent_qps,recv_qps,loss_pct,timeouts,servfail,p50_ms,p95_ms,p99_ms,worst_p99_ms,max_ms,app_cpu_pct,rss_mb,threads,fds,dash_p95_ms,dash_max_ms,ws_gap_p95_ms,ws_gap_max_ms,ws_drops,health_ms_max,locked
+busy40,8,8.0,8.0,-0.63,0,0,3.25,6.63,7.24,12.57,12.57,,,,,,0,,0,2,,0
+busy40,8,8.2,8.1,1.86,90,0,39.08,117.81,120.73,7538.74,7538.74,131.82,240.4,42.0,53.0,34784.59,55662.0,,0,52,58026.0,0
+triple120,24,23.8,23.8,-0.04,0,0,2.81,12.33,27.83,733.14,733.14,,,,,87342.61,96432.5,,0,84,,0

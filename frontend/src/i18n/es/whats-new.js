@@ -1,0 +1,22 @@
+// Spanish for the once-per-version "What's new" dialog (components/WhatsNew.jsx).
+export default {
+  "What's new in Home Radar {version}": "Novedades de Home Radar {version}",
+  "A quick look at what this update added.": "Un vistazo rápido a lo que trae esta actualización.",
+  "Your scores may look different. Home Radar works them out in a new way, and it closed old notices about ads it had already blocked.": "Tus puntuaciones pueden verse distintas. Home Radar las calcula de otra manera y cerró los avisos viejos sobre anuncios que ya había bloqueado.",
+  "Take me there": "Llévame ahí",
+  "Take me there: {title}": "Llévame ahí: {title}",
+  "Got it": "Entendido",
+  "Close": "Cerrar",
+  "Protection": "Protección",
+  "Block ads, trackers and risky sites for the whole home, or pause the internet on one device.": "Bloquea anuncios, rastreadores y sitios peligrosos en toda la casa, o pausa el internet en un dispositivo.",
+  "Internet health": "Salud del internet",
+  "See whether your connection is fast and steady, and what to do when it isn't.": "Revisa si tu conexión es rápida y estable, y qué hacer cuando no lo es.",
+  "What happened": "Qué pasó",
+  "A plain-language history of everything Home Radar noticed on your network.": "Un historial en palabras sencillas de todo lo que Home Radar notó en tu red.",
+  "Español": "Español",
+  "Home Radar now speaks Spanish. Change the language any time in Settings.": "Home Radar ahora habla español. Cambia el idioma cuando quieras en Configuración.",
+  "Dark mode": "Modo oscuro",
+  "Easier on the eyes at night. Pick light, dark or automatic in Settings.": "Más cómodo para la vista de noche. Elige claro, oscuro o automático en Configuración.",
+  "Family": "Familia",
+  "Give each person a profile, with their own devices, bedtime and what to block. Crisis lines always stay reachable.": "Dale a cada persona un perfil, con sus propios dispositivos, su hora de dormir y qué bloquear. Las líneas de crisis siempre siguen disponibles.",
+};

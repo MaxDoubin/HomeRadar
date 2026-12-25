@@ -1,0 +1,290 @@
+module: backend/security.py
+    129 killed
+     94 survived
+---- survivors
+### backend.security.x_is_local_host__mutmut_5
+-    normalized = host.strip().strip("[]").lower()
++    normalized = host.strip().strip(None).lower()
+### backend.security.x_is_local_host__mutmut_6
+-    normalized = host.strip().strip("[]").lower()
++    normalized = host.strip().strip("XX[]XX").lower()
+### backend.security.x_extract_presented_token__mutmut_7
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", None)
+### backend.security.x_extract_presented_token__mutmut_9
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", )
+### backend.security.x_extract_presented_token__mutmut_12
+-    authorization = headers.get("authorization", "")
++    authorization = headers.get("authorization", "XXXX")
+### backend.security.x_extract_presented_token__mutmut_13
+-    if not token and authorization:
++    if not token or authorization:
+### backend.security.x_extract_presented_token__mutmut_17
+-        scheme, separator, value = authorization.partition(" ")
++        scheme, separator, value = authorization.rpartition(" ")
+### backend.security.x_extract_presented_token__mutmut_19
+-        if separator and scheme.lower() == "bearer":
++        if separator or scheme.lower() == "bearer":
+### backend.security.x_authorization_decision__mutmut_3
+-        return True, 200
++        return False, 200
+### backend.security.x_authorization_decision__mutmut_4
+-        return True, 200
++        return True, 201
+### backend.security.x__apply_security_headers__mutmut_5
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("XXX-Content-Type-OptionsXX", "nosniff")
+### backend.security.x__apply_security_headers__mutmut_6
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("x-content-type-options", "nosniff")
+### backend.security.x__apply_security_headers__mutmut_7
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("X-CONTENT-TYPE-OPTIONS", "nosniff")
+### backend.security.x__apply_security_headers__mutmut_8
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("X-Content-Type-Options", "XXnosniffXX")
+### backend.security.x__apply_security_headers__mutmut_9
+-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
++    response.headers.setdefault("X-Content-Type-Options", "NOSNIFF")
+### backend.security.x__apply_security_headers__mutmut_14
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("XXX-Frame-OptionsXX", "DENY")
+### backend.security.x__apply_security_headers__mutmut_15
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("x-frame-options", "DENY")
+### backend.security.x__apply_security_headers__mutmut_16
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("X-FRAME-OPTIONS", "DENY")
+### backend.security.x__apply_security_headers__mutmut_17
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("X-Frame-Options", "XXDENYXX")
+### backend.security.x__apply_security_headers__mutmut_18
+-    response.headers.setdefault("X-Frame-Options", "DENY")
++    response.headers.setdefault("X-Frame-Options", "deny")
+### backend.security.x__apply_security_headers__mutmut_23
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("XXReferrer-PolicyXX", "no-referrer")
+### backend.security.x__apply_security_headers__mutmut_24
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("referrer-policy", "no-referrer")
+### backend.security.x__apply_security_headers__mutmut_25
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("REFERRER-POLICY", "no-referrer")
+### backend.security.x__apply_security_headers__mutmut_26
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("Referrer-Policy", "XXno-referrerXX")
+### backend.security.x__apply_security_headers__mutmut_27
+-    response.headers.setdefault("Referrer-Policy", "no-referrer")
++    response.headers.setdefault("Referrer-Policy", "NO-REFERRER")
+### backend.security.x__apply_security_headers__mutmut_32
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("XXPermissions-PolicyXX", "camera=(), microphone=(), geolocation=()")
+### backend.security.x__apply_security_headers__mutmut_33
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("permissions-policy", "camera=(), microphone=(), geolocation=()")
+### backend.security.x__apply_security_headers__mutmut_34
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("PERMISSIONS-POLICY", "camera=(), microphone=(), geolocation=()")
+### backend.security.x__apply_security_headers__mutmut_35
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("Permissions-Policy", "XXcamera=(), microphone=(), geolocation=()XX")
+### backend.security.x__apply_security_headers__mutmut_36
+-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
++    response.headers.setdefault("Permissions-Policy", "CAMERA=(), MICROPHONE=(), GEOLOCATION=()")
+### backend.security.x__apply_security_headers__mutmut_41
+-        "Content-Security-Policy",
++        "XXContent-Security-PolicyXX",
+### backend.security.x__apply_security_headers__mutmut_42
+-        "Content-Security-Policy",
++        "content-security-policy",
+### backend.security.x__apply_security_headers__mutmut_43
+-        "Content-Security-Policy",
++        "CONTENT-SECURITY-POLICY",
+### backend.security.x__apply_security_headers__mutmut_44
+-        "default-src 'self'; "
++        "XXdefault-src 'self'; XX"
+### backend.security.x__apply_security_headers__mutmut_45
+-        "default-src 'self'; "
++        "DEFAULT-SRC 'SELF'; "
+### backend.security.x__apply_security_headers__mutmut_46
+-        "script-src 'self'; "
++        "XXscript-src 'self'; XX"
+### backend.security.x__apply_security_headers__mutmut_47
+-        "script-src 'self'; "
++        "SCRIPT-SRC 'SELF'; "
+### backend.security.x__apply_security_headers__mutmut_48
+-        "style-src 'self' 'unsafe-inline'; "
++        "XXstyle-src 'self' 'unsafe-inline'; XX"
+### backend.security.x__apply_security_headers__mutmut_49
+-        "style-src 'self' 'unsafe-inline'; "
++        "STYLE-SRC 'SELF' 'UNSAFE-INLINE'; "
+### backend.security.x__apply_security_headers__mutmut_50
+-        "img-src 'self' data:; "
++        "XXimg-src 'self' data:; XX"
+### backend.security.x__apply_security_headers__mutmut_51
+-        "img-src 'self' data:; "
++        "IMG-SRC 'SELF' DATA:; "
+### backend.security.x__apply_security_headers__mutmut_52
+-        "font-src 'self'; "
++        "XXfont-src 'self'; XX"
+### backend.security.x__apply_security_headers__mutmut_53
+-        "font-src 'self'; "
++        "FONT-SRC 'SELF'; "
+### backend.security.x__apply_security_headers__mutmut_54
+-        "connect-src 'self' ws: wss:; "
++        "XXconnect-src 'self' ws: wss:; XX"
+### backend.security.x__apply_security_headers__mutmut_55
+-        "connect-src 'self' ws: wss:; "
++        "CONNECT-SRC 'SELF' WS: WSS:; "
+### backend.security.x__apply_security_headers__mutmut_56
+-        "frame-ancestors 'none'; "
++        "XXframe-ancestors 'none'; XX"
+### backend.security.x__apply_security_headers__mutmut_57
+-        "frame-ancestors 'none'; "
++        "FRAME-ANCESTORS 'NONE'; "
+### backend.security.x__apply_security_headers__mutmut_58
+-        "base-uri 'self'; "
++        "XXbase-uri 'self'; XX"
+### backend.security.x__apply_security_headers__mutmut_59
+-        "base-uri 'self'; "
++        "BASE-URI 'SELF'; "
+### backend.security.x__apply_security_headers__mutmut_60
+-        "form-action 'self'",
++        "XXform-action 'self'XX",
+### backend.security.x__apply_security_headers__mutmut_61
+-        "form-action 'self'",
++        "FORM-ACTION 'SELF'",
+### backend.security.x__apply_security_headers__mutmut_66
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("XXCache-ControlXX", "no-store")
+### backend.security.x__apply_security_headers__mutmut_67
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("cache-control", "no-store")
+### backend.security.x__apply_security_headers__mutmut_68
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("CACHE-CONTROL", "no-store")
+### backend.security.x__apply_security_headers__mutmut_69
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("Cache-Control", "XXno-storeXX")
+### backend.security.x__apply_security_headers__mutmut_70
+-    response.headers.setdefault("Cache-Control", "no-store")
++    response.headers.setdefault("Cache-Control", "NO-STORE")
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_2
+-    if request.method == "OPTIONS":
++    if request.method == "XXOPTIONSXX":
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_3
+-    if request.method == "OPTIONS":
++    if request.method == "options":
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_4
+-        return _apply_security_headers(await call_next(request))
++        return _apply_security_headers(None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_5
+-        return _apply_security_headers(await call_next(request))
++        return _apply_security_headers(await call_next(None))
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_8
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip(None) or "/"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_10
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip("XX/XX") or "/"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_11
+-    path = request.url.path.rstrip("/") or "/"
++    path = request.url.path.rstrip("/") or "XX/XX"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_15
+-    local = is_local_host(request.client.host if request.client else None)
++    local = is_local_host(request.client.host if (request.client) or True else None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_29
+-                    {"detail": "This action is turned off in the public demo."},
++                    {"detail": "XXThis action is turned off in the public demo.XX"},
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_30
+-                    {"detail": "This action is turned off in the public demo."},
++                    {"detail": "this action is turned off in the public demo."},
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_36
+-        token = extract_presented_token(request.headers, request.cookies)
++        token = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_38
+-        token = extract_presented_token(request.headers, request.cookies)
++        token = extract_presented_token(request.headers, None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_39
+-        token = extract_presented_token(request.headers, request.cookies)
++        token = extract_presented_token(request.cookies)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_40
+-        token = extract_presented_token(request.headers, request.cookies)
++        token = extract_presented_token(request.headers, )
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_41
+-        token_valid = False
++        token_valid = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_43
+-                    token_valid = verify_token(conn, token)
++                    token_valid = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_44
+-                    token_valid = verify_token(conn, token)
++                    token_valid = verify_token(None, token)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_45
+-                    token_valid = verify_token(conn, token)
++                    token_valid = verify_token(conn, None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_46
+-                    token_valid = verify_token(conn, token)
++                    token_valid = verify_token(token)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_47
+-                    token_valid = verify_token(conn, token)
++                    token_valid = verify_token(conn, )
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_48
+-                    token_valid = False
++                    token_valid = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_49
+-                    token_valid = False
++                    token_valid = True
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_53
+-        allowed, status = authorization_decision(path, local=local, token_valid=token_valid)
++        allowed, status = authorization_decision(path, local=local, token_valid=None)
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_58
+-            detail = (
+-                "This endpoint is available only from the appliance itself."
+-                if status == 403
+-                else "Pair this device with Home Radar before accessing the dashboard."
+-            )
++            detail = None
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_59
+-                if status == 403
++                if (status == 403) and False
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_60
+-                if status == 403
++                if (status == 403) or True
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_61
+-                "This endpoint is available only from the appliance itself."
++                "XXThis endpoint is available only from the appliance itself.XX"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_62
+-                "This endpoint is available only from the appliance itself."
++                "this endpoint is available only from the appliance itself."
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_63
+-                "This endpoint is available only from the appliance itself."
++                "THIS ENDPOINT IS AVAILABLE ONLY FROM THE APPLIANCE ITSELF."
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_64
+-                if status == 403
++                if status != 403
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_65
+-                if status == 403
++                if status == 404
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_66
+-                else "Pair this device with Home Radar before accessing the dashboard."
++                else "XXPair this device with Home Radar before accessing the dashboard.XX"
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_67
+-                else "Pair this device with Home Radar before accessing the dashboard."
++                else "pair this device with home radar before accessing the dashboard."
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_68
+-                else "Pair this device with Home Radar before accessing the dashboard."
++                else "PAIR THIS DEVICE WITH HOME RADAR BEFORE ACCESSING THE DASHBOARD."
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_70
+-            return _apply_security_headers(JSONResponse({"detail": detail}, status_code=status))
++            return _apply_security_headers(JSONResponse(None, status_code=status))
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_74
+-            return _apply_security_headers(JSONResponse({"detail": detail}, status_code=status))
++            return _apply_security_headers(JSONResponse({"XXdetailXX": detail}, status_code=status))
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_75
+-            return _apply_security_headers(JSONResponse({"detail": detail}, status_code=status))
++            return _apply_security_headers(JSONResponse({"DETAIL": detail}, status_code=status))
+### backend.security.xǁApplianceSecurityMiddlewareǁdispatch__mutmut_77
+-    response = await call_next(request)
++    response = await call_next(None)

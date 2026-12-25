@@ -1,0 +1,78 @@
+/* Privacy page */
+.segmented { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.segmented button { min-height: 32px; border: 0; border-radius: 7px; background: none; color: var(--text-2); }
+.segmented button.selected { background: var(--accent-soft); color: var(--accent); }
+.company-list { margin: 0; padding: 0; list-style: none; }
+.company-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
+.company-list li:first-child { border-top: 0; }
+.company-list strong { display: block; font-weight: 600; }
+.company-list small { display: block; font-size: 13px; color: var(--muted); }
+.company-count { text-align: right; white-space: nowrap; }
+.company-count b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.company-chips { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.company-chips span { padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 13px; line-height: 22px; }
+.footnote { max-width: 72ch; margin-top: 20px; font-size: 13px; color: var(--muted); }
+.footnote .text-button { font-size: 13px; }
+
+@media (max-width: 900px) {
+  .segmented { width: 100%; }
+  .segmented button { flex: 1; }
+  .company-count b { font-size: 15px; }
+}
+
+/* Your data section */
+.your-data { margin-top: 36px; }
+.your-data > h2 { font-size: 22px; margin-bottom: 4px; }
+.your-data > .subtle { max-width: 72ch; margin-bottom: 18px; }
+.your-data .panel { margin-bottom: 20px; }
+.panel > header h3 { font-size: 17px; }
+.lead-small { margin-bottom: 8px; font-size: 16px; color: var(--text-2); }
+.connection-head strong { min-width: 0; overflow-wrap: anywhere; }
+.connection-list li { padding: 16px 0; border-top: 1px solid var(--line); }
+.connection-list li:first-child { border-top: 0; }
+.connection-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 2px; }
+.connection-list dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; margin: 8px 0 0; font-size: 14px; }
+.connection-list dt { color: var(--muted); }
+.connection-list dd { margin: 0; overflow-wrap: anywhere; }
+.connection-list details { margin-top: 8px; font-size: 14px; }
+.connection-place { display: block; }
+.connections-idle { margin-top: 4px; border-top: 1px solid var(--line); }
+.connections-idle > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--accent); }
+.connection-list summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.connection-list details p { margin-top: 6px; overflow-wrap: anywhere; color: var(--text-2); }
+.never-sent { margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--accent-soft); }
+.never-sent h4 { margin-bottom: 6px; font-size: 15px; }
+.never-sent ul { margin: 0; padding: 0; list-style: none; }
+.never-sent li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.never-sent .icon { width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }
+.retention-form { display: grid; gap: 4px; }
+.retention-field { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.retention-field:first-child { border-top: 0; }
+.retention-field label { font-weight: 600; }
+.retention-input { display: flex; align-items: center; gap: 10px; }
+.retention-input input { width: 120px; }
+.retention-field small { color: var(--muted); font-size: 13px; }
+.retention-field small.field-error { color: var(--danger); font-weight: 550; }
+.your-data .panel > div > .subtle, .your-data .panel > div > .hero-actions { margin-bottom: 14px; }
+.your-data .panel > div > :last-child, .your-data .panel > div > .hero-actions:has(+ :empty) { margin-bottom: 0; }
+.save-status { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.save-status:empty { display: none; }
+.save-status.good { color: var(--accent); }
+.save-status.bad { color: var(--danger); font-weight: 550; }
+.retention-form .save-status { margin: 0 auto 0 0; }
+.scope-picker { margin: 12px 0 14px; padding: 0; border: 0; }
+.scope-picker legend { margin-bottom: 6px; font-weight: 600; }
+.scope-option { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.scope-option small { display: block; font-size: 13px; color: var(--muted); }
+.delete-confirm { margin-top: 12px; padding: 16px 18px; border: 1px solid var(--danger-line); border-radius: 10px; background: var(--danger-soft); }
+.delete-confirm h4 { margin-bottom: 6px; font-size: 16px; color: var(--danger); }
+.delete-confirm ul { margin: 8px 0; padding-left: 22px; }
+.delete-confirm .hero-actions { margin-top: 12px; }
+
+@media (max-width: 900px) {
+  .connection-list dl { grid-template-columns: minmax(0, 1fr); }
+  .connection-list dt { margin-top: 6px; }
+  .retention-form .row-end { flex-wrap: wrap; }
+  .retention-form .save-status { flex-basis: 100%; }
+  .delete-confirm .hero-actions button, .your-data .hero-actions button { width: 100%; }
+}

@@ -1,0 +1,57 @@
+/* Family: people, their devices, pauses and bedtimes */
+.family-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
+.family-list > :only-child { max-width: 640px; }
+.family-card { display: flex; flex-direction: column; gap: 16px; }
+.family-card.paused { border-color: var(--warn-line); }
+.family-card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.family-avatar { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--accent-soft); font-size: 26px; line-height: 1; }
+.family-card-title { min-width: 0; flex: 1 1 150px; } /* the badge moves below before a name breaks up */
+.family-card-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.family-paused-badge { padding: 4px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; }
+.family-note { font-size: 14px; }
+.family-devices, .family-bedtimes ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.family-devices li { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 550; }
+.family-devices li span { min-width: 0; }
+.family-devices .icon { color: var(--muted); }
+.family-bedtimes { padding-top: 14px; border-top: 1px solid var(--line); }
+.family-bedtimes h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 15px; }
+.family-bedtimes h3 .icon { color: var(--muted); }
+.family-bedtimes ul { gap: 2px; padding-left: 30px; font-size: 14px; color: var(--text-2); }
+.family-card > .family-actions { margin-top: auto; }
+.family-actions, .family-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.family-pause-options { padding-top: 2px; }
+.family-confirm { padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.family-confirm p { margin: 0 0 10px; }
+
+.family-empty > .subtle { max-width: 52ch; }
+.family-empty > button { margin: 14px 0 8px; }
+.family-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; width: 100%; margin: 20px 0 0; padding: 24px 0 0; border-top: 1px solid var(--line); list-style: none; counter-reset: step; text-align: left; }
+.family-steps li { position: relative; display: grid; align-content: start; gap: 2px; padding-left: 40px; counter-increment: step; }
+.family-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.family-steps .subtle { font-size: 14px; }
+
+.family-form { display: grid; gap: 16px; margin-bottom: 18px; }
+.family-form h2 { margin: 0; font-size: 18px; }
+.family-form-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+.family-field { display: grid; align-content: end; gap: 4px; font-size: 14px; font-weight: 600; }
+.family-field input, .family-field select { min-width: 0; width: 100%; }
+.family-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.family-fieldset legend { padding: 0; margin-bottom: 8px; font-weight: 650; }
+.family-hint { margin: 0 0 10px; font-size: 14px; }
+.family-emoji-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.family-emoji { width: 44px; min-height: 44px; padding: 0; font-size: 22px; }
+.family-emoji[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.family-device-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; margin: 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; }
+.family-check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 500; cursor: pointer; }
+.family-check span { min-width: 0; overflow-wrap: anywhere; }
+.family-bedtime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 12px; }
+.family-bedtime-name { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); }
+
+@media (max-width: 640px) {
+  .family-form-row { grid-template-columns: 1fr; }
+  .family-steps { grid-template-columns: 1fr; gap: 16px; }
+  .family-actions button { flex: 1 1 auto; }
+}
+@media (max-width: 359px) {
+  .family-bedtime { grid-template-columns: minmax(0, 1fr); }
+}

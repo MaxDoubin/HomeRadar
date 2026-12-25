@@ -18,6 +18,11 @@ mobile/ios/
   HomeRadar/
     project.yml           <- xcodegen spec (see Option A below)
     HomeRadar/             <- app sources
+      Alerts/ Connect/ Devices/ Networking/ Notifications/ Overview/
+      Settings/
+      Support/             <- pure helpers + small shared views: FriendlyError,
+                              HostFormatting, NetworkSafety, Insights,
+                              HealthCardView, SeverityChip
     HomeRadarTests/         <- unit test sources
 ```
 
@@ -55,7 +60,7 @@ time files are added or removed.
 3. Drag every file under `mobile/ios/HomeRadar/HomeRadar/` into the
    project navigator, preserving the folder structure shown above
    (Overview/, Devices/, Alerts/, Settings/, Connect/, Networking/,
-   Notifications/) as groups, with "Copy items if needed" **unchecked**
+   Notifications/, Support/) as groups, with "Copy items if needed" **unchecked**
    (reference in place) and "Create groups" selected, added to the
    `HomeRadar` target.
 4. Add a unit test target: **File > New > Target... > iOS > Unit Testing
@@ -77,6 +82,8 @@ Whichever option you use, the app needs these (already wired into
 |---|---|---|
 | `NSLocalNetworkUsageDescription` | a user-facing string, e.g. "HomeRadar scans your local network for your HomeRadar security appliance so you can pair with it." | `ApplianceDiscovery.swift`'s `NWBrowser` Bonjour scan triggers iOS's Local Network privacy prompt; without this key the OS silently returns no results. |
 | `NSBonjourServices` | array containing `_http._tcp` | Same reason -- iOS 14+ requires declaring which Bonjour service types the app is allowed to browse. |
+| `UIBackgroundModes` | array containing `fetch` | `BackgroundMonitor` uses `BGAppRefreshTask` for opt-in background alert polling. |
+| `BGTaskSchedulerPermittedIdentifiers` | array containing `org.homeradar.app.alertRefresh` | Must match `BackgroundMonitor.taskIdentifier`; iOS rejects unlisted task identifiers. |
 | `NSAppTransportSecurity` > `NSAllowsLocalNetworking` | `true` | The appliance is plain `http://` with no TLS (by design, per the backend contract). This ATS carve-out allows non-secure loads to IP-literal, `.local`, and no-dot LAN hostnames without the much broader `NSAllowsArbitraryLoads` exception. It's a heuristic, not a guarantee -- if a household ever enters an address ATS doesn't recognize as "local," this may need revisiting (e.g. an `NSExceptionDomains` entry for a specific hostname pattern, or a wider exception, at the integrating engineer's discretion). |
 
 ## Design notes for the engineer picking this up
@@ -101,13 +108,48 @@ Whichever option you use, the app needs these (already wired into
   dashboard's flat retry.** Mobile networks drop connections far more
   often than a wired appliance-to-browser session. See the doc comment on
   `nextBackoffInterval(previous:)` in `Networking/DashboardSocket.swift`.
-- **True background push (APNs) is out of scope this pass.** See the
-  `TODO(v2, ...)` comment at the top of
-  `Notifications/LocalAlertNotifier.swift`. Only local notifications fired
-  while the app process is alive and the websocket is connected are
-  implemented. The notification permission prompt is tied to the Settings
-  screen's toggle (`SettingsViewModel.requestNotificationAuthorizationIfNeeded()`),
-  never fired unconditionally at launch.
+- **True push (APNs) is out of scope.** See the `TODO(v2, ...)` comment at
+  the top of `Notifications/LocalAlertNotifier.swift`. Alerts arrive as
+  local notifications from three sources: the live websocket, a REST
+  catch-up (`GET /alerts?unresolved_only=true`) on every launch/foreground,
+  and the opt-in background refresh poll.
+- **Per-phone preferences, never the appliance flag.** "Alert
+  Notifications" (default on) and "Background monitoring" (default off) live
+  in `UserDefaults` (`PhonePreferences`), load at app start, and are never
+  written to the appliance's `notifications_enabled`. The OS permission
+  prompt appears right after pairing and when either toggle is turned on.
+- **Seen-alert state** is the highest alert id seen, stored per appliance
+  address (`AlertSeenStore`) and reset on forget / unpair / new pairing
+  (`LocalAlertNotifier.reset`). The first pairing only seeds it; after that,
+  alerts with a higher id notify, even if they arrived while the app was
+  closed. More than 3 new alerts collapse into one summary notification.
+- **Background refresh caveats.** `BackgroundMonitor` uses
+  `BGAppRefreshTask` (identifier `org.homeradar.app.alertRefresh`,
+  registered in `HomeRadarApp.init`, with `UIBackgroundModes: fetch` and
+  `BGTaskSchedulerPermittedIdentifiers` set in `project.yml`). iOS decides
+  the schedule: runs may be hours apart, are skipped in Low Power Mode or
+  for rarely used apps, and never happen if the app was force-quit. It is a
+  best-effort supplement to the on-open catch-up, not a guarantee.
+- **Socket liveness.** `DashboardSocket` pings every ~4 s, treats the
+  connection as open once a ping is answered, reconnects if no frame arrives
+  for 10 s, reconnects when `NWPathMonitor` reports connectivity returning,
+  and resets its backoff only after a frame arrives.
+- **Lenient decoding.** Only `id` is required on devices/alerts; lists are
+  decoded row by row (bad rows dropped and logged via `os.Logger`); the
+  security score is optional so the UI shows "Connecting..." or "Can't reach
+  your appliance" (with Retry) rather than a red 0. New optional server
+  fields (`display_name`, `trust`, `explanation`, `recommended_action`,
+  `grade`, `threats_blocked`, `trackers_blocked`) are used when present, else
+  local copy ported from `frontend/src/insights.js` (`Support/Insights.swift`).
+- **Device actions.** Pause/resume internet uses
+  `GET`/`PUT /devices/{id}/policy`. Device rename is NOT offered because
+  `backend/api` has no rename route today (no `PATCH /devices/{id}`); add the
+  UI when the backend does.
+- **Pairing safety.** Entering a non-private host (anything that is not
+  RFC1918, link-local, loopback, `.local`, a single-label name, or IPv6
+  link-local/ULA) asks for confirmation first (`isPrivateLanHost`).
+- **No compiled verification.** None of this has been built or run; see the
+  note at the top of this file.
 - **Explicitly out of scope this pass** (per the product brief this app
   was built against): Device Detail drawer, Traffic screen,
   network-map visualization, the appliance's own first-run setup wizard,
@@ -127,8 +169,10 @@ Whichever option you use, the app needs these (already wired into
   (auth header, HTTP methods, JSON bodies) with no real network traffic.
 - `DashboardSocketReconnectTests.swift` -- the pure `nextBackoffInterval`
   backoff schedule, no real socket or timers involved.
-- `AlertDiffTests.swift` -- the pure `AlertDiffer` diff logic behind local
-  notifications.
+- `AlertCatchUpTests.swift` -- the pure `AlertCatchUp` diff, the per-address
+  `AlertSeenStore`, and `PhonePreferences` defaults.
+- `SupportHelpersTests.swift` -- `isPrivateLanHost`, Bonjour host
+  formatting, `FriendlyError`, and the ported insights helpers.
 
 These were written by inspection to be correct against the documented
 Swift/Foundation/XCTest APIs, but **have never been executed**. Run them

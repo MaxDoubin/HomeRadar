@@ -1,0 +1,10 @@
+{
+ "about": "Waking up: only a self-assigned address so far",
+ "addr": [
+  {"ifindex": 1, "ifname": "lo", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "operstate": "UNKNOWN", "link_type": "loopback", "address": "00:00:00:00:00:00", "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host", "label": "lo", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]},
+  {"ifindex": 3, "ifname": "eth0", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "operstate": "UP", "link_type": "ether", "address": "b8:27:eb:12:34:56", "addr_info": [{"family": "inet", "local": "169.254.12.7", "prefixlen": 16, "scope": "link", "label": "eth0", "valid_life_time": 4294967295, "preferred_life_time": 4294967295}]}
+ ],
+ "route": [
+
+ ]
+}

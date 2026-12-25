@@ -1,0 +1,2 @@
+/* What the Mac shows when it asks whether Home Radar may talk to devices at home. */
+"NSLocalNetworkUsageDescription" = "Home Radar muestra los dispositivos de tu casa y los protege. Sin este permiso no puede verlos ni responderles.";

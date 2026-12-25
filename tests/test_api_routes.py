@@ -1,13 +1,14 @@
-"""HTTP-level tests for backend/api/routes.py: happy paths, error cases, and
+"""HTTP-level tests for the backend/api route modules: happy paths, error cases, and
 the pairing-token auth matrix (which endpoints require a token, which stay
 open)."""
 from __future__ import annotations
 
 import pytest
 
+from backend import config
 from backend import maintenance
 from backend import services
-from backend.api import routes as api_routes
+from backend.api import digest_routes, scan_routes, threat_intel_routes
 from backend.db import models
 from backend.dns.blocklists import UpdateResult
 from backend.monitor.threat_intel import Reputation
@@ -53,9 +54,11 @@ def test_status_no_auth(client):
         "device_count",
         "open_alert_count",
         "security_score",
+        "security_grade",
         "dns_enabled",
         "blocklist_domains",
     }
+    assert set(body["security_grade"]) == {"state", "letter", "score", "headline"}
 
 
 def test_health(client):
@@ -218,7 +221,8 @@ def test_update_alert_happy_and_404(client, alert_id, auth_headers):
         f"/alerts/{alert_id}", json={"resolved": True}, headers=auth_headers
     )
     assert response.status_code == 200
-    assert response.json() == {"id": alert_id, "is_resolved": True}
+    body = response.json()
+    assert body["id"] == alert_id and body["is_resolved"] is True
 
     response = client.patch(
         "/alerts/999999", json={"resolved": True}, headers=auth_headers
@@ -409,7 +413,7 @@ def test_cisa_kev_get_empty(client):
 
 
 def test_cisa_kev_update_success(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes, "update_catalog", lambda conn: 7)
+    monkeypatch.setattr(threat_intel_routes, "update_catalog", lambda conn: 7)
     response = client.post("/threat-intel/cisa-kev/update", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["records"] == 7
@@ -419,7 +423,7 @@ def test_cisa_kev_update_failure(client, auth_headers, monkeypatch):
     def boom(conn):
         raise RuntimeError("network unreachable")
 
-    monkeypatch.setattr(api_routes, "update_catalog", boom)
+    monkeypatch.setattr(threat_intel_routes, "update_catalog", boom)
     response = client.post("/threat-intel/cisa-kev/update", headers=auth_headers)
     assert response.status_code == 502
 
@@ -522,9 +526,9 @@ def test_digest_send_without_smtp_configured_returns_503(client, auth_headers):
 
 def test_digest_send_success(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
-        api_routes,
+        digest_routes,
         "send_digest",
-        lambda conn, recipient=None: {"sent": True, "recipient": recipient, "subject": "s"},
+        lambda conn, recipient=None, language=None: {"sent": True, "recipient": recipient, "subject": "s"},
     )
     response = client.post("/digest/send", headers=auth_headers)
     assert response.status_code == 200
@@ -537,7 +541,7 @@ def test_digest_send_success(client, auth_headers, monkeypatch):
 
 
 def test_scan_trigger(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes, "run_discovery_scan", lambda conn: [{"mac": "AA:BB"}])
+    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn, **_: [{"mac": "AA:BB"}])
     response = client.post("/scan", headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["devices_found"] == 1
@@ -548,9 +552,12 @@ def test_scan_trigger(client, auth_headers, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_pair_start_status_claim_round_trip(client):
+def test_pair_start_status_claim_round_trip(client, monkeypatch):
+    monkeypatch.setattr("backend.protection.lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr("backend.config.API_HOST", "0.0.0.0")
     response = client.post("/pair/start")
     assert response.status_code == 200
+    assert response.json()["address"] == "192.168.1.20:8000"
     code = response.json()["code"]
     assert len(code) == 6
 
@@ -574,12 +581,29 @@ def test_pair_start_status_claim_round_trip(client):
     assert response.status_code == 400
 
 
+@pytest.mark.parametrize("listens_on, lan_ip, in_container, address, local_only", [
+    ("127.0.0.1", "192.168.1.20", False, None, True),  # the desktop app
+    ("0.0.0.0", "172.17.0.2", True, None, False),  # Docker's own network: no phone can reach it
+    ("0.0.0.0", "192.168.1.20", True, "192.168.1.20:8000", False),  # Docker with --network host
+    ("0.0.0.0", None, False, None, False),
+    ("192.168.1.7", "192.168.1.20", False, "192.168.1.7:8000", False),
+])
+def test_pair_start_only_names_an_address_a_phone_can_reach(
+    client, monkeypatch, listens_on, lan_ip, in_container, address, local_only
+):
+    monkeypatch.setattr("backend.config.API_HOST", listens_on)
+    monkeypatch.setattr("backend.protection.lan_ipv4", lambda: lan_ip)
+    monkeypatch.setattr("backend.protection._in_container", lambda: in_container)
+    issued = client.post("/pair/start").json()
+    assert (issued["address"], issued["local_only"]) == (address, local_only)
+
+
 def test_pair_local_token_matches_claimed_token(client):
     response = client.post("/pair/start")
     code = response.json()["code"]
     claimed_token = client.post("/pair/claim", json={"code": code}).json()["token"]
 
-    response = client.get("/pair/local-token")
+    response = client.get("/pair/local-token", headers={"X-HomeRadar-Local": "1"})
     assert response.status_code == 200
     assert response.json()["token"] == claimed_token
 
@@ -608,19 +632,27 @@ def test_pair_regenerate_requires_token_and_invalidates_old(client, auth_headers
 
 
 def test_demo_simulate_attack_404_when_disabled(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", False)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", False)
     response = client.post("/demo/simulate-attack", json={"kind": "deauth"}, headers=auth_headers)
     assert response.status_code == 404
 
 
 def test_demo_simulate_attack_requires_token_when_enabled(client, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post("/demo/simulate-attack", json={"kind": "deauth"})
     assert response.status_code == 401
 
 
+def test_a_simulated_new_device_is_labelled_in_what_happened(client, auth_headers, device_id, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    body = client.post("/demo/simulate-attack", json={"kind": "new_device"}, headers=auth_headers).json()
+    items = client.get("/timeline?limit=50").json()["items"]
+    label = {item["device_id"]: item["meta"].get("simulated") for item in items if item["kind"] == "new_device"}
+    assert label == {body["device"]["id"]: True, device_id: None}
+
+
 def test_demo_simulate_attack_deauth_creates_alert(client, auth_headers, device_id, monkeypatch, db_path):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post("/demo/simulate-attack", json={"kind": "deauth"}, headers=auth_headers)
     assert response.status_code == 200
     body = response.json()
@@ -630,16 +662,17 @@ def test_demo_simulate_attack_deauth_creates_alert(client, auth_headers, device_
     with models.get_conn(db_path) as conn:
         alerts = models.list_alerts(conn)
     assert len(alerts) == 1
-    assert alerts[0]["title"] == "Wi-Fi Deauthentication Attack Detected"
-    assert alerts[0]["severity"] == "critical"
+    assert alerts[0]["title"] == "Many Wi-Fi disconnect frames seen"
+    assert alerts[0]["severity"] == "warning"
     assert "Simulated" in alerts[0]["description"]
-    assert alerts[0]["device_id"] == device_id
+    assert "Flipper" not in alerts[0]["description"]
+    assert alerts[0]["device_id"] is None  # network-level, not blamed on one device
 
 
 def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(
     client, auth_headers, device_id, monkeypatch, db_path
 ):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post(
         "/demo/simulate-attack", json={"kind": "malicious_dns"}, headers=auth_headers
     )
@@ -650,15 +683,39 @@ def test_demo_simulate_attack_malicious_dns_creates_alert_and_traffic_log(
         alerts = models.list_alerts(conn)
         traffic = models.list_traffic(conn, device_id=device_id)
     assert len(alerts) == 1
-    assert alerts[0]["title"].startswith("Suspicious connection: 203.0.113.")
+    # A blocked lookup has a website name, exactly like the filter's own alert.
+    assert alerts[0]["title"].startswith("Blocked a dangerous website: ")
+    assert {row["domain"] for row in traffic} == {alerts[0]["title"].split(": ")[1]}
     assert "Simulated" in alerts[0]["description"]
-    assert len(traffic) == 1
-    assert traffic[0]["was_blocked"] == 1
-    assert traffic[0]["threat_level"] == "critical"
+    # The simulated malware retries, like the real thing; every attempt is stopped.
+    assert len(traffic) == 3
+    assert all(row["was_blocked"] == 1 and row["threat_level"] == "critical" for row in traffic)
+    assert {row["block_category"] for row in traffic} == {"threat"}
+
+
+def test_demo_malicious_connection_lowers_that_devices_score(
+    client, auth_headers, device_id, monkeypatch, db_path
+):
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    with models.get_conn(db_path) as conn:
+        before = models.get_device(conn, device_id)["trust_score"]
+    body = client.post(
+        "/demo/simulate-attack", json={"kind": "malicious_dns"}, headers=auth_headers
+    ).json()
+    assert before == 100
+    assert body["device"]["id"] == device_id
+    assert body["device"]["trust_score"] == 91
+    labels = [factor["label"] for factor in body["device"]["trust"]["factors"]]
+    assert "Blocked from known malware sites 3 times" in labels
+    # A second simulation keeps lowering it; the simulated alert itself never counts.
+    again = client.post(
+        "/demo/simulate-attack", json={"kind": "malicious_dns"}, headers=auth_headers
+    ).json()
+    assert again["device"]["trust_score"] == 82
 
 
 def test_demo_simulate_attack_invalid_kind_rejected(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post(
         "/demo/simulate-attack", json={"kind": "not-a-real-kind"}, headers=auth_headers
     )
@@ -668,7 +725,7 @@ def test_demo_simulate_attack_invalid_kind_rejected(client, auth_headers, monkey
 def test_demo_simulate_new_device_adds_pending_device_and_alert(
     client, auth_headers, device_id, monkeypatch, db_path
 ):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post(
         "/demo/simulate-attack", json={"kind": "new_device"}, headers=auth_headers
     )
@@ -693,7 +750,7 @@ def test_demo_simulate_new_device_adds_pending_device_and_alert(
 
 
 def test_demo_simulate_new_device_404_when_disabled(client, auth_headers, monkeypatch, db_path):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", False)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", False)
     response = client.post(
         "/demo/simulate-attack", json={"kind": "new_device"}, headers=auth_headers
     )
@@ -703,7 +760,7 @@ def test_demo_simulate_new_device_404_when_disabled(client, auth_headers, monkey
 
 
 def test_demo_simulate_new_device_with_empty_inventory(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post(
         "/demo/simulate-attack", json={"kind": "new_device"}, headers=auth_headers
     )
@@ -712,7 +769,7 @@ def test_demo_simulate_new_device_with_empty_inventory(client, auth_headers, mon
 
 
 def test_demo_simulate_attack_works_with_no_devices(client, auth_headers, monkeypatch):
-    monkeypatch.setattr(api_routes.config, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     response = client.post("/demo/simulate-attack", json={"kind": "deauth"}, headers=auth_headers)
     assert response.status_code == 200
     assert response.json()["alert_id"]
@@ -759,12 +816,12 @@ def auth_matrix_context(client, db_path, patched_backups, patched_blocklists, mo
 
     backup = maintenance.create_backup()
 
-    monkeypatch.setattr(api_routes, "update_catalog", lambda conn: 0)
-    monkeypatch.setattr(api_routes, "run_discovery_scan", lambda conn: [])
+    monkeypatch.setattr(threat_intel_routes, "update_catalog", lambda conn: 0)
+    monkeypatch.setattr(scan_routes, "run_discovery_scan", lambda conn, **_: [])
     monkeypatch.setattr(
-        api_routes,
+        digest_routes,
         "send_digest",
-        lambda conn, recipient=None: {"sent": True, "recipient": recipient, "subject": "x"},
+        lambda conn, recipient=None, language=None: {"sent": True, "recipient": recipient, "subject": "x"},
     )
     monkeypatch.setattr(patched_blocklists, "update", lambda *a, **k: [])
     monkeypatch.setattr(services, "dns_proxy", _FakeDNSProxy())

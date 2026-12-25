@@ -30,9 +30,9 @@ def test_discover_sends_msearch_and_parses_response(monkeypatch, fake_socket_fac
     )
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    result = ssdp_scanner.discover(timeout=0.05)
+    result = ssdp_scanner.discover(timeout=0.05, fetch_descriptions=False)
 
-    assert len(fake_sock.sent) == 1
+    assert len(fake_sock.sent) == 2  # ssdp:all + upnp:rootdevice
     sent_payload, sent_address = fake_sock.sent[0]
     assert sent_payload == ssdp_scanner.M_SEARCH
     assert sent_address == ssdp_scanner.SSDP_ADDRESS
@@ -44,11 +44,15 @@ def test_discover_sends_msearch_and_parses_response(monkeypatch, fake_socket_fac
     assert entry["location"] == "http://192.168.1.1:5000/device.xml"
 
 
-def test_discover_returns_empty_when_sendto_raises(monkeypatch, fake_socket_factory):
-    fake_sock = _sock_with_setsockopt(fake_socket_factory, sendto_raises=OSError("network down"))
+def test_a_network_that_refuses_is_one_line_in_the_log(monkeypatch, fake_socket_factory, caplog):
+    # What a Mac answers until the family allows Home Radar to use the local network.
+    refused = OSError(65, "No route to host")
+    fake_sock = _sock_with_setsockopt(fake_socket_factory, sendto_raises=refused)
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    assert ssdp_scanner.discover(timeout=0.05) == {}
+    assert ssdp_scanner.discover(timeout=30) == {}  # gives up at once, however busy the machine is
+    line, = caplog.records
+    assert "No route to host" in line.getMessage() and not line.exc_info
 
 
 def test_discover_accumulates_types_but_keeps_first_header_value(monkeypatch, fake_socket_factory):
@@ -69,7 +73,7 @@ def test_discover_accumulates_types_but_keeps_first_header_value(monkeypatch, fa
     )
     monkeypatch.setattr(ssdp_scanner.socket, "socket", lambda *a, **kw: fake_sock)
 
-    result = ssdp_scanner.discover(timeout=0.05)
+    result = ssdp_scanner.discover(timeout=0.05, fetch_descriptions=False)
     entry = result["192.168.1.50"]
     # `st` values across separate responses accumulate into a set...
     assert entry["ssdp_types"] == [

@@ -1,0 +1,25 @@
+module: backend/pairing.py
+    191 killed
+      7 survived
+---- survivors
+### backend.pairing.x__parse_iso__mutmut_6
+-        parsed = parsed.replace(tzinfo=timezone.utc)
++        parsed = parsed.replace(tzinfo=None)
+### backend.pairing.x__parse_iso__mutmut_7
+-    return parsed.astimezone(timezone.utc)
++    return parsed.astimezone(None)
+### backend.pairing.x_generate_token__mutmut_1
+-    return secrets.token_urlsafe(32)
++    return secrets.token_urlsafe(None)
+### backend.pairing.x__register_failure__mutmut_7
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, None) or "0") + 1
+### backend.pairing.x__register_failure__mutmut_10
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, ) or "0") + 1
+### backend.pairing.x__register_failure__mutmut_11
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "XX0XX") or "0") + 1
+### backend.pairing.x__register_failure__mutmut_12
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "XX0XX") + 1

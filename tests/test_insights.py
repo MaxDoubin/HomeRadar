@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import functools
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -47,9 +47,10 @@ def insights_client(patched_db, monkeypatch):
         yield client
 
 
-def _device(db_path, mac, ip, vendor=None, hostname=None):
+def _device(db_path, mac, ip, vendor=None, hostname=None, device_type=None):
     with models.get_conn(db_path) as conn:
-        return models.upsert_device(conn, mac=mac, ip=ip, hostname=hostname, vendor=vendor)
+        extra = {"device_type": device_type} if device_type else {}
+        return models.upsert_device(conn, mac=mac, ip=ip, hostname=hostname, vendor=vendor, **extra)
 
 
 def _log(db_path, device_id, domain, count=1, blocked=False):
@@ -90,9 +91,9 @@ def test_device_bedtime_summaries():
     device = {"id": 4, "hostname": "Kids' tablet"}
     policy = {"internet_enabled": True, "block_start": "21:00", "block_end": "07:00"}
     asleep = device_bedtime(policy, device, datetime(2026, 3, 2, 22, 0, tzinfo=LA))
-    assert asleep["active_now"] and asleep["summary"] == "Offline until 7:00 AM"
+    assert asleep["active_now"] and asleep["summary"] == "Bedtime until 7:00 AM"
     awake = device_bedtime(policy, device, datetime(2026, 3, 2, 15, 0, tzinfo=LA))
-    assert not awake["active_now"] and awake["summary"] == "Goes offline at 9:00 PM"
+    assert not awake["active_now"] and awake["summary"] == "Bedtime starts at 9:00 PM"
     assert awake["next_change_at"].startswith("2026-03-02T21:00:00")
     paused = device_bedtime({"internet_enabled": False}, device, datetime(2026, 3, 2, 15, tzinfo=LA))
     assert paused["active_now"] and paused["next_change_at"] is None
@@ -111,7 +112,7 @@ def test_proxy_enforces_overnight_bedtime_in_household_timezone(patched_db, db_p
         seen["timezone"] = name
         return fake_now.value
 
-    monkeypatch.setattr("backend.dns.proxy.household_now", fake_now)
+    monkeypatch.setattr("backend.dns.context.household_now", fake_now)
     proxy = DNSProxy(BlocklistManager(tmp_path / "blocklist.txt"), dynamic_upstream=False)
     payload = DNSRecord.question("games.example", "A").pack()
     monkeypatch.setattr(proxy, "_resolve", lambda p: DNSRecord.parse(p).reply().pack())
@@ -181,7 +182,7 @@ def test_privacy_report_aggregates_by_device_and_company(patched_db, db_path):
     _log(db_path, tv, "googleads.g.doubleclick.net", 1)
     with models.get_conn(db_path) as conn:
         report = build_privacy_report(conn, 24)
-    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon"]
+    assert [item["name"] for item in report["devices"]] == ["Living room TV", "Amazon device"]
     tv_report = report["devices"][0]
     assert tv_report["tracker_requests"] == 8 and tv_report["blocked_requests"] == 2
     assert tv_report["dns_queries"] == 18
@@ -293,26 +294,34 @@ def _store_kev(db_path, *entries):
 
 
 def test_vulnerability_check_matches_brand_cautiously(insights_client, patched_db, db_path):
-    router = _device(db_path, "B0:C5:54:00:00:02", "10.0.0.61", vendor="TP-LINK TECHNOLOGIES CO.,LTD.")
+    router = _device(
+        db_path, "B0:C5:54:00:00:02", "10.0.0.61", vendor="TP-LINK TECHNOLOGIES CO.,LTD.", device_type="router"
+    )
     plug = _device(db_path, "24:0A:C4:00:00:03", "10.0.0.62", vendor="Espressif Inc.")
-    nas = _device(db_path, "00:11:32:00:00:04", "10.0.0.63", vendor="Synology Incorporated")
+    nas = _device(
+        db_path, "00:11:32:00:00:04", "10.0.0.63", vendor="Synology Incorporated", device_type="nas"
+    )
+    recent = (date.today() - timedelta(days=200)).isoformat()
+    older = (date.today() - timedelta(days=1500)).isoformat()
     _store_kev(
         db_path,
-        ("CVE-2000-0001", "TP-Link", "Old Router", "2024-01-01"),
-        ("CVE-2000-0002", "TP-Link", "New Router", "2025-01-01"),
-        ("CVE-2000-0003", "Espressif", "Chip", "2025-01-01"),
+        ("CVE-2000-0001", "TP-Link", "Old Router", older),
+        ("CVE-2000-0002", "TP-Link", "New Router", recent),
+        ("CVE-2000-0003", "Espressif", "Chip", recent),
     )
     body = insights_client.get("/vulnerabilities").json()
     assert body["status"] == "ok" and body["catalog_size"] == 3 and not body["catalog_is_sample"]
     by_id = {item["device_id"]: item for item in body["devices"]}
-    assert by_id[router]["kev_count"] == 2 and by_id[router]["status"] == "catalog_matches"
-    assert by_id[router]["recent"][0]["cve_id"] == "CVE-2000-0002"
-    assert "products from TP-Link" in by_id[router]["advice"]
+    assert by_id[router]["kev_count"] == 1 and by_id[router]["status"] == "catalog_matches"
+    assert by_id[router]["total_brand_entries"] == 2
+    assert [item["cve_id"] for item in by_id[router]["recent"]] == ["CVE-2000-0002"]
+    assert by_id[router]["advice"].startswith("1 recent actively-exploited router issue from TP-Link")
+    assert by_id[router]["action"] == "Check for firmware updates"
     assert "doesn't mean this device is affected" in by_id[router]["advice"]
     assert by_id[plug]["status"] == "chip_maker" and by_id[plug]["kev_count"] == 0
     assert by_id[nas]["status"] == "no_known"
     single = insights_client.get(f"/devices/{router}/vulnerabilities").json()
-    assert single["device"]["kev_count"] == 2
+    assert single["device"]["kev_count"] == 1
     assert insights_client.get("/devices/9999/vulnerabilities").status_code == 404
 
 
@@ -346,22 +355,25 @@ def test_household_demo_seeds_all_three_features_idempotently(
         devices = models.list_devices(conn)
         logged = conn.execute("SELECT COUNT(*) FROM traffic_logs").fetchone()[0]
         kev = conn.execute("SELECT COUNT(*) FROM cisa_kev").fetchone()[0]
-    assert len(devices) == 3
+    assert len(devices) == 5
     assert logged == second["dns_queries"]
     assert kev == len(KEV_SAMPLE)
-    assert {d["ip"] for d in devices if d["hostname"] != "Router"} == {"192.168.4.60", "192.168.4.61"}
+    assert {d["ip"] for d in devices if d["hostname"] != "Router"} == {
+        "192.168.4.60", "192.168.4.61", "192.168.4.62", "192.168.4.63",
+    }
 
     privacy = insights_client.get("/privacy/report").json()
-    assert {item["name"] for item in privacy["devices"]} == {"Living room TV", "Kids' tablet"}
+    assert {"Living room TV", "Kids' tablet"} <= {item["name"] for item in privacy["devices"]}
     vulns = insights_client.get("/vulnerabilities").json()
     assert vulns["catalog_is_sample"] is True
     router = next(item for item in vulns["devices"] if item["name"] == "Router")
     assert router["kev_count"] == 2
-    assert router["advice"].startswith("A sample of CISA's catalog lists 2")
+    assert router["advice"].startswith("From a demo sample of CISA's catalog: 2 recent actively-exploited router")
     tv = next(item for item in vulns["devices"] if item["name"] == "Living room TV")
     assert tv["status"] == "not_in_sample" and "doesn't cover Samsung" in tv["advice"]
     bedtime = insights_client.get("/bedtime").json()
-    assert [item["name"] for item in bedtime["devices"]] == ["Kids' tablet"]
+    # Leo's tablet and Sofia's laptop both have a bedtime now (family profiles).
+    assert [item["name"] for item in bedtime["devices"]] == ["Kids' tablet", "Sofia's laptop"]
 
 
 def test_household_demo_keeps_real_catalog(insights_client, auth_headers, monkeypatch, patched_db, db_path):
@@ -412,8 +424,138 @@ def test_timezone_resolution_order(monkeypatch):
 def test_household_demo_adds_router_to_empty_inventory(insights_client, auth_headers, monkeypatch, patched_db):
     monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
     body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
-    assert [item["name"] for item in body["devices"]] == ["Living room TV", "Kids' tablet", "Wi-Fi router"]
+    assert [item["name"] for item in body["devices"]] == [
+        "Living room TV", "Kids' tablet", "Mom's phone", "Sofia's laptop", "Wi-Fi router",
+    ]
     vulns = insights_client.get("/vulnerabilities").json()
     router = next(item for item in vulns["devices"] if item["name"] == "Wi-Fi router")
-    assert router["brand"] == "NETGEAR" and router["kev_count"] == 2
-    assert router["recent"][0]["cve_id"] == "CVE-2017-5521"
+    assert router["brand"] == "TP-Link" and router["kev_count"] == 2
+    assert router["recent"][0]["product"] in {"TL-WR841N", "Multiple Routers"}
+
+
+def test_household_demo_showcases_family_timeline_health_and_allowlist(
+    insights_client, auth_headers, monkeypatch, patched_db, db_path
+):
+    from backend import timeline
+    from backend.monitor import internet_health
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    insights_client.post("/demo/household-activity", headers=auth_headers)
+    body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+
+    assert [(p["name"], p["role"]) for p in body["people"]] == [
+        ("Mom", "adult"), ("Leo", "kid"), ("Sofia", "teen"),
+    ]
+    assert body["people"][0]["school_night"] is None
+    assert body["allowlist"]["scope"] == "household" and "Simulated" in body["allowlist"]["note"]
+    assert body["health"]["samples"] == 288 and body["health"]["outage"]["minutes"] == 15
+
+    with models.get_conn(db_path) as conn:
+        people = conn.execute("SELECT * FROM people ORDER BY id").fetchall()
+        assert [p["name"] for p in people] == ["Mom", "Leo", "Sofia"]  # not duplicated
+        for person in body["people"]:
+            owned = [
+                r["id"] for r in conn.execute(
+                    "SELECT id FROM devices WHERE person_id = ?", (person["person_id"],)
+                )
+            ]
+            assert owned == person["device_ids"] and owned
+        leo = body["people"][1]
+        policy = conn.execute(
+            "SELECT * FROM device_policies WHERE device_id = ?", (leo["device_ids"][0],)
+        ).fetchone()
+        assert (policy["school_start"], policy["weekend_start"]) == ("20:30", "21:30")
+        assert policy["schedule_source"] == "person"
+        # One bedtime, Leo's: a second one on the tablet itself showed two different times.
+        assert policy["block_start"] is None
+        assert body["bedtime"] == {"device_id": leo["device_ids"][0], "block_start": "20:30", "block_end": "07:00"}
+
+        events = conn.execute("SELECT * FROM events WHERE meta LIKE '%\"simulated\"%'").fetchall()
+        # Each of the five devices joined and was approved, plus two settings events.
+        assert len(events) == body["timeline_events"] == 12
+        # The family's history fits its home: one laptop is new this week, not all of it.
+        week = timeline.weekly_summary(conn)
+        assert week["counts"]["new_devices"] == week["counts"]["approvals"] == 1
+        assert any("Sofia's laptop" in line for line in week["highlights"])
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE event_type = 'new_device'").fetchone()[0] == 5
+        assert timeline.impact_summary(conn)["devices_protected"]["value"] == 5
+        recent = conn.execute(
+            "SELECT hostname FROM devices WHERE julianday(first_seen) > julianday('now', '-7 days')").fetchall()
+        assert [r[0] for r in recent] == ["Sofia's laptop"]
+        kinds = {item["kind"] for item in timeline.get_timeline(conn, limit=100)["items"]}
+        assert {"new_device", "approval", "protection_change", "threat_blocked"} <= kinds
+        for item in timeline.get_timeline(conn, limit=100)["items"]:  # each says that it is made up
+            assert item["kind"] == "score_change" or item["meta"].get("simulated") is True, item
+
+        assert conn.execute("SELECT COUNT(*) FROM health_samples").fetchone()[0] == 288
+        assert conn.execute("SELECT COUNT(*) FROM health_samples WHERE dns_ok = 0").fetchone()[0] == 3
+        outages = internet_health.list_outages(conn)
+        assert len(outages) == 1
+        allow = conn.execute("SELECT * FROM dns_allowlist").fetchall()
+        assert len(allow) == 1 and allow[0]["domain"] == "khanacademy.org"
+        assert allow[0]["note"].startswith("Simulated")
+
+
+def test_household_demo_has_a_past(insights_client, auth_headers, monkeypatch, patched_db, db_path):
+    """"Since Home Radar started" must be more than this week, and the week more than today."""
+    from backend import timeline
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    insights_client.post("/demo/household-activity", headers=auth_headers)
+    with models.get_conn(db_path) as conn:
+        today = models.traffic_summary(conn, hours=24)["trackers_blocked"]
+        week = timeline.weekly_summary(conn)["counts"]["trackers_blocked"]
+        ever = timeline.impact_summary(conn)["trackers_blocked"]["value"]
+        assert 0 < today < week < ever
+        laptop = conn.execute(
+            """SELECT MIN(t.created_at) >= MIN(d.first_seen) FROM traffic_logs t JOIN devices d ON d.id = t.device_id
+               WHERE d.hostname = 'Sofia''s laptop'""").fetchone()[0]
+        assert laptop == 1  # nothing before a device joined
+
+
+@pytest.mark.parametrize("now, evening", [
+    ("2026-06-10T23:00:00", "2026-06-10T20:30:00"),  # Wednesday night
+    ("2026-06-10T12:00:00", "2026-06-09T20:30:00"),  # Wednesday noon: last night
+    ("2026-06-14T12:00:00", "2026-06-11T20:30:00"),  # Sunday noon: Friday and Saturday aren't school nights
+])
+def test_household_demo_bedtime_is_when_bedtime_is(db_path, now, evening):
+    from backend.insights import demo_household
+
+    zone = ZoneInfo("America/New_York")
+    with models.get_conn(db_path) as conn:
+        models.set_settings(conn, {"household_timezone": "America/New_York"})
+        started = demo_household._last_school_night(
+            conn, "20:30", datetime.fromisoformat(now).replace(tzinfo=zone).astimezone(timezone.utc))
+    assert started == datetime.fromisoformat(evening).replace(tzinfo=zone)
+
+
+def test_household_demo_scores_come_from_the_real_scorer(
+    insights_client, auth_headers, monkeypatch, patched_db, db_path
+):
+    from backend.monitor.trust_scoring import score_device
+
+    monkeypatch.setattr(config, "DEMO_MODE_ENABLED", True)
+    body = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+    again = insights_client.post("/demo/household-activity", headers=auth_headers).json()
+    # Seeding twice does not stack the evidence, and lists the same simulated home.
+    assert again["devices"] == body["devices"]
+    scores = {item["name"]: item["trust_score"] for item in body["devices"]}
+    # Three stopped malware lookups (3 points each) and one open file-sharing port (5).
+    assert scores == {
+        "Living room TV": 100, "Kids' tablet": 91, "Mom's phone": 100,
+        "Sofia's laptop": 95, "Wi-Fi router": 100,
+    }
+    with models.get_conn(db_path) as conn:
+        for item in body["devices"]:
+            device = models.get_device(conn, item["device_id"])
+            fresh = score_device(conn, device)
+            assert device["trust_score"] == fresh.score == item["trust_score"]
+            assert sum(f["points"] for f in fresh.factor_list) == fresh.score
+        tablet = next(d for d in models.list_devices(conn) if d["hostname"] == "Kids' tablet")
+        labels = [f["label"] for f in score_device(conn, tablet).factor_list]
+        assert "Blocked from known malware sites 3 times" in labels
+        # Blocked ads and trackers are labelled as such, so they never count as threats.
+        assert conn.execute(
+            """SELECT COUNT(*) FROM traffic_logs WHERE was_blocked = 1
+               AND block_category IS NULL"""
+        ).fetchone()[0] == 0

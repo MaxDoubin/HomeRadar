@@ -1,0 +1,130 @@
+module: backend/pairing.py
+    156 killed
+     42 survived
+---- survivors
+### backend.pairing.x__parse_iso__mutmut_4
+-    if parsed.tzinfo is None:
++    if parsed.tzinfo is not None:
+### backend.pairing.x__parse_iso__mutmut_5
+-        parsed = parsed.replace(tzinfo=timezone.utc)
++        parsed = None
+### backend.pairing.x__parse_iso__mutmut_6
+-        parsed = parsed.replace(tzinfo=timezone.utc)
++        parsed = parsed.replace(tzinfo=None)
+### backend.pairing.x__parse_iso__mutmut_7
+-    return parsed.astimezone(timezone.utc)
++    return parsed.astimezone(None)
+### backend.pairing.x_generate_token__mutmut_1
+-    return secrets.token_urlsafe(32)
++    return secrets.token_urlsafe(None)
+### backend.pairing.x_generate_token__mutmut_2
+-    return secrets.token_urlsafe(32)
++    return secrets.token_urlsafe(33)
+### backend.pairing.x_generate_code__mutmut_2
+-    return f"{secrets.randbelow(1_000_000):06d}"
++    return f"{secrets.randbelow(1000001):06d}"
+### backend.pairing.x__is_locked__mutmut_9
+-    return locked_until is not None and _now() < locked_until
++    return locked_until is not None and _now() <= locked_until
+### backend.pairing.x__register_failure__mutmut_7
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, None) or "0") + 1
+### backend.pairing.x__register_failure__mutmut_10
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, ) or "0") + 1
+### backend.pairing.x__register_failure__mutmut_11
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "XX0XX") or "0") + 1
+### backend.pairing.x__register_failure__mutmut_12
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "XX0XX") + 1
+### backend.pairing.x__register_failure__mutmut_13
+-        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 1
++        count = int(models.get_setting(conn, _FAIL_COUNT_KEY, "0") or "0") + 2
+### backend.pairing.x__register_failure__mutmut_14
+-        count = 1
++        count = None
+### backend.pairing.x__register_failure__mutmut_15
+-        count = 1
++        count = 2
+### backend.pairing.x__clear_failures__mutmut_5
+-    models.set_settings(conn, {_FAIL_COUNT_KEY: "0", _LOCKED_UNTIL_KEY: ""})
++    models.set_settings(conn, {_FAIL_COUNT_KEY: "XX0XX", _LOCKED_UNTIL_KEY: ""})
+### backend.pairing.x__clear_failures__mutmut_6
+-    models.set_settings(conn, {_FAIL_COUNT_KEY: "0", _LOCKED_UNTIL_KEY: ""})
++    models.set_settings(conn, {_FAIL_COUNT_KEY: "0", _LOCKED_UNTIL_KEY: "XXXX"})
+### backend.pairing.x_issue_pairing_code__mutmut_7
+-    ttl_seconds = max(60, min(int(ttl_seconds), 3600))
++    ttl_seconds = max(61, min(int(ttl_seconds), 3600))
+### backend.pairing.x_issue_pairing_code__mutmut_13
+-    ttl_seconds = max(60, min(int(ttl_seconds), 3600))
++    ttl_seconds = max(60, min(int(ttl_seconds), 3601))
+### backend.pairing.x_pairing_status__mutmut_13
+-    if not code or expires_at is None or _now() >= expires_at:
++    if not code and expires_at is None or _now() >= expires_at:
+### backend.pairing.x_pairing_status__mutmut_16
+-    if not code or expires_at is None or _now() >= expires_at:
++    if not code or expires_at is None or _now() > expires_at:
+### backend.pairing.x_pairing_status__mutmut_32
+-    return {"pending": True, "expires_in": max(0, int((expires_at - _now()).total_seconds()))}
++    return {"pending": True, "expires_in": max(1, int((expires_at - _now()).total_seconds()))}
+### backend.pairing.x_redeem_pairing_code__mutmut_15
+-    if not code or expires_at is None or _now() >= expires_at or not presented_code:
++    if not code and expires_at is None or _now() >= expires_at or not presented_code:
+### backend.pairing.x_redeem_pairing_code__mutmut_18
+-    if not code or expires_at is None or _now() >= expires_at or not presented_code:
++    if not code or expires_at is None or _now() > expires_at or not presented_code:
+### backend.pairing.x_redeem_pairing_code__mutmut_31
+-    models.set_settings(conn, {_CODE_KEY: "", _CODE_EXPIRES_KEY: ""})
++    models.set_settings(conn, {_CODE_KEY: "XXXX", _CODE_EXPIRES_KEY: ""})
+### backend.pairing.x_redeem_pairing_code__mutmut_32
+-    models.set_settings(conn, {_CODE_KEY: "", _CODE_EXPIRES_KEY: ""})
++    models.set_settings(conn, {_CODE_KEY: "", _CODE_EXPIRES_KEY: "XXXX"})
+### backend.pairing.x__bearer_token__mutmut_2
+-    scheme, separator, value = authorization.partition(" ")
++    scheme, separator, value = None
+### backend.pairing.x__bearer_token__mutmut_3
+-    scheme, separator, value = authorization.partition(" ")
++    scheme, separator, value = authorization.partition(None)
+### backend.pairing.x__bearer_token__mutmut_4
+-    scheme, separator, value = authorization.partition(" ")
++    scheme, separator, value = authorization.rpartition(" ")
+### backend.pairing.x__bearer_token__mutmut_5
+-    scheme, separator, value = authorization.partition(" ")
++    scheme, separator, value = authorization.partition("XX XX")
+### backend.pairing.x__bearer_token__mutmut_6
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator and scheme.lower() == "bearer" or value.strip():
+### backend.pairing.x__bearer_token__mutmut_7
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator or scheme.lower() == "bearer" and value.strip():
+### backend.pairing.x__bearer_token__mutmut_8
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator and scheme.upper() == "bearer" and value.strip():
+### backend.pairing.x__bearer_token__mutmut_9
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator and scheme.lower() != "bearer" and value.strip():
+### backend.pairing.x__bearer_token__mutmut_10
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator and scheme.lower() == "XXbearerXX" and value.strip():
+### backend.pairing.x__bearer_token__mutmut_11
+-    if separator and scheme.lower() == "bearer" and value.strip():
++    if separator and scheme.lower() == "BEARER" and value.strip():
+### backend.pairing.x_require_token__mutmut_4
+-    presented = x_homeradar_token or _bearer_token(authorization) or homeradar_token
++    presented = x_homeradar_token or _bearer_token(None) or homeradar_token
+### backend.pairing.x_require_token__mutmut_11
+-            raise HTTPException(status_code=401, detail="Missing or invalid pairing token")
++            raise HTTPException(status_code=401, detail=None)
+### backend.pairing.x_require_token__mutmut_13
+-            raise HTTPException(status_code=401, detail="Missing or invalid pairing token")
++            raise HTTPException(status_code=401, )
+### backend.pairing.x_require_token__mutmut_15
+-            raise HTTPException(status_code=401, detail="Missing or invalid pairing token")
++            raise HTTPException(status_code=401, detail="XXMissing or invalid pairing tokenXX")
+### backend.pairing.x_require_token__mutmut_16
+-            raise HTTPException(status_code=401, detail="Missing or invalid pairing token")
++            raise HTTPException(status_code=401, detail="missing or invalid pairing token")
+### backend.pairing.x_require_token__mutmut_17
+-            raise HTTPException(status_code=401, detail="Missing or invalid pairing token")
++            raise HTTPException(status_code=401, detail="MISSING OR INVALID PAIRING TOKEN")

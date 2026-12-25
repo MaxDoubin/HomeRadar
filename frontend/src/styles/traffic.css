@@ -1,0 +1,12 @@
+/* Traffic. The chart grows to match the list beside it. */
+.traffic-columns { align-items: stretch; }
+.traffic-columns > .panel { display: flex; flex-direction: column; }
+.traffic-columns .activity-chart { flex: 1 1 160px; min-height: 160px; }
+.ranking { margin: 0; padding: 0; list-style: none; }
+.ranking > li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ranking > li:first-child { border-top: 0; }
+.ranking b { font-variant-numeric: tabular-nums; }
+.ranking > li { border-top-color: var(--line-strong); }
+.ranking > li { align-items: center; flex-wrap: wrap; }
+.ranking-name { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.ranking > li .allow-inline { flex-basis: 100%; order: 3; }

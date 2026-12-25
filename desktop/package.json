@@ -1,11 +1,11 @@
 {
   "name": "desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Home Radar local network security dashboard",
   "main": "main.js",
   "desktopName": "HomeRadar",
   "scripts": {
-    "test": "node --check main.js",
+    "test": "node --check main.js && node --check afterPack.js && node --test \"test/*.test.js\"",
     "build": "electron-builder --publish never",
     "release": "electron-builder --publish always"
   },
@@ -21,8 +21,7 @@
   },
   "devDependencies": {
     "electron": "^43.2.0",
-    "electron-builder": "^26.15.3",
-    "wait-on": "^9.1.0"
+    "electron-builder": "^26.18.1"
   },
   "build": {
     "appId": "com.maxdoubin.homeradar",
@@ -35,7 +34,9 @@
     "afterPack": "afterPack.js",
     "files": [
       "main.js",
+      "lib.js",
       "error.html",
+      "page-text.js",
       "loading.html",
       "package.json"
     ],
@@ -43,7 +44,16 @@
       "target": "dmg",
       "category": "public.app-category.utilities",
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Home Radar shows the devices in your home and protects them. Without this it cannot see or answer them."
+      },
+      "extraResources": [
+        {
+          "from": "mac-language",
+          "to": "."
+        }
+      ]
     },
     "win": {
       "target": [
@@ -90,6 +100,9 @@
     ]
   },
   "overrides": {
-    "brace-expansion": "5.0.12"
+    "brace-expansion": "5.0.12",
+    "plist": "^5.2.2",
+    "semver@~7.7.3": "^7.8.6",
+    "tar": "^8.1.12"
   }
 }

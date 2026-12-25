@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @StateObject var viewModel: SettingsViewModel
+    @ObservedObject var viewModel: SettingsViewModel
 
     var body: some View {
         NavigationStack {
@@ -26,12 +26,28 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Alert Notifications", isOn: $viewModel.notificationsEnabled)
-                        .onChange(of: viewModel.notificationsEnabled) { _ in
-                            Task { await viewModel.requestNotificationAuthorizationIfNeeded() }
+                    Toggle("Alert Notifications", isOn: Binding(
+                        get: { viewModel.notificationsEnabled },
+                        set: { newValue in
+                            Task { await viewModel.setNotificationsEnabled(newValue) }
                         }
+                    ))
+                    Toggle("Background monitoring", isOn: Binding(
+                        get: { viewModel.backgroundMonitoringEnabled },
+                        set: { newValue in
+                            Task { await viewModel.setBackgroundMonitoringEnabled(newValue) }
+                        }
+                    ))
+                } header: {
+                    Text("This phone")
                 } footer: {
-                    Text("Notifications are local to this device and only fire while HomeRadar's live connection is open. iOS will ask you to allow notifications the first time you turn this on.")
+                    Text("These settings apply to this phone only. Background monitoring checks for new alerts now and then while the app is closed; iOS decides when it runs, so alerts can be delayed. HomeRadar also catches up every time you open it.")
+                }
+
+                if let health = viewModel.health {
+                    Section("Appliance health") {
+                        HealthCardView(health: health)
+                    }
                 }
 
                 if let statusMessage = viewModel.statusMessage {

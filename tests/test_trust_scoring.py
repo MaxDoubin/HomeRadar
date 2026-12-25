@@ -5,7 +5,7 @@ from backend.db import models
 from backend.monitor.trust_scoring import household_score, recalculate_all, score_device
 
 
-def test_authorized_recognized_device_scores_above_baseline():
+def test_authorized_recognized_device_is_fully_healthy():
     with tempfile.TemporaryDirectory() as tmp:
         db_path = str(Path(tmp) / "trust.db")
         models.init_db(db_path)
@@ -22,9 +22,10 @@ def test_authorized_recognized_device_scores_above_baseline():
             models.set_device_authorization(conn, device_id, 1)
             device = models.get_device(conn, device_id)
             result = score_device(conn, device)
-        assert result.score == 95
-        assert result.factors["household authorized"] == 15
-        assert result.factors["clean recent activity"] == 10
+        assert result.score == 100
+        assert result.factors == {}
+        assert result.status == "trusted"
+        assert result.identification["label"] == "well identified"
 
 
 def test_blocked_threat_activity_lowers_device_and_household_score():
@@ -49,8 +50,9 @@ def test_blocked_threat_activity_lowers_device_and_household_score():
             recalculate_all(conn)
             device = models.get_device(conn, device_id)
             household = household_score(conn)
-        assert device["trust_score"] < 50
-        assert household["score"] <= device["trust_score"]
+        assert device["trust_score"] < 100
+        assert household["device_average"] == device["trust_score"]
+        assert household["state"] == "getting_started"
 
 
 def test_blocked_tracker_lookups_do_not_lower_security_trust():
@@ -65,8 +67,8 @@ def test_blocked_tracker_lookups_do_not_lower_security_trust():
                 models.log_traffic(conn, device_id=other, domain="phish.example", was_blocked=True)
             tv_result = score_device(conn, models.get_device(conn, tv))
             other_result = score_device(conn, models.get_device(conn, other))
-        assert "blocked requests" not in tv_result.factors
-        assert other_result.factors["blocked requests"] == -25
+        assert tv_result.factors == {}
+        assert list(other_result.factors.values()) == [-25]
 
 
 def test_tracker_lookups_flagged_as_warnings_are_not_threat_matches():
@@ -81,11 +83,11 @@ def test_tracker_lookups_flagged_as_warnings_are_not_threat_matches():
                     conn, device_id=tv, domain="ads.doubleclick.net", was_blocked=True, threat_level="warning"
                 )
             result = score_device(conn, models.get_device(conn, tv))
-        assert "threat-intel matches" not in result.factors
-        assert result.factors["clean recent activity"] == 10
+        assert result.factors == {}
+        assert result.score == 100
 
 
-def test_clean_bonus_requires_authorized_device_with_no_threats():
+def test_pending_clean_device_is_healthy_but_unreviewed():
     with tempfile.TemporaryDirectory() as tmp:
         db_path = str(Path(tmp) / "trust.db")
         models.init_db(db_path)
@@ -96,5 +98,6 @@ def test_clean_bonus_requires_authorized_device_with_no_threats():
             models.log_traffic(conn, device_id=risky, domain="malware.example", was_blocked=True, threat_level="critical")
             pending_result = score_device(conn, models.get_device(conn, pending))
             risky_result = score_device(conn, models.get_device(conn, risky))
-        assert "clean recent activity" not in pending_result.factors
-        assert "clean recent activity" not in risky_result.factors
+        assert pending_result.score == 100 and pending_result.status == "unreviewed"
+        assert pending_result.factor_list[0]["action"] == "Review this device and tap Trust if it is yours"
+        assert risky_result.score < 100

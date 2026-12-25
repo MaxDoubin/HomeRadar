@@ -12,8 +12,13 @@ android {
         applicationId = "com.homeradar.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // CI/release builds pass -PversionCode=N; local builds default to the 2.0.0 code.
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 20000
+        versionName = "2.0.0"
+    }
+
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
     }
 
     buildFeatures {
@@ -58,5 +63,11 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    testImplementation(platform("org.junit:junit-bom:5.11.3"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

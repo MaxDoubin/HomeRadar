@@ -1,118 +1,90 @@
 # Repurposing an Old Laptop with Home Radar
 
-Got an old laptop collecting dust? Perfect. You can turn it into a dedicated, enterprise-grade network security appliance for your home for free using Home Radar.
+An old laptop makes a good always-on Home Radar appliance. This guide uses the
+two supported paths: **Debian netinst + the Home Radar installer script**, or
+**Debian + Docker**. A live ISO exists, but it is
+experimental and is not the recommended route (see the last section).
 
-This guide will walk you through the entire process, from getting your laptop ready to securing your network.
+## What you need
 
-## What You Need
+1. **A 64-bit laptop or PC** (x86-64) with at least 2 GB RAM and 8 GB free disk. 32-bit-only machines are not supported: the backend's Python dependencies publish no 32-bit wheels.
+2. **A USB flash drive** (4 GB or more). **All data on it will be erased.**
+3. **An Ethernet cable** to your router. Wi-Fi can work, but wired is far more reliable for a DNS server.
+4. **Another computer** to download Debian and write the USB drive.
 
-Before you begin, gather the following:
+Installing Debian **erases the laptop's existing system**. Back up anything you want to keep.
 
-1.  **An Old Laptop or Desktop PC**: It doesn't need to be powerful. Any 64-bit machine from the last 10-15 years should work just fine. Ideally, it has an Ethernet port.
-2.  **A USB Flash Drive**: You need a USB drive with at least 8GB of storage space. **Warning: All data on this drive will be erased.**
-3.  **An Ethernet Cable**: To connect the laptop directly to your router. While Wi-Fi might work in some setups, a wired connection is strongly recommended for stability and performance.
-4.  **Another Computer**: A working computer (Windows, Mac, or Linux) to download the Home Radar image and flash it to the USB drive.
+## Step 1: Install Debian
 
----
+1. Download the Debian 13 "netinst" ISO (amd64) from <https://www.debian.org/distrib/netinst>.
+2. Write it to the USB drive with [balenaEtcher](https://etcher.balena.io/) or Rufus.
+3. Plug the USB drive into the laptop, connect Ethernet and power, and turn it on while pressing the boot-menu key (commonly F12, F9, F10, Esc or F2; the splash screen usually names it).
+4. Choose "Install" (text mode is fine). When asked for a root password, leave it empty: Debian then lets your own user run the `sudo` commands below. When asked for software, untick the desktop environment and tick **SSH server** and **standard system utilities**.
+5. When it finishes, remove the USB drive and reboot.
 
-## Step 1: Build the Home Radar ISO
+Tip: so the laptop keeps running with the lid shut, put the line `HandleLidSwitch=ignore` in `/etc/systemd/logind.conf` and reboot.
 
-You'll need the Home Radar "ISO" file. An ISO is a disc image that contains the entire Home Radar operating system and software.
+## Step 2: Install Home Radar
 
-*   *(Note: a pre-built ISO isn't published yet; the Releases page has the desktop and phone apps, not a disk image. Build the ISO yourself on any Debian or Ubuntu computer by following "Live ISO" in `docs/INSTALL.md`. Physical boot testing across many old laptops is still in progress, so if your hardware gives you trouble, the Docker and native Debian installs in that guide are the reliable alternatives.)*
-*   The build produces `iso/live-image-amd64.hybrid.iso` (or `live-image-i386.hybrid.iso` for 32-bit machines). Copy that file to your working computer.
+Log in on the laptop (or over SSH) and run:
 
----
+```bash
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/MaxDoubin/HomeRadar.git
+cd HomeRadar
+sudo ./scripts/setup.sh
+```
 
-## Step 2: Flash the ISO to Your USB Drive
+The script installs everything it needs, builds the dashboard, downloads the block lists and starts Home Radar. On an old laptop, expect the building part to take a while. If the lists cannot be downloaded at that moment, the script says so and Home Radar tries again later.
 
-You need a special tool to write the ISO to the USB drive so that the old laptop can boot from it. We recommend using **Rufus** (Windows) or **balenaEtcher** (Windows, Mac, Linux).
+To upgrade later, run `git pull` and the script again. It copies the database first, keeps your settings, and puts the previous version back if the new one does not start.
 
-**Using balenaEtcher (Recommended for all platforms):**
+**Check the time zone.** Bedtimes follow it, and a fresh server often runs on UTC. Once the dashboard is open, choose yours under **Settings → Household clock**.
 
-1.  Download and install [balenaEtcher](https://etcher.balena.io/).
-2.  Plug your USB flash drive into your working computer.
-3.  Open balenaEtcher.
-4.  Click **Flash from file** and select the `live-image-amd64.hybrid.iso` file you built.
-5.  Click **Select target** and choose your USB flash drive. **Double-check you selected the correct drive!**
-6.  Click **Flash!**. The process will take a few minutes. Once finished, safely eject the USB drive.
+### Alternative: Docker
 
----
+If you prefer containers, install Docker on Debian 13 with `sudo apt-get install -y docker.io docker-cli docker-compose` and follow the Docker section of [INSTALL.md](INSTALL.md), with `sudo` in front of each `docker` command. (Debian 12's own Docker Compose is an older generation; use [Docker's packages](https://docs.docker.com/engine/install/debian/) there.) Set `TZ` as described there.
 
-## Step 3: Boot the Old Laptop from the USB Drive
+## Step 3: Open the dashboard
 
-This is often the trickiest part, as it varies depending on your laptop's manufacturer.
+1. On the laptop, find its address: `hostname -I` (for example `192.168.1.50`). Also check your router's device list.
+2. From another device on the same network, open `http://<that address>:8000`.
+3. The dashboard asks for a pairing code. On the laptop run:
+   ```bash
+   sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"
+   ```
+   Enter the 6-digit code. (A browser on the laptop itself, at `http://127.0.0.1:8000`, skips pairing.)
+4. Follow the first-run wizard. To add a phone or another browser later, get a new code under **Settings → Phones & tablets**.
 
-1.  Make sure the old laptop is turned **off**.
-2.  Plug the newly flashed USB drive into the old laptop.
-3.  Connect the laptop to your internet router using the **Ethernet cable**.
-4.  Plug the laptop into power (so the battery doesn't die during setup).
-5.  Turn the laptop on and **immediately and repeatedly** press the key to open the "Boot Menu" or "BIOS/UEFI Settings". Common keys are:
-    *   **Dell**: F12 or F2
-    *   **HP**: F9 or F10 or ESC
-    *   **Lenovo**: F12 or F1 or F2 (or use the small "Novo" button on the side if it has one)
-    *   **Asus**: F8 or ESC or F2
-    *   **Acer**: F12 or F2
-    *   *If you're unsure, watch the screen when it first turns on; it usually says "Press [Key] for Boot Menu". You can also search online for "boot menu key [your laptop brand]".*
-6.  Once in the Boot Menu, use the arrow keys to select your USB drive (it might be named "USB Storage Device", "UEFI: [Brand name]", or similar).
-7.  Press **Enter**. The laptop should now boot into the Home Radar installer or live environment.
+Give the laptop a **fixed address** (a DHCP reservation in your router) so the DNS address never changes. The Protection page shows the hardware address to type in, and warns you if the address changes anyway.
 
----
+## Step 4: Turn on protection
 
-## Step 4: Install Home Radar
+Do not change router DNS until one test device works.
 
-*(Note: Specific installation steps will depend on the final ISO implementation. The Debian Live ISO built via `iso/build-iso.sh` acts as a live session or can be installed).*
+1. On a phone or PC, set the DNS server to the laptop's address and browse normally. The **Protection** page has the steps for each kind of device.
+2. On the same page, click **Test my protection**, and check that this device is counted as protected.
+3. When you are happy, set the router's **DNS server** (often under DHCP or LAN) to the laptop's address and leave the second DNS box empty. Write the old value on the rescue card (Protection page) and keep the card on the fridge: it is your way back.
 
-Follow the on-screen instructions on the old laptop.
-- If prompted, choose the option to install it to the hard drive (this will erase the old Windows/macOS/Linux on that laptop).
-- Once installation is complete, it will prompt you to remove the USB drive and restart.
+From then on your devices need the laptop to look up websites, so leave it plugged in, awake and connected. If it is off, websites stop opening on every device that uses it. Turn it back on, or [put the old value back](TROUBLESHOOTING.md#the-appliance-died-and-the-household-has-no-dns-rollback).
 
----
+## Optional: a status screen
 
-## Step 5: Access the Dashboard and Set Up Your Network
+If the laptop has a screen you want to keep on, the kiosk page shows the security grade, device count, open alerts and **the address to open the dashboard from**. Install a minimal desktop and launch the helper:
 
-Once the laptop reboots, it is now your Home Radar appliance! The screen will likely just show a status page or remain blank, which is normal. The magic happens over your network.
+```bash
+sudo apt-get install -y --no-install-recommends xserver-xorg xinit openbox chromium x11-xserver-utils curl
+startx /opt/homeradar/kiosk/homeradar-kiosk.sh
+```
 
-1.  Go back to your main, working computer (or your smartphone). Make sure you are connected to the **same home Wi-Fi or network** as the new Home Radar appliance.
-2.  Open a web browser (Chrome, Safari, etc.).
-3.  You need to find the IP address of your new Home Radar laptop.
-    - The easiest way is to check your router's "Connected Devices" or "DHCP Client List" page. Look for a newly connected wired device.
-    - Let's say the IP address is `192.168.1.50`.
-4.  In your web browser, go to: `http://<YOUR_APPLIANCE_IP>:8000` (e.g., `http://192.168.1.50:8000`).
-5.  You should now see the **Home Radar Dashboard**, asking for a **pairing code**. This keeps strangers on your Wi-Fi from taking control of your appliance. The appliance prints a one-time code when it starts. On the appliance itself, open a terminal and run:
-    ```bash
-    sudo journalctl -u homeradar --no-pager | grep "PAIRING CODE"
-    ```
-    Type the 6-digit code into the dashboard. (Opening `http://127.0.0.1:8000` in a browser on the appliance itself skips this step.)
-6.  Follow the **First-Run Wizard** on the screen. It will guide you through:
-    *   Setting a household name.
-    *   Entering an email address for your weekly security digest (optional).
-    *   Setting up your upstream DNS provider.
+The helper waits until Home Radar is up, keeps the screen from blanking, and restarts the browser if it closes. To start it automatically, put the same command in an autologin session of your choice.
 
----
+## Experimental: live ISO
 
-## Step 6: Activate Network-Wide Protection
+`iso/build-iso.sh` can build an amd64 live image (see "Live ISO" in [INSTALL.md](INSTALL.md)). Be aware of its limits before using it:
 
-Right now, Home Radar can see your network, but to block threats (like malware and ads), your devices need to use it for DNS.
+- **A live session keeps everything in RAM.** Unless you install it to disk, a reboot or power cut erases your pairing, device inventory and history. There is no installer launcher in the current image.
+- The image has only had limited hardware testing and there is no published download; you build it yourself.
+- Its kiosk screen shows the address to open, but the Debian-installer-based disk install is not a tested path.
 
-**You have two options:**
-
-**Option A: Test it on one device first (Recommended)**
-Before changing your whole house, try it on your phone or computer.
-1.  Go to the Wi-Fi/Network settings on your phone or PC.
-2.  Change the DNS server from "Automatic" to "Manual" and enter the Home Radar IP address (e.g., `192.168.1.50`).
-3.  Browse the web and check the Home Radar dashboard to ensure queries are being processed.
-
-**Option B: Protect the whole house via the Router**
-To protect everything automatically (Smart TVs, IoT devices, laptops):
-1.  Log into your home router's admin interface.
-2.  Find the **DHCP** or **LAN** settings.
-3.  Look for "DNS Server" or "Primary DNS".
-4.  Change it to the IP address of your Home Radar laptop (e.g., `192.168.1.50`).
-5.  Save the settings.
-6.  *Note: It might take a few hours for all devices in your house to pick up the new setting, or you can restart your router and devices to force the update.*
-
-**Important:** Do not lose the Home Radar appliance IP address. You can set a static IP for it in your router's settings to ensure it never changes.
-
-## Congratulations!
-Your old laptop is now actively protecting your home network. Check the dashboard to review device trust scores, block suspicious activity, and keep your family secure.
+For a permanent appliance, use Step 1 and Step 2 above instead.

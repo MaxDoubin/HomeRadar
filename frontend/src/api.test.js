@@ -10,11 +10,6 @@ vi.hoisted(() => {
   }
 });
 
-vi.mock("./demo", () => ({
-  handleDemoApi: vi.fn(),
-  demoDashboardSocket: vi.fn(),
-}));
-
 import { api, dashboardSocket, describeDetail, getStoredToken, setStoredToken } from "./api";
 
 function clearPairingUi() {
@@ -27,11 +22,11 @@ describe("token storage", () => {
     setStoredToken(null);
   });
 
-  it("round-trips a token through localStorage and a same-site cookie", () => {
+  it("round-trips a token through localStorage and never a cookie", () => {
     setStoredToken("abc123");
     expect(localStorage.getItem(TOKEN_KEY)).toBe("abc123");
     expect(getStoredToken()).toBe("abc123");
-    expect(document.cookie).toContain("homeradar_token=abc123");
+    expect(document.cookie).not.toContain("homeradar_token");
   });
 
   it("clears browser token state", () => {
@@ -121,6 +116,21 @@ describe("secure bootstrap and pairing", () => {
     expect(freshApi.getStoredToken()).toBe("local-token");
   });
 
+  it("lets a public-demo visitor in without a token or a pairing screen", async () => {
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (String(url).includes("/pair/local-token")) return { ok: false, status: 403, json: async () => ({ detail: "demo", demo: true }) };
+      expect(options.headers).not.toHaveProperty("X-HomeRadar-Token");
+      return { ok: true, status: 200, json: async () => ({ fine: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const freshApi = await import("./api");
+    await expect(freshApi.api("/dashboard")).resolves.toEqual({ fine: true });
+    await expect(freshApi.api("/demo/simulate-attack", { method: "POST", body: "{}" })).resolves.toEqual({ fine: true });
+    expect(freshApi.getStoredToken()).toBeNull();
+    expect(document.querySelector(".hr-pairing-gate")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("shows a pairing screen and exchanges a six-digit code for a token", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
       if (String(url).includes("/pair/local-token")) {
@@ -133,9 +143,13 @@ describe("secure bootstrap and pairing", () => {
       throw new Error(`Unexpected URL: ${url}`);
     }));
 
+    const behind = document.createElement("div");
+    document.body.append(behind);
     const freshApi = await import("./api");
     const ready = freshApi.tokenReady();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // The keyboard can't wander into the dashboard behind the pairing screen.
+    expect(behind.hasAttribute("inert")).toBe(true);
 
     const gate = document.querySelector(".hr-pairing-gate");
     expect(gate).not.toBeNull();
@@ -146,6 +160,8 @@ describe("secure bootstrap and pairing", () => {
     await expect(ready).resolves.toBe("paired-token");
     expect(freshApi.getStoredToken()).toBe("paired-token");
     expect(document.querySelector(".hr-pairing-gate")).toBeNull();
+    expect(behind.hasAttribute("inert")).toBe(false);
+    behind.remove();
   });
 
   it("resolves immediately from a token already stored in a fresh module", async () => {
@@ -159,8 +175,9 @@ describe("secure bootstrap and pairing", () => {
 
 describe("dashboardSocket", () => {
   class FakeWebSocket {
-    constructor(url) {
+    constructor(url, protocols) {
       this.url = url;
+      this.protocols = protocols;
       FakeWebSocket.instances.push(this);
     }
     close() {}
@@ -177,13 +194,14 @@ describe("dashboardSocket", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses the same-origin cookie and keeps the token out of the WebSocket URL", async () => {
+  it("sends the token as a WebSocket protocol and keeps it out of the URL", async () => {
     const onSnapshot = vi.fn();
     const wrapper = dashboardSocket(onSnapshot);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const socket = FakeWebSocket.instances[0];
     expect(socket.url).toMatch(/\/ws$/);
     expect(socket.url).not.toContain("token=");
+    expect(socket.protocols).toEqual(["homeradar", getStoredToken()]);
 
     const payload = { type: "snapshot", devices: [], alerts: [] };
     socket.onmessage({ data: JSON.stringify(payload) });
@@ -197,29 +215,6 @@ describe("dashboardSocket", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     FakeWebSocket.instances[0].onmessage({ data: JSON.stringify({ type: "ping" }) });
     expect(onSnapshot).not.toHaveBeenCalled();
-  });
-});
-
-describe("demo mode", () => {
-  let original;
-  beforeEach(() => {
-    original = import.meta.env.VITE_DEMO_MODE;
-    import.meta.env.VITE_DEMO_MODE = "true";
-  });
-  afterEach(() => {
-    import.meta.env.VITE_DEMO_MODE = original;
-    vi.clearAllMocks();
-  });
-
-  it("delegates API and socket behavior to the demo provider", async () => {
-    const { handleDemoApi, demoDashboardSocket } = await import("./demo");
-    handleDemoApi.mockResolvedValue({ demo: true });
-    demoDashboardSocket.mockReturnValue({ close: vi.fn() });
-
-    await expect(api("/dashboard")).resolves.toEqual({ demo: true });
-    const socket = dashboardSocket(vi.fn());
-    expect(demoDashboardSocket).toHaveBeenCalled();
-    expect(socket).toBeTruthy();
   });
 });
 

@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Step 1: enter/discover the appliance address.
 /// Step 2: enter the 6-digit pairing code (read off the household's web
-/// dashboard/kiosk screen) and claim it via `POST /pair/claim`.
+/// dashboard) and claim it via `POST /pair/claim`.
 /// Step 3: success -- store the address+token and hand off to the tabs.
 struct ConnectView: View {
     @EnvironmentObject private var session: AppSession
@@ -23,6 +23,9 @@ struct ConnectView: View {
     @State private var code: String = ""
     @State private var errorMessage: String?
     @State private var isBusy = false
+    @State private var showPublicHostWarning = false
+    /// The address the person already confirmed despite the warning.
+    @State private var confirmedPublicAddress: String?
 
     var body: some View {
         NavigationStack {
@@ -32,6 +35,20 @@ struct ConnectView: View {
                 case .code: codeStep
                 case .success: successStep
                 }
+            }
+            .confirmationDialog(
+                "This doesn't look like a home network address",
+                isPresented: $showPublicHostWarning,
+                titleVisibility: .visible
+            ) {
+                Button("Pair anyway", role: .destructive) {
+                    confirmedPublicAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                    errorMessage = nil
+                    step = .code
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("HomeRadar talks to your appliance without encryption, which is only safe on your own home Wi-Fi. Only continue if you're sure this address is your appliance.")
             }
             .navigationTitle("Connect to HomeRadar")
             .navigationBarTitleDisplayMode(.inline)
@@ -81,6 +98,11 @@ struct ConnectView: View {
                     }
                 }
 
+                if discovery.discovered.count > 1 {
+                    Text("More than one device calls itself HomeRadar. Pick the address your HomeRadar screen shows.")
+                        .foregroundStyle(.red)
+                }
+
                 ForEach(discovery.discovered) { candidate in
                     Button {
                         address = candidate.addressString
@@ -110,7 +132,12 @@ struct ConnectView: View {
                 Button("Continue") {
                     errorMessage = nil
                     discovery.stop()
-                    step = .code
+                    let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if needsPublicHostConfirmation(trimmed) && confirmedPublicAddress != trimmed {
+                        showPublicHostWarning = true
+                    } else {
+                        step = .code
+                    }
                 }
                 .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -122,6 +149,15 @@ struct ConnectView: View {
 
     private var codeStep: some View {
         Form {
+            // Any device on the Wi-Fi can call itself HomeRadar, and it would receive the code.
+            Section {
+                Text(address.trimmingCharacters(in: .whitespacesAndNewlines)).font(.headline)
+            } header: {
+                Text("Check the address")
+            } footer: {
+                Text("Your HomeRadar screen shows this address next to the code. If it shows another one, go back and type that address.")
+            }
+
             Section {
                 TextField("123456", text: $code)
                     .keyboardType(.numberPad)
@@ -132,7 +168,7 @@ struct ConnectView: View {
             } header: {
                 Text("Pairing Code")
             } footer: {
-                Text("Enter the 6-digit code shown on your HomeRadar dashboard or kiosk screen.")
+                Text("Enter the 6-digit pairing code. You can make one in Settings on your HomeRadar dashboard.")
             }
 
             if let errorMessage {
@@ -196,7 +232,7 @@ struct ConnectView: View {
                 step = .success
             } catch {
                 isBusy = false
-                errorMessage = "Couldn't pair: check the code and try again."
+                errorMessage = FriendlyError.message(for: error, context: .pairing)
             }
         }
     }

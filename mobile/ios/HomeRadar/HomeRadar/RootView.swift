@@ -8,7 +8,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if session.isConnected {
-                TabbedRootView()
+                TabbedRootView(session: session)
             } else {
                 ConnectView()
             }
@@ -19,36 +19,54 @@ struct RootView: View {
 /// The 4-tab authenticated app: Overview, Devices, Alerts, Settings.
 ///
 /// Opens the shared dashboard websocket while visible, closes it when the
-/// app backgrounds, and reopens it on foreground -- Overview/Devices/Alerts
-/// all render off the one shared live `DashboardState`; only Settings and
-/// the explicit "Scan Network Now" action make direct one-off REST calls.
+/// app backgrounds (queueing a background refresh if the person opted in),
+/// and reopens it -- plus a REST catch-up -- on foreground. Overview/
+/// Devices/Alerts all render off the one shared live `DashboardState`.
+///
+/// View models are created exactly once here (`@StateObject`), not rebuilt
+/// every time a parent body is re-evaluated.
 private struct TabbedRootView: View {
-    @EnvironmentObject private var session: AppSession
+    private let session: AppSession
     @Environment(\.scenePhase) private var scenePhase
+
+    @StateObject private var overviewViewModel: OverviewViewModel
+    @StateObject private var devicesViewModel: DevicesViewModel
+    @StateObject private var alertsViewModel: AlertsViewModel
+    @StateObject private var settingsViewModel: SettingsViewModel
+
+    @MainActor
+    init(session: AppSession) {
+        self.session = session
+        _overviewViewModel = StateObject(wrappedValue: OverviewViewModel(session: session))
+        _devicesViewModel = StateObject(wrappedValue: DevicesViewModel(session: session))
+        _alertsViewModel = StateObject(wrappedValue: AlertsViewModel(session: session))
+        _settingsViewModel = StateObject(wrappedValue: SettingsViewModel(session: session))
+    }
 
     var body: some View {
         TabView {
-            OverviewView(viewModel: OverviewViewModel(session: session))
+            OverviewView(viewModel: overviewViewModel)
                 .tabItem { Label("Overview", systemImage: "gauge") }
 
-            DevicesListView(viewModel: DevicesViewModel(session: session))
+            DevicesListView(viewModel: devicesViewModel)
                 .tabItem { Label("Devices", systemImage: "network") }
 
-            AlertsView(viewModel: AlertsViewModel(session: session))
+            AlertsView(viewModel: alertsViewModel)
                 .tabItem { Label("Alerts", systemImage: "exclamationmark.triangle") }
 
-            SettingsView(viewModel: SettingsViewModel(session: session))
+            SettingsView(viewModel: settingsViewModel)
                 .tabItem { Label("Settings", systemImage: "gear") }
         }
         .onAppear {
-            session.startLiveUpdates()
+            session.resume()
         }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
             case .background:
                 session.stopLiveUpdates()
+                session.scheduleBackgroundRefreshIfNeeded()
             case .active:
-                session.startLiveUpdates()
+                session.resume()
             default:
                 break
             }

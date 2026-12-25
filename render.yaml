@@ -1,9 +1,16 @@
 # Optional one-click config for hosting a public, judge-facing Home Radar demo
 # on Render's free tier (https://render.com). This is for presentations only --
 # it is NOT how Home Radar is meant to run day to day. A cloud container has no
-# home LAN to discover or protect, so ARP/mDNS/SSDP discovery and the DNS proxy
-# simply find nothing there; the dashboard, alerts, trust scoring, and the
-# HOMERADAR_DEMO_MODE attack simulator all work normally regardless.
+# home LAN to discover or protect, so with the demo household on, Home Radar does
+# not scan and does not touch the network; the dashboard, alerts, trust scoring, and
+# the HOMERADAR_DEMO_MODE attack simulator all work normally regardless.
+#
+# Cold starts: the free tier spins the service down after ~15 minutes without
+# traffic, and the next visit takes roughly 30-60 seconds to wake it. Tell
+# viewers to wait for the first load, or open the URL a minute before presenting.
+# For a keep-alive, point a free uptime monitor (e.g. UptimeRobot) at
+# https://<your-service>.onrender.com/health every 10 minutes. Demo data is
+# synthetic and resets on every restart.
 #
 # To use: create a free Render account, choose "New +" -> "Blueprint", point it
 # at this repository, and Render reads this file automatically. No other setup
@@ -20,12 +27,14 @@ services:
     envVars:
       - key: HOMERADAR_DEMO_MODE
         value: "true"
+      # Fills the household with simulated devices, so the first page is not empty.
+      - key: HOMERADAR_DEMO_SEED
+        value: "true"
       - key: HOMERADAR_HOUSEHOLD_NAME
         value: "Home Radar Demo"
       - key: HOMERADAR_DNS_ENABLED
         value: "false"
-      # Render routes traffic to $PORT; the image's server listens on 8000.
-      - key: PORT
-        value: "8000"
+      # No PORT override: Render injects PORT and the image's server and
+      # healthcheck both honour $PORT (default 8000 elsewhere).
     # No persistent disk: Render's free plan doesn't support one. Demo data lives
     # in the container's /data and resets whenever the free instance restarts.

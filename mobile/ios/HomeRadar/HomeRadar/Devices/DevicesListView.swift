@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DevicesListView: View {
-    @StateObject var viewModel: DevicesViewModel
+    @ObservedObject var viewModel: DevicesViewModel
 
     var body: some View {
         NavigationStack {
@@ -13,8 +13,16 @@ struct DevicesListView: View {
                     DeviceRowView(
                         device: device,
                         isUpdating: viewModel.updatingDeviceIDs.contains(device.id),
+                        policy: viewModel.policies[device.id],
+                        fetchedTrust: viewModel.trustDetails[device.id],
+                        onExpand: {
+                            Task { await viewModel.loadDetails(deviceID: device.id) }
+                        },
                         onSetAuthorization: { newState in
                             Task { await viewModel.setAuthorization(deviceID: device.id, state: newState) }
+                        },
+                        onSetPaused: { paused in
+                            Task { await viewModel.setInternetPaused(deviceID: device.id, paused: paused) }
                         }
                     )
                 }
